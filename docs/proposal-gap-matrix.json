@@ -1,0 +1,2125 @@
+[
+ {
+  "key": "S2-S3 customer app",
+  "items": [
+   {
+    "section": "2.1",
+    "requirement": "Customer mobile app (single app for Food + Grocery + Ride)",
+    "status": "done",
+    "evidence": "customer-app-optimized/package.json (expo ~54, react-native 0.81.5, expo-router); customer-app-optimized/src/modules/{food,grocery,rides}; app.json slug superbasket-customer",
+    "notes": "Real Expo app wired to the live API. Two copies exist: customer-app/ and customer-app-optimized/ share the same bundle id com.superbasket.customer. customer-app-optimized is the current one. Branding is 'SuperBasket'."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Vendor / Store mobile app",
+    "status": "divergent",
+    "evidence": "find . -name app.json returns only customer-app and customer-app-optimized; vendor-web is React/Vite; vendor-web/public has no manifest (favicon, firebase-messaging-sw.js, sounds only)",
+    "notes": "Built only as a desktop-style web panel (vendor-web). There is no native or installable PWA build. The proposal promises a mobile app."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Delivery / Driver mobile app",
+    "status": "divergent",
+    "evidence": "partner-web/src/repositories/driver.ts, partner.ts; partner-web/src/components/live/LocationSync.tsx:7,16 (45 s setInterval, skipped when is_busy)",
+    "notes": "Exists only as a web app (partner-web) that covers both delivery-partner and driver roles. It cannot stream background GPS, and location sync stops while is_busy is true. It also does not build: it imports firebase, which is missing from package.json."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Web admin panel",
+    "status": "done",
+    "evidence": "admin-web/src/App.tsx routes; backend/routes/api.php:324 admin group role:super_admin",
+    "notes": "Real API-backed panel. Some actions are broken: Refund calls /admin/orders/{id}/refund, which does not exist (admin-web/src/repositories/admin.ts:420), and Ban and Verify are also broken. Dark store, ride management and payments modules are missing. Section 6 covers the detail."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Single central backend, API layer and database consumed by all clients",
+    "status": "done",
+    "evidence": "backend/routes/api.php (/api/v1 groups: public, auth:sanctum, driver, delivery-partner, admin, vendor)",
+    "notes": "One Laravel 13 backend serves every client. CORS is hard-coded to localhost and every .env.production points to localhost, so no deployed client can reach it as committed."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Common service: authentication",
+    "status": "done",
+    "evidence": "backend/app/Services/AuthService.php:28-62 (OTP), :141-170 (register); config/sanctum.php:53 expiration=null",
+    "notes": "OTP, password and Google auth work. Tokens never expire. Registration does not verify the phone, which allows pre-account hijack. The MSG91 call drops the country code (AuthService.php:57, Msg91OtpProvider ltrim mobile)."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Common service: payments",
+    "status": "partial",
+    "evidence": "Infrastructure/Providers/Payments/RazorpayProvider.php; PaymentService.php:46 property_exists ownership check (always false)",
+    "notes": "Razorpay is real. The ownership check on payment initiation is dead code, any logged-in user can hit the refund route (api.php:188), and wallet top-up is not wired in the clients."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Common service: notifications",
+    "status": "missing",
+    "evidence": "PushNotificationService has no callers (grep '->sendToUser(' only self); no push-tokens route; sendInApp has no callers outside providers; no expo-notifications in customer-app-optimized/package.json",
+    "notes": "No push, SMS-event, email-event or in-app notification fires for any order or ride event. Clients poll for changes instead."
+   },
+   {
+    "section": "2.1",
+    "requirement": "Common services: maps, user management, order management",
+    "status": "partial",
+    "evidence": "GeocodeController routes api.php:102-106; OrderService.php; OrderStateMachine.php; RequeueDispatchCommand.php:31 dispatches PENDING/ACCEPTED/PREPARING",
+    "notes": "Maps proxy, user CRUD and the order engine exist. Order-state integrity is broken: requeue offers unaccepted or unpaid orders to partners. Without a Google key, maps fall back to mock or straight-line distance."
+   },
+   {
+    "section": "2.2",
+    "requirement": "Separate purpose-built vendor and delivery apps (smaller builds, fewer permissions, independent release)",
+    "status": "divergent",
+    "evidence": "vendor-web/ and partner-web/ are separate Vite apps",
+    "notes": "The vendor/delivery separation is done, but only as web apps, so the proposal's stated mobile benefits (GPS, permissions, store releases) do not apply."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Customer (own profile, orders, rides, payments, addresses)",
+    "status": "done",
+    "evidence": "api.php:140-269 auth:sanctum; OrderController/RideController scope by user_id (e.g. RideController.php:108)",
+    "notes": "Scoping works for the customer's own records. Gaps: any authenticated user can call POST /orders/{id}/refund on any order and set up webhooks (api.php:148-157, 188), and customer responses leak drivers' and vendors' KYC and bank fields (Driver/Vendor models have no $hidden)."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Restaurant (Vendor app; own menu, orders, earnings)",
+    "status": "divergent",
+    "evidence": "api.php:491 role:vendor; vendor_type restaurant",
+    "notes": "Implemented as vendor_type=restaurant on one 'vendor' role, using vendor-web rather than a mobile app. Approval status is never checked, so pending or suspended vendors keep full access to /vendor/*."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Grocery Vendor (own catalogue, inventory, orders, earnings)",
+    "status": "divergent",
+    "evidence": "vendor-web register vendor_type grocery; api.php:491",
+    "notes": "Shares the vendor role, again web only. Grocery stores have no hours editor and no open/close toggle."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Dark Store Operator (assigned dark store inventory/fulfilment)",
+    "status": "missing",
+    "evidence": "grep -i 'dark.?store' over backend/app, migrations, seeders, routes, vendor-web/src, admin-web/src returns nothing; RolePermissionSeeder.php roles list has no such role",
+    "notes": "No dark-store entity, operator role or staff assignment exists."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Delivery Partner (Delivery app)",
+    "status": "divergent",
+    "evidence": "api.php:296 role:delivery_partner; partner-web",
+    "notes": "The API is role-gated and mostly works, but the client is partner-web (web)."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Ride Driver (Delivery app)",
+    "status": "divergent",
+    "evidence": "api.php:271 role:driver; partner-web/src/repositories/driver.ts",
+    "notes": "The API works but the client is web only. Drivers receive the ride OTP before accepting (Ride model has no $hidden; DriverController incomingRequests loads the ride)."
+   },
+   {
+    "section": "2.3",
+    "requirement": "Role: Admin (full platform access)",
+    "status": "done",
+    "evidence": "api.php:324 role:super_admin",
+    "notes": "Full access works for super_admin. The seeded granular admin roles (operations/finance/support/marketing) cannot reach any admin route, so the Roles page has no practical effect."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Mobile number registration",
+    "status": "partial",
+    "evidence": "AuthController.php:77-87 register (phone+password, no OTP); AuthService.php:141-170",
+    "notes": "Password registration accepts a phone number without verifying it. OTP login creates the account on first verify, which is the only verified path."
+   },
+   {
+    "section": "3.1",
+    "requirement": "OTP verification",
+    "status": "done",
+    "evidence": "customer-app-optimized/src/shared/repositories/index.ts:564,573; AuthService.php:44-131",
+    "notes": "Works in mock mode. Real SMS likely fails because the country code is dropped (AuthService.php:57 sendOtp($phone,$otp); Msg91 ltrim). Country code is hard-coded to +91."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Login / logout",
+    "status": "done",
+    "evidence": "repositories/index.ts:564-593; profile.tsx:221-225",
+    "notes": "Email, phone and password, OTP, and Google (Android). Tokens never expire."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Account recovery",
+    "status": "partial",
+    "evidence": "app/auth/forgot.tsx, reset.tsx; backend ResetPasswordNotification.php:57-63 uses frontend.customer_web_url (default localhost:5173) path /auth/reset-password",
+    "notes": "Recovery is by email link only, and the link opens the excluded customer web portal rather than the app (app scheme is 'superbasket' and its route is /auth/reset). OTP-only and phone-only users can recover only by OTP login."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Profile creation / edit: name, email",
+    "status": "done",
+    "evidence": "edit-profile.tsx:24-31; UserController.php:22-30",
+    "notes": "Email changes are not verified."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Profile: mobile number",
+    "status": "partial",
+    "evidence": "edit-profile.tsx:21-30 sends phone/country_code; UserController.php:22-30 validator has no phone, so validated() drops it",
+    "notes": "The phone field in the UI is silently ignored by the backend, yet the screen shows 'Profile updated' and claims re-verification. Phone is shown only if it was set at sign-up."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Profile picture",
+    "status": "missing",
+    "evidence": "edit-profile.tsx:46 'Profile photo coming soon'; backend POST /profile/avatar exists (api.php:162, UserController.php:46-64)",
+    "notes": "The backend endpoint exists but the app never calls it."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Saved addresses with Home/Work shortcuts",
+    "status": "done",
+    "evidence": "AddAddressSheet.tsx:15 LABELS Home/Work/Other; AddAddressFlow.tsx:24-27; api.php:166-167 addresses apiResource + default",
+    "notes": "Full CRUD, set-default and GPS work. The map picker starts at a hard-coded Delhi location."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Settings",
+    "status": "missing",
+    "evidence": "profile.tsx:112-115 Language/Privacy/Security/Terms toasts 'coming soon'",
+    "notes": "Stubs only. Terms and Privacy links are also stubs (AuthPage.tsx:343-345)."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Account management (incl. deletion)",
+    "status": "missing",
+    "evidence": "profile.tsx:344 toast('Account deletion coming soon'); backend DELETE /account (api.php:144) -> UserController.php:67-78 soft-ban only",
+    "notes": "The app has no deletion. The backend route only bans the account and keeps the data. This blocks App Store and Play approval."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Order history",
+    "status": "done",
+    "evidence": "orders.tsx:94-99 useInfiniteQuery getHistory(module); OrderController.php:48,58",
+    "notes": "History is per module with pagination."
+   },
+   {
+    "section": "3.1",
+    "requirement": "Ride history",
+    "status": "done",
+    "evidence": "repositories/index.ts:309-316 /orders?module=rides; OrderController.php:95-101 Ride::where(user_id)",
+    "notes": ""
+   },
+   {
+    "section": "3.2",
+    "requirement": "Restaurant listing, details, search, category browsing, menu listing",
+    "status": "done",
+    "evidence": "repositories/index.ts:68-89; FoodController.php:20 (is_open filter); /discovery/search",
+    "notes": "Wired to the real API. Vendor approval is not checked for listings."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Food item details and customisation",
+    "status": "partial",
+    "evidence": "shared/components/product/ProductConfiguratorSheet.tsx; ProductOptionService.php:241-366; CartController.php selected_addons unvalidated",
+    "notes": "Option groups are validated and priced on the server. The legacy selected_addons array is unvalidated and unpriced. product_variant_id is not checked against the product, which allows price tampering."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Cart: add/remove, quantity, cart calculation, delivery charges, taxes/charges",
+    "status": "done",
+    "evidence": "repositories/index.ts:189-244; CartController.php:61-178; OrderService.php:413-470",
+    "notes": "Totals are computed on the server from zone delivery config with inclusive GST. The cart does not check whether the restaurant is open or approved."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Coupon application",
+    "status": "done",
+    "evidence": "repositories/index.ts:222-226,500; cart.tsx coupon sheet; CouponService.php",
+    "notes": "Works. Coupon usage is not released when an order is cancelled."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Order placement",
+    "status": "partial",
+    "evidence": "cart.tsx:379-388 createOrder without idempotency key; repositories/index.ts:340-343; OrderService.php (no is_open/vendor status check)",
+    "notes": "Works, but a retry can create duplicate orders. Orders are accepted from closed or suspended restaurants."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Online payment",
+    "status": "done",
+    "evidence": "shared/utils/payments.ts:84-161 react-native-razorpay; PaymentService verify",
+    "notes": "Real Razorpay SDK; requires a dev or production build. Orders are not gated on payment: unpaid online orders still reach the vendor and dispatch."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Order confirmation and order status tracking",
+    "status": "done",
+    "evidence": "app/order-confirmation; shared/utils/realtime.ts:5-28 POLL_INTERVAL_MS 5000",
+    "notes": "Status updates come from 5 s polling. No websocket client is registered."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Live delivery tracking",
+    "status": "partial",
+    "evidence": "repositories/index.ts:355 /orders/{id}/tracking; OrderTrackingMap; partner-web LocationSync.tsx:7,16",
+    "notes": "The map polls every 5 s. The partner position comes from a web tab that pings every 45 s and stops when is_busy is true, so tracking is coarse and often frozen."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Reorder",
+    "status": "missing",
+    "evidence": "backend OrderController.php:355-378 builds cartData without items; OrderService.php:62-69 reads current cart -> 'Cart is empty'; app order-detail.tsx:103-104 calls it",
+    "notes": "The button exists, but the backend ignores the original order's items. With an empty cart it fails; otherwise it orders whatever is currently in the cart."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Ratings and reviews",
+    "status": "partial",
+    "evidence": "OrderController.php:380-427 (restaurant/store review only); app shows rating aggregates only (restaurant-detail.tsx:475)",
+    "notes": "Customers can submit one rating for the restaurant. There is no delivery-partner rating and no review list."
+   },
+   {
+    "section": "3.2",
+    "requirement": "Flow: Restaurant accepts -> preparation -> partner assigned -> pickup -> delivery",
+    "status": "partial",
+    "evidence": "RequeueDispatchCommand.php:31 and OrderDispatchService.php:301 include PENDING/ACCEPTED/PREPARING; OrderDispatchService.php:53-90 no READY gate for ASAP; DeliveryPartnerController acceptOrder sets PARTNER_ASSIGNED directly",
+    "notes": "The happy path works over HTTP. Partners can be offered and assigned orders before the restaurant accepts, which breaks the promised sequence."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Store listing, store details, product categories, product search, product details, pricing",
+    "status": "done",
+    "evidence": "repositories/index.ts:110-187; GroceryController.php",
+    "notes": "Includes serviceability by location, brands and delivery slots."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Live availability",
+    "status": "partial",
+    "evidence": "cards.tsx:866,1249-1251 and grocery.tsx:677-680 use product.is_available boolean",
+    "notes": "Availability is a manual boolean. Stock quantity is never shown, and the flag is not updated automatically when stock reaches zero."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Add to cart with stock validation",
+    "status": "partial",
+    "evidence": "CartController.php addItem checks only is_active/is_available; stock enforced at checkout by InventoryService::reserveForOrder",
+    "notes": "No stock check at add-to-cart. An over-quantity cart fails only when the order is placed."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Quantity management, cart, delivery address, coupon/offer",
+    "status": "done",
+    "evidence": "repositories/index.ts:210-238",
+    "notes": ""
+   },
+   {
+    "section": "3.3",
+    "requirement": "Payment and order placement (incl. delivery slots)",
+    "status": "partial",
+    "evidence": "cart.tsx:985-1003; DeliverySlotService.php:516-562",
+    "notes": "Slots and payment work, but the order has no idempotency key (duplicate risk). substitution_preference default 'contact' is outside the validator enum."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Order status, delivery tracking, order history, ratings",
+    "status": "partial",
+    "evidence": "Same realtime.ts polling; OrderController rate",
+    "notes": "Status, polling-based tracking and history work. Ratings are partial, as in 3.2."
+   },
+   {
+    "section": "3.3",
+    "requirement": "Flow: Store / Dark Store -> store accepts -> picking -> packing -> partner",
+    "status": "partial",
+    "evidence": "OrderStateMachine.php:40-45 PICKING/PACKED; vendor-web orders.tsx:253-271 relabels PREPARING/READY; no dark store",
+    "notes": "The backend has picking and packing states but the vendor UI never sends them. Dark stores do not exist. ASAP grocery orders are dispatched at vendor accept."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Pickup and destination selection; map-based location selection",
+    "status": "done",
+    "evidence": "rides-destination.tsx (geocode proxy, saved places); ride-confirm-pickup.tsx:90-110 draggable pin reverse geocode",
+    "notes": "Geocoding falls back to mock fixture addresses when no Google key is set."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Estimated fare",
+    "status": "done",
+    "evidence": "repositories/index.ts:380 /rides/estimate; RideService::estimateFare",
+    "notes": "Computed on the server. It ignores zone fare rules (first active rule per vehicle type), has no surge pricing, and uses straight-line distance without Google."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Ride booking",
+    "status": "partial",
+    "evidence": "ride-confirm-pickup.tsx:128 payment_method: 'online' hardcoded",
+    "notes": "Booking works with an idempotency key, but customers cannot choose cash or wallet."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Driver assignment and driver details",
+    "status": "partial",
+    "evidence": "RideDispatchService sequential offers; RideController.php:106-119 returns driver.user with Driver model lacking $hidden",
+    "notes": "Matching works with lazy offer promotion. The driver details payload leaks the driver's Aadhaar, PAN and bank data to the customer. Drivers can accept only through the partner-web web app."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Ride status and live trip tracking",
+    "status": "partial",
+    "evidence": "ride-detail.tsx:218-226 MapView with markers only; polls /rides/{id} every 5 s; /rides/{id}/tracking never called",
+    "notes": "Polling with markers only; there is no route line on the trip screen. The driver location comes from partner-web every 45 s or more and stops when is_busy is true."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Navigation",
+    "status": "partial",
+    "evidence": "No customer navigation; partner-web RouteMap.tsx:62-73 navigation targets origin",
+    "notes": "This is a driver-side feature. The driver's 'Navigate' button keeps pointing at the pickup even after the trip starts."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Ride cancellation",
+    "status": "done",
+    "evidence": "ride-detail.tsx:85-91; RideService cancelRide",
+    "notes": "Works, including during IN_PROGRESS with no fee."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Payment",
+    "status": "partial",
+    "evidence": "ride-detail.tsx:161,430; ride-confirm-pickup.tsx:128",
+    "notes": "Online payment only, hard-coded. The cash branch cannot be reached for new bookings."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Ride receipt",
+    "status": "missing",
+    "evidence": "api.php has only /orders/{id}/invoice (line 191); no ride invoice route; app has no invoice/receipt calls",
+    "notes": "Only an on-screen fare breakdown. RideService does not store tax_amount."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Driver rating",
+    "status": "done",
+    "evidence": "ride-detail.tsx:94-95; RideController.php:262-292",
+    "notes": "Works. The tip is ignored. The duplicate check uses order_id = ride.id, so it collides with a food order that has the same id."
+   },
+   {
+    "section": "3.4",
+    "requirement": "Flow Book -> Match -> Accept -> Pickup (OTP) -> Start -> Complete -> Pay/Rate",
+    "status": "partial",
+    "evidence": "DriverController verifyCustomerOtp no status guard; RideController.php:212-250 customer verify-otp forces IN_PROGRESS",
+    "notes": "Works over HTTP. A cancelled ride can be revived, the customer can self-start a trip, and drivers see the OTP before accepting."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Push notifications",
+    "status": "missing",
+    "evidence": "customer-app-optimized/package.json has no expo-notifications; no registerPushToken/auth/device call in src; PushNotificationService has no callers; FirebasePushProvider uses legacy fcm/send",
+    "notes": "Not built end to end."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Payment integration",
+    "status": "done",
+    "evidence": "shared/utils/payments.ts; features/payments/pages/payments.tsx:27 'coming soon'",
+    "notes": "Razorpay checkout works. The saved 'Payment methods' screen is a stub."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Wallet and payment history",
+    "status": "partial",
+    "evidence": "repositories/index.ts:444 topup({amount}); WalletController.php:50-53 requires payment_method; wallet.tsx:34-37,184",
+    "notes": "Balance and transaction list work. Top-up always returns 422, and its success toast would be false anyway because Razorpay never opens and verifyTopup is never called."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Coupons and offers",
+    "status": "done",
+    "evidence": "/coupons, /cart/coupon, /rides/promos",
+    "notes": "No loyalty programme. Offers are coupons plus banners."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Order history / Ride history",
+    "status": "done",
+    "evidence": "orders.tsx:94-99",
+    "notes": ""
+   },
+   {
+    "section": "3.5",
+    "requirement": "Live tracking",
+    "status": "partial",
+    "evidence": "realtime.ts:5-28; partner-web LocationSync.tsx",
+    "notes": "5 s polling only, and the partner/driver location source is weak."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Ratings and reviews",
+    "status": "partial",
+    "evidence": "as 3.2/3.4",
+    "notes": "Submit only. No review lists and no delivery-partner rating."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Customer support",
+    "status": "partial",
+    "evidence": "SupportRequestSheet used in order-detail.tsx and ride-detail.tsx; profile.tsx:110 and GroceryProfile.tsx:138,177 'Support tickets coming soon'",
+    "notes": "Tickets with attachments can be raised from an order or ride. There is no ticket list or thread view, and no general help entry point."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Saved addresses",
+    "status": "done",
+    "evidence": "api.php:166-167; AddAddressFlow.tsx",
+    "notes": ""
+   },
+   {
+    "section": "3.5",
+    "requirement": "Search",
+    "status": "done",
+    "evidence": "repositories/index.ts:550 /discovery/search",
+    "notes": "Uses MySQL LIKE; no smart or AI search."
+   },
+   {
+    "section": "3.5",
+    "requirement": "Profile management",
+    "status": "partial",
+    "evidence": "edit-profile.tsx:21-46; profile.tsx:110-115,344",
+    "notes": "Name and email work. Phone edits are dropped, and the photo, settings and deletion are stubs."
+   },
+   {
+    "section": "1/3 (AI recs in customer app)",
+    "requirement": "AI recommendations in customer app",
+    "status": "missing",
+    "evidence": "repositories/index.ts:178 getMonthlySuggestions never called; no /ai/ calls in src outside repository; AiRecommendationService injects AI provider but never calls it",
+    "notes": "The 'recommended' rails are featured or sort-order lists, not AI."
+   },
+   {
+    "section": "10.3 (excluded)",
+    "requirement": "Web-based customer ordering portal",
+    "status": "out-of-scope-extra",
+    "evidence": "customer-web/ and customer-web-optimized/ (identical package.json, ~30k LOC each)",
+    "notes": "Excluded by the proposal but built twice. customer-web reportedly does not typecheck. Password-reset emails link into this portal."
+   },
+   {
+    "section": "2.1 (duplicate)",
+    "requirement": "Duplicate customer mobile app",
+    "status": "out-of-scope-extra",
+    "evidence": "customer-app/ and customer-app-optimized/ share app.json identity (com.superbasket.customer)",
+    "notes": "A duplicate codebase; only one can ship. Built dist-android, dist-ios and dist-web bundles are committed."
+   }
+  ],
+  "corrections": "I checked each claim below against the code.\n\n1. **customer-mobile \u00a75 marks \"3.2 Order history / reorder\" as Done.** Reorder is broken. `backend/app/Http/Controllers/API/OrderController.php:355-378` passes only order_type, address_id and payment_method. `OrderService.php:62-69` then reads the user's current cart, which fails with \"Cart is empty\" or orders different items. The backend-orders report is correct here.\n\n2. **customer-mobile \u00a75 says \"3.3 Live availability \u2026 stock is checked by the server on add\".** False. `CartController::addItem` checks only `is_active`/`is_available`, with no quantity or inventory check. Stock is enforced only at order placement (`InventoryService::reserveForOrder`).\n\n3. **customer-mobile \u00a73 and \u00a75 say profile \"name, email and phone\" edit is Done.** The app sends phone and country_code (`edit-profile.tsx:24-31`), but the `UserController::update` validator (`UserController.php:22-30`) has no phone rule, so `validated()` drops it silently. The user still sees \"Profile updated\".\n\n4. **customer-mobile \u00a73 lists \"Profile photo is coming soon\" as Missing without noting the backend side.** `POST /profile/avatar` exists and works (`api.php:162`, `UserController.php:46-64`). The app simply does not call it. The same applies to account deletion: `DELETE /account` exists (`api.php:144`, soft-ban only) but the app shows \"coming soon\" (`profile.tsx:344`).\n\n5. **customer-mobile says ride tracking has \"no route polyline\".** Correct for `ride-detail.tsx:218-226`. Note that a `RideMap` component with a polyline exists (`modules/rides/components/RideMap.tsx:62`), but it is used only on the booking screens, not the trip screen.\n\n6. **backend-ride-realtime \u00a78 and customer-mobile say there is \"no receipt endpoint\".** True for rides only. An order invoice endpoint does exist: `GET /orders/{id}/invoice` (`api.php:191`, `OrderController.php:429-458`). No client calls it.\n\n7. **backend-ai-notify \u00a75 says RequeueDispatchCommand \"relies on that service's internal gate to skip non-ready orders\".** There is no such gate for ASAP orders. `OrderDispatchService::dispatchForOrder` (lines 53-90) blocks only PARTNER_ASSIGNED, PICKED_UP, OUT_FOR_DELIVERY, DELIVERED, CANCELLED and SCHEDULED, plus a scheduled-only gate (`SCHEDULED_DISPATCHABLE_STATUSES`, line 37). PENDING, ACCEPTED and PREPARING orders are therefore offered to partners. backend-orders \u00a76.1 is right.\n\n8. **backend-orders and backend-core counts are slightly off.** The requeue status list also includes PACKED (`RequeueDispatchCommand.php:31`). Feature tests number 73 files plus 6 unit files (79 in total), not 80. The customer-web-docs figure of 79 is correct.\n\n9. **customer-mobile \u00a73 says the 'Recently viewed' and 'Buy again' rails come from \"order or view history\".** backend-ai-notify found that `recently_viewed` is always `[]` server-side (`DiscoveryController.php:83`), and no view tracking exists. So 'recently viewed' cannot be backed by real data.\n\n10. **Account recovery.** customer-mobile does not mention this, but the reset email links to `CUSTOMER_WEB_URL/auth/reset-password` (`ResetPasswordNotification.php:57-63`, default localhost:5173). The mobile app's scheme is 'superbasket' and its route is /auth/reset, so the mobile recovery flow depends on the excluded web portal.\n\nAll other high-impact claims I spot-checked held up:\n- refund route in the customer group (`api.php:188`) and the missing admin refund route (`admin.ts:420`)\n- `sanctum` expiration null\n- `backend/.env` and 7 SQL dumps tracked in git\n- Driver/Ride/Vendor models have no `$hidden`\n- `RideController::show` returns `driver.user`\n- wallet top-up missing `payment_method`\n- no order idempotency key\n- ride payment hardcoded to 'online'\n- no expo-notifications, no push-tokens route, PushNotificationService and sendInApp never called\n- `property_exists` ownership check\n- MSG91 country code dropped\n- registration without OTP\n- no dark-store code\n- only two Expo apps exist (both customer)\n- `LocationSync` skips sync when `is_busy`, 45 s interval\n- firebase missing from partner-web's package.json"
+ },
+ {
+  "key": "S4 vendor app",
+  "items": [
+   {
+    "section": "4 (app form)",
+    "requirement": "Vendor / Store Mobile App (proposal Sec 09 'Included'; Phase 5)",
+    "status": "divergent",
+    "evidence": "Only Expo apps are customer-app/app.json:4,24 and customer-app-optimized/app.json:4,24 (slug superbasket-customer, package com.superbasket.customer). Vendor client is vendor-web (React/Vite, vendor-web/package.json); vendor-web/public has only favicon.svg, firebase-messaging-sw.js, sounds (no PWA manifest).",
+    "notes": "All vendor functionality exists only as a desktop-style web panel, not a mobile app, and it can't be installed as a PWA. The build is also broken: vendor-web/src/lib/firebase.ts:1-2 imports firebase/app and firebase/messaging, but firebase is not in package.json or package-lock.json, and tsconfig.app.json:23 includes all of src. So `tsc -b && vite build` fails."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Restaurant profile: profile, business information, address/location",
+    "status": "done",
+    "evidence": "backend/app/Http/Controllers/API/Vendor/VendorController.php:32-90 (business_name, owner_name, address, lat/lng, GST/PAN/FSSAI, bank, logo/cover), syncOutletLocation :131-152 (outlet coords + zone resolve), uploadImage :154-173; vendor-web/src/pages/profile.tsx",
+    "notes": "Works end to end through the web panel. Location changes resync the outlet's coordinates and zone."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Restaurant operating hours",
+    "status": "partial",
+    "evidence": "Editable: VendorController.php:55,63-73 (RestaurantOperatingHoursService rules, applied to outlet only when vendor_type==='restaurant'); vendor-web/src/pages/profile.tsx:120-181,293. Not enforced: RestaurantOperatingHoursService::isOpenNow only referenced from app/Models/Restaurant.php:86 (display/ETA); no isOpenNow/is_open check in OrderService.php or CartController.php",
+    "notes": "Vendors can save opening and closing times, but nothing enforces them, so customers can order outside the hours. There is a single opens_at/closes_at pair. The opening_hours JSON column and holidays are never edited."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Restaurant contact information",
+    "status": "partial",
+    "evidence": "vendors.phone/email columns exist (migration 2026_09_03_100001_create_vendor_tables.php:17-18) but updateProfile validator (VendorController.php:40-55) has no phone/email/contact field; vendor-web/src/pages/profile.tsx:352,356 renders email/phone read-only",
+    "notes": "Contact details are set at registration and only displayed afterwards. The vendor cannot edit them. The outlet's phone is copied once in Vendor::ensureOutlet (Vendor.php:91-109)."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Restaurant status (open/closed)",
+    "status": "missing",
+    "evidence": "Only admin can toggle: backend/app/Http/Controllers/API/Admin/CatalogController.php:56 ('field' => in:is_open,...); routes/api.php:368. Vendor outlet API is read-only (Vendor/OutletController.php:15-61, routes/api.php:498 GET only). vendor-web/src/pages/outlets.tsx only shows StatusBadge is_open. Outlets are created closed: Vendor.php:107,127",
+    "notes": "The vendor has no control to go online or offline. A newly approved restaurant stays closed and invisible until an admin opens it. The status is displayed only."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Menu management: add/edit/delete food items, pricing, availability, item images",
+    "status": "done",
+    "evidence": "routes/api.php:513-523; Vendor/ProductController.php store :100, update :229, destroy :334, toggleAvailability :349, uploadImage :66, deleteImage :85; vendor-web/src/pages/products.tsx:380-426,654,664",
+    "notes": "Works end to end (web). Product delete removes the image file but runs no check for open orders."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Menu management: food categories",
+    "status": "done",
+    "evidence": "routes/api.php:499-511 (permission-gated vendor category CRUD, reorder, restore, toggle, platform sync); vendor-web/src/pages/categories.tsx:91-92,193,235,244,552",
+    "notes": "Full CRUD, with soft delete, restore and reorder."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Menu management: customisation options",
+    "status": "done",
+    "evidence": "Vendor/ProductController.php:134,173-207,261,287-316 (option_groups -> ProductOptionService::syncOptionGroups); server-side validation/pricing in ProductOptionService; vendor-web/src/pages/products.tsx:377 buildOptionGroupsPayload",
+    "notes": "Option groups cover single-select variants and multi-select priced add-ons, with required and min/max rules. The legacy Addon and ProductVariant tables have no write endpoints. The unvalidated `selected_addons` cart field is a separate customer-side security bug."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Order management: new order notification",
+    "status": "partial",
+    "evidence": "vendor-web/src/components/live/OrderSoundWatcher.tsx (polls /vendor/orders?per_page=30 every 8000ms, plays sound for unseen ids), mounted in components/layout/Shell.tsx:185. Backend broadcast to private-vendor.{id} (Integration/OrderTrackingBroadcaster.php:122) but AppServiceProvider.php:44-61 authorizes only orders/delivery_partner/driver channels; PushNotificationService has zero callers",
+    "notes": "The only alert is an in-tab sound driven by 8-second polling, so the browser tab must stay open. There is no push notification, no background alert and no realtime subscription."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Order management: view order, accept/reject",
+    "status": "done",
+    "evidence": "Vendor/OrderController.php index :36-60, show, updateStatus :104-205 (accepted|cancelled via DeliveryService::cancelOrder); vendor-web/src/pages/orders.tsx:232-244 flow (PENDING/PLACED/SCHEDULED -> accepted|cancelled)",
+    "notes": "Reject is implemented as a cancel, with the note 'Cancelled by vendor'. Weaknesses: updateStatus has no lock or transaction and never null-checks $vendor (:106). Dispatch can assign a partner before the restaurant accepts, because dispatchForOrder and the requeue command accept PENDING (RequeueDispatchCommand.php:32, DeliveryPartnerController.php:453). That moves the order to PARTNER_ASSIGNED, and vendor-web's flow map has no PARTNER_ASSIGNED key, so the vendor then sees no action buttons."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Order management: status updates (preparing, ready for pickup)",
+    "status": "done",
+    "evidence": "orders.tsx:238-241 (ACCEPTED->preparing->ready); OrderController.php:153 assertCanTransition; READY fires OrderReady (:199-201) -> dispatch",
+    "notes": "Works on the happy path. The same flow also offers READY -> out_for_delivery for vendor self-delivery, but the vendor cannot then mark the order delivered, so self-delivered orders dead-end."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Order management: completed/cancelled handling, order history",
+    "status": "done",
+    "evidence": "orders.tsx:273 statusTabs active/delivered/cancelled; ordersApi.list status filter -> OrderController.php:50-55",
+    "notes": "Vendors get history tabs and can cancel. There is no alert when a customer or admin cancels an order: the sound watcher only fires for new order ids."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Earnings: order-wise earnings",
+    "status": "missing",
+    "evidence": "Vendor/EarningsController.php overview :21-48 (aggregates), settlements :50-73 (Settlement rows withCount settlementItems only), payouts; vendor-web/src/pages/earnings.tsx tabs overview/settlements/payouts (:20); no per-order earnings/commission endpoint or UI",
+    "notes": "Earnings are shown only as daily or periodic settlement totals with a count of items. There is no breakdown per order."
+   },
+   {
+    "section": "4.1",
+    "requirement": "Earnings: commission information, settlement information, earnings history",
+    "status": "partial",
+    "evidence": "commission_rate shown dashboard.tsx:60, earnings.tsx:149,220 (total_commission per settlement); settlements and payouts lists + requestPayout (EarningsController.php:100-133)",
+    "notes": "Commission, settlement and payout history are shown. The settlement figures carry the backend bugs H1 (the commission cap shrinks vendor net) and H2 (a settlement recompute cancels out refund reversals). Payouts are marked paid by hand by an admin."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Store management: store profile, store information, location",
+    "status": "done",
+    "evidence": "Same VendorController::updateProfile (:32-90) + syncOutletLocation updates vendor->stores() (:141); grocery outlet created by ensureOutlet (Vendor.php:112-130) on approval",
+    "notes": "Works, with the same contact-info gap as 4.1. Store-specific fields (store_type, supports_instant_delivery/scheduled, substitution_policy) cannot be edited by the vendor."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Store operating hours",
+    "status": "missing",
+    "evidence": "VendorController.php:67 applies schedule only if vendor_type==='restaurant'; vendor-web/src/pages/profile.tsx:127 outlets query enabled only for restaurants; stores.opens_at/closes_at columns (create_vendor_tables.php:109-110) never written by any API",
+    "notes": "Neither grocery vendors nor admins can set store hours."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Store availability (open/closed)",
+    "status": "missing",
+    "evidence": "Admin-only toggle Admin/CatalogController.php:112 (toggleStore), routes/api.php:371; outlets.tsx read-only; store created is_open=false Vendor.php:127",
+    "notes": "Same gap as restaurant status: only an admin can open or close a store."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Product management: add/edit/delete products, categories, pricing, images, availability",
+    "status": "done",
+    "evidence": "Same vendor ProductController and CategoryController routes (routes/api.php:499-523); products.tsx supports unit_type/unit_value/min/max qty for grocery (:367-371)",
+    "notes": "Works (web)."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Inventory: stock quantity, inventory update",
+    "status": "partial",
+    "evidence": "Set via product form: products.tsx:373-375 -> Vendor/ProductController.php:319-329 Inventory::updateOrCreate([...], ['quantity'=>..., 'reserved_quantity' => 0, ...]). InventoryService.php:157-159 throws 'Inventory balance under the committed reservation' if reserved_quantity < reservation. Dedicated PUT /vendor/products/{id}/inventory (:363-398) is never called by vendor-web (repositories/vendor.ts:208 unused)",
+    "notes": "Stock can be edited, but it is unsafe. Every save of a tracked product through the vendor-web form resets reserved_quantity to 0. Any in-flight order reserved against that product then fails in completeSale, so markDelivered cannot complete the delivery. Quantities are accepted as decimals (`numeric`). Turning track_inventory off in the form leaves the old Inventory row tracking."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Inventory: available / out-of-stock status",
+    "status": "partial",
+    "evidence": "Manual is_available toggle ProductController.php:349-360; auto set unavailable only in unused updateInventory (:393-395), not in update(); InventoryService completeSale doesn't mark unavailable at 0; customer listing shows boolean only",
+    "notes": "Out-of-stock status is a manual toggle. Reaching zero stock does not flip availability on the path vendor-web actually uses."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Inventory: low-stock indication",
+    "status": "partial",
+    "evidence": "vendor-web/src/pages/products.tsx:768-770 (quantity text turns amber when quantity <= low_stock_threshold); no backend low-stock query, alert, filter or dashboard count",
+    "notes": "The only indication is amber text in the product table. The check ignores reserved quantity, and there is no alert, filter or list."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Order management: new order notification, accept/reject, order details",
+    "status": "partial",
+    "evidence": "Same OrderSoundWatcher polling and vendor OrderController as 4.1; grocery labels orders.tsx:253-258",
+    "notes": "Accept/reject and order details work. The new-order alert is an in-tab polling sound only."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Order management: picking status, packing status",
+    "status": "divergent",
+    "evidence": "Backend supports PICKING/PROCESSING/PACKED (OrderStateMachine.php:40-45,69; Vendor/OrderController.php:114 accepts picking,packed,processing). vendor-web flow (orders.tsx:232-244) never sends picking/packed; relabels PREPARING as 'packing your order' and READY as 'packed your order' (:253-258,264-271); flow has no PICKING/PACKED/PROCESSING keys",
+    "notes": "Picking and packing are cosmetic relabels of PREPARING and READY. An order moved to PICKING or PACKED by an admin or another client shows no vendor actions. There is no item-level pick list and no substitution workflow (substitution_preference is never read)."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Order management: ready for pickup, order history",
+    "status": "done",
+    "evidence": "READY via orders.tsx flow -> OrderReady dispatch; history tabs orders.tsx:273",
+    "notes": "Works. ASAP grocery orders are dispatched on accept (Vendor/OrderController.php:186-196), so a partner can arrive before packing is finished."
+   },
+   {
+    "section": "4.2",
+    "requirement": "Earnings: order earnings, commission, settlement, earnings history",
+    "status": "partial",
+    "evidence": "Same EarningsController/earnings.tsx as 4.1",
+    "notes": "Same as restaurant: no per-order earnings. Commission, settlements and payouts are present."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin creates and manages dark stores",
+    "status": "missing",
+    "evidence": "grep -i 'dark.?store|darkstore' over backend/app, backend/database, backend/routes, vendor-web/src, admin-web/src: 0 hits; stores.store_type only supermarket|local|convenience|specialty (create_vendor_tables.php:100); admin store routes are list/show/toggle only (routes/api.php:369-371); admin-web/src/pages/stores.tsx:42-44 'Add store' Button has no onClick",
+    "notes": "There is no dark-store entity or flag, and the admin cannot create any store. Stores exist only as vendor-owned rows created at vendor approval."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin configures store information and assigns location",
+    "status": "missing",
+    "evidence": "No admin store update route (routes/api.php:369-371); CatalogController toggle limited to is_open,is_featured (:112)",
+    "notes": "The admin cannot edit a store's name, address, location or hours."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin manages dark store status",
+    "status": "partial",
+    "evidence": "Admin/CatalogController.php:112 toggleStore is_open; admin-web stores.tsx toggle",
+    "notes": "The admin can open or close any store. Nothing is specific to dark stores."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin manages dark store inventory and products",
+    "status": "missing",
+    "evidence": "Admin product routes only GET /admin/products and POST /admin/products/{id}/toggle (routes/api.php:372-373); no admin inventory endpoint or UI",
+    "notes": "The admin can only list products and toggle is_active. There is no product create/edit and no stock management."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin monitors dark store orders",
+    "status": "partial",
+    "evidence": "Generic admin Orders page (admin-web/src/pages/orders.tsx) lists food/grocery orders; status flow omits PICKING/PACKED/PROCESSING (orders.tsx:22-30)",
+    "notes": "Admins monitor grocery orders in general, with no filter by store type or dark store and no visibility of picking or packing."
+   },
+   {
+    "section": "4.2 (dark store box)",
+    "requirement": "Admin assigns/manages store staff; staff operate picking/packing in vendor app",
+    "status": "missing",
+    "evidence": "grep 'staff|store_staff' in backend app/migrations/seeders/routes: 0 hits; User::vendor() is hasOne (app/Models/User.php:127-129) so one login per vendor; seeded 'vendor_manager' role (RolePermissionSeeder.php) referenced nowhere in app/ or routes/",
+    "notes": "There is no staff model or staff-to-store assignment, and no multi-user vendor accounts. Only the vendor owner's single login can operate the panel."
+   },
+   {
+    "section": "RBAC table",
+    "requirement": "Dark Store Operator role (Vendor App, assigned dark store inventory and fulfilment)",
+    "status": "missing",
+    "evidence": "RolePermissionSeeder.php:15-29 roles: super_admin, admin, operations_admin, finance_admin, support_admin, marketing_admin, vendor, vendor_manager, delivery_partner, driver, customer, customer_support",
+    "notes": "No such role exists. The 'Restaurant' and 'Grocery Vendor' roles from the RBAC table are one `vendor` role split by vendor_type. The backend never enforces vendor approval: the role is attached at registration (VendorAuthController.php:75-77), and only the client-side RequireApproved guard in vendor-web blocks pending vendors."
+   },
+   {
+    "section": "7.2 (vendor row)",
+    "requirement": "Vendor notifications: order cancellation and order status updates",
+    "status": "missing",
+    "evidence": "useNotificationSound only chimes for unseen ids (vendor-web/src/hooks/useNotificationSound.ts); vendor channel unauthorized (AppServiceProvider.php:44-61 vs OrderTrackingBroadcaster.php:122); PushNotificationService has no callers",
+    "notes": "The vendor gets no alert for cancellations or status changes. The order list just refreshes every 15 s (orders.tsx:993)."
+   },
+   {
+    "section": "extra",
+    "requirement": "Grocery delivery slots management for vendors",
+    "status": "out-of-scope-extra",
+    "evidence": "routes/api.php:534-539; vendor-web/src/pages/delivery-slots.tsx; DeliverySlotService",
+    "notes": "Full slot CRUD, bulk creation and capacity, plus scheduled-order activation. The proposal never mentions slots."
+   },
+   {
+    "section": "extra",
+    "requirement": "Vendor-run coupons, vendor manual delivery-partner assignment, admin impersonation of vendors",
+    "status": "out-of-scope-extra",
+    "evidence": "routes/api.php:541-544 (vendor coupons), :530-531 (eligible/assign delivery partner), :551-552 + vendor-web/src/components/guards/impersonation-handoff.tsx",
+    "notes": "Significant built features that Section 4 does not list."
+   }
+  ],
+  "corrections": "1. The backend-orders \u00a710 entry \"4.1 Variants and addons: Missing\" is wrong for customisation. Vendors fully manage customisation through option groups, which cover single-select variants and multi-select priced add-ons, are validated and priced on the server, and are synced in Vendor/ProductController.php:134,173-207,287-316 and edited in vendor-web products.tsx:377. Only the legacy Addon and ProductVariant tables lack write endpoints.\n\n2. Both reports misplace the inventory-overwrite risk. backend-orders \u00a75 blames PUT /vendor/products/{id}/inventory, but vendor-web never calls it (repositories/vendor.ts:208 is unused), and that endpoint does not touch reserved_quantity. The live path is ProductController::update (:319-329), which vendor-web calls on every product save. It does updateOrCreate with 'reserved_quantity' => 0, wiping active reservations, so InventoryService::completeSale (:157-159) throws and delivery cannot complete. partner-vendor-web marked \"4.2 Stock quantity / inventory update: Working via the product form\" and missed this.\n\n3. partner-vendor-web marks \"4.1 Earnings: order-wise, commission, settlement, history\" as Working. There is no order-wise earnings endpoint or UI. EarningsController returns only aggregates, settlement rows with a settlement_items count, and payouts.\n\n4. partner-vendor-web marks \"4.1 Restaurant profile ... Working\". Contact information cannot be edited: updateProfile has no phone or email fields (VendorController.php:40-55), and profile.tsx:352,356 shows them read-only.\n\n5. partner-vendor-web marks \"4.1 Operating hours: Working for restaurants\". The hours are editable but never enforced: isOpenNow is used only in Restaurant.php:86, for display and ETA, and not in OrderService or CartController. backend-orders notes this correctly.\n\n6. The backend-orders \u00a77 wording \"Registration \u2026 creates a restaurant outlet\" is true only for restaurants. Grocery stores are created by ensureOutlet at admin approval (VendorManagementController.php:163).\n\n7. The OrderSoundWatcher code comment claims \"Realtime/Echo is wired only on the customer side\". That is false: no client in the repo has Echo or Pusher. The area reports state this correctly.\n\n8. Verified as accurate: no dark-store entity, staff role or admin store creation (the admin-web \"Add store\" button has no onClick); the open/closed toggle is admin-only; picking and packing are cosmetic relabels in vendor-web; firebase is missing from vendor-web/package.json, which breaks `tsc -b`; no vendor channel authorization; PushNotificationService has no callers."
+ },
+ {
+  "key": "S5 delivery-driver app",
+  "items": [
+   {
+    "section": "5 (intro)",
+    "requirement": "One Delivery/Driver mobile application serving two roles (Role A delivery partner, Role B ride driver) with role-based access",
+    "status": "divergent",
+    "evidence": "No Expo/RN/native project for partners: only app.json files are customer-app/ and customer-app-optimized/ (slug superbasket-customer). Partner side is a Vite web app: partner-web/package.json (react-dom, vite, no RN). Role switch: partner-web/src/store/authStore.ts:26-35,85-98; Shell.tsx:24,130-134. Backend role middleware: backend/routes/api.php:271 (role:driver), :296 (role:delivery_partner). PartnerAuthController.php:58 -> AuthService.php:178-186 refuses any existing phone/email.",
+    "notes": "The one-app, two-role idea exists as a desktop-style browser app with no PWA manifest, not as a mobile app. A user can switch roles only if they already hold both. Self-registration rejects a phone or email that already exists, so the second role can only be added by an admin role assignment. partner-web also does not build: src/lib/firebase.ts:1-2 imports firebase, which is not in package.json, and I confirmed the TS2307 errors with tsc on a scratch copy."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Partner registration",
+    "status": "partial",
+    "evidence": "partner-web/src/pages/register.tsx:67 -> repositories/auth.ts:31 -> POST /auth/partner/register (routes/api.php:69) -> PartnerAuthController.php:21-104 (creates user, role, wallets, DeliveryPartner with status pending)",
+    "notes": "Works end to end over the web. Gaps: the phone is never OTP-verified. Email is required (:26) because login is email-only. Aadhaar, PAN and bank numbers are stored in plaintext with no $hidden on DeliveryPartner or Driver, so they come back in profile responses and are persisted in localStorage under 'pt-auth' (authStore.ts:120-124). No documents are collected at sign-up."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Login",
+    "status": "partial",
+    "evidence": "partner-web/src/repositories/auth.ts:29-30 (POST /auth/login/email only); login.tsx; backend OTP routes exist at routes/api.php:61-62 but no partner-web caller",
+    "notes": "Login works with email and password only. There is no phone/OTP login in the partner client, though the backend supports one. Tokens never expire (sanctum expiration null, per the core report; not re-checked here)."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Profile and vehicle/basic information",
+    "status": "done",
+    "evidence": "partner-web/src/pages/profile.tsx:150-227 (partner vehicle form) -> PUT /delivery-partner/profile -> DeliveryPartnerController.php:48-77; bank details :118-144",
+    "notes": "Works on the web. updateProfile returns the raw model with KYC fields. Exceptions are returned with getMessage()."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Verification status / account status",
+    "status": "partial",
+    "evidence": "partner-web/src/components/guards/require-approved.tsx:5-12; pages/application-status.tsx:11-24,37-47,74-79; App.tsx:20-31 (RequireApproved wraps Shell, including /profile)",
+    "notes": "Status is displayed and gates access. Problems: (1) a pending applicant sees only ApplicationStatusPage and cannot reach /profile, the only place to upload documents. The page still says 'Our team is verifying your documents'. (2) 'Resubmit application' sends reapply({}) with no editable fields, so a rejected partner resubmits identical data. (3) Pending status is refreshed only on reload; there is no poll or refresh button."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Online/offline toggle and availability status",
+    "status": "partial",
+    "evidence": "partner-web/src/pages/dashboard.tsx:22-45 (updateLocation before toggleAvailability), :51 (disabled when is_busy); DeliveryPartnerController.php:146-175 (blocks pending/rejected/suspended); Tracking/PartnerLocationService.php:33-46 + config/tracking.php:42 (1.5 km jump, time-blind)",
+    "notes": "The toggle works for approved partners and triggers dispatchForArea. Going online first posts the current GPS. PartnerLocationService rejects any point more than 1.5 km from the last stored point, however much time has passed. A partner who moved more than 1.5 km while offline gets a 422 and can never go online through the UI. The approval gate is a blacklist, so admin-set statuses such as 'online' or 'on_delivery' also pass. A stale persisted is_busy=true can leave the toggle disabled after a job ends, because refreshProfile is only called from application-status.tsx:41."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Accepting delivery requests (eligibility / dispatch)",
+    "status": "done",
+    "evidence": "Services/Dispatch DeliveryPartnerEligibilityService (service_type, status blacklist, is_online, zone, location freshness; is_busy only when batching is off); OrderDispatchService sequential 45 s offers; DeliveryPartnerController.php:401-600 accept with row locks",
+    "notes": "Server-side dispatch is real. Two backend defects affect partners: accept skips OrderStateMachine and accepts PENDING/PREPARING orders (:453, :512-516), and requeue offers non-READY or unpaid orders. A partner has a single service_type, so they cannot serve both food and grocery."
+   },
+   {
+    "section": "5.1",
+    "requirement": "New delivery request alert",
+    "status": "partial",
+    "evidence": "partner-web/src/components/jobs/RequestQueue.tsx:176-189 (15 s refetchInterval + useNotificationSound); no echo/pusher/WebSocket in partner-web/src; PushNotificationService has zero callers; no /push-tokens route; lib/push.ts never imported",
+    "notes": "The only alert is an in-tab sound driven by 15 s polling, and it fires only while the browser tab is alive. Offers expire in 45 s. The backend's Reverb 'delivery.offer-created' event has no subscriber. There is no push notification."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Pickup location, customer/store information, distance and details, accept/reject",
+    "status": "done",
+    "evidence": "RequestQueue.tsx:237-310 (vendor, distance, earning, customer fee, expiry countdown, items, mini map, Accept/Decline); DeliveryPartnerController.php:234-300 incomingOrders, :602-635 rejectOrder (promotes next)",
+    "notes": "Works. Bugs: a failed decline still toasts 'Delivery declined' (RequestQueue.tsx:207-214). The full items, vendor and customer address go to every offered partner before anyone accepts."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Pickup: restaurant/store location and navigation",
+    "status": "partial",
+    "evidence": "ActiveJob.tsx:720-724 (origin=vendor); RouteMap.tsx:62-73 navigationUrl opens a Google Maps directions URL",
+    "notes": "The navigation launcher is an external Google Maps link. It works for the pickup leg, but there is no in-app turn-by-turn."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Pickup confirmation and order status",
+    "status": "partial",
+    "evidence": "ActiveJob.tsx:667-675 nextStep picked_up; DeliveryPartnerController.php:637-695 -> DeliveryService::markPickedUp",
+    "notes": "Pickup is a self-declared button press, with no pickup code or vendor handover check. Because accept bypasses the state machine, the partner can mark PICKED_UP from PARTNER_ASSIGNED before the restaurant has prepared or even accepted the order."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Delivery: customer location and customer info",
+    "status": "done",
+    "evidence": "ActiveJob.tsx:721 (destination = order.address), :744-750 (customer phone, tel: link)",
+    "notes": "Shows the address and a call link."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Delivery: navigation to customer",
+    "status": "partial",
+    "evidence": "RouteMap.tsx:67 `const target = validPoint(origin) ? origin : ...`; ActiveJob.tsx:720 always passes vendor as origin",
+    "notes": "Bug: for single-order deliveries the Navigate button targets the store for the whole job, even after pickup. Multi-stop grocery batches use tripNavigationUrl(stops[0]) (RouteMap.tsx:76-83, 279)."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Live location sharing",
+    "status": "partial",
+    "evidence": "components/live/LocationSync.tsx:7 (45 s), :16 (returns early if is_busy); lib/geo.ts:22 (maximumAge 30000); repositories/partner.ts:34-35 (lat/lng only); config/tracking.php:27 (freshness 30 s); jobs/BroadcastPartnerLocation.php (broadcast, no subscriber)",
+    "notes": "Foreground-only setInterval with getCurrentPosition every 45 s, so it stops when the tab is hidden or the phone is locked. After any reload during a job, the persisted is_busy=true stops location sync for the entire delivery. The 45 s interval is longer than the 30 s freshness window, so customers see 'stale' for part of every cycle. Heading, speed and accuracy are never sent. The server stores and broadcasts the position, but customers only poll."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Delivery status and delivery completion",
+    "status": "done",
+    "evidence": "ActiveJob.tsx:555-635 (proof upload, COD collect/settle, auto OTP at ARRIVED, verify, delivered); DeliveryPartnerController.php:640 (picked_up,out_for_delivery,arrived,delivered), :867-933 OTP; DeliveryService markDelivered gate",
+    "notes": "Works end to end on the web. Caveats: (1) the delivery OTP is never SMSed (DeliveryOtpService.php:18-24 'no SMS leg'), yet the UI tells the partner it was 'sent to their phone' (ActiveJob.tsx:863) and the controller comment says 'Generate and SMS'. (2) COD settlement debits the partner's own wallet for the full order total before delivery can complete (DeliveryService.php:400-416), so a partner with a \u20b90 wallet must top up first."
+   },
+   {
+    "section": "5.1",
+    "requirement": "Earnings: daily, delivery-wise, history, settlement information",
+    "status": "done",
+    "evidence": "DeliveryPartnerController.php:979-1058 (today/week/month/total + paginated per-delivery entries with breakdown + payout overview); partner-web/src/pages/earnings.tsx:75-240 (overview, transactions, payouts, withdrawals)",
+    "notes": "Real backend data. Payouts are processed manually by admin."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Driver registration and profile",
+    "status": "partial",
+    "evidence": "PartnerAuthController.php:21-104 (role=driver creates Driver with vehicle_type_id); partner-web/src/pages/profile.tsx:55-141; DriverController.php:36-79",
+    "notes": "Works on the web, with the same gaps as 5.1: no phone OTP, email/password login only, and KYC returned unhidden. A Driver row is created, but no Vehicle row is ever created anywhere in app/ or the seeders."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Driver verification",
+    "status": "partial",
+    "evidence": "DriverController.php:81-118 uploadDocuments writes VehicleDocument with vehicle_id = $driver->vehicles()->first()?->id; migration 2026_09_03_100003_create_order_tables.php:229 vehicle_id foreignId NOT NULL; no Vehicle::create anywhere; Admin/SettingsController.php:300-316 reads docs via vehicles; :320-322 status required",
+    "notes": "Driver document upload always fails: the vehicle_id is null and the column is NOT NULL, so the request errors with a 500 and leaves an orphaned file on the public disk. The admin rider review therefore never shows documents. Admin approval through status=approved works and sets is_verified. The admin 'Verify' button sends only is_verified and gets a 422. Pending drivers also cannot reach the profile/upload page (RequireApproved)."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Vehicle information",
+    "status": "done",
+    "evidence": "Driver columns vehicle_type_id/number/model/color edited via profile.tsx:55-141 -> DriverController.php:49-79",
+    "notes": "Stored as flat fields on drivers. The vehicles table and model are never populated."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Availability status",
+    "status": "partial",
+    "evidence": "DriverController.php:148-175 (blind toggle with status blacklist); DriverEligibilityService (is_online, !is_busy, is_verified, zone)",
+    "notes": "The toggle works. Going offline does not expire pending ride offers. /driver/location (:177-216) accepts pings while offline, has no throttle (routes/api.php:277) and no jump or interval checks."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Incoming ride request: pickup, destination, estimated ride information, accept/reject",
+    "status": "partial",
+    "evidence": "RequestQueue.tsx:69-168 (ride number, vehicle type, distance away, estimated fare, pickup/destination, map, km/min, payment method, Accept/Decline; 15 s polling); DriverController.php:218-238, 240-341, 343-372",
+    "notes": "The data and actions are present. Missing: no alert sound for rides (RideQueue never calls useNotificationSound), no expiry countdown, and polling only; the copy claims 'real time'. Backend bugs: the ride payload includes the customer OTP before acceptance, since Ride has no $hidden (Ride.php:86). Accept does not check is_busy or is_online, so a driver can hold two rides. Reject does not promote the next driver."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Navigate to pickup",
+    "status": "done",
+    "evidence": "ActiveJob.tsx:190 origin=rideOrigin(ride); RouteMap.tsx:62-73",
+    "notes": "An external Google Maps deep link."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Customer pickup (OTP verification)",
+    "status": "partial",
+    "evidence": "ActiveJob.tsx:118-127; DriverController.php:471-518 verifyCustomerOtp (no ride status check); OTP returned by incomingRequests/acceptRequest/activeTrip (:218-238, :337, :374-393)",
+    "notes": "The flow works, but the security value is nil. The driver already receives the OTP in API responses. verifyCustomerOtp has no status guard, so it can move DRIVER_ASSIGNED, or even a CANCELLED ride that still carries driver_id, straight to IN_PROGRESS."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Start trip",
+    "status": "done",
+    "evidence": "DriverController.php:506-511 (OTP verify sets IN_PROGRESS + trip_started_at)",
+    "notes": "Starting the trip happens through OTP verification. The 'in_progress' branch of updateTripStatus is effectively unreachable."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Live trip tracking",
+    "status": "partial",
+    "evidence": "LocationSync.tsx:7,16; DriverController.php:177-216 (stores lat/lng only, no broadcast); no ride/driver-location broadcast in backend/app",
+    "notes": "Same foreground 45 s polling as 5.1, and sync stops after a reload mid-trip (is_busy). Nothing broadcasts the driver's location; customers poll the ride every 5 s."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Navigate to destination",
+    "status": "missing",
+    "evidence": "RouteMap.tsx:67 picks origin whenever valid; ActiveJob.tsx:190-191 always passes pickup as origin",
+    "notes": "The Navigate button routes to the pickup point even when the ride is IN_PROGRESS, so there is no working way to navigate to the destination. The map preview does show the drop marker."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Complete trip",
+    "status": "partial",
+    "evidence": "DriverController.php:422-426 -> RideService::completeRide; Ride.php:217-226 (cash rides require cash_settled); RideService.php:672-680 (driver wallet must cover the full fare); ActiveJob.tsx:255-299 (AddMoney shortfall UI)",
+    "notes": "Works for online-paid rides. On a cash ride the driver must pre-fund the whole fare from their wallet, through Razorpay top-up, before the trip can be completed. A new driver with \u20b90 cannot finish their first cash ride without topping up. The UI does handle the shortfall."
+   },
+   {
+    "section": "5.2",
+    "requirement": "Earnings: ride-wise, daily, history, settlement information",
+    "status": "partial",
+    "evidence": "DriverController.php:520-551 (today/week/month/total sums only, no per-ride list); earnings.tsx:112-122 wallet transactions filter incl. 'ride'; withdrawals :575+",
+    "notes": "Daily totals, history and settlement/payouts are present. There is no dedicated ride-wise earnings list. Per-ride amounts appear only as wallet ledger credits."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Registration and OTP authentication",
+    "status": "partial",
+    "evidence": "partner-web/src/repositories/auth.ts:29-31 (email login, password register); PartnerAuthController.php:21-49 (no OTP); backend /auth/otp/* unused by partner-web",
+    "notes": "Registration is shared across both roles, but OTP authentication is not implemented in the partner client or in partner registration."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Document verification",
+    "status": "partial",
+    "evidence": "DeliveryPartnerController.php:79-116 and DriverController.php:81-118 (file|max:5120, any MIME, 'public' disk); App.tsx:20-31 RequireApproved blocks /profile for pending; SettingsController.php:300-316 (driver docs via vehicles), :376-386 (partner detail returns documents JSON column); admin-web review-modal.tsx:81,191-207 (relative /storage link); no per-document approve endpoint in routes/api.php",
+    "notes": "Mostly broken. Applicants cannot upload documents while pending, and driver uploads always fail with a 500. Partner uploads succeed, but only after approval, which reverses the order of the workflow. Files of any type go to the public disk and are world-readable (stored-XSS risk). There is no per-document approve or reject, so document status stays 'pending'. Admin document links are relative to the admin origin and break across origins."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Availability engine",
+    "status": "partial",
+    "evidence": "DeliveryPartnerEligibilityService / DriverEligibilityService (status blacklist, online, zone, freshness); toggles at DriverController.php:148-175, DeliveryPartnerController.php:146-175",
+    "notes": "Basic online/offline plus server eligibility. Defects: the time-blind 1.5 km jump check blocks partners from going online, going offline does not withdraw driver offers, and location endpoints ignore is_online. Proposal 7.3 says to stream location only while online or on a job; this is not enforced server-side."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Background location streaming",
+    "status": "missing",
+    "evidence": "partner-web is a browser app: LocationSync.tsx (setInterval + navigator.geolocation.getCurrentPosition), no watchPosition, no service-worker or native task; no expo-task-manager anywhere",
+    "notes": "It cannot run in the background as built, and it even stops during active jobs after a reload."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Job request handling",
+    "status": "done",
+    "evidence": "OrderDispatchService / RideDispatchService sequential offers with timeouts; DeliveryPartnerController.php:234-300,401-635; DriverController.php:218-372; RequestQueue.tsx",
+    "notes": "Implemented for both roles over HTTP polling. Offer expiry is lazy, enforced only on poll or the 1-minute cron. Correctness defects: state-machine bypass on partner accept, missing is_busy check on driver accept, and OTP leakage."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Navigation launcher",
+    "status": "partial",
+    "evidence": "RouteMap.tsx:62-83 (Google Maps dir URL), :279-280",
+    "notes": "Present as a shared component, but the target bug means it always navigates to the pickup or store on single jobs and rides, never to the customer or destination."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Earnings and settlement views (shared)",
+    "status": "done",
+    "evidence": "partner-web/src/pages/earnings.tsx:75-240 role-switched api; components/wallet/AddMoneyModal.tsx:23-24 role-aware",
+    "notes": "One component is reused for both roles. The driver backend lacks a per-ride list (see 5.2)."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Notifications (new request, pickup, delivery/trip updates)",
+    "status": "missing",
+    "evidence": "PushNotificationService referenced nowhere outside its own file; no /push-tokens route (only /auth/device at routes/api.php:142, unused); partner-web lib/push.ts never imported; firebase not in package.json; no Echo/pusher client; driver channel authorized (AppServiceProvider.php:61) but unconsumed",
+    "notes": "There are no push or in-app notifications for partners or drivers. The only signal is the in-tab sound for delivery offers; ride requests have none."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Support",
+    "status": "missing",
+    "evidence": "No support UI or reference in partner-web/src; backend /support-tickets is generic auth:sanctum (routes/api.php:247-251)",
+    "notes": "There is no partner or driver support entry point."
+   },
+   {
+    "section": "5.3",
+    "requirement": "Components built once and reused across both roles",
+    "status": "done",
+    "evidence": "partner-web single codebase: RequestQueue.tsx:64-67, dashboard.tsx:17-19, earnings.tsx:75-78, LocationSync.tsx:17 all branch on role",
+    "notes": "Reuse exists, but on the web rather than in a mobile app."
+   },
+   {
+    "section": "extra",
+    "requirement": "Grocery multi-stop batch trips for delivery partners",
+    "status": "out-of-scope-extra",
+    "evidence": "GroceryBatchService; DeliveryPartnerController.php:479-537; partner-web store/jobStore.ts:81-104; ActiveJob.tsx:475-479 multi-stop RouteMap",
+    "notes": "Significant extra: batched scheduled-grocery trips with route-fit checks. The proposal does not ask for this."
+   },
+   {
+    "section": "extra",
+    "requirement": "Partner/driver prepaid wallet with Razorpay top-up used for cash settlement",
+    "status": "out-of-scope-extra",
+    "evidence": "routes/api.php:290-291,317-318 wallet/topup + verify-topup; AddMoneyModal.tsx; DeliveryService.php:400-416; RideService.php:672-680",
+    "notes": "An extra cash-float model that the proposal does not describe. It forces pre-funding before COD or cash jobs can complete, which is a business blocker for new partners."
+   }
+  ],
+  "corrections": "1. admin-web report (\"Delivery partners: the backend detail loads only user, so partner documents never show up in review\") is WRONG. Admin/SettingsController.php:376-386 returns the whole DeliveryPartner model, and that model has no $hidden, so its `documents` JSON column is serialised. admin-web review-modal.tsx:81 reads detail.documents and renders them (:191-207), apart from the relative /storage link bug. It is DRIVER documents that never appear: driverDetail reads VehicleDocument through vehicles (:312-313), and no Vehicle row is ever created.\n2. partner-vendor-web report \u00a76 (\"5.3 Document verification: Upload works; approval is gated by admin\") and \u00a73.1 (\"Documents are uploaded later on the profile page\") are WRONG or incomplete:\n   (a) Driver uploads always fail. DriverController.php:104-105 writes vehicle_id=null into a NOT NULL foreign key (create_order_tables.php:229).\n   (b) Pending applicants cannot reach /profile at all. App.tsx:20-31 wraps the Shell, including /profile, in RequireApproved, so documents can only be uploaded after approval.\n   (c) \"Resubmit application\" sends reapply({}) with no editable data (application-status.tsx:37-47).\n3. partner-vendor-web report \u00a76 \"5.1 Online/offline toggle: Working; needs a location fix\" is understated. The toggle posts location first (dashboard.tsx:28-33), and PartnerLocationService.php:33-46 rejects any point more than 1.5 km from the last stored one regardless of elapsed time. A partner who moved more than 1.5 km while offline gets a 422 and cannot go online. The ride report mentions the jump check but not this consequence.\n4. backend-orders report \"Online/offline: Works; approval required (DeliveryPartnerController.php:155)\" is imprecise. The check is a blacklist of pending/rejected/suspended only (:157), and admin-settable statuses such as 'online', 'offline' and 'on_delivery' also pass. Its eligibility summary (\"not busy\") is also wrong for batching: is_busy gates eligibility only when batching is disallowed (DeliveryPartnerEligibilityService docblock and eligibleQuery).\n5. backend-ride report \u00a74 table (\"Registration, profile, documents, vehicle: Works\") is wrong for documents. /driver/documents cannot succeed (see 2a).\n6. partner-vendor-web report presents role switching as real \"one app, two roles\" behaviour. Self-registration cannot produce a dual-role account: PartnerAuthController.php:58 calls AuthService::assertCredentialsAvailable (AuthService.php:178-186), which rejects any existing phone or email. Dual roles need an admin role assignment, and reapply's profileFor() always resolves the Driver profile first (PartnerAuthController.php:181-185).\n7. A gap the reports missed or contradicted: the delivery OTP is never SMSed (DeliveryOtpService.php:18-24 says \"no SMS leg\"). Even so, the controller comment says \"Generate and SMS the customer delivery OTP\" (DeliveryPartnerController.php ~671), and partner-web tells the partner \"Ask the customer for the 6-digit OTP sent to their phone\" (ActiveJob.tsx:863).\n8. Confirmed rather than refuted, for the record: partner-web is missing the firebase dependency (tsc on a scratch copy reports TS2307 for firebase/app and firebase/messaging). Also confirmed: the is_busy location-sync stop, the Navigate-to-origin bug, no ride alert sound, the unthrottled /driver/location, the OTP leaked to drivers before acceptance, verifyCustomerOtp having no status guard, and cash settlement requiring a pre-funded wallet."
+ },
+ {
+  "key": "S6 admin panel",
+  "items": [
+   {
+    "section": "6 (intro)",
+    "requirement": "Admin panel delivered as a web app (one web-based admin panel)",
+    "status": "done",
+    "evidence": "admin-web/src/App.tsx:41-64 (25 routed pages, React/Vite); backend/routes/api.php:324 admin group",
+    "notes": "Real API-backed app with no mock path. Every admin route needs role:super_admin. Only categories and integrations check permissions (api.php:377-391, 457-464)."
+   },
+   {
+    "section": "6 (intro)",
+    "requirement": "Everything is visible, auditable and controllable from the admin panel (audit trail of admin actions)",
+    "status": "partial",
+    "evidence": "backend/routes/api.php:324-488 has no audit-log route; UserManagementController.php:72-105 (ban) writes no audit; VendorManagementController.php:95-166 writes no audit; OrderManagementController.php:396-440 status override writes order history only",
+    "notes": "There is no screen or API for reading audit logs. AuditService is used only by categories, fare rules, support, impersonation, integrations and withdrawals. Roles page (pages/roles.tsx) creates roles with no practical effect, because the whole group is super_admin only."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard counts: total customers",
+    "status": "partial",
+    "evidence": "DashboardController.php:25 total_users; dashboard.tsx:65 'Total Users'",
+    "notes": "Counts every user, including admins, vendors and drivers. There is no count of customers only."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard counts: restaurants, grocery stores",
+    "status": "partial",
+    "evidence": "DashboardController.php:30-31 returns total_restaurants/total_stores; dashboard.tsx:52-66 never renders them",
+    "notes": "The backend returns these counts but the UI ignores them."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard counts: dark stores",
+    "status": "missing",
+    "evidence": "grep -ri 'dark.?store' over backend/app, migrations, routes and admin-web/src finds nothing",
+    "notes": "No dark-store entity exists."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard counts: delivery partners, ride drivers",
+    "status": "partial",
+    "evidence": "DashboardController.php:34-35 returns total_drivers/total_delivery_partners; dashboard.tsx does not display them",
+    "notes": "Returned by the API but not shown."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard: food orders, grocery orders, rides (separately)",
+    "status": "missing",
+    "evidence": "DashboardController.php:24-45 counts only Order (no Ride model, no split by order_type)",
+    "notes": "No food/grocery split and no ride count or ride revenue. total_orders is used only as a chart denominator (dashboard.tsx:102)."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard: revenue and commission",
+    "status": "done",
+    "evidence": "DashboardController.php:39-42,47-55; dashboard.tsx:53-57",
+    "notes": "Shows gross order value and platform revenue from commissions, plus a 7-day series. The series runs about 3 queries per day in a PHP loop, and top vendors run one Commission query per vendor. Revenue filters only status != 'reversed', so partially reversed commissions count in full."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard: pending issues",
+    "status": "partial",
+    "evidence": "dashboard.tsx:58-63 pending_vendors only",
+    "notes": "Covers pending vendor approvals only. It does not count open support tickets or complaints, pending refunds, or pending driver and partner approvals."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Dashboard: operational statistics",
+    "status": "partial",
+    "evidence": "DashboardController.php:57-60 status distribution; dashboard.tsx:69-120",
+    "notes": "Has an order status distribution, recent orders and top vendors. The recent-order click goes to /orders?focus=id, which orders.tsx never reads, so it is a dead link."
+   },
+   {
+    "section": "6.1",
+    "requirement": "Live boards for in-progress orders and active rides",
+    "status": "missing",
+    "evidence": "No live/board route in admin-web/src/App.tsx; dashboard has no refetchInterval; OrderSoundWatcher only polls /admin/orders every 8s for a chime",
+    "notes": "No map, no active-ride board and no realtime. The 'Connected' dot in the shell is hardcoded."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Customer management: view, search/filter",
+    "status": "done",
+    "evidence": "UserManagementController.php:15-56; users.tsx:24-27",
+    "notes": "Search works by name, email or phone, with a status filter. The list includes non-customer users."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Customer management: view profiles, order and ride history",
+    "status": "missing",
+    "evidence": "GET /admin/users/{id} exists (UserManagementController.php:59-70) but usersApi.get has no UI caller; users.tsx has no detail view",
+    "notes": "The admin sees only orders_count and rides_count. The Orders page cannot filter by customer: OrderManagementController index has no user_id filter."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Customer management: manage account status",
+    "status": "partial",
+    "evidence": "users.tsx:29-31 sends {action:'ban'} without ban_reason; UserManagementController.php:76 'ban_reason' => required_if:action,ban",
+    "notes": "Activate works. Ban always fails with a 422, so customers cannot be banned from the UI."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Customer management: handle complaints and support requests",
+    "status": "partial",
+    "evidence": "pages/support-tickets.tsx:34,288,317,321; api.php support-tickets routes",
+    "notes": "Admins can list tickets, add internal notes, reply and refund. The UI cannot change a ticket's status (resolve or close), although the backend update supports it. Reconcile and attachment endpoints have no UI."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Restaurant management: add",
+    "status": "missing",
+    "evidence": "restaurants.tsx:41-43 'Add restaurant' Button has no onClick; CatalogController.php has no create method",
+    "notes": "The button does nothing. Restaurants are created only through vendor self-registration."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Restaurant management: edit / manage information",
+    "status": "missing",
+    "evidence": "CatalogController.php methods: restaurants, restaurantShow, toggleRestaurant only",
+    "notes": "No edit endpoint and no edit UI."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Restaurant management: approve/reject",
+    "status": "partial",
+    "evidence": "VendorManagementController.php:95-166; vendors.tsx:203,250",
+    "notes": "Approval works at vendor level (approve, reject, suspend, reactivate). Defects: the page header reads 'Delivery Partners' (vendors.tsx:105); the toast says 'rejectd'; KYC links use a relative /storage path (vendor-review-modal.tsx:214) that breaks across origins; a failed detail load shows a skeleton forever (vendor-review-modal.tsx:105); approval is not enforced on the vendor or customer APIs."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Restaurant management: manage status",
+    "status": "done",
+    "evidence": "CatalogController.php:53 toggleRestaurant; restaurants.tsx toggle",
+    "notes": "An admin-only is_open toggle. Operating hours are not enforced."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Restaurant management: view orders, monitor performance",
+    "status": "missing",
+    "evidence": "restaurants.tsx has no detail or orders view; ordersApi.list is never called with vendor_id",
+    "notes": "The backend supports vendor_id on /admin/orders, but the UI does not use it. There are no performance metrics apart from dashboard top vendors."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery store management: add store",
+    "status": "missing",
+    "evidence": "stores.tsx:41-43 'Add store' has no onClick; no create endpoint",
+    "notes": "Same dead button as for restaurants."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery store management: approve/reject, manage status, manage information",
+    "status": "partial",
+    "evidence": "VendorManagementController review; CatalogController.php:109 toggleStore",
+    "notes": "Approval works at vendor level and the open toggle works. There is no edit. Approving a grocery vendor writes commission_rate = (float) null = 0 (VendorManagementController.php:131), which silently sets grocery commission to 0%."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery store management: view products, monitor inventory",
+    "status": "partial",
+    "evidence": "CatalogController.php:132-165 products (vendor_id filter, no inventory eager-load); products.tsx:23 calls list with page/search only",
+    "notes": "There is one global product list with an active toggle. It has no store filter in the UI and no stock, quantity or low-stock view."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery store management: view orders",
+    "status": "partial",
+    "evidence": "orders.tsx:406 service filter (grocery)",
+    "notes": "Grocery orders can be filtered globally but not per store."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Dark store management (create, locations, status, products/inventory, orders, assign store staff)",
+    "status": "missing",
+    "evidence": "No model, migration, route or page; store_type is only supermarket|local|convenience|specialty (create_vendor_tables.php:100); no staff role",
+    "notes": "Not implemented at all."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Delivery partner management: add/manage partners",
+    "status": "missing",
+    "evidence": "No admin create route for delivery partners (api.php:470-472 list/show/update only)",
+    "notes": "Partners register themselves through partner-web."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Delivery partner management: verification, approve/reject",
+    "status": "partial",
+    "evidence": "SettingsController.php:376-386 deliveryPartnerDetail loads only user; review-modal.tsx:202 relative /storage links",
+    "notes": "Approve, reject and suspend work, but the admin cannot see partner documents during review because they are never loaded, so verification is blind."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Delivery partner management: manage availability and status",
+    "status": "divergent",
+    "evidence": "delivery-partners.tsx:243-250 dropdown sends status online/offline; SettingsController updateDeliveryPartner writes it into the approval `status` column, not is_online",
+    "notes": "The availability dropdown does not change availability (is_online is untouched). It overwrites the 'approved' approval status with 'online' or 'offline'."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Delivery partner management: delivery history, earnings, monitor deliveries",
+    "status": "missing",
+    "evidence": "No /admin/delivery-partners/{id}/orders or earnings route; payouts page only",
+    "notes": "The Dispatch logs page (read-only) and the orders list give only indirect visibility."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride driver management: manage drivers, verification, approval",
+    "status": "partial",
+    "evidence": "riders.tsx:228 sends only {is_verified:true}; SettingsController.php:322 status is required",
+    "notes": "Approve, reject and suspend work. The Verify button always fails with a 422. Driver documents are read through vehicles (SettingsController.php:313), and nothing ever creates a Vehicle, so documents are always empty."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride driver management: vehicle information",
+    "status": "partial",
+    "evidence": "Driver.php:15-19 flat vehicle_number/model/color; grep finds no Vehicle::create in app or seeders",
+    "notes": "Only the flat columns entered by the driver are visible. There is no vehicle management, and the vehicles relation is always empty."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride driver management: driver status, account management",
+    "status": "divergent",
+    "evidence": "riders.tsx:213-219 online/offline/on_trip select; SettingsController.php:319-352 writes `status`, while eligibility uses is_online (DriverEligibilityService.php:27-30)",
+    "notes": "The 'status' dropdown overwrites the approval status column and does not affect real availability."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride driver management: ride history, earnings",
+    "status": "missing",
+    "evidence": "No admin driver rides or earnings route",
+    "notes": "Rides can be searched by driver name in the unified orders list (OrderManagementController.php:72-75), but there is no per-driver view or earnings."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Food order management: view all, search/filter, details",
+    "status": "done",
+    "evidence": "OrderManagementController.php:30-97 index, :197 show; orders.tsx:301-556",
+    "notes": "Works, including a rich financial detail view. Scalability problem: the backend loads every order and every ride with ->get(), then paginates in PHP."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Food order management: monitor order and delivery status",
+    "status": "partial",
+    "evidence": "orders.tsx:22-30 flow lacks ACCEPTED; status filter built from Object.keys(flow) so DELIVERED/CANCELLED/ACCEPTED are not selectable",
+    "notes": "Status can be advanced and a partner manually assigned. An ACCEPTED order shows no admin actions, and there is no realtime (15s polling)."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Food order management: cancellations",
+    "status": "partial",
+    "evidence": "OrderManagementController.php:411-416 cancelOrder; orders.tsx flow includes 'cancelled'",
+    "notes": "Admins can cancel, but cannot filter the list to cancelled orders. Orders in PARTNER_ASSIGNED cannot be cancelled by anyone, admins included (state machine)."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Food order management: refunds",
+    "status": "partial",
+    "evidence": "orders.tsx:363-372 -> refundsApi.refundCancelledOrder -> POST /admin/orders/{id}/refund (admin.ts:419-420), route does not exist; real handler at api.php:188 in the customer auth:sanctum group",
+    "notes": "The admin Refund button returns 404. Refunds are possible only through support tickets. Separately, any logged-in user can call the misplaced route, and a wallet refund is credited to the caller. GET/approve/process /admin/refunds exist but have no UI."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Food order management: order history",
+    "status": "done",
+    "evidence": "orders.tsx list + pagination; backend from/to filters",
+    "notes": "The UI exposes no date-range filter."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery order management: view orders, delivery, history",
+    "status": "done",
+    "evidence": "orders.tsx service=grocery filter; same controller",
+    "notes": "Same limitations as food orders."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery order management: monitor store processing, picking/packing",
+    "status": "missing",
+    "evidence": "orders.tsx:22-30 flow has no PICKING/PACKED/PROCESSING; backend accepts them (OrderManagementController.php:399)",
+    "notes": "Orders in picking, packing or processing state get no actions and cannot be filtered. Vendor-web also never sends picking or packed."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Grocery order management: cancellations, refunds",
+    "status": "partial",
+    "evidence": "same refund 404; /admin/orders/{id}/adjust-items has no UI caller",
+    "notes": "Item-level grocery adjustment exists in the backend only."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride management: active and completed rides, status, driver and customer info",
+    "status": "partial",
+    "evidence": "OrderManagementController.php:62-81 rides merged into list; show() at :197 queries Order only; orders.tsx:314-316 fires ordersApi.get(rideId); keys use o.id (orders.tsx:457,460)",
+    "notes": "Rides appear read-only inside Orders. Expanding a ride fetches the order with the same numeric id, and order/ride ids collide in the row keys. There is no dedicated module and no active-rides board."
+   },
+   {
+    "section": "6.2",
+    "requirement": "Ride management: cancellations, ride-related issues",
+    "status": "missing",
+    "evidence": "No admin ride cancel or reassign route in api.php:324-488",
+    "notes": "Ride issues can be handled only through generic support tickets."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Restaurant commission configurable",
+    "status": "partial",
+    "evidence": "app_settings food_commission (ConfigurationSeeder.php:26); CommissionService.php:105-121; vendors.tsx:203 snapshots the global rate into vendor.commission_rate at approval; updateCommission (admin.ts:125) has no UI",
+    "notes": "Each restaurant gets a frozen per-vendor rate at approval. Later changes to the global food_commission do not reach approved restaurants, and their rate cannot be edited in the UI. CommissionRule has no admin API."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Grocery commission configurable",
+    "status": "partial",
+    "evidence": "VendorManagementController.php:131 sets commission_rate=(float)null=0 on grocery approve; CommissionService.php:107-110 prefers non-null vendor rate",
+    "notes": "The grocery_commission setting exists but is effectively dead: every grocery vendor approved through the UI gets a 0% override."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Delivery charges",
+    "status": "done",
+    "evidence": "ZoneDeliveryConfigController + zone-delivery-configurations.tsx; DeliveryFeeService.php:31-45",
+    "notes": "Configured per zone and module. The Settings page also shows food_delivery and grocery_delivery app_settings that are used only for bootstrap, and the DeliveryFeeRule toggle (SettingsController.php:270) has no effect."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Ride fare configuration",
+    "status": "partial",
+    "evidence": "FareRuleController CRUD + preview; fare-rules.tsx; RideService.php:53-59 picks first active rule per vehicle type ignoring zone; fare-rules.tsx:280 Commission field ignored (RideService.php:1019-1031)",
+    "notes": "CRUD works. Zone-specific rules are ignored, there is no surge, and the per-rule commission shown to admins does nothing."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Partner earnings",
+    "status": "partial",
+    "evidence": "ZoneDeliveryConfig partner_free_distance_earning, delivery_fee_paid_by_admin_per_km (zone-delivery-configurations.tsx:69-81)",
+    "notes": "Configured indirectly through zone delivery config. There is no dedicated partner-earnings or incentive screen, and the Incentive model is unused."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Platform commission",
+    "status": "done",
+    "evidence": "Settings page commission group (food/grocery/ride_commission); RideService.php:1019-1031",
+    "notes": "Editable through the generic settings editor. Saves happen one at a time with no transaction (settings.tsx:124-128). The grocery and restaurant override issues above apply."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Settlement information",
+    "status": "partial",
+    "evidence": "No /admin/settlements route; payouts.tsx + PayoutController (manual mark paid); per-order settlement in OrderManagementController financial detail",
+    "notes": "Admins can process payout requests by hand. There is no settlement-records list, and the backend settlement recompute is buggy (money report H2)."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Coupon configuration",
+    "status": "partial",
+    "evidence": "PromotionController storeCoupon/updateCoupon; coupons.tsx:106-110",
+    "notes": "Create, toggle and delete work. Edit is limited to code, name, value and expiry. The backend's targeting fields (vendor, category, zone, payment method, time windows) have no UI."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Offers",
+    "status": "partial",
+    "evidence": "No Offer model (app/Models); banners.tsx + coupons only",
+    "notes": "Offers exist only as coupons plus promotional banners. There is no offer entity."
+   },
+   {
+    "section": "6.3",
+    "requirement": "Taxes & charges",
+    "status": "partial",
+    "evidence": "TaxRule model has zero references; per-product tax_rate; zone gst_percent + packaging/handling fee settings",
+    "notes": "Delivery GST and packaging and handling charges are configurable. Product tax is a per-product, tax-inclusive field, and there is no admin tax-rule configuration."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Payment records across verticals",
+    "status": "missing",
+    "evidence": "No /admin/payments route in api.php:324-488; no payments page in admin-web/src/pages",
+    "notes": "Payments are visible only inside one order's expanded financial detail."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Transaction status",
+    "status": "partial",
+    "evidence": "orders.tsx:923-963 payment transactions in order detail",
+    "notes": "Shown per order only. There is no list or search."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Failed payments view",
+    "status": "missing",
+    "evidence": "No route or page",
+    "notes": "Not built."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Refund status",
+    "status": "partial",
+    "evidence": "GET /admin/refunds exists (api.php:337); refundsApi.list has no UI caller; refunds shown in order detail",
+    "notes": "The backend has a refunds queue, but the admin UI does not show it."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Settlement records",
+    "status": "partial",
+    "evidence": "payouts.tsx; no settlements route for admin",
+    "notes": "Only payout requests are visible. Payouts are manual, and RazorpayRouteProvider is never called."
+   },
+   {
+    "section": "6.4",
+    "requirement": "Supported methods (UPI, cards, etc. via gateway)",
+    "status": "done",
+    "evidence": "RazorpayProvider.php:43-134; Cashfree config only",
+    "notes": "UPI, cards and other methods work through Razorpay checkout. There is no admin view of payment methods."
+   },
+   {
+    "section": "10.3 (excluded)",
+    "requirement": "Web-based customer ordering portal",
+    "status": "out-of-scope-extra",
+    "evidence": "customer-web/ (about 31k LOC, does not build) and customer-web-optimized/ (about 30k LOC)",
+    "notes": "The proposal excludes it, yet it was built twice. Its duplicate is customer-web."
+   },
+   {
+    "section": "6 (extra)",
+    "requirement": "Admin-to-vendor impersonation, outbound webhooks admin, integrations hub, feature flags",
+    "status": "out-of-scope-extra",
+    "evidence": "api.php:362 impersonate; admin-web pages webhooks.tsx, integrations.tsx, feature-flags.tsx",
+    "notes": "Not requested in section 6. Feature flags are never read by any code. The webhooks routes are not admin-scoped (api.php:148-157)."
+   }
+  ],
+  "corrections": "1. admin-web report \u00a75 (6.1) says the dashboard \"has totals for users, vendors and orders\". Wrong. It renders only Total Users, Pending Vendors and Delivered, plus today's orders and value (dashboard.tsx:53-66). It shows no total-vendors card, and total_orders is used only as a chart denominator (dashboard.tsx:102).\n\n2. admin-web report (Riders and Delivery partners) says the admin \"can force a driver online/offline/on_trip... runtime presence set by hand\". Wrong in effect. The dropdown sends `status` (riders.tsx:217, delivery-partners.tsx:243-250), and SettingsController::updateDriver writes it into the approval `status` column (SettingsController.php:319-352). It does not change is_online, which is the field eligibility checks (DriverEligibilityService.php:27-30). So it neither forces presence nor takes anyone offline. It only overwrites an 'approved' status with 'online' or 'offline'.\n\n3. backend-money \u00a76 (6.3) says restaurant and grocery commission is \"configurable via app_settings keys and a per-vendor rate\". This understates the problem. On grocery approval, VendorManagementController.php:131 stores commission_rate=(float)null=0.0. CommissionService.php:107-110 prefers any non-null vendor rate, so every approved grocery vendor pays 0% and the grocery_commission setting is dead. Restaurants get the global food rate frozen into a per-vendor override at approval (vendors.tsx:203), and updateCommission has no UI. A later change to food_commission therefore never reaches approved restaurants. backend-orders noticed the 0 value but not that it defeats the global setting.\n\n4. admin-web report rates fare rules \"Full CRUD... wired\". It misses two problems flagged elsewhere. The \"Commission (%)\" field (fare-rules.tsx:280) is ignored, because ride commission comes only from app_settings ride_commission (RideService.php:1019-1031). The zone field has no effect either, because estimateFare takes the first active rule per vehicle type (RideService.php:53-59).\n\n5. admin-web report says ride rows \"detail view comes only from the list row\". Partly wrong. Expanding a ride still fires GET /admin/orders/{rideId} (orders.tsx:314-316), and OrderManagementController::show looks up only Order (:197). It therefore fetches an unrelated order, or gets a 404.\n\n6. Confirmed as stated:\n   - The Ban button returns 422 because ban_reason is missing (users.tsx:30-31 vs UserManagementController.php:76).\n   - The Verify button returns 422 (riders.tsx:228 vs SettingsController.php:322).\n   - The admin Refund button returns 404, and the misplaced customer-group route is at api.php:188.\n   - The Add restaurant and Add store buttons are dead.\n   - Dark stores are absent.\n   - Partner documents are not loaded (SettingsController.php:376-386).\n   - The DeliveryFeeRule toggle is cosmetic.\n   - TaxRule is unused.\n   - There is no admin payments, settlements or audit-log route.\n   - refundsApi.list, approve, process and reject plus updateCommission have no UI callers.\n   - The orders flow lacks ACCEPTED, PICKING, PACKED and PROCESSING, and orders.tsx never reads the dashboard's ?focus param."
+ },
+ {
+  "key": "S7-S8 platform",
+  "items": [
+   {
+    "section": "7.1",
+    "requirement": "Food recommendations based on previous orders, preferences, patterns, budget",
+    "status": "partial",
+    "evidence": "backend/app/Services/AiRecommendationService.php:14-34 (declared ': array' but returns Eloquent Collection -> TypeError, not caught by AiController.php:25 which catches only \\Exception); routes/api.php:257-261",
+    "notes": "Pure SQL category heuristic. GET /ai/recommendations/food always 500s. No budget/preference signals. Injected AiProviderInterface ($ai, line 12) is never used. No client calls /ai/recommendations."
+   },
+   {
+    "section": "7.1",
+    "requirement": "Grocery recommendations",
+    "status": "partial",
+    "evidence": "AiRecommendationService.php:36-54 (most-repeated product among last 50 grocery order lines)",
+    "notes": "Works as a count heuristic; no ML/LLM. Not consumed by customer app or web."
+   },
+   {
+    "section": "7.1",
+    "requirement": "Proactive suggestions (food, grocery, offer, ride) from user activity",
+    "status": "partial",
+    "evidence": "AiRecommendationService.php:75-113 (replenishment assumes 30-day cycle, uses lifetime qty -> inverted); DiscoveryController.php:74-83 ($recommended = $popular; offers = newest by id; recently_viewed = []), :109-123 (monthly_essentials with fabricated lastPurchased=product.updated_at, suggestedReorderDate=now+7)",
+    "notes": "Only a flawed grocery replenishment heuristic. 'Recommended' = first 8 open restaurants. No offer or ride suggestions. monthly_essentials is mapped in customer-app-optimized/src/shared/repositories/discovery.ts:86 but never rendered. No user-activity tracking exists."
+   },
+   {
+    "section": "7.1",
+    "requirement": "Future AI: AI assistant",
+    "status": "missing",
+    "evidence": "AiController.php:52-128",
+    "notes": "POST /ai/assistant returns canned templates per context; the user's message is ignored. No frontend calls it. Stub only."
+   },
+   {
+    "section": "7.1",
+    "requirement": "Future AI: smart search, AI cart recs, recipe-to-grocery, personalised ride suggestions, voice assistant",
+    "status": "missing",
+    "evidence": "grep over backend/app and app src; search is SQL LIKE via /discovery/search",
+    "notes": "None started. frequentlyBoughtTogether (AiRecommendationService.php:56-73) is unrouted and has the same array/Collection TypeError."
+   },
+   {
+    "section": "7.1",
+    "requirement": "LLM/AI provider integration",
+    "status": "missing",
+    "evidence": "app/Infrastructure/Providers/Ai/GeminiAiProvider.php exists; grep shows AiProviderInterface referenced only by providers, SuperAppServiceProvider, IntegrationManager and AiRecommendationService constructor (never invoked)",
+    "notes": "Gemini client is dead code. OpenAI maps silently to mock per area report. Feature flags ai_recommendations_enabled etc. are never read (only SettingsController.php:232-240 lists/toggles them)."
+   },
+   {
+    "section": "7.1",
+    "requirement": "Cross-vertical signals (grocery cycles inform food, ride patterns inform delivery timing)",
+    "status": "missing",
+    "evidence": "No activity/event tables; DiscoveryController.php:83 recentlyViewed = []",
+    "notes": "Not implemented."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: order placed",
+    "status": "missing",
+    "evidence": "OrderService broadcasts via Reverb + webhook; no Echo/pusher-js in any package.json; PushNotificationService has zero callers",
+    "notes": "Visible only via 5s polling while the screen is open. No push/SMS/email/inbox."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: order accepted",
+    "status": "missing",
+    "evidence": "Vendor/OrderController.php status update -> broadcast/webhook only",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: order prepared (ready)",
+    "status": "missing",
+    "evidence": "Vendor/OrderController.php:199-201 OrderReady event (dispatch only)",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: partner assigned",
+    "status": "missing",
+    "evidence": "DeliveryPartnerController accept -> partner-channel broadcast + webhook",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: out for delivery",
+    "status": "missing",
+    "evidence": "DeliveryService::broadcastOrder; no client subscriber",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: delivered",
+    "status": "missing",
+    "evidence": "DeliveryService::markDelivered; no push call",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: ride accepted",
+    "status": "missing",
+    "evidence": "grep 'broadcast|Realtime|WebhookNotifier' in DriverController.php returns nothing",
+    "notes": "No broadcast at all; customer polls GET /rides/{id} every 5s."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: driver arriving",
+    "status": "missing",
+    "evidence": "DriverController updateTripStatus - no emit",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Customer: ride completed",
+    "status": "missing",
+    "evidence": "RideService completeRide -> outbound webhook ride.completed only",
+    "notes": "Polling only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Vendor: new order",
+    "status": "partial",
+    "evidence": "vendor-web/src/components/live/OrderSoundWatcher.tsx:21 refetchInterval 8000; backend broadcasts to private-vendor.{id} (OrderTrackingBroadcaster.php:122) but no vendor channel is authorized (AppServiceProvider.php:42-66)",
+    "notes": "In-tab sound via polling; nothing when tab closed. No push."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Vendor: order cancellation",
+    "status": "missing",
+    "evidence": "OrderSoundWatcher alerts only new order ids",
+    "notes": "No alert of any kind."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Vendor: order status updates",
+    "status": "partial",
+    "evidence": "vendor-web orders list polls every 15s",
+    "notes": "Visible on open page only."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Delivery partner: new delivery request",
+    "status": "partial",
+    "evidence": "partner-web/src/components/jobs/RequestQueue.tsx:179 (15s poll), :189 useNotificationSound; OrderDispatchService.php:532 delivery.offer-created broadcast with no client",
+    "notes": "Foreground browser tab only; 45s offer can be missed. No push."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Delivery partner: pickup notification",
+    "status": "missing",
+    "evidence": "No emitter/consumer found",
+    "notes": ""
+   },
+   {
+    "section": "7.2",
+    "requirement": "Delivery partner: delivery notification",
+    "status": "missing",
+    "evidence": "No emitter/consumer found",
+    "notes": ""
+   },
+   {
+    "section": "7.2",
+    "requirement": "Ride driver: new ride request",
+    "status": "partial",
+    "evidence": "RequestQueue.tsx:77 (15s poll, no sound hook in RideQueue); RideDispatchService.php:420 driver.ride-offer-created broadcast unconsumed",
+    "notes": "Polling only, no sound, no expiry countdown."
+   },
+   {
+    "section": "7.2",
+    "requirement": "Ride driver: customer pickup notification",
+    "status": "missing",
+    "evidence": "Nothing emitted",
+    "notes": ""
+   },
+   {
+    "section": "7.2",
+    "requirement": "Ride driver: trip updates",
+    "status": "missing",
+    "evidence": "Nothing emitted",
+    "notes": ""
+   },
+   {
+    "section": "7.2",
+    "requirement": "Push notification infrastructure (FCM/APNs, token registration)",
+    "status": "missing",
+    "evidence": "FirebasePushProvider.php:40 legacy https://fcm.googleapis.com/fcm/send (shut down); PushTokenController not routed (routes/api.php has only /auth/device at :142); tests/Feature/PushTokensTest.php:27 posts to unrouted /api/v1/push-tokens; no expo-notifications in customer-app*/package.json; vendor-web/partner-web import firebase/app but firebase is not in package.json",
+    "notes": "Push is 0% functional end to end. Web apps' firebase.ts imports break tsc build."
+   },
+   {
+    "section": "7.2",
+    "requirement": "In-app notification inbox",
+    "status": "partial",
+    "evidence": "Notification::create only in FirebasePushProvider.php:62 and MockPushProvider.php:27 sendInApp, which nothing calls",
+    "notes": "Read APIs exist and are called by customer clients; table is never populated."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Address selection via maps",
+    "status": "done",
+    "evidence": "customer-app-optimized AddAddressFlow/AddAddressSheet with expo-location; backend /geocode proxy routes/api.php:102-106",
+    "notes": "Map picker defaults to Delhi; geocode proxy unthrottled (Google cost abuse); falls back to mock fixture addresses with no Google key."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Pickup and destination selection",
+    "status": "done",
+    "evidence": "rides-destination.tsx, ride-confirm-pickup.tsx (per area report); /geocode routes",
+    "notes": "Works via backend geocode proxy."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Restaurant/store location",
+    "status": "done",
+    "evidence": "vendor-web/src/components/location/OutletLocationPicker.tsx",
+    "notes": "Web only."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Driver/partner location capture",
+    "status": "partial",
+    "evidence": "partner-web/src/components/live/LocationSync.tsx:7 (45s interval), :16 (returns early when is_busy); DriverController.php:177-216 (no throttle, no jump check, no broadcast); PartnerLocationService.php:33-46 (1.5 km jump rejection regardless of elapsed time)",
+    "notes": "Browser foreground-only, 45s cadence, stops during active jobs after reload; partner can get permanently stuck by jump check."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Delivery tracking",
+    "status": "partial",
+    "evidence": "customer-app-optimized/src/shared/repositories/index.ts:355 GET /orders/{id}/tracking polled; routes/api.php:193",
+    "notes": "5s HTTP polling; no websocket client anywhere."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Ride tracking",
+    "status": "partial",
+    "evidence": "routes/api.php:211 /rides/{id}/tracking has no client caller; customers poll GET /rides/{id}; no ride channel authorized",
+    "notes": "Driver location saved but never streamed; show endpoint leaks driver KYC."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Navigation",
+    "status": "partial",
+    "evidence": "partner-web/src/components/jobs/RouteMap.tsx:62-73 navigationUrl prefers origin; ActiveJob passes pickup as origin",
+    "notes": "External Google Maps deep link; after pickup still routes to pickup/store (bug)."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Location streamed only while online or on active job",
+    "status": "partial",
+    "evidence": "DriverController.php:177-216 and DeliveryPartnerController updateLocation do not check is_online; LocationSync.tsx:16 gates on isOnline && !isBusy",
+    "notes": "Not enforced server-side; client logic inverted for active jobs."
+   },
+   {
+    "section": "7.3",
+    "requirement": "Server-side distance/ETA with consistent values",
+    "status": "partial",
+    "evidence": "RideService.php:900-929 (Google only if provider=google else haversine @30 km/h), :959 nearby ETA 30 km/h; config/tracking.php:66 25 km/h fallback",
+    "notes": "Server-side yes, consistent no. Straight-line fallback undercharges; final fare never uses actual route."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Centralised backend supporting three mobile apps + admin",
+    "status": "divergent",
+    "evidence": "Only Expo apps are customer-app and customer-app-optimized (same package id); vendor-web and partner-web are Vite web apps",
+    "notes": "Backend serves web vendor/partner panels instead of mobile apps."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Authentication",
+    "status": "partial",
+    "evidence": "AuthService.php:44-131 OTP (hashed, attempts, TTL); config/sanctum.php:53 expiration null; /auth/register has no phone OTP verification",
+    "notes": "Solid OTP/Google/reset; pre-account-hijack via unverified register; tokens never expire."
+   },
+   {
+    "section": "8.1",
+    "requirement": "User management",
+    "status": "partial",
+    "evidence": "Admin UserManagementController; admin-web users.tsx ban omits required ban_reason",
+    "notes": "Backend works; account deletion is soft ban only."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Role management",
+    "status": "partial",
+    "evidence": "routes/api.php:324 whole admin group role:super_admin; permission: middleware only on categories/integrations",
+    "notes": "Granular admin roles cannot access anything."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Restaurant management",
+    "status": "partial",
+    "evidence": "routes/api.php:366-368 admin list/show/toggle only; vendor profile/hours editable",
+    "notes": "Hours not enforced at order time; vendors cannot toggle open/closed; vendor approval not enforced on /vendor/*."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Store management",
+    "status": "partial",
+    "evidence": "routes/api.php:369-371",
+    "notes": "Same gaps; no dark-store type."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Product management",
+    "status": "done",
+    "evidence": "Vendor ProductController CRUD + option groups; admin toggle routes/api.php:372-373",
+    "notes": "Addons are unvalidated client JSON; variant id not checked against product (price tampering) per orders report."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Inventory",
+    "status": "partial",
+    "evidence": "CartController.php:61-135 checks only is_active/is_available, no quantity; InventoryService reserve at order time",
+    "notes": "Vendor inventory overwrite unlocked; no low-stock alerts; reservations never expire."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Order management",
+    "status": "partial",
+    "evidence": "OrderService::createOrder; OrderStateMachine",
+    "notes": "Real engine but reorder broken, closed/suspended outlets accept orders, online orders not payment-gated."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Delivery assignment",
+    "status": "partial",
+    "evidence": "OrderDispatchService; DeliveryPartnerController acceptOrder writes PARTNER_ASSIGNED directly",
+    "notes": "Dispatches non-READY/unpaid orders; PARTNER_ASSIGNED orders cannot be cancelled or reassigned."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Ride management",
+    "status": "partial",
+    "evidence": "RideService, RideDispatchService, DriverController",
+    "notes": "End to end over HTTP; OTP exposed to drivers; driver can revive cancelled ride; admin view read-only; no surge."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Driver management",
+    "status": "partial",
+    "evidence": "DriverController.php:100-108 VehicleDocument with vehicle_id from vehicles()->first(); no code creates Vehicle",
+    "notes": "Driver doc upload always fails; admin Verify button 422."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Payment processing",
+    "status": "partial",
+    "evidence": "RazorpayProvider real HTTP; PaymentService.php:46 property_exists ownership check always false; PaymentController.php:45-56 no ownership check",
+    "notes": "Any user can initiate payment on others' orders/rides; cancelled orders payable."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Commission calculation",
+    "status": "partial",
+    "evidence": "CommissionService.php:46-128",
+    "notes": "Works; max_amount cap underpays vendors; CommissionRule has no admin API."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Coupon management",
+    "status": "done",
+    "evidence": "routes/api.php:404-407 admin, vendor coupon routes",
+    "notes": "Usage not released on cancel; restricted coupons discount whole subtotal."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Notifications service",
+    "status": "missing",
+    "evidence": "PushNotificationService zero callers",
+    "notes": "See 7.2."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Location & tracking service",
+    "status": "partial",
+    "evidence": "OrderTrackingService, RideTrackingService, PartnerLocationService",
+    "notes": "See 7.3."
+   },
+   {
+    "section": "8.1",
+    "requirement": "AI services",
+    "status": "partial",
+    "evidence": "AiRecommendationService",
+    "notes": "Heuristics; KYC/Captcha/Face providers bound but never consumed."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Reporting",
+    "status": "partial",
+    "evidence": "Only /admin/dashboard (routes/api.php:326) and /vendor/dashboard (:495); DashboardController has no Ride references",
+    "notes": "No reports module, exports or date-range reports; ride revenue absent."
+   },
+   {
+    "section": "8.1",
+    "requirement": "Admin controls",
+    "status": "partial",
+    "evidence": "routes/api.php:324-488",
+    "notes": "Broad coverage; admin refund URL 404s, no ride cancel/reassign."
+   },
+   {
+    "section": "8.2",
+    "requirement": "DB maintains customers, restaurants, stores, products, menus, inventory, orders, deliveries, drivers, rides, payments, commissions, coupons, ratings, notifications, settlements",
+    "status": "done",
+    "evidence": "app/Models: Commission, Coupon, Review, Notification, Settlement etc.; migrations 2026_09_03_*",
+    "notes": "Notifications table exists but never written; Review used for rides with order_id=ride.id collision."
+   },
+   {
+    "section": "8.2",
+    "requirement": "Dark stores entity",
+    "status": "missing",
+    "evidence": "grep -ri dark over backend/app, migrations, routes: no hits; store_type enum supermarket|local|convenience|specialty (create_vendor_tables migration:100)",
+    "notes": ""
+   },
+   {
+    "section": "8.2",
+    "requirement": "AI-related user activity data",
+    "status": "missing",
+    "evidence": "No activity/views tables; DiscoveryController.php:83 recentlyViewed = []",
+    "notes": ""
+   },
+   {
+    "section": "8.2",
+    "requirement": "Financial records written once, corrected only via recorded adjustments",
+    "status": "partial",
+    "evidence": "create_journal_tables migration: idempotency_key nullable with no unique/index (only entry_number unique), journal_lines cascadeOnDelete; JournalService::reverse defined (:191) but never called; FinanceResetCommand.php:15 --force with no environment guard",
+    "notes": "Balanced double-entry journal exists, but not immutable; payments/refunds/settlements mutated in place; legacy one-sided ledger_entries still written."
+   },
+   {
+    "section": "8.2",
+    "requirement": "Every state change timestamped and attributed",
+    "status": "partial",
+    "evidence": "order_status_histories/ride_status_histories have changed_by, written from 11 files (OrderService, DeliveryService, DriverController, Vendor/OrderController, OrderManagementController...)",
+    "notes": "Order/ride status changes attributed; settlement edits, wallet status changes, most admin actions are not."
+   },
+   {
+    "section": "8.3",
+    "requirement": "RBAC across Customer, Restaurant, Grocery Vendor, Delivery Partner, Ride Driver, Admin",
+    "status": "partial",
+    "evidence": "routes/api.php:271,296,324,491 role middleware",
+    "notes": "Restaurant and Grocery share one vendor role; admin = super_admin only; vendor approval status not enforced."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Encrypted transport",
+    "status": "partial",
+    "evidence": "*/.env.production VITE_API_BASE_URL=http://localhost:8000/api/v1; config/cors.php:6-17 localhost-only origins",
+    "notes": "Deployment-dependent; nothing in repo configures TLS; CORS would block every production web origin."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Token-based auth with expiry handling",
+    "status": "partial",
+    "evidence": "config/sanctum.php:53 'expiration' => null",
+    "notes": "Bearer tokens never expire (impersonation tokens excepted); no refresh."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Server-side authorisation on every request",
+    "status": "partial",
+    "evidence": "routes/api.php:188 POST /orders/{id}/refund -> Admin RefundController in auth:sanctum group; RefundController.php:101 Order::findOrFail with no ownership/role check; RefundService.php:418 user_id => caller, :223 wallet credit to $locked->user; PaymentService.php:46; webhooks open to all users routes/api.php:148; User is the only model with $hidden",
+    "notes": "Critical broken access control: any user can refund any cancelled paid order into their own wallet; driver Aadhaar/bank and ride OTP leak via unhidden models."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Hashed credential storage",
+    "status": "done",
+    "evidence": "User.php:66 'password' => 'hashed'; AuthService.php:51 bcrypt OTP",
+    "notes": "Delivery and ride OTPs plaintext (by design)."
+   },
+   {
+    "section": "8.3",
+    "requirement": "No raw card data stored",
+    "status": "done",
+    "evidence": "grep card_number|cvv in app and migrations: none; Razorpay checkout",
+    "notes": ""
+   },
+   {
+    "section": "8.3",
+    "requirement": "Restricted access to verification documents",
+    "status": "missing",
+    "evidence": "DriverController.php:103 store('driver-documents','public'); same for partner documents",
+    "notes": "KYC docs on public disk, any MIME type; Aadhaar/bank numbers stored plaintext and returned to customers."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Audit logging of sensitive admin actions",
+    "status": "partial",
+    "evidence": "AuditService used only by FareRuleController, CategoryController (admin+vendor), ImpersonationService, WithdrawalService; AuditLog::create in SupportTicketController and IntegrationAuditor; no audit route in routes/api.php",
+    "notes": "Bans, role grants, wallet adjustments, refunds, vendor approval, status overrides, settings are not audited; no viewer."
+   },
+   {
+    "section": "8.3",
+    "requirement": "Secret handling (implied by security)",
+    "status": "missing",
+    "evidence": "git ls-files: backend/.env, backend/vooket (3).sql, 6 superapp_backup_*.sql tracked",
+    "notes": "APP_KEY committed alongside encrypted integration credentials in dumps; must rotate and purge history."
+   },
+   {
+    "section": "8.4",
+    "requirement": "Backend functional/API/auth/payment/order/grocery/ride testing",
+    "status": "partial",
+    "evidence": "backend/tests: 79 *Test.php files, 839 test methods; phpunit.xml sqlite+mock",
+    "notes": "Not runnable here (no vendor/). PushTokensTest will fail (unrouted endpoint). Tests use READY/paid fixtures and miss state-machine defects."
+   },
+   {
+    "section": "8.4",
+    "requirement": "UI testing",
+    "status": "missing",
+    "evidence": "0 *.test/*.spec files and no 'test' script in all 7 frontend package.json",
+    "notes": ""
+   },
+   {
+    "section": "8.4",
+    "requirement": "Role-based access testing",
+    "status": "missing",
+    "evidence": "No RBAC/impersonation/admin-role tests in tests/Feature",
+    "notes": "The customer refund route bug would have been caught."
+   },
+   {
+    "section": "8.4",
+    "requirement": "Notification testing",
+    "status": "missing",
+    "evidence": "Only webhook tests; PushTokensTest targets unrouted endpoint",
+    "notes": ""
+   },
+   {
+    "section": "8.4",
+    "requirement": "Location/tracking testing",
+    "status": "partial",
+    "evidence": "tests/Feature/OrderLiveTrackingTest.php",
+    "notes": "Backend only."
+   },
+   {
+    "section": "8.4",
+    "requirement": "Regression testing / CI",
+    "status": "missing",
+    "evidence": "No .github or other CI config",
+    "notes": "customer-web committed in a non-building state."
+   },
+   {
+    "section": "8.4",
+    "requirement": "Cross-application consistency (same order simultaneously on all apps)",
+    "status": "missing",
+    "evidence": "No E2E tests; all clients poll at different intervals (5s/8s/15s)",
+    "notes": ""
+   },
+   {
+    "section": "8.4",
+    "requirement": "Basic performance validation",
+    "status": "partial",
+    "evidence": "audit-reports/* cover only optimized customer apps",
+    "notes": "Covers the excluded web portal; not backend load."
+   },
+   {
+    "section": "8.5",
+    "requirement": "Production configuration",
+    "status": "missing",
+    "evidence": "backend/.env APP_DEBUG set; config/cors.php localhost; */.env.production localhost",
+    "notes": ""
+   },
+   {
+    "section": "8.5",
+    "requirement": "Backend deployment",
+    "status": "missing",
+    "evidence": "No Dockerfile, docker-compose, nginx, Procfile, supervisor or runbook found",
+    "notes": "A deployed host (vooketapi.expertshub.in in customer-app-optimized/eas.json preview) exists but is not reproducible from repo; queue worker, Reverb and scheduler cron unprovisioned."
+   },
+   {
+    "section": "8.5",
+    "requirement": "Database setup",
+    "status": "partial",
+    "evidence": "migrations + seeders; DatabaseSeeder runs Jaipur/demo seeders; RolePermissionSeeder admin@superapp.com/password",
+    "notes": "Seeds demo creds; DB stores absolute localhost image URLs."
+   },
+   {
+    "section": "8.5",
+    "requirement": "Application build generation",
+    "status": "partial",
+    "evidence": "customer-app-optimized/eas.json (production profile has no env); vendor-web/partner-web import firebase without dependency",
+    "notes": "Only customer mobile app buildable via EAS; vendor/partner web builds fail tsc."
+   },
+   {
+    "section": "8.5",
+    "requirement": "Environment configuration",
+    "status": "partial",
+    "evidence": ".env.example duplicated/conflicting keys; BROADCAST_CONNECTION=redis with no redis broadcaster",
+    "notes": ""
+   },
+   {
+    "section": "8.5",
+    "requirement": "Store submission support",
+    "status": "partial",
+    "evidence": "customer-app*/eas.json submit.production {}; both customer apps share package com.superbasket.customer",
+    "notes": "Only customer app is submittable; vendor and driver mobile apps don't exist. No account deletion (App Store blocker)."
+   },
+   {
+    "section": "10.2",
+    "requirement": "Excluded verticals (pharmacy, parcel, car rental, laundry, hotel, events, home services) not built",
+    "status": "done",
+    "evidence": "grep over backend/app, routes, migrations and app src: no pharmacy/rental/event/home-service code; parcel only as 'coming soon' toast rows (customer-app-optimized RidesProfile.tsx:107) and admin_fee_per_parcel pricing field (grocery parcels)",
+    "notes": "Exclusion respected; no wasted effort here."
+   },
+   {
+    "section": "10.3",
+    "requirement": "Web-based customer ordering portal (excluded)",
+    "status": "out-of-scope-extra",
+    "evidence": "customer-web/ (~29.8k lines TS/TSX) and customer-web-optimized/ (~29.2k lines), plus docs/refactor/* and audit-reports/* devoted to them; ResetPasswordNotification links to web origin",
+    "notes": "Built twice; customer-web no longer builds. Significant effort on an excluded deliverable."
+   },
+   {
+    "section": "10.3",
+    "requirement": "Automated bank payout execution (excluded)",
+    "status": "out-of-scope-extra",
+    "evidence": "RazorpayRouteProvider::createPayout bound via SuperAppServiceProvider.php:42 but SettlementProviderInterface never consumed",
+    "notes": "Minor dead code; payouts are manual (consistent with exclusion)."
+   },
+   {
+    "section": "10.3",
+    "requirement": "Multi-language / multi-currency (excluded)",
+    "status": "done",
+    "evidence": "No i18next/react-intl/expo-localization in any package.json; +91 and INR hardcoded",
+    "notes": "Exclusion respected."
+   },
+   {
+    "section": "10.3",
+    "requirement": "ERP/POS/accounting integration (excluded)",
+    "status": "done",
+    "evidence": "No ERP/POS code",
+    "notes": "However a general outbound webhook subscription system (routes/api.php:148-157) open to all users was built; not requested and creates SSRF risk."
+   },
+   {
+    "section": "10.3",
+    "requirement": "Catalogue data entry / content (excluded)",
+    "status": "out-of-scope-extra",
+    "evidence": "scripts/seed-storage-images.php (TheMealDB, Wikipedia, Picsum images); storage-manifest.json; Jaipur seeders",
+    "notes": "Scraped third-party images carry licensing risk and must not ship as real content."
+   },
+   {
+    "section": "Deliverables",
+    "requirement": "Vendor/Store mobile app and Delivery/Driver mobile app",
+    "status": "divergent",
+    "evidence": "vendor-web/, partner-web/ are React/Vite web apps; no PWA manifest; only Expo apps are customer apps",
+    "notes": "Blocks background GPS, reliable alerts and store distribution required by 5.3/7.2/7.3/8.5."
+   }
+  ],
+  "corrections": "1. backend-ride-realtime (\u00a76.16) says backend/.env holds \"real values for ... MAIL_PASSWORD and AWS keys\". Wrong: in backend/.env, MAIL_PASSWORD, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are empty or null (checked without printing values). backend-ai-notify (\u00a76.1) makes the same mistake about REDIS_PASSWORD and MAIL_PASSWORD. Both keys exist but are empty. The populated secrets are APP_KEY, REVERB_APP_SECRET and DB_PASSWORD, whose length is 4 (probably \"root\"). The more serious exposure is the committed SQL dumps containing encrypted integration credentials.\n2. customer-mobile \u00a75 (3.3 \"Live availability ... stock is checked by the server on add\") is wrong. CartController.php:61-135 checks only the is_active and is_available flags, with no quantity check. Stock is checked only at order creation (InventoryService::reserveForOrder), as backend-orders states correctly.\n3. customer-mobile \u00a73 says \"Buy again\" and \"Recently viewed\" come from order or view history. Recently viewed is always an empty array: DiscoveryController.php:83 sets $recentlyViewed = [], and no view tracking exists. The app renders a rail that can never fill.\n4. backend-ai-notify \u00a73.3 says /ai/grocery/monthly is reachable only through repository methods with no UI consumer. That is true, but it leaves out that /discovery/home calls the same heuristic itself (DiscoveryController.php:109, getMonthlySuggestions) and returns monthly_essentials. customer-app-optimized maps that field (discovery.ts:86) but never renders it.\n5. backend-core \u00a78.1 and admin-web \u00a73 say \"amount is never validated\" or \"no ownership/role check\". The missing ownership/role check is correct. The controller also doesn't validate amount, but RefundService.php:410-413 limits it to more than 0 and no more than the order total. The more important detail, which backend-money has right, is that the refund row's user_id is the caller (RefundService.php:418) and a wallet refund credits $locked->user (:223). The money therefore goes to the caller's wallet.\n6. backend-core \u00a712 says \"80 files with 839 test methods\". There are 79 *Test.php files plus TestCase.php. The 839 methods count is confirmed. customer-web-docs (79 files) is correct.\n7. backend-ai-notify \u00a71.1 calls the token registration endpoint \"not routed\". This holds for PushTokenController, but POST /auth/device is routed (routes/api.php:142) and writes user_devices, which nothing reads. That nuance is stated later in the same report, so this is not a factual error.\n8. Every other claim I spot-checked was confirmed:\n   - AiRecommendationService returns a Collection where the return type is array, causing a TypeError.\n   - PushNotificationService has zero callers.\n   - No laravel-echo, pusher-js or expo-notifications in any package.json.\n   - The vendor channel is unauthorized.\n   - Sanctum expiration is null.\n   - CORS is hardcoded to localhost.\n   - KYC documents are stored on the public disk.\n   - No model except User defines $hidden.\n   - The property_exists ownership check is always false.\n   - The journal idempotency_key is not unique.\n   - finance:reset has no environment guard.\n   - There is no CI, no Dockerfile and no frontend tests.\n   - All .env.production files point to localhost.\n   - firebase is missing from vendor-web/partner-web package.json while lib/firebase.ts imports it.\n   - Driver document upload depends on a Vehicle that nothing ever creates.\n   - LocationSync stops on is_busy.\n   - ETA speeds are inconsistent (30 vs 25 km/h)."
+ }
+]
