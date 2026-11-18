@@ -12,6 +12,7 @@ use App\Http\Requests\API\ResetPasswordRequest;
 use App\Services\AuthService;
 use App\Services\Integration\IntegrationManager;
 use App\Services\PasswordResetService;
+use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -29,7 +30,7 @@ class AuthController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'phone' => 'required|digits_between:7,15',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
             'purpose' => 'sometimes|in:login,verify,password_reset,transaction',
             'role' => 'sometimes|nullable|in:'.implode(',', array_keys(AuthService::OTP_LOGIN_ROLES)),
         ]);
@@ -57,7 +58,7 @@ class AuthController extends BaseController
             'phone' => 'required|digits_between:7,15',
             'otp' => 'required|digits:6',
             'token' => 'required|string',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
             'role' => 'sometimes|nullable|in:'.implode(',', array_keys(AuthService::OTP_LOGIN_ROLES)),
         ]);
 
@@ -89,7 +90,7 @@ class AuthController extends BaseController
             'phone' => 'required|digits_between:7,15',
             'email' => 'sometimes|nullable|email|max:255',
             'password' => 'required|string|min:8|confirmed',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
             'referral_code' => 'sometimes|string|max:20',
             'device_token' => 'sometimes|string',
             'device_type' => 'sometimes|string|in:android,ios,web',
@@ -129,7 +130,7 @@ class AuthController extends BaseController
         $validator = Validator::make($request->all(), [
             'phone' => 'required|digits_between:7,15',
             'password' => 'required|string|min:6',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
         ]);
 
         if ($validator->fails()) {

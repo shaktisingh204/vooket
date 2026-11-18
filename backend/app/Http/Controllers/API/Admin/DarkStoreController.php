@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\AuditService;
 use App\Services\WalletService;
+use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -163,7 +164,7 @@ class DarkStoreController extends BaseController
             $vendor->update($vendorAttributes);
 
             $store = $vendor->stores()->first() ?? $vendor->ensureOutlet();
-            $storeAttributes = $this->storeAttributes($data);
+            $storeAttributes = $this->storeAttributes($data, $store);
             if (isset($data['name'])) {
                 $storeAttributes['name'] = $data['name'];
             }
@@ -361,14 +362,23 @@ class DarkStoreController extends BaseController
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function storeAttributes(array $data): array
+    private function storeAttributes(array $data, ?Store $store = null): array
     {
         $attributes = [];
 
-        foreach (['address', 'latitude', 'longitude', 'phone', 'opens_at', 'closes_at', 'min_order_amount', 'delivery_fee'] as $field) {
+        foreach (['address', 'latitude', 'longitude', 'phone', 'min_order_amount', 'delivery_fee'] as $field) {
             if (array_key_exists($field, $data)) {
                 $attributes[$field] = $data[$field];
             }
+        }
+
+        $window = array_intersect_key($data, array_flip(['opens_at', 'closes_at']));
+        if (array_key_exists('hours', $data)) {
+            $attributes += $window;
+        } else {
+            // Without new weekly hours, a changed single window must reach the
+            // saved weekly schedule, which is what ordering actually uses.
+            $attributes += WeeklyOperatingHours::legacyWindowUpdate($store, $window);
         }
 
         if (array_key_exists('is_open', $data)) {

@@ -382,6 +382,11 @@ function FoodPaymentBar({
 
   const placeOrder = useMutation({
     mutationFn: async () => {
+      // A wallet order must be fully covered (the server rejects a short
+      // balance); say so before placing instead of after.
+      if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
+        throw new Error('Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.');
+      }
       const order = await repositories.orders
         .createOrder({
           order_type: 'food',
@@ -1000,6 +1005,11 @@ function GroceryCartPage() {
     mutationFn: async () => {
       if (!cart) throw new Error('Cart is empty');
       if (deliveryMode === 'scheduled' && !selectedSlot) throw new Error('Choose a delivery slot');
+      // A wallet order must be fully covered (the server rejects a short
+      // balance); say so before placing instead of after.
+      if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
+        throw new Error('Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.');
+      }
       // Covers both instant and delivery-slot (scheduled) placement.
       const order = await repositories.orders
         .createOrder({

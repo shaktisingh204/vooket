@@ -13,6 +13,7 @@ class OtpCode extends Model
     protected $fillable = [
         'order_id',
         'phone',
+        'destination',
         'email',
         'otp',
         'purpose',

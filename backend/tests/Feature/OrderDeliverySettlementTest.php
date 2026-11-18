@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\OrderRuleException;
 use App\Models\Address;
 use App\Models\AppSetting;
 use App\Models\Cart;
@@ -148,11 +149,26 @@ class OrderDeliverySettlementTest extends TestCase
         $this->assertSame('NONE', $order->fresh()->delivered_via);
     }
 
-    public function test_delivered_via_is_delivery_fee_only_when_only_fee_remains(): void
+    /**
+     * A wallet order is prepaid: a balance that leaves even the delivery fee
+     * uncovered is rejected at checkout instead of producing an order the
+     * vendor never sees (no remainder is collected at the door any more).
+     */
+    public function test_wallet_checkout_leaving_the_delivery_fee_uncovered_is_rejected(): void
     {
-        [$order] = $this->makeDeliveredOrder(walletBalance: 420);
+        $user = $this->makeCustomer('9100000301');
+        $this->makeCartWithProduct($user);
+        app(WalletService::class)->credit($user, 'customer', 420, 'CREDIT', null, null, 'Test credit');
 
-        $this->assertSame('DELIVERY_FEE_ONLY', $order->fresh()->delivered_via);
+        try {
+            $this->checkout($user, 'wallet');
+            $this->fail('A wallet checkout the balance cannot cover must be rejected.');
+        } catch (OrderRuleException $e) {
+            $this->assertSame('insufficient_wallet_balance', $e->reason);
+        }
+
+        $this->assertSame(0, Order::count());
+        $this->assertEquals(420, app(WalletService::class)->getAvailableBalance($user, 'customer')->major());
     }
 
     public function test_free_delivery_food_order_pays_the_free_distance_guarantee_with_no_base(): void

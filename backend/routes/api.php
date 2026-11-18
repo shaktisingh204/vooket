@@ -31,6 +31,7 @@ use App\Http\Controllers\API\AiController;
 use App\Http\Controllers\API\AppConfigController;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\CartController;
+use App\Http\Controllers\API\CmsPageController;
 use App\Http\Controllers\API\CouponController;
 use App\Http\Controllers\API\DeliveryPartnerController;
 use App\Http\Controllers\API\DiscoveryController;
@@ -105,7 +106,7 @@ Route::prefix('v1')->group(function () {
 
     Route::prefix('discovery')->group(function () {
         Route::get('/home', [DiscoveryController::class, 'home']);
-        Route::get('/search', [DiscoveryController::class, 'search']);
+        Route::get('/search', [DiscoveryController::class, 'search'])->middleware('throttle:search');
         Route::get('/categories', [DiscoveryController::class, 'categories']);
         Route::get('/featured', [DiscoveryController::class, 'featured']);
     });
@@ -153,6 +154,7 @@ Route::prefix('v1')->group(function () {
     // Public client bootstrap config (safe values only, no secrets)
     Route::get('/app-config', [AppConfigController::class, 'show']);
     Route::get('/config/maps', [AppConfigController::class, 'maps']);
+    Route::get('/cms/{slug}', [CmsPageController::class, 'show'])->where('slug', '[a-z0-9-]+');
 
     // Public zone serviceability (drives the address map picker gating)
     Route::get('/serviceability', [ServiceabilityController::class, 'check']);
@@ -531,6 +533,10 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::get('/vehicle-types', [SettingsController::class, 'vehicleTypes']);
+
+        // CMS / legal pages
+        Route::get('/cms-pages', [CmsPageController::class, 'index']);
+        Route::put('/cms-pages/{slug}', [CmsPageController::class, 'upsert'])->where('slug', '[a-z0-9-]+');
 
         // Tax rules
         Route::get('/tax-rules', [TaxRuleController::class, 'index']);

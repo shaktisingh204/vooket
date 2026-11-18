@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -390,6 +391,12 @@ export function DarkStoresPage() {
                     <TCell className="text-right">{s.active_orders_count ?? 0}</TCell>
                     <TCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to={`/orders?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`}>Orders</Link>
+                        </Button>
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to={`/products?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`}>Products</Link>
+                        </Button>
                         <Button size="sm" variant="outline" onClick={() => setStaffFor(s)}>
                           <Users className="h-3.5 w-3.5" /> Staff
                         </Button>

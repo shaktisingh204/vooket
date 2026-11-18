@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class ProductController extends BaseController
 {
@@ -128,8 +129,11 @@ class ProductController extends BaseController
             'min_order_qty' => 'sometimes|integer|min:1',
             'max_order_qty' => 'sometimes|integer|min:1',
             'preparation_time_min' => 'sometimes|integer|min:1',
-            'restaurant_id' => 'sometimes|nullable|exists:restaurants,id',
-            'store_id' => 'sometimes|nullable|exists:stores,id',
+            // An outlet must belong to this vendor: otherwise the product would
+            // be listed in another vendor's catalogue while orders and payouts
+            // still go to this vendor.
+            'restaurant_id' => ['sometimes', 'nullable', 'integer', Rule::exists('restaurants', 'id')->where('vendor_id', $vendor->id)],
+            'store_id' => ['sometimes', 'nullable', 'integer', Rule::exists('stores', 'id')->where('vendor_id', $vendor->id)],
             'track_inventory' => 'sometimes|boolean',
             'quantity' => 'sometimes|integer|min:0',
             'low_stock_threshold' => 'sometimes|integer|min:0',
@@ -379,9 +383,23 @@ class ProductController extends BaseController
             return $this->error('Product not found', null, 404);
         }
 
-        // Flip the vendor's own switch; stock-driven availability is
-        // re-applied on top of it by the Product saving hook.
-        $product->update(['manual_available' => ! $product->manual_available]);
+        $validator = Validator::make($request->all(), [
+            'available' => 'sometimes|boolean',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        // Set (or, for older clients, flip) the vendor's own switch; stock-
+        // driven availability is re-applied on top of it by the Product
+        // saving hook. An explicit target keeps a double tap or a stale
+        // screen from inverting the vendor's intent.
+        $manualAvailable = $request->has('available')
+            ? $request->boolean('available')
+            : ! $product->manual_available;
+
+        $product->update(['manual_available' => $manualAvailable]);
 
         return $this->success($product->fresh(), 'Product availability updated');
     }

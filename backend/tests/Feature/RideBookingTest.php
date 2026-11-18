@@ -210,6 +210,46 @@ class RideBookingTest extends TestCase
             ->assertJsonPath('data.0.distance_source', 'routed');
     }
 
+    public function test_estimate_across_vehicle_types_and_booking_make_one_distance_matrix_call(): void
+    {
+        $this->enableGoogle();
+        $vt = $this->vehicleTypeWithFare();
+
+        foreach (range(1, 2) as $i) {
+            $other = VehicleType::factory()->create(['code' => 'cab_extra_'.$i, 'is_active' => true]);
+            FareRule::factory()->create(['vehicle_type_id' => $other->id, 'is_active' => true]);
+        }
+
+        $this->driverNear($vt, 26.9150, 75.7900);
+
+        Http::fake([
+            'maps.googleapis.com/maps/api/distancematrix/*' => Http::response([
+                'status' => 'OK',
+                'rows' => [[
+                    'elements' => [[
+                        'status' => 'OK',
+                        'distance' => ['value' => 7200],
+                        'duration' => ['value' => 1080],
+                    ]],
+                ]],
+            ]),
+            '*' => Http::response([], 200),
+        ]);
+
+        $body = [
+            'pickup_latitude' => self::PICKUP['lat'],
+            'pickup_longitude' => self::PICKUP['lng'],
+            'destination_latitude' => self::DESTINATION['lat'],
+            'destination_longitude' => self::DESTINATION['lng'],
+        ];
+
+        $estimates = $this->postJson('/api/v1/rides/estimate', $body)->assertOk()->json('data');
+        $this->assertCount(3, $estimates);
+        $this->postJson('/api/v1/rides', $body + ['vehicle_type_id' => $vt->id], $this->headers($this->customer()))->assertCreated();
+
+        Http::assertSentCount(1);
+    }
+
     public function test_nearby_drivers_returns_eligible_drivers_within_radius(): void
     {
         $customer = $this->customer();
@@ -797,10 +837,10 @@ CONTENT=%s
         $this->assertSame(1, WalletTransaction::where('user_id', $user->id)->where('idempotency_key', "ride:{$rideId}")->count());
     }
 
-    public function test_wallet_completion_is_rejected_when_balance_insufficient(): void
+    public function test_wallet_booking_is_rejected_when_balance_cannot_cover_the_fare(): void
     {
         $vt = $this->vehicleTypeWithFare();
-        $a = $this->driverNear($vt, 26.9150, 75.7900);
+        $this->driverNear($vt, 26.9150, 75.7900);
 
         $user = $this->customer();
         Wallet::create([
@@ -809,32 +849,19 @@ CONTENT=%s
             'balance' => 10,
         ]);
 
-        $res = $this->postJson('/api/v1/rides', [
+        $this->postJson('/api/v1/rides', [
             'pickup_latitude' => self::PICKUP['lat'],
             'pickup_longitude' => self::PICKUP['lng'],
             'destination_latitude' => self::DESTINATION['lat'],
             'destination_longitude' => self::DESTINATION['lng'],
             'vehicle_type_id' => $vt->id,
             'payment_method' => 'wallet',
-        ], $this->headers($user));
+        ], $this->headers($user))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Your wallet balance is not enough for this ride. Top up your wallet or choose another payment method.');
 
-        $rideId = $res->json('data.id');
-        $ride = Ride::find($rideId);
-
-        $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
-        $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($a['user']))->assertOk();
-        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $ride->otp], $this->headers($a['user']))->assertOk();
-
-        $complete = $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($a['user']));
-
-        $complete->assertStatus(400)
-            ->assertJsonPath('message', 'Ride payment must be completed before the ride can be marked as completed.');
-
-        $fresh = Ride::find($rideId);
-        $this->assertSame(Ride::STATUS_IN_PROGRESS, $fresh->status);
-        $this->assertSame('PENDING', $fresh->payment_status);
+        $this->assertSame(0, Ride::where('user_id', $user->id)->count());
         $this->assertSame(10.0, (float) Wallet::where('user_id', $user->id)->first()->balance);
-        $this->assertSame(0, DriverEarning::where('ride_id', $rideId)->count());
     }
 
     public function test_driver_cannot_update_status_of_another_driver_ride(): void

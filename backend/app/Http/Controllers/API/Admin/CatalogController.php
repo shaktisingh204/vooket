@@ -136,6 +136,7 @@ class CatalogController extends BaseController
             'category:id,name,slug',
             'restaurant:id,name',
             'store:id,name',
+            'inventory:id,product_id,quantity,reserved_quantity,low_stock_threshold,track_inventory',
         ]);
 
         if ($search = $request->query('search')) {
@@ -156,6 +157,12 @@ class CatalogController extends BaseController
         }
         if (($request->query('is_active') ?? null) !== null) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOL));
+        }
+        if ($request->boolean('low_stock')) {
+            $query->whereHas('inventory', function ($q) {
+                $q->where('track_inventory', true)
+                    ->whereColumn('quantity', '<=', 'low_stock_threshold');
+            });
         }
 
         $query->latest();

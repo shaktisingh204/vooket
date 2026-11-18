@@ -49,3 +49,33 @@ export async function persistRole(role: string | null): Promise<void> {
     // ignore
   }
 }
+
+const PROFILE_KEY = 'sbp-profile';
+
+/**
+ * Minimal snapshot of the last profile the server returned (no documents,
+ * bank or ID numbers), so an offline boot can still route an approved
+ * partner to Home instead of the application-status screen.
+ */
+export interface ProfileSnapshot {
+  role: string;
+  profile: { id: number; user_id: number; status?: string | null; is_online?: boolean | null; service_type?: string | null };
+}
+
+export async function loadProfileSnapshot(): Promise<ProfileSnapshot | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(PROFILE_KEY);
+    return raw ? (JSON.parse(raw) as ProfileSnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistProfileSnapshot(snapshot: ProfileSnapshot | null): Promise<void> {
+  try {
+    if (snapshot) await SecureStore.setItemAsync(PROFILE_KEY, JSON.stringify(snapshot));
+    else await SecureStore.deleteItemAsync(PROFILE_KEY);
+  } catch {
+    // ignore
+  }
+}

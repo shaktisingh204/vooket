@@ -24,4 +24,8 @@ return [
 
     // Use the routing provider (Google Distance Matrix) when maps provider is google.
     'use_provider' => (bool) env('ROUTING_USE_PROVIDER', true),
+
+    // How long a routed (provider) estimate is reused for the same rounded
+    // origin/destination pair.
+    'cache_ttl_seconds' => (int) env('ROUTING_CACHE_TTL_SECONDS', 180),
 ];

@@ -70,13 +70,15 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
 
   const status = (current.status ?? '').toUpperCase();
   const isCod = ['cash_on_delivery', 'cod', 'cash'].includes((current.payment_method ?? '').toLowerCase());
-  const paidOnline = current.payment_status === 'paid';
   const cashCollected = Boolean(current.delivery_payment_collected_at);
+  // Collecting cash also marks the order paid on the server, so "paid" only
+  // means paid online when the partner has not collected cash for it.
+  const paidOnline = current.payment_status === 'paid' && !cashCollected;
   const cashSettled = Boolean(current.delivery_payment_settled_at);
   const cashDue = isCod && !paidOnline && !cashCollected;
   const settlementPending = cashCollected && !cashSettled;
   const otpVerified = Boolean(current.delivery_otp_verified_at);
-  const paymentOk = paidOnline || (cashCollected && cashSettled);
+  const paymentOk = cashCollected ? cashSettled : paidOnline;
   const codAmount = toNum(current.total_amount);
 
   const done = () => {

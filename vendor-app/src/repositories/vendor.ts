@@ -92,7 +92,12 @@ export const productsApi = {
   get: (id: number) => api<VendorProduct>(`/vendor/products/${id}`),
   create: (body: Record<string, unknown>) => http.post<VendorProduct>('/vendor/products', body),
   update: (id: number, body: Record<string, unknown>) => http.put<VendorProduct>(`/vendor/products/${id}`, body),
-  toggle: (id: number) => http.post<VendorProduct>(`/vendor/products/${id}/toggle-availability`),
+  /** Sets the vendor's manual switch to `available` (omitted: flip). */
+  toggle: (id: number, available?: boolean) =>
+    http.post<VendorProduct>(
+      `/vendor/products/${id}/toggle-availability`,
+      available === undefined ? undefined : { available },
+    ),
   inventory: (id: number, body: { quantity: number; low_stock_threshold?: number; track_inventory?: boolean }) =>
     http.put(`/vendor/products/${id}/inventory`, body),
   categories: () => api<Category[]>('/vendor/products/categories'),

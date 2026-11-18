@@ -63,8 +63,8 @@ export default function Home() {
   }, [online, hasActive]);
 
   useEffect(() => {
-    if (online) void registerForPush();
-  }, [online]);
+    if (online && role) void registerForPush(role);
+  }, [online, role]);
 
   const toggle = async () => {
     setToggling(true);

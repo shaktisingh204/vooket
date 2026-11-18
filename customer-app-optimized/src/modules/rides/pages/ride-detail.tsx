@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import {
   ArrowLeft,
@@ -289,7 +289,15 @@ export default function RideDetailScreen() {
         {ride.driver && (
           <View style={styles.driverCard}>
             <View style={styles.driverAvatar}>
-              <User size={20} color={colors.neutral[500]} />
+              {ride.driver.photo || ride.driver.user?.avatar ? (
+                <Image
+                  source={{ uri: (ride.driver.photo ?? ride.driver.user?.avatar) as string }}
+                  style={styles.driverPhoto}
+                  accessibilityLabel="Driver photo"
+                />
+              ) : (
+                <User size={20} color={colors.neutral[500]} />
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.driverName} numberOfLines={1}>
@@ -300,6 +308,16 @@ export default function RideDetailScreen() {
               ) : (
                 <Text style={styles.driverMeta}>Driver</Text>
               )}
+              {ride.driver.vehicle_number ? (
+                <Text style={styles.vehiclePlate} accessibilityLabel={`Vehicle number ${ride.driver.vehicle_number}`}>
+                  {ride.driver.vehicle_number}
+                </Text>
+              ) : null}
+              {ride.driver.vehicle_model || ride.driver.vehicle_color || ride.driver.vehicle_type?.name ? (
+                <Text style={styles.driverMeta} numberOfLines={1}>
+                  {[ride.driver.vehicle_color, ride.driver.vehicle_model, ride.driver.vehicle_type?.name].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </View>
             {ride.driver.phone && (
               <Pressable
@@ -690,6 +708,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutral[100],
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  driverPhoto: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  vehiclePlate: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.ink[900],
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: colors.ink[900],
   },
   driverName: {
     fontSize: 15,

@@ -170,6 +170,13 @@ class OrderStateMachineTest extends TestCase
         $this->assertFalse(OrderStateMachine::isPaymentClearedForDispatch($unpaidOnline));
         $this->assertTrue(OrderStateMachine::isPaymentClearedForDispatch($paidOnline));
         $this->assertTrue(OrderStateMachine::isPaymentClearedForDispatch($walletCovered));
+
+        // A wallet order the balance only partly covered is prepaid, not cash:
+        // dispatch must agree with vendor visibility and hold it back.
+        $walletShort = $this->makeOrder('food', 'READY');
+        $walletShort->forceFill(['payment_method' => 'wallet', 'payment_status' => 'partial_paid', 'wallet_used' => 50]);
+        $this->assertFalse(OrderStateMachine::isPaymentClearedForDispatch($walletShort));
+        $this->assertTrue($walletShort->isAwaitingOnlinePayment());
     }
 
     public static function preDeliveryFoodStatuses(): array

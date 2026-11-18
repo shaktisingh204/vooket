@@ -1,12 +1,12 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '@/store/authStore';
-import { colors } from '@/components/ui';
+import { Button, colors } from '@/components/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -28,7 +28,24 @@ export default function RootLayout() {
   const initialized = useAuthStore((s) => s.initialized);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
+  const bootError = useAuthStore((s) => s.bootError);
   const segments = useSegments();
+  const [retrying, setRetrying] = useState(false);
+
+  const retryBoot = () => {
+    setRetrying(true);
+    useAuthStore
+      .getState()
+      .initialize()
+      .finally(() => setRetrying(false));
+  };
+
+  // Server unreachable at startup: keep the session and retry on our own.
+  useEffect(() => {
+    if (!bootError) return;
+    const id = setInterval(() => void useAuthStore.getState().initialize(), 15_000);
+    return () => clearInterval(id);
+  }, [bootError]);
 
   useEffect(() => {
     useAuthStore.getState().initialize();
@@ -40,7 +57,7 @@ export default function RootLayout() {
 
   // Route guard: unauthenticated → login; not yet approved → application status.
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || bootError) return;
     const first = (segments[0] ?? '') as string;
     if (!isAuthenticated) {
       if (!PUBLIC_ROUTES.includes(first)) router.replace('/login');
@@ -50,12 +67,25 @@ export default function RootLayout() {
     const approved = user?.vendor?.status === 'approved';
     if (!approved && first !== 'application-status') router.replace('/application-status');
     else if (approved && (first === 'login' || first === 'application-status')) router.replace('/');
-  }, [initialized, isAuthenticated, user?.vendor?.status, segments]);
+  }, [initialized, bootError, isAuthenticated, user?.vendor?.status, segments]);
 
   if (!initialized) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
         <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (bootError && !isAuthenticated) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.bg }}>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 }}>Can't reach the server</Text>
+        <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: 16 }}>
+          {bootError} You are still signed in; we will keep retrying.
+        </Text>
+        <Button title="Retry now" onPress={retryBoot} loading={retrying} />
+        <Button title="Sign in again" variant="ghost" onPress={() => useAuthStore.getState().clear()} style={{ marginTop: 8 }} />
       </View>
     );
   }

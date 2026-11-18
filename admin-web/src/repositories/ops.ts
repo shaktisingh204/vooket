@@ -47,7 +47,8 @@ export const ridesAdminApi = {
   list: (params: { page?: number; status?: string | null; search?: string | null; per_page?: number } = {}) =>
     list<AdminRide>('/admin/rides', params),
   get: (id: number) => api<AdminRideDetail>(`/admin/rides/${id}`),
-  cancel: (id: number, reason: string) => apiClient.post<AdminRideDetail>(`/admin/rides/${id}/cancel`, { reason }),
+  cancel: (id: number, reason: string, refund = false) =>
+    apiClient.post<AdminRideDetail>(`/admin/rides/${id}/cancel`, refund ? { reason, refund: true } : { reason }),
 };
 
 export const paymentsAdminApi = {

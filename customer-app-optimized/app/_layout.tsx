@@ -80,6 +80,7 @@ export default function RootLayout() {
           <Stack.Screen name="profile/index" />
           <Stack.Screen name="profile/edit" />
           <Stack.Screen name="profile/payments" />
+          <Stack.Screen name="profile/ticket/[id]" />
           <Stack.Screen name="profile/addresses" />
           <Stack.Screen name="food/profile/addresses" />
           <Stack.Screen name="grocery/profile/addresses" />

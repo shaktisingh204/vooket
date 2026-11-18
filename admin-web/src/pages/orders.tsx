@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, MapPin, Navigation, RefreshCw, Search, Star, Tr
 import { ordersApi, refundsApi } from '@/repositories/admin';
 import { orderOpsApi } from '@/repositories/ops';
 import { ApiError } from '@/lib/api';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -325,14 +325,23 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [service, setService] = useState('');
+  const [params, setParams] = useSearchParams();
+  const vendorId = Number(params.get('vendor_id')) || null;
+  const vendorName = params.get('vendor_name');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [assignFor, setAssignFor] = useState<AdminOrder | null>(null);
   const [adjustFor, setAdjustFor] = useState<AdminOrder | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-orders', page, search, status, service],
+    queryKey: ['admin-orders', page, search, status, service, vendorId],
     queryFn: () =>
-      ordersApi.list({ page, search: search || null, status: status || null, service: (service || null) as 'food' | 'grocery' | 'ride' | null }),
+      ordersApi.list({
+        page,
+        search: search || null,
+        status: status || null,
+        service: (service || null) as 'food' | 'grocery' | 'ride' | null,
+        vendor_id: vendorId,
+      }),
     // Fallback polling while Reverb is not wired to admin-web; pause when hidden.
     refetchInterval: 15000,
     refetchOnWindowFocus: true,
@@ -440,6 +449,18 @@ export function OrdersPage() {
       <PageHeader title="Orders" description="Food and grocery orders (rides are managed on the Rides page)" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        {vendorId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Showing {vendorName ?? `store #${vendorId}`} · Clear
+          </Button>
+        )}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input

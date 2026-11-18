@@ -80,7 +80,7 @@ class FoodController extends BaseController
         }
 
         $restaurant->load([
-            'products' => fn ($q) => $q->where('is_active', true)->where('is_available', true),
+            'products' => fn ($q) => $q->where('vendor_id', $restaurant->vendor_id)->where('is_active', true)->where('is_available', true),
             'products.category',
             'products.variationOptions' => fn ($opts) => $opts->with('values'),
         ]);
@@ -98,11 +98,16 @@ class FoodController extends BaseController
             return $this->error('Restaurant not found', null, 404);
         }
 
-        $categories = Category::whereHas('products', function ($q) use ($id) {
-            $q->where('restaurant_id', $id)->where('is_active', true);
+        // Only the restaurant's own vendor's products: a row whose
+        // restaurant_id points at someone else's outlet never reaches this menu.
+        $vendorId = $restaurant->vendor_id;
+
+        $categories = Category::whereHas('products', function ($q) use ($id, $vendorId) {
+            $q->where('restaurant_id', $id)->where('vendor_id', $vendorId)->where('is_active', true);
         })
-            ->with(['products' => function ($q) use ($id) {
+            ->with(['products' => function ($q) use ($id, $vendorId) {
                 $q->where('restaurant_id', $id)
+                    ->where('vendor_id', $vendorId)
                     ->where('is_active', true)
                     ->where('is_available', true)
                     ->with(['addons', 'variants'])

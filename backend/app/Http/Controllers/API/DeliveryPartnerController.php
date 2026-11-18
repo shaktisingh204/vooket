@@ -24,6 +24,7 @@ use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
 use App\Services\OrderStateMachine;
 use App\Services\PaymentService;
+use App\Services\Tracking\OrderTrackingService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
@@ -151,7 +152,18 @@ class DeliveryPartnerController extends BaseController
                 return $this->error('Delivery partner profile not found', null, 404);
             }
 
-            if (in_array($partner->status, ['pending', 'rejected', 'suspended'])) {
+            // Optional explicit target ({online: false}) makes the call
+            // idempotent, so a client can safely force "offline" (e.g. before
+            // a role switch) without risking a toggle back online.
+            $validator = Validator::make($request->all(), ['online' => 'sometimes|boolean']);
+
+            if ($validator->fails()) {
+                return $this->error('Validation failed', $validator->errors(), 422);
+            }
+
+            $requested = $request->has('online') ? $request->boolean('online') : null;
+
+            if ($requested !== false && in_array($partner->status, ['pending', 'rejected', 'suspended'])) {
                 return $this->error(
                     'Your application is '.$partner->status.'. You can go online only after it is approved.',
                     null,
@@ -159,10 +171,15 @@ class DeliveryPartnerController extends BaseController
                 );
             }
 
-            $partner->update(['is_online' => ! $partner->is_online]);
+            $goingOnline = $requested ?? ! $partner->is_online;
+            $partner->update(['is_online' => $goingOnline]);
 
-            if ($partner->fresh()->is_online) {
+            if ($goingOnline) {
                 $this->dispatchNearbyOrders($partner->fresh());
+            } else {
+                // An offline partner must not keep holding offers: hand each
+                // order to the next candidate right away.
+                app(OrderDispatchService::class)->withdrawPartnerOffers($partner);
             }
 
             return $this->success([
@@ -192,6 +209,16 @@ class DeliveryPartnerController extends BaseController
 
             if (! $partner) {
                 return $this->error('Delivery partner profile not found', null, 404);
+            }
+
+            // Location is streamed only while the partner is online or still
+            // serving an active job; an offline, idle partner's fixes are
+            // refused so they are neither stored nor broadcast.
+            if (! $partner->is_online && ! Order::query()
+                ->where('delivery_partner_id', $partner->id)
+                ->whereIn('status', OrderTrackingService::ACTIVE_TRACKING_STATUSES)
+                ->exists()) {
+                return $this->error('Go online to share your location', null, 409);
             }
 
             try {
@@ -662,7 +689,8 @@ class DeliveryPartnerController extends BaseController
                 $request->user(),
                 Money::fromMajor($request->input('amount')),
                 $request->input('payment_method'),
-                $request->input('idempotency_key')
+                $request->input('idempotency_key'),
+                'delivery_partner'
             );
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);

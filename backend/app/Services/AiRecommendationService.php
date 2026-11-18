@@ -7,12 +7,17 @@ use App\Models\FeatureFlag;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Restaurant;
 use App\Models\Ride;
+use App\Models\Store;
 use App\Models\User;
 use App\Services\Ai\ActivityTracker;
 use App\Services\Ai\SmartSearch;
+use App\Services\Delivery\FoodServiceabilityService;
+use App\Services\Delivery\GroceryServiceabilityService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -65,6 +70,88 @@ class AiRecommendationService
             ->where(fn ($q) => $q->whereNull('store_id')->orWhereHas('store', fn ($s) => $s->where('is_open', true)));
     }
 
+    /**
+     * Keep only products a customer could check out right now: the outlet must
+     * be inside its operating hours (a store taking scheduled orders is exempt,
+     * matching checkout) and, when a location is given, inside the customer's
+     * Food / Grocery zone and radius. Mirrors OrderRulesService and the
+     * serviceability rules the discovery rails use.
+     *
+     * @param  iterable<Product>  $products
+     * @param  array{latitude: float, longitude: float}|null  $location
+     * @return Collection<int, Product>
+     */
+    public function orderable(iterable $products, ?array $location = null, ?CarbonInterface $now = null): Collection
+    {
+        $products = collect($products)->values();
+
+        if ($products->isEmpty()) {
+            return $products;
+        }
+
+        $restaurantIds = $products->pluck('restaurant_id')->filter()->unique()->values()->all();
+        $storeIds = $products->pluck('store_id')->filter()->unique()->values()->all();
+        $restaurants = $restaurantIds
+            ? Restaurant::query()->whereIn('id', $restaurantIds)->with('vendor:id,zone_id')->get()->keyBy('id')
+            : collect();
+        $stores = $storeIds
+            ? Store::query()->whereIn('id', $storeIds)->with('vendor:id,zone_id')->get()->keyBy('id')
+            : collect();
+
+        $rules = app(OrderRulesService::class);
+        $food = $location ? app(FoodServiceabilityService::class) : null;
+        $grocery = $location ? app(GroceryServiceabilityService::class) : null;
+        $foodResolved = $food?->resolve((float) $location['latitude'], (float) $location['longitude']);
+        $groceryResolved = $grocery?->resolve((float) $location['latitude'], (float) $location['longitude']);
+
+        return $products->filter(function (Product $product) use ($restaurants, $stores, $rules, $now, $food, $grocery, $foodResolved, $groceryResolved) {
+            $outlet = $product->restaurant_id
+                ? $restaurants->get($product->restaurant_id)
+                : ($product->store_id ? $stores->get($product->store_id) : null);
+
+            if ($outlet !== null
+                && ! ($outlet instanceof Store && $outlet->supports_scheduled_delivery)
+                && ! $rules->isWithinOperatingHours($outlet, $now)) {
+                return false;
+            }
+
+            if ($outlet instanceof Restaurant && $food) {
+                return $food->restaurantIsServiceable($outlet, $foodResolved);
+            }
+
+            if ($outlet instanceof Store && $grocery) {
+                return $grocery->storeIsServiceable($outlet, $groceryResolved);
+            }
+
+            return true;
+        })->values();
+    }
+
+    /**
+     * Eager-load what product cards need to decide between "Add" and the
+     * option picker (brand + ordered option groups), like the other rails.
+     *
+     * @template T of iterable<Product>
+     *
+     * @param  T  $products
+     * @return T
+     */
+    public function withCardRelations(iterable $products): iterable
+    {
+        $models = collect($products)->filter(fn ($p) => $p instanceof Product)->values()->all();
+
+        if ($models) {
+            (new EloquentCollection($models))->loadMissing([
+                'brand',
+                'variationOptions' => fn ($q) => $q
+                    ->orderBy('sort_order')
+                    ->with(['values' => fn ($v) => $v->orderBy('sort_order')]),
+            ]);
+        }
+
+        return $products;
+    }
+
     public function mealPeriod(?CarbonInterface $at = null): string
     {
         $hour = (int) ($at ?? now(config('services.ai.timezone', 'Asia/Kolkata')))->format('G');
@@ -78,9 +165,11 @@ class AiRecommendationService
     }
 
     /**
+     * @param  int|null  $storeId  scope grocery picks to one (dark) store
+     * @param  array{latitude: float, longitude: float}|null  $location
      * @return array{items: list<Product>, reason: string, meal_period: string}
      */
-    public function recommend(?User $user, string $vertical, int $limit = 10): array
+    public function recommend(?User $user, string $vertical, int $limit = 10, ?int $storeId = null, ?array $location = null): array
     {
         $vertical = in_array($vertical, ['food', 'grocery'], true) ? $vertical : 'food';
         $period = $this->mealPeriod();
@@ -126,6 +215,7 @@ class AiRecommendationService
             ->take(3);
         if ($favouriteVendors->isNotEmpty()) {
             $this->availableProducts($vertical)
+                ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
                 ->whereIn('vendor_id', $favouriteVendors->keys()->filter()->all())
                 ->with('vendor:id,business_name')
                 ->limit(40)
@@ -168,6 +258,7 @@ class AiRecommendationService
                 ->take(5);
             foreach ($otherTokens as $token) {
                 $this->availableProducts($vertical)
+                    ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
                     ->where('name', 'like', '%'.$token.'%')
                     ->limit(5)
                     ->pluck('id')
@@ -197,7 +288,13 @@ class AiRecommendationService
 
         // Availability gate + budget band.
         $candidates = $scores
-            ? $this->availableProducts($vertical)->whereIn('id', array_keys($scores))->get()
+            ? $this->orderable(
+                $this->availableProducts($vertical)
+                    ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
+                    ->whereIn('id', array_keys($scores))
+                    ->get(),
+                $location,
+            )
             : collect();
 
         $avgPrice = (float) $verticalHistory->avg('unit_price');
@@ -219,18 +316,21 @@ class AiRecommendationService
 
         // Cold start / top-up: popular in the last 30 days, then featured.
         if ($ranked->count() < $limit) {
-            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all());
+            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location);
             $ranked = $ranked->concat($popular)->values();
         }
+
+        $this->withCardRelations($ranked);
 
         return ['items' => $ranked->all(), 'reason' => $reason, 'meal_period' => $period];
     }
 
     /**
      * @param  list<int>  $exclude
+     * @param  array{latitude: float, longitude: float}|null  $location
      * @return Collection<int, Product>
      */
-    public function popular(string $vertical, int $limit, array $exclude = []): Collection
+    public function popular(string $vertical, int $limit, array $exclude = [], ?int $storeId = null, ?array $location = null): Collection
     {
         $counts = OrderItem::query()
             ->whereHas('order', fn ($q) => $q->where('order_type', $vertical)->where('created_at', '>=', now()->subDays(30))->whereNotIn('status', self::EXCLUDED_ORDER_STATUSES))
@@ -240,24 +340,29 @@ class AiRecommendationService
             ->limit(100)
             ->pluck('c', 'product_id');
 
-        $items = $this->availableProducts($vertical)
+        $items = $this->orderable($this->availableProducts($vertical)
+            ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
             ->whereNotIn('id', $exclude ?: [0])
             ->where(fn ($q) => $q->whereIn('id', $counts->keys()->all() ?: [0])->orWhere('is_featured', true))
             ->limit(100)
-            ->get()
+            ->get(), $location)
             ->sortByDesc(fn (Product $p) => [(int) ($counts[$p->id] ?? 0), (int) $p->is_featured])
             ->take($limit)
             ->values();
 
         if ($items->count() < $limit) {
             $items = $items->concat(
-                $this->availableProducts($vertical)
+                $this->orderable($this->availableProducts($vertical)
+                    ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
                     ->whereNotIn('id', array_merge($exclude, $items->pluck('id')->all()) ?: [0])
                     ->latest('id')
-                    ->limit($limit - $items->count())
-                    ->get()
+                    ->limit(min(100, ($limit - $items->count()) * 4))
+                    ->get(), $location)
+                    ->take($limit - $items->count())
             )->values();
         }
+
+        $this->withCardRelations($items);
 
         return $items->each(fn (Product $p) => $p->setAttribute('recommendation_reason', 'Popular near you'));
     }
@@ -392,7 +497,10 @@ class AiRecommendationService
      *
      * @return list<array<string, mixed>>
      */
-    public function getProactiveSuggestions(User $user): array
+    /**
+     * @param  array{latitude: float, longitude: float}|null  $location
+     */
+    public function getProactiveSuggestions(User $user, ?array $location = null): array
     {
         if (! $this->isEnabled()) {
             return [];
@@ -419,7 +527,7 @@ class AiRecommendationService
                 'type' => 'commute',
                 'title' => 'Heading out?',
                 'body' => 'You often ride to '.$commute->destination_address.' in the morning. Book a ride and grab breakfast on the way.',
-                'items' => array_slice($this->recommend($user, 'food', 4)['items'], 0, 4),
+                'items' => array_slice($this->recommend($user, 'food', 4, null, $location)['items'], 0, 4),
                 'action' => [
                     'type' => 'book_ride',
                     'destination' => [
@@ -447,7 +555,7 @@ class AiRecommendationService
             ];
         }
 
-        $meal = $this->recommend($user, 'food', 6);
+        $meal = $this->recommend($user, 'food', 6, null, $location);
         if ($meal['items']) {
             $cards[] = [
                 'type' => 'meal_time',
@@ -469,7 +577,7 @@ class AiRecommendationService
     {
         $rides = Ride::query()
             ->where('user_id', $user->id)
-            ->where('status', 'TRIP_COMPLETED')
+            ->where('status', Ride::STATUS_COMPLETED)
             ->where('created_at', '>=', now()->subDays(30))
             ->latest('id')
             ->limit(30)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   Animated,
@@ -208,6 +208,15 @@ export default function RidesScreen() {
       setLocating(false);
     }
   }, [setPickup]);
+
+  // Prefilled destination from an AI ride suggestion (/rides?drop_lat=..).
+  const dropParams = useLocalSearchParams<{ drop_lat?: string; drop_lng?: string; drop_label?: string }>();
+  useEffect(() => {
+    const lat = Number(dropParams.drop_lat);
+    const lng = Number(dropParams.drop_lng);
+    if (!dropParams.drop_lat || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    setDrop({ latitude: lat, longitude: lng, label: dropParams.drop_label || 'Suggested destination' });
+  }, [dropParams.drop_lat, dropParams.drop_lng, dropParams.drop_label, setDrop]);
 
   useEffect(() => {
     if (locateOnceRef.current) return;

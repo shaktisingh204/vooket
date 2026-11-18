@@ -327,6 +327,56 @@ class OrderDispatchService
     }
 
     /**
+     * A delivery partner went offline (toggle or logout): expire every live
+     * offer addressed to them and, for each affected order left without an
+     * active offer, hand it to the next queued candidate right away instead
+     * of waiting out the offer timeout. Returns the number of offers withdrawn.
+     */
+    public function withdrawPartnerOffers(DeliveryPartner $partner): int
+    {
+        $orderIds = DispatchLog::query()
+            ->whereNotNull('order_id')
+            ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
+            ->where('candidate_id', $partner->id)
+            ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
+            ->distinct()
+            ->pluck('order_id');
+
+        $withdrawn = 0;
+
+        foreach ($orderIds as $orderId) {
+            $withdrawn += DB::transaction(function () use ($orderId, $partner) {
+                $order = Order::whereKey($orderId)->lockForUpdate()->first();
+
+                $offers = DispatchLog::where('order_id', $orderId)
+                    ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
+                    ->where('candidate_id', $partner->id)
+                    ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
+                    ->get();
+
+                foreach ($offers as $offer) {
+                    $wasActive = $offer->status === DispatchLog::STATUS_PENDING;
+                    $meta = (array) $offer->meta;
+                    $meta['expired_reason'] = 'partner_offline';
+                    $offer->update(['status' => DispatchLog::STATUS_EXPIRED, 'meta' => $meta]);
+
+                    if ($wasActive) {
+                        $this->announceOfferExpired($offer);
+                    }
+                }
+
+                if ($order && $offers->isNotEmpty() && ! $this->activeOffer($order)) {
+                    $this->promoteNext($order);
+                }
+
+                return $offers->count();
+            });
+        }
+
+        return $withdrawn;
+    }
+
+    /**
      * Expire every live (pending or queued) offer of an order that can no
      * longer be dispatched, recording why.
      */

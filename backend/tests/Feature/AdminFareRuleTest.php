@@ -548,6 +548,19 @@ class AdminFareRuleTest extends TestCase
             ]]);
     }
 
+    public function test_clearing_a_zone_rule_commission_falls_back_to_the_global_setting(): void
+    {
+        $vt = $this->vehicle('cab_mini');
+        $rule = $this->ruleFor($vt, ['zone_id' => 'JAI-1', 'driver_earn_percentage' => 70]);
+
+        $this->putJson("/api/v1/admin/fare-rules/{$rule->id}", ['driver_commission_percent' => null], $this->authHeaders())
+            ->assertOk()
+            ->assertJsonPath('data.driver_commission_percent', null)
+            ->assertJsonPath('data.commission_override_applies', false);
+
+        $this->assertNull($rule->fresh()->driver_earn_percentage);
+    }
+
     public function test_estimate_does_not_expose_raw_fare_rule_configuration(): void
     {
         $vt = $this->vehicle('cab_mini');

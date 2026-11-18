@@ -20,6 +20,12 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { colors } from '@/shared/theme';
 import { repositories } from '@/shared/repositories';
 import type { Product } from '@/shared/types/catalog';
+import { useAddToCart } from '@/features/cart/hooks/useCart';
+import { useCartConflictStore } from '@/features/cart/store/cartConflictStore';
+import { isCrossStoreError } from '@/shared/utils/cartConflict';
+import { needsOptionSelection } from '@/shared/utils/productOptions';
+import { carryProduct } from '@/shared/utils/routeState';
+import { toast } from '@/shared/stores/toastStore';
 import {
   aiApi,
   isAiAvailable,
@@ -57,18 +63,80 @@ export function useAiRecommendations(vertical: AiVertical, storeId?: number | nu
   });
 }
 
-/** Navigate for an AI action/CTA. Returns false when the action has no route. */
+const productsOf = (items: AiItem[]): Product[] =>
+  items.flatMap((i) => (i.kind === 'product' ? [i.product] : []));
+
+const serviceOf = (p: Product): 'food' | 'grocery' => (p.type === 'food' ? 'food' : 'grocery');
+
+/**
+ * Run an AI action/CTA. Returns false when there is nothing to run, so the
+ * caller can fall back (e.g. send the action's prompt to the assistant).
+ *
+ * `add_to_cart` actions (`productIds`) are resolved against `items`, the
+ * products shown alongside the action (assistant reply items or suggestion
+ * card items), and added straight to the cart. Products that need option
+ * selection open their product screen with the product carried, since that
+ * screen only renders a carried product. Other actions navigate to `route`.
+ */
 export function useRunAiAction() {
   const router = useRouter();
-  return (action: AiAction | null | undefined): boolean => {
-    if (!action?.route) return false;
+  const addToCart = useAddToCart();
+  const openConflict = useCartConflictStore((s) => s.open);
+
+  const addProducts = async (ids: number[], items: AiItem[]) => {
+    const byId = new Map(productsOf(items).map((p) => [p.id, p] as const));
+    const products = ids.map((id) => byId.get(id)).filter((p): p is Product => !!p && p.is_available !== false);
+    if (products.length === 0) {
+      toast('Those items are not available right now', 'error');
+      return;
+    }
+    const needsOptions = (p: Product) => p.product_type === 'variable' || needsOptionSelection(p);
+    const simple = products.filter((p) => !needsOptions(p));
+    const configurable = products.filter(needsOptions);
+
+    let added = 0;
+    let failed = 0;
+    for (const p of simple) {
+      const payload = { product_id: p.id, quantity: 1, cart_type: serviceOf(p) };
+      try {
+        await addToCart.mutateAsync(payload);
+        added += 1;
+      } catch (error) {
+        if (isCrossStoreError(error)) {
+          // The replacement dialog takes over; stop adding the rest.
+          openConflict({ payload, productName: p.name, onAdded: () => toast('Added to cart', 'success') });
+          return;
+        }
+        failed += 1;
+      }
+    }
+
+    if (added === 0 && configurable.length > 0) {
+      const first = configurable[0];
+      const service = serviceOf(first);
+      carryProduct(first, service);
+      router.push(`/product/${first.id}?service=${service}` as never);
+      return;
+    }
+    if (added > 0) {
+      const extra = configurable.length > 0 ? ` ${configurable.length} need options: tap them to choose.` : '';
+      toast(`Added ${added} item${added === 1 ? '' : 's'} to cart.${extra}`, 'success');
+    } else if (failed > 0) {
+      toast('Could not add these items to your cart', 'error');
+    }
+  };
+
+  return (action: AiAction | null | undefined, items: AiItem[] = []): boolean => {
+    if (!action) return false;
+    if (action.productIds && action.productIds.length > 0) {
+      void addProducts(action.productIds, items);
+      return true;
+    }
+    if (!action.route) return false;
     router.push(action.route as never);
     return true;
   };
 }
-
-const productsOf = (items: AiItem[]): Product[] =>
-  items.flatMap((i) => (i.kind === 'product' ? [i.product] : []));
 
 /* ------------------------------------------------------------------ */
 /* Recommended for you                                                 */
@@ -184,7 +252,7 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {cards.map((card) => {
           const onPress = () => {
-            if (runAction(card.action)) return;
+            if (runAction(card.action, card.items)) return;
             const prompt = card.action?.query ?? card.title;
             router.push(`/assistant?context=${encodeURIComponent(context)}&q=${encodeURIComponent(prompt)}` as never);
           };

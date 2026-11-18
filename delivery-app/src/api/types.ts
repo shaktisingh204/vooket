@@ -632,20 +632,21 @@ export interface Paginated<T> {
   total: number;
 }
 
-/** C9: GET /driver/earnings/rides row. Fields are optional because the endpoint is new. */
+/** C9: GET /driver/earnings/rides row (PartnerOperationsController::driverRideEarnings). */
 export interface RideEarningRow {
-  id?: number;
-  ride_id?: number;
+  id: number;
+  ride_id: number | null;
   ride_number?: string | null;
-  amount?: string | number | null;
-  fare?: string | number | null;
-  commission?: string | number | null;
-  payout?: string | number | null;
-  status?: string | null;
   created_at?: string | null;
-  completed_at?: string | null;
-  pickup_address?: string | null;
-  destination_address?: string | null;
+  pickup?: string | null;
+  drop?: string | null;
+  distance_km?: number | null;
+  duration_min?: number | null;
+  payment_method?: string | null;
+  trip_fare?: number | null;
+  commission?: number | null;
+  earning?: number | null;
+  status?: string | null;
 }
 
 export interface SupportTicket {

@@ -58,6 +58,7 @@ export type OrderType = 'food' | 'grocery';
 
 export type OrderStatus =
   | 'PLACED' | 'PENDING' | 'SCHEDULED' | 'ACCEPTED' | 'CONFIRMED' | 'PREPARING'
+  | 'PICKING' | 'PROCESSING' | 'PACKING' | 'PACKED'
   | 'READY' | 'PARTNER_ASSIGNED' | 'PICKED_UP' | 'OUT_FOR_DELIVERY' | 'ARRIVED'
   | 'DELIVERED' | 'CANCELLED';
 
@@ -313,6 +314,11 @@ export interface Ride {
     name?: string;
     phone?: string | null;
     rating?: string | null;
+    photo?: string | null;
+    vehicle_number?: string | null;
+    vehicle_model?: string | null;
+    vehicle_color?: string | null;
+    vehicle_type?: { id: number; name: string } | null;
     latitude?: string | null;
     longitude?: string | null;
     last_location_at?: string | null;

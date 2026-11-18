@@ -110,6 +110,58 @@ class WeeklyOperatingHours
     }
 
     /**
+     * Outlet attributes for a legacy single-window edit (opens_at / closes_at
+     * sent without a weekly schedule).
+     *
+     * Once a weekly schedule is saved it is what customers are held to, so
+     * writing only the legacy columns would be a silent no-op. Instead, when
+     * the window actually changes, every open day of the weekly schedule is
+     * moved to the new window (all days when none is open) and the legacy
+     * columns follow. Re-sending the unchanged window (forms always include
+     * it) leaves a per-day schedule untouched.
+     *
+     * @param  array<string, mixed>  $window  may hold `opens_at` and/or `closes_at`
+     * @return array<string, mixed>
+     */
+    public static function legacyWindowUpdate(Restaurant|Store|null $outlet, array $window): array
+    {
+        $window = array_intersect_key($window, array_flip(['opens_at', 'closes_at']));
+
+        if ($window === []) {
+            return [];
+        }
+
+        $saved = self::extract($outlet?->opening_hours);
+
+        if ($saved === null) {
+            return $window;
+        }
+
+        $currentOpen = RestaurantOperatingHoursService::normalize($outlet?->opens_at);
+        $currentClose = RestaurantOperatingHoursService::normalize($outlet?->closes_at);
+        $open = array_key_exists('opens_at', $window) && $window['opens_at'] !== null
+            ? RestaurantOperatingHoursService::normalize((string) $window['opens_at'])
+            : $currentOpen;
+        $close = array_key_exists('closes_at', $window) && $window['closes_at'] !== null
+            ? RestaurantOperatingHoursService::normalize((string) $window['closes_at'])
+            : $currentClose;
+
+        if ($open === null || $close === null || $open === $close
+            || ($open === $currentOpen && $close === $currentClose)) {
+            return [];
+        }
+
+        $hours = self::normalizeList($saved);
+        $anyOpen = collect($hours)->contains(fn (array $row) => ! $row['closed']);
+
+        $hours = array_map(fn (array $row) => ($row['closed'] && $anyOpen)
+            ? $row
+            : ['day' => $row['day'], 'open' => $open, 'close' => $close, 'closed' => false], $hours);
+
+        return ['opening_hours' => $hours, 'opens_at' => $open, 'closes_at' => $close];
+    }
+
+    /**
      * The saved weekly schedule rows, accepting both the stored list shape
      * `[{day, open, close, closed}]` and a wrapped `{hours: [...]}` payload.
      * Null when the outlet has no weekly schedule (legacy single window).

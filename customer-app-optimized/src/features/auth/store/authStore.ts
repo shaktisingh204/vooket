@@ -5,7 +5,7 @@ import { onUnauthorized } from '@/shared/services/client';
 import { auth, user } from '@/shared/repositories';
 import { loadToken, persistToken } from '@/shared/services/token';
 import { resetQueryCache } from '@/shared/query/queryClient';
-import { unregisterPushNotifications } from '@/shared/services/push';
+import { forgetPushRegistration, unregisterPushNotifications } from '@/shared/services/push';
 import { disconnectReverb } from '@/shared/services/reverb';
 
 const MOCK_USER: User = {
@@ -221,6 +221,9 @@ onUnauthorized(() => {
   // A guest cart request can 401 legitimately; only clear when an authenticated
   // session is actually being ended.
   if (!useAuthStore.getState().isAuthenticated) return;
+  // The session is gone: drop the local push registration (the server stops
+  // delivering to it because the push token is bound to the ended session).
+  forgetPushRegistration();
   resetQueryCache();
   useAuthStore.setState({ user: null, isAuthenticated: false, initialized: true });
 });

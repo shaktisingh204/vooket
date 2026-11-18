@@ -11,6 +11,7 @@ use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Ride\SosIncidentService;
 use App\Services\RideService;
 use App\Services\Tracking\RideTrackingService;
+use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -38,6 +39,7 @@ class RideController extends BaseController
             'destination_latitude' => 'required|numeric',
             'destination_longitude' => 'required|numeric',
             'vehicle_type_id' => 'sometimes|exists:vehicle_types,id',
+            'scheduled_at' => 'sometimes|date|after:now',
         ]);
 
         if ($validator->fails()) {
@@ -49,11 +51,28 @@ class RideController extends BaseController
 
             $vehicleTypes = VehicleType::where('is_active', true)->get();
 
+            // One route lookup per request, shared by every vehicle type.
+            $trip = $this->rideService->routeFor($request->all());
+
+            // A signed-in customer sees the cancellation fees they still owe,
+            // which their next booking adds to the fare.
+            $customer = auth('sanctum')->user();
+            $outstanding = $customer ? $this->rideService->outstandingCancellationFees($customer)['total'] : Money::zero();
+
             foreach ($vehicleTypes as $vt) {
                 try {
                     $data = $request->all();
                     $data['vehicle_type_id'] = $vt->id;
-                    $estimates[] = $this->rideService->estimateFare($data);
+                    $estimate = $this->rideService->estimateFare($data, null, null, $trip);
+
+                    if ($outstanding->paise() > 0) {
+                        $estimate['outstanding_cancellation_fee'] = (float) $outstanding->major();
+                        $estimate['estimated_fare'] = (float) Money::fromMajor($estimate['estimated_fare'])->add($outstanding)->major();
+                        $estimate['fare_breakdown']['cancellation_fee'] = (float) $outstanding->major();
+                        $estimate['fare_breakdown']['total'] = $estimate['estimated_fare'];
+                    }
+
+                    $estimates[] = $estimate;
                 } catch (\Exception $e) {
                     continue;
                 }
@@ -101,6 +120,8 @@ class RideController extends BaseController
             $ride = $this->rideService->createRide($request->user(), $request->all());
 
             return $this->success($this->customerRide($ride), 'Ride requested', 201);
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->error($this->safeMessage($e), null, 400);
         }

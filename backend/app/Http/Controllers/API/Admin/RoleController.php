@@ -5,12 +5,15 @@ namespace App\Http\Controllers\API\Admin;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class RoleController extends BaseController
 {
+    public function __construct(private AuditService $auditService) {}
+
     public function index(Request $request)
     {
         $roles = Role::withCount('users')
@@ -56,6 +59,8 @@ class RoleController extends BaseController
             'is_system' => false,
         ]);
 
+        $this->auditService->created($role, $role->only(['name', 'slug', 'is_system']));
+
         return $this->success($role, 'Role created', 201);
     }
 
@@ -75,7 +80,21 @@ class RoleController extends BaseController
             return $this->error('Role not found', null, 404);
         }
 
+        $before = $role->permissions()->pluck('permissions.slug')->sort()->values()->all();
         $role->permissions()->sync($request->input('permissions'));
+        $after = $role->permissions()->pluck('permissions.slug')->sort()->values()->all();
+
+        // Permission sync can escalate privileges, so it is always recorded.
+        $this->auditService->log(
+            'permissions_updated',
+            Role::class,
+            $role->id,
+            ['permissions' => $before],
+            ['permissions' => $after],
+            "Role {$role->slug} permissions updated",
+            'warning',
+            ['added' => array_values(array_diff($after, $before)), 'removed' => array_values(array_diff($before, $after))],
+        );
 
         return $this->success($role->fresh('permissions'), 'Permissions updated');
     }

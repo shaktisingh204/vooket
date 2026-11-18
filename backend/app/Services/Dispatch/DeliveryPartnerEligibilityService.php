@@ -4,6 +4,8 @@ namespace App\Services\Dispatch;
 
 use App\Models\DeliveryPartner;
 use App\Models\Order;
+use App\Models\Zone;
+use App\Services\Maps\ZoneService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -44,7 +46,24 @@ class DeliveryPartnerEligibilityService
         }
 
         if ($order->pickup_zone_id !== null) {
-            $query->where('current_zone_id', $order->pickup_zone_id);
+            // `current_zone_id` is resolved for the partner's primary vertical
+            // only, so a partner who also serves this order's vertical can be
+            // standing inside the pickup zone with a different (or no) stored
+            // zone. Keep them as a candidate when their position falls inside
+            // the zone's bounding box; eligibleCandidates() then applies the
+            // exact containment test.
+            $box = $this->pickupZoneBoundingBox($order);
+
+            $query->where(function (Builder $zoneQuery) use ($order, $box) {
+                $zoneQuery->where('current_zone_id', $order->pickup_zone_id);
+
+                if ($box !== null) {
+                    $zoneQuery->orWhere(function (Builder $inBox) use ($box) {
+                        $inBox->whereBetween('latitude', [$box['min_lat'], $box['max_lat']])
+                            ->whereBetween('longitude', [$box['min_lng'], $box['max_lng']]);
+                    });
+                }
+            });
         }
 
         $freshnessMinutes = config('dispatch.location_freshness_minutes');
@@ -100,7 +119,10 @@ class DeliveryPartnerEligibilityService
     {
         $serviceType = app(OrderServiceTypeResolver::class)->resolve($order);
 
-        return $this->eligibleQuery($order, $serviceType)->get();
+        return $this->eligibleQuery($order, $serviceType)
+            ->get()
+            ->filter(fn (DeliveryPartner $partner) => $this->isInPickupZone($partner, $order))
+            ->values();
     }
 
     public function isEligible(DeliveryPartner $partner, Order $order): bool
@@ -123,10 +145,97 @@ class DeliveryPartnerEligibilityService
             return false;
         }
 
-        if ($order->pickup_zone_id !== null && (int) $partner->current_zone_id !== (int) $order->pickup_zone_id) {
+        if ($partner->latitude === null || $partner->longitude === null) {
             return false;
         }
 
-        return $partner->latitude !== null && $partner->longitude !== null;
+        return $this->isInPickupZone($partner, $order);
+    }
+
+    /**
+     * Whether the partner is in the order's pickup zone. The stored
+     * `current_zone_id` is only resolved for the partner's primary vertical,
+     * so a multi-service partner standing in the pickup zone of a secondary
+     * vertical (e.g. a grocery-only zone around a dark store) is matched on
+     * their live position instead.
+     */
+    public function isInPickupZone(DeliveryPartner $partner, Order $order): bool
+    {
+        if ($order->pickup_zone_id === null) {
+            return true;
+        }
+
+        if ((int) $partner->current_zone_id === (int) $order->pickup_zone_id) {
+            return true;
+        }
+
+        if ($partner->latitude === null || $partner->longitude === null) {
+            return false;
+        }
+
+        $zone = $this->pickupZone($order);
+
+        return $zone !== null
+            && app(ZoneService::class)->contains($zone, (float) $partner->latitude, (float) $partner->longitude);
+    }
+
+    private function pickupZone(Order $order): ?Zone
+    {
+        if ($order->pickup_zone_id === null) {
+            return null;
+        }
+
+        $zone = $order->relationLoaded('pickupZone') ? $order->pickupZone : null;
+
+        if ($zone === null || (int) $zone->id !== (int) $order->pickup_zone_id) {
+            $zone = Zone::find($order->pickup_zone_id);
+        }
+
+        return $zone;
+    }
+
+    /**
+     * Lat/lng bounds of the pickup zone (polygon extent or radius circle), or
+     * null when the zone has no usable geometry.
+     *
+     * @return array{min_lat: float, max_lat: float, min_lng: float, max_lng: float}|null
+     */
+    private function pickupZoneBoundingBox(Order $order): ?array
+    {
+        $zone = $this->pickupZone($order);
+
+        if ($zone === null) {
+            return null;
+        }
+
+        $boundary = $zone->getBoundaryAttribute();
+
+        if ($boundary !== []) {
+            $lats = array_column($boundary, 'latitude');
+            $lngs = array_column($boundary, 'longitude');
+
+            return [
+                'min_lat' => (float) min($lats),
+                'max_lat' => (float) max($lats),
+                'min_lng' => (float) min($lngs),
+                'max_lng' => (float) max($lngs),
+            ];
+        }
+
+        if ($zone->radius_km === null || $zone->center_latitude === null || $zone->center_longitude === null) {
+            return null;
+        }
+
+        $lat = (float) $zone->center_latitude;
+        $lng = (float) $zone->center_longitude;
+        $latDelta = (float) $zone->radius_km / 111.0;
+        $lngDelta = (float) $zone->radius_km / (111.0 * max(cos(deg2rad($lat)), 0.01));
+
+        return [
+            'min_lat' => $lat - $latDelta,
+            'max_lat' => $lat + $latDelta,
+            'min_lng' => $lng - $lngDelta,
+            'max_lng' => $lng + $lngDelta,
+        ];
     }
 }

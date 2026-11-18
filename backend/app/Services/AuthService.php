@@ -10,8 +10,10 @@ use App\Exceptions\PhoneVerificationException;
 use App\Exceptions\TokenRefreshException;
 use App\Infrastructure\Interfaces\SmsProviderInterface;
 use App\Models\OtpCode;
+use App\Models\PushToken;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Services\Dispatch\PartnerPresenceService;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +35,10 @@ class AuthService
 
     public function sendOtp(string $phone, string $countryCode = '+91', string $purpose = 'login'): array
     {
+        $countryCode = self::assertSupportedCountryCode($countryCode);
+        $phone = PhoneNumber::national($phone, $countryCode);
+        $destination = $countryCode.$phone;
+
         $cooldown = (int) config('auth.otp.resend_cooldown_seconds', 60);
         $ttlMinutes = (int) config('auth.otp.ttl_minutes', 10);
 
@@ -54,13 +60,15 @@ class AuthService
 
         OtpCode::create([
             'phone' => $phone,
+            // The OTP may only be redeemed for the exact number it was sent to.
+            'destination' => $destination,
             'otp' => bcrypt($otp),
             'purpose' => $purpose,
             'token' => $token,
             'expires_at' => now()->addMinutes($ttlMinutes),
         ]);
 
-        $this->smsProvider->sendOtp(PhoneNumber::toE164($phone, $countryCode), $otp);
+        $this->smsProvider->sendOtp($destination, $otp);
 
         return [
             'token' => $token,
@@ -82,13 +90,18 @@ class AuthService
 
     public function verifyOtp(string $phone, string $otp, string $token, string $countryCode = '+91', ?string $role = null): array
     {
+        $countryCode = self::assertSupportedCountryCode($countryCode);
+        $phone = PhoneNumber::national($phone, $countryCode);
+        $destination = $countryCode.$phone;
+
         $maxAttempts = (int) config('auth.otp.max_attempts', 5);
         $failure = null;
         $notRegistered = false;
 
-        $result = DB::transaction(function () use ($phone, $otp, $token, $countryCode, $maxAttempts, $role, &$failure, &$notRegistered) {
+        $result = DB::transaction(function () use ($phone, $destination, $otp, $token, $countryCode, $maxAttempts, $role, &$failure, &$notRegistered) {
             $record = OtpCode::lockForUpdate()
                 ->where('phone', $phone)
+                ->where('destination', $destination)
                 ->where('token', $token)
                 ->where('purpose', 'login')
                 ->where('expires_at', '>', now())
@@ -135,6 +148,14 @@ class AuthService
                 }
             } else {
                 $user = User::withTrashed()->where('phone', $phone)->first();
+            }
+
+            // The account's number must be the one the OTP was delivered to,
+            // including the country, never just the same national digits.
+            if ($user && PhoneNumber::normaliseCountryCode($user->country_code) !== $countryCode) {
+                $failure = 'Invalid or expired OTP';
+
+                return null;
             }
 
             if ($user && ($user->trashed() || ! $user->isActive())) {
@@ -192,6 +213,21 @@ class AuthService
     }
 
     /**
+     * Normalise a country code and reject any outside the configured allowlist,
+     * so an OTP can never be routed to a number in an unsupported country.
+     *
+     * @throws PhoneVerificationException
+     */
+    public static function assertSupportedCountryCode(?string $countryCode): string
+    {
+        if (! PhoneNumber::isAllowedCountryCode($countryCode)) {
+            throw new PhoneVerificationException('This country code is not supported.');
+        }
+
+        return PhoneNumber::normaliseCountryCode($countryCode);
+    }
+
+    /**
      * Whether registrations must prove control of the phone with an OTP.
      */
     public static function registrationRequiresPhoneOtp(): bool
@@ -206,11 +242,15 @@ class AuthService
      *
      * @throws PhoneVerificationException
      */
-    public function assertPhoneVerified(string $phone, ?string $otp, ?string $token): void
+    public function assertPhoneVerified(string $phone, ?string $otp, ?string $token, ?string $countryCode = null): void
     {
         if (! self::registrationRequiresPhoneOtp()) {
             return;
         }
+
+        $countryCode = self::assertSupportedCountryCode($countryCode);
+        $phone = PhoneNumber::national($phone, $countryCode);
+        $destination = $countryCode.$phone;
 
         if (! $otp || ! $token) {
             throw new PhoneVerificationException('Please verify your phone number with the OTP we sent.');
@@ -219,9 +259,10 @@ class AuthService
         $maxAttempts = (int) config('auth.otp.max_attempts', 5);
         $failure = null;
 
-        DB::transaction(function () use ($phone, $otp, $token, $maxAttempts, &$failure) {
+        DB::transaction(function () use ($phone, $destination, $otp, $token, $maxAttempts, &$failure) {
             $record = OtpCode::lockForUpdate()
                 ->where('phone', $phone)
+                ->where('destination', $destination)
                 ->where('token', $token)
                 ->whereIn('purpose', ['verify', 'login'])
                 ->where('expires_at', '>', now())
@@ -261,10 +302,13 @@ class AuthService
             throw new \Exception('Phone and name are required');
         }
 
+        $data['country_code'] = self::assertSupportedCountryCode($data['country_code'] ?? null);
+        $data['phone'] = PhoneNumber::national((string) $data['phone'], $data['country_code']);
+
         $this->assertCredentialsAvailable($data['phone'], $data['email'] ?? null);
 
         // Verified outside the account transaction so failed attempts persist.
-        $this->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null);
+        $this->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null, $data['country_code']);
 
         return DB::transaction(function () use ($data) {
             $this->assertCredentialsAvailable($data['phone'], $data['email'] ?? null);
@@ -275,7 +319,7 @@ class AuthService
                 'email' => $data['email'] ?? null,
                 'password' => $data['password'] ?? null,
                 'auth_provider' => 'password',
-                'country_code' => $data['country_code'] ?? '+91',
+                'country_code' => $data['country_code'],
                 'referral_code' => $this->generateReferralCode(),
                 'user_type' => 'customer',
                 'is_active' => true,
@@ -299,8 +343,9 @@ class AuthService
      * to an account, including soft-deleted accounts. Never returns whether a
      * specific identifier is taken.
      */
-    public static function assertCredentialsAvailable(string $phone, ?string $email = null): void
+    public static function assertCredentialsAvailable(string $phone, ?string $email = null, ?string $countryCode = null): void
     {
+        $phone = PhoneNumber::national($phone, $countryCode);
         $phoneExists = User::withTrashed()->where('phone', $phone)->exists();
         $emailExists = ! empty($email) && User::withTrashed()->where('email', $email)->exists();
 
@@ -481,7 +526,12 @@ class AuthService
 
     public function loginByPhone(string $phone, string $password, string $countryCode = '+91'): array
     {
-        $user = User::where('phone', $phone)->first();
+        $countryCode = PhoneNumber::normaliseCountryCode($countryCode);
+        $user = User::where('phone', PhoneNumber::national($phone, $countryCode))->first();
+
+        if ($user && PhoneNumber::normaliseCountryCode($user->country_code) !== $countryCode) {
+            $user = null;
+        }
 
         if (! $user || ! password_verify($password, $user->password)) {
             throw new \Exception('Invalid credentials');
@@ -569,6 +619,11 @@ class AuthService
                 $accessToken->expires_at,
             );
 
+            // Keep the device's push registration bound to the live session.
+            PushToken::query()
+                ->where('personal_access_token_id', $accessToken->getKey())
+                ->update(['personal_access_token_id' => $newToken->accessToken->getKey()]);
+
             $accessToken->delete();
 
             return [
@@ -581,6 +636,14 @@ class AuthService
 
     public function logout(User $user, ?string $deviceId = null): void
     {
+        // A partner or driver who signs out can no longer answer offers: take
+        // them offline so dispatch moves on instead of waiting out timeouts.
+        try {
+            app(PartnerPresenceService::class)->goOffline($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         if ($deviceId) {
             $user->devices()->where('device_token', $deviceId)->delete();
 
@@ -614,7 +677,7 @@ class AuthService
             'name' => $name ?? 'User '.substr($phone, -4),
             'phone' => $phone,
             'auth_provider' => 'otp',
-            'country_code' => $countryCode,
+            'country_code' => PhoneNumber::normaliseCountryCode($countryCode),
             'referral_code' => $this->generateReferralCode(),
             'user_type' => 'customer',
             'is_active' => true,

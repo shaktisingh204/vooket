@@ -75,7 +75,7 @@ export function TaxRulesPage() {
     <>
       <PageHeader
         title="Tax rules"
-        description="Tax rates applied per service"
+        description="Default GST per service: used for items without their own tax rate (food, grocery; prices stay tax-inclusive) and for ride fares whose fare rule has no tax rate. Only active percentage rules apply, and a service-specific rule beats an all-services rule. Delivery GST is set in delivery settings."
         actions={
           <Button size="sm" onClick={() => openForm(null)}>
             <Plus className="h-4 w-4" /> Add tax rule
@@ -106,7 +106,9 @@ export function TaxRulesPage() {
                 <TRow key={rule.id}>
                   <TCell className="font-semibold">{rule.name}</TCell>
                   <TCell className="capitalize">{rule.service}</TCell>
-                  <TCell>{rule.type === 'percentage' ? `${Number(rule.rate)}%` : `₹${Number(rule.rate)}`}</TCell>
+                  <TCell>
+                    {rule.type === 'percentage' ? `${Number(rule.rate)}%` : `₹${Number(rule.rate)} (fixed, not applied)`}
+                  </TCell>
                   <TCell>
                     <Switch checked={rule.is_active} disabled={toggle.isPending} onChange={() => toggle.mutate(rule)} />
                   </TCell>
@@ -152,7 +154,7 @@ export function TaxRulesPage() {
             <Field label="Type">
               <Select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as Form['type'] }))}>
                 <option value="percentage">Percentage</option>
-                <option value="fixed">Fixed amount</option>
+                {form.type === 'fixed' && <option value="fixed" disabled>Fixed amount (not applied)</option>}
               </Select>
             </Field>
             <Field label="Rate" required>

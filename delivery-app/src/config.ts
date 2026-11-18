@@ -1,12 +1,16 @@
 /** Runtime configuration. Only EXPO_PUBLIC_* values are inlined into the bundle. */
-export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8000/api/v1').replace(/\/$/, '');
+// Release builds never fall back to localhost: the URL comes from the EAS
+// build profile (eas.json).
+export const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? (__DEV__ ? 'http://localhost:8000/api/v1' : '')
+).replace(/\/$/, '');
 
 /** Origin of the API (no /api/v1) — used for /broadcasting/auth fallback. */
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v\d+$/, '');
 
 export const REVERB = {
   key: process.env.EXPO_PUBLIC_REVERB_APP_KEY ?? '',
-  host: process.env.EXPO_PUBLIC_REVERB_HOST ?? 'localhost',
+  host: process.env.EXPO_PUBLIC_REVERB_HOST ?? (__DEV__ ? 'localhost' : ''),
   port: Number(process.env.EXPO_PUBLIC_REVERB_PORT ?? 8080),
   scheme: (process.env.EXPO_PUBLIC_REVERB_SCHEME ?? 'http') as 'http' | 'https',
 };

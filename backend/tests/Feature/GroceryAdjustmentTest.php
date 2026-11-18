@@ -197,6 +197,23 @@ class GroceryAdjustmentTest extends TestCase
         $this->assertCount(2, $result['adjustments']);
     }
 
+    public function test_a_second_adjustment_of_another_line_refunds_its_own_amount(): void
+    {
+        [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2, breadQty: 1);
+        [$milkItem, $breadItem] = $items;
+        $service = app(GroceryAdjustmentService::class);
+        $admin = $this->makeAdmin();
+
+        $first = $service->adjustItems($admin, $order, [['order_item_id' => $milkItem->id, 'quantity' => 1]], 'Damaged milk', null, RefundService::DESTINATION_WALLET);
+        $second = $service->adjustItems($admin, $order, [['order_item_id' => $breadItem->id, 'quantity' => 1]], 'Missing bread', null, RefundService::DESTINATION_WALLET);
+
+        $this->assertNotSame($first['refund']->id, $second['refund']->id);
+        $this->assertSame('50.00', (string) $second['refund']->amount);
+        $this->assertSame('COMPLETED', $second['refund']->status);
+        $this->assertSame(2, Refund::where('status', 'COMPLETED')->count());
+        $this->assertSame(150.0, (float) $order->user->wallets()->where('wallet_type', 'customer')->value('balance'));
+    }
+
     public function test_cannot_adjust_more_units_than_the_line_has(): void
     {
         [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2);

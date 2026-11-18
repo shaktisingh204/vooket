@@ -7,6 +7,7 @@ use App\Models\Ride;
 use App\Models\RideStatusHistory;
 use App\Models\SosIncident;
 use App\Models\User;
+use App\Support\Admins\PlatformAdmins;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -81,10 +82,7 @@ class SosIncidentService
      */
     private function alertAdmins(SosIncident $incident, Ride $ride): void
     {
-        $adminIds = User::query()
-            ->where('is_active', true)
-            ->whereHas('roles', fn ($q) => $q->where('slug', 'super_admin'))
-            ->pluck('id');
+        $adminIds = PlatformAdmins::activeIds();
 
         foreach ($adminIds as $adminId) {
             Notification::create([

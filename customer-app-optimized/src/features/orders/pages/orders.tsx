@@ -115,7 +115,7 @@ export default function OrdersScreen() {
     onSuccess: (result) => {
       router.push(applyReorderResult(result, module, queryClient) as never);
     },
-    onError: () => toast('Could not reorder', 'error'),
+    onError: (err) => toast(err instanceof Error && err.message ? err.message : 'Could not reorder', 'error'),
   });
 
   const cancel = useMutation({

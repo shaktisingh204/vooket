@@ -13,6 +13,13 @@ return [
     |
     */
 
+    /*
+    | Wall-clock timezone that peak periods, night-fare windows and the
+    | day-of-week check are evaluated in. Admins enter these windows in local
+    | business time, while the app itself runs in UTC.
+    */
+    'timezone' => env('RIDE_FARE_TIMEZONE', 'Asia/Kolkata'),
+
     'night' => [
         'multiplier' => (float) env('RIDE_NIGHT_FARE_MULTIPLIER', 1.0),
         'start' => env('RIDE_NIGHT_FARE_START', '23:00'),

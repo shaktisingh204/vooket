@@ -272,7 +272,9 @@ export default function OrderDetailScreen() {
         {!isCancelled &&
           (order.delivery_payment_collected_at ? (
             <PaymentNotice kind="cash" order={order} />
-          ) : order.payment_method === 'online' || order.payment_method === 'cash_on_delivery' ? (
+          ) : order.payment_method === 'online' ||
+            order.payment_method === 'cash_on_delivery' ||
+            order.payment_method === 'wallet' ? (
             isOrderPaid(order.payment_status) ? (
               <PaymentNotice kind="received" order={order} />
             ) : (

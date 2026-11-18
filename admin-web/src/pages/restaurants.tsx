@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, Plus } from 'lucide-react';
 import { restaurantsApi } from '@/repositories/admin';
@@ -115,6 +116,16 @@ export function RestaurantsPage() {
                     </TCell>
                     <TCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                      {(r.vendor_id ?? r.vendor?.id) && (
+                        <>
+                          <Button size="sm" variant="ghost" asChild>
+                            <Link to={`/orders?vendor_id=${r.vendor_id ?? r.vendor?.id}&vendor_name=${encodeURIComponent(r.name)}`}>Orders</Link>
+                          </Button>
+                          <Button size="sm" variant="ghost" asChild>
+                            <Link to={`/products?vendor_id=${r.vendor_id ?? r.vendor?.id}&vendor_name=${encodeURIComponent(r.name)}`}>Products</Link>
+                          </Button>
+                        </>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"

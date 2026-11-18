@@ -95,6 +95,56 @@ class RealtimeChannelsTest extends TestCase
         $this->authorizeChannel($otherDriver->user, 'private-driver.'.$ride->driver_id)->assertForbidden();
     }
 
+    public function test_partner_or_driver_with_only_a_pending_offer_cannot_watch_the_order_or_ride(): void
+    {
+        $order = $this->makeOrder();
+        $offered = $this->makePartner();
+        DispatchLog::create([
+            'dispatch_type' => 'delivery',
+            'order_id' => $order->id,
+            'candidate_id' => $offered->id,
+            'candidate_type' => DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER,
+            'distance_km' => 1.2,
+            'status' => DispatchLog::STATUS_PENDING,
+            'expires_at' => now()->addSeconds(30),
+        ]);
+
+        $this->authorizeChannel($offered->user, 'private-order.'.$order->id)->assertForbidden();
+        $this->authorizeChannel($offered->user, 'private-orders.'.$order->id)->assertForbidden();
+        $this->authorizeChannel($offered->user, 'private-partner.'.$offered->id)->assertOk();
+
+        $ride = $this->makeRide();
+        $requested = Driver::factory()->create();
+        RideRequest::create([
+            'ride_id' => $ride->id,
+            'driver_id' => $requested->id,
+            'distance_km' => 0.8,
+            'status' => RideRequest::STATUS_PENDING,
+            'sent_at' => now(),
+            'expires_at' => now()->addSeconds(30),
+            'attempt' => 1,
+        ]);
+
+        $this->authorizeChannel($requested->user, 'private-ride.'.$ride->id)->assertForbidden();
+    }
+
+    public function test_cancelling_an_unpaid_prepaid_order_does_not_reach_the_vendor_channel(): void
+    {
+        $order = $this->makeOrder();
+        $order->forceFill(['payment_method' => 'online', 'payment_status' => 'pending', 'status' => 'PENDING'])->saveQuietly();
+        Event::fake([VendorOrderEvent::class, OrderStatusUpdated::class]);
+
+        $order->refresh()->update(['status' => 'CANCELLED']);
+
+        Event::assertNotDispatched(VendorOrderEvent::class);
+        Event::assertDispatched(OrderStatusUpdated::class, function (OrderStatusUpdated $e) use ($order) {
+            $channels = array_map(fn ($c) => $c->name, $e->broadcastOn());
+
+            return in_array('private-order.'.$order->id, $channels, true)
+                && ! in_array('private-vendor.'.$order->vendor_id, $channels, true);
+        });
+    }
+
     public function test_user_and_admin_channels(): void
     {
         $customer = $this->makeUser('customer');
@@ -217,6 +267,24 @@ class RealtimeChannelsTest extends TestCase
         Event::assertDispatched(LocationUpdated::class, fn (LocationUpdated $e) => $e->broadcastOn()->name === 'private-order.'.$order->id
             && $e->broadcastAs() === 'location'
             && abs($e->broadcastWith()['lat'] - 12.98) < 0.0001);
+    }
+
+    public function test_driver_location_endpoint_broadcasts_to_active_ride(): void
+    {
+        $ride = $this->makeRide();
+        $driver = $ride->driver;
+        $driver->update(['last_location_at' => null]);
+        $driver->user->roles()->syncWithoutDetaching([Role::firstOrCreate(['slug' => 'driver'], ['name' => 'Driver'])->id]);
+        Event::fake([LocationUpdated::class]);
+
+        $this->withHeader('Authorization', 'Bearer '.$driver->user->createToken('test')->plainTextToken)
+            ->postJson('/api/v1/driver/location', ['latitude' => 26.9124, 'longitude' => 75.7873])
+            ->assertOk()
+            ->assertJsonPath('data.accepted', true);
+
+        Event::assertDispatched(LocationUpdated::class, fn (LocationUpdated $e) => $e->broadcastOn()->name === 'private-ride.'.$ride->id
+            && $e->broadcastAs() === 'location'
+            && abs($e->broadcastWith()['lat'] - 26.9124) < 0.0001);
     }
 
     public function test_idle_driver_location_is_not_broadcast(): void

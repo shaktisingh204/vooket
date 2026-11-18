@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Infrastructure\Interfaces\PaymentGatewayInterface;
 use App\Models\AuditLog;
 use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\Role;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class AdminOpsTest extends TestCase
@@ -82,6 +85,61 @@ class AdminOpsTest extends TestCase
         $this->assertSame(Ride::STATUS_REQUESTING, $requesting->fresh()->status);
 
         $this->postJson('/api/v1/admin/rides/999999/cancel', ['reason' => 'Ghost ride'])->assertStatus(404);
+    }
+
+    public function test_admin_cannot_cancel_a_ride_whose_cash_was_collected(): void
+    {
+        $customer = $this->makeCustomer();
+        $driver = $this->makeDriver(['is_busy' => true]);
+        $ride = $this->makeRide($customer, $driver, Ride::STATUS_IN_PROGRESS);
+        $ride->update(['cash_collected' => true, 'cash_collected_amount' => 200, 'payment_status' => Ride::PAYMENT_STATUS_PAID]);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        $this->postJson("/api/v1/admin/rides/{$ride->id}/cancel", ['reason' => 'SOS raised', 'refund' => true])
+            ->assertStatus(422);
+
+        $this->assertSame(Ride::STATUS_IN_PROGRESS, $ride->fresh()->status);
+        $this->assertTrue((bool) $driver->fresh()->is_busy);
+    }
+
+    public function test_admin_cancel_of_an_online_paid_ride_requires_and_issues_a_refund(): void
+    {
+        $customer = $this->makeCustomer();
+        $ride = $this->makeRide($customer, $this->makeDriver(['is_busy' => true]), Ride::STATUS_IN_PROGRESS);
+        $ride->update(['payment_method' => 'online', 'payment_status' => Ride::PAYMENT_STATUS_PAID]);
+        $ride->payments()->create([
+            'payment_number' => 'PAY_'.Str::upper(Str::random(10)),
+            'user_id' => $customer->id,
+            'amount' => 200,
+            'amount_paise' => 20000,
+            'currency' => 'INR',
+            'method' => 'card',
+            'gateway' => 'razorpay',
+            'provider_payment_id' => 'pay_'.Str::random(8),
+            'status' => 'SUCCESS',
+            'paid_at' => now(),
+            'idempotency_key' => 'PG_'.Str::random(10),
+        ]);
+
+        $this->mock(PaymentGatewayInterface::class, function (MockInterface $mock) {
+            $mock->shouldReceive('refund')->once()->andReturn(['id' => 'rfnd_ride', 'status' => 'processed', 'amount' => 20000]);
+        });
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        $this->postJson("/api/v1/admin/rides/{$ride->id}/cancel", ['reason' => 'Driver unreachable'])
+            ->assertStatus(422);
+        $this->assertSame(Ride::STATUS_IN_PROGRESS, $ride->fresh()->status);
+
+        $this->postJson("/api/v1/admin/rides/{$ride->id}/cancel", ['reason' => 'Driver unreachable', 'refund' => true])
+            ->assertOk()
+            ->assertJsonPath('data.status', Ride::STATUS_CANCELLED);
+
+        $refund = Refund::where('meta->ride_id', $ride->id)->sole();
+        $this->assertSame('COMPLETED', $refund->status);
+        $this->assertEquals(200, (float) $refund->amount);
+        $this->assertSame('REFUNDED', $ride->fresh()->payment_status);
     }
 
     public function test_non_admins_cannot_reach_admin_ops_endpoints(): void

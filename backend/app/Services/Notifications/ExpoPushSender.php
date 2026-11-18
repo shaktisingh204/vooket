@@ -25,6 +25,7 @@ class ExpoPushSender
             return 0;
         }
 
+        [$data, $channel, $sound] = PushChannels::extract($data);
         $sent = 0;
         $invalid = [];
 
@@ -34,9 +35,9 @@ class ExpoPushSender
                 'title' => $title,
                 'body' => $body,
                 'data' => $data === [] ? new \stdClass : $data,
-                'sound' => 'default',
+                'sound' => $sound,
                 'priority' => 'high',
-                'channelId' => 'default',
+                'channelId' => $channel,
             ], $chunk);
 
             try {

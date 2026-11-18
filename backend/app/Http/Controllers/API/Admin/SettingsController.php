@@ -336,8 +336,8 @@ class SettingsController extends BaseController
             'paid_earnings' => round((float) (clone $earnings)->where('status', 'paid')->sum('earning_amount'), 2),
             'commission_paid' => round((float) (clone $earnings)->sum('commission_amount'), 2),
             'last_7_days' => round((float) (clone $earnings)->where('created_at', '>=', now()->subDays(7))->sum('earning_amount'), 2),
-            'completed_rides' => Ride::where('driver_id', $driver->id)->where('status', 'TRIP_COMPLETED')->count(),
-            'cancelled_rides' => Ride::where('driver_id', $driver->id)->where('status', 'CANCELLED')->count(),
+            'completed_rides' => Ride::where('driver_id', $driver->id)->where('status', Ride::STATUS_COMPLETED)->count(),
+            'cancelled_rides' => Ride::where('driver_id', $driver->id)->where('status', Ride::STATUS_CANCELLED)->count(),
         ]);
 
         return $this->success($driver->revealSensitive());

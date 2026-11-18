@@ -14,7 +14,12 @@ use App\Models\NotificationTemplate;
  */
 class NotificationTemplateCatalog
 {
-    /** @var array<string,array{name:string,type:string,title:string,body:string,sms?:string}> */
+    /**
+     * sms_flow names the otp integration credential holding the MSG91 flow id
+     * the SMS is sent through.
+     *
+     * @var array<string,array{name:string,type:string,title:string,body:string,sms?:string,sms_flow?:string}>
+     */
     public const DEFAULTS = [
         // Customer — orders
         'order.placed' => ['name' => 'Order placed', 'type' => 'order', 'title' => 'Order placed', 'body' => 'Your order #{order_number} has been placed. We will let you know once {vendor_name} accepts it.'],
@@ -26,7 +31,7 @@ class NotificationTemplateCatalog
         'order.arrived' => ['name' => 'Partner arrived', 'type' => 'order', 'title' => 'Your order has arrived', 'body' => 'The delivery partner has arrived with order #{order_number}.'],
         'order.delivered' => ['name' => 'Order delivered', 'type' => 'order', 'title' => 'Order delivered', 'body' => 'Your order #{order_number} has been delivered. Enjoy!'],
         'order.cancelled' => ['name' => 'Order cancelled', 'type' => 'order', 'title' => 'Order cancelled', 'body' => 'Your order #{order_number} has been cancelled.'],
-        'order.delivery_otp' => ['name' => 'Delivery OTP', 'type' => 'order', 'title' => 'Delivery OTP', 'body' => 'Share the delivery OTP with your delivery partner for order #{order_number}.', 'sms' => 'Your delivery OTP for order #{order_number} is {otp}. Share it only with your delivery partner.'],
+        'order.delivery_otp' => ['name' => 'Delivery OTP', 'type' => 'order', 'title' => 'Delivery OTP', 'body' => 'Share the delivery OTP with your delivery partner for order #{order_number}.', 'sms' => 'Your delivery OTP for order #{order_number} is {otp}. Share it only with your delivery partner.', 'sms_flow' => 'delivery_otp_flow_id'],
 
         // Customer — rides
         'ride.accepted' => ['name' => 'Ride accepted', 'type' => 'ride', 'title' => 'Driver on the way', 'body' => '{driver_name} accepted your ride{vehicle_suffix}.'],
@@ -48,6 +53,7 @@ class NotificationTemplateCatalog
         'partner.pickup_ready' => ['name' => 'Partner: pickup reminder', 'type' => 'order', 'title' => 'Order ready for pickup', 'body' => 'Order #{order_number} is ready at {vendor_name}. Please pick it up.'],
         'partner.delivery_completed' => ['name' => 'Partner: delivery completed', 'type' => 'order', 'title' => 'Delivery completed', 'body' => 'Order #{order_number} delivered. Great job!'],
         'partner.delivery_cancelled' => ['name' => 'Partner: delivery cancelled', 'type' => 'order', 'title' => 'Delivery cancelled', 'body' => 'Order #{order_number} has been cancelled. No pickup needed.'],
+        'partner.delivery_unassigned' => ['name' => 'Partner: delivery unassigned', 'type' => 'order', 'title' => 'Delivery reassigned', 'body' => 'Order #{order_number} is no longer assigned to you. No pickup needed.'],
 
         // Driver
         'driver.ride_request' => ['name' => 'Driver: new ride request', 'type' => 'ride', 'title' => 'New ride request', 'body' => 'Pickup at {pickup}{distance_suffix}. Accept before it expires.'],
@@ -61,7 +67,7 @@ class NotificationTemplateCatalog
     ];
 
     /**
-     * @return array{type:string,title:string,body:string,sms:?string}|null null when disabled/unknown
+     * @return array{type:string,title:string,body:string,sms:?string,sms_flow:?string}|null null when disabled/unknown
      */
     public function resolve(string $key): ?array
     {
@@ -86,6 +92,7 @@ class NotificationTemplateCatalog
             'title' => (string) ($row?->title_template ?: ($default['title'] ?? $key)),
             'body' => (string) ($row?->body_template ?: ($default['body'] ?? '')),
             'sms' => $row?->sms_template ?: ($default['sms'] ?? null),
+            'sms_flow' => $default['sms_flow'] ?? null,
         ];
     }
 

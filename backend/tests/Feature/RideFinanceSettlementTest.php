@@ -64,8 +64,6 @@ class RideFinanceSettlementTest extends TestCase
     {
         [$user, $driver, $rideId] = $this->assignedRide('wallet', 'driver_arrived');
 
-        app(WalletService::class)->credit($user, 'customer', 500, 'TOP_UP', null, null, 'Wallet top-up');
-
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))
             ->assertOk();
 
@@ -108,8 +106,6 @@ class RideFinanceSettlementTest extends TestCase
     public function test_cancellation_with_no_configured_fee_charges_nothing(): void
     {
         [$user, $driver, $rideId] = $this->assignedRide('wallet', 'driver_arrived', cancellationFee: 0);
-
-        app(WalletService::class)->credit($user, 'customer', 500, 'TOP_UP', null, null, 'Wallet top-up');
 
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))
             ->assertOk();
@@ -281,6 +277,11 @@ class RideFinanceSettlementTest extends TestCase
 
         if ($driverBalance > 0) {
             app(WalletService::class)->credit($driver['user'], 'driver', $driverBalance, 'CREDIT', null, null, 'Test funding');
+        }
+
+        if ($paymentMethod === 'wallet') {
+            // A wallet booking needs a balance that covers the quoted fare.
+            app(WalletService::class)->credit($user, 'customer', 500, 'TOP_UP', null, null, 'Wallet top-up');
         }
 
         $res = $this->postJson('/api/v1/rides', [

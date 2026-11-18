@@ -23,23 +23,36 @@ class PushNotificationService
      */
     public function sendToUser(int $userId, string $title, string $body, array $data = [], ?array $appIds = null): int
     {
-        $query = PushToken::query()->where('user_id', $userId)->active();
+        $query = PushToken::query()->where('user_id', $userId)->deliverable();
         if ($appIds !== null && ! empty($appIds)) {
             $query->whereIn('app_id', $appIds);
         }
 
-        $rows = $query->get(['token', 'provider']);
+        $rows = $query->get(['token', 'provider', 'app_id']);
         if ($rows->isEmpty()) {
             return 0;
         }
 
+        $event = isset($data['event']) && is_string($data['event']) ? $data['event'] : null;
+
+        // Group by provider and by the Android channel/sound the token's app
+        // expects for this event (PushChannels), so offer and new-order alerts
+        // land on the apps' MAX-importance channels.
+        $groups = $rows->groupBy(function ($row) use ($event) {
+            $provider = $row->provider ?: PushToken::inferProvider($row->token);
+            $route = PushChannels::for($row->app_id, $event);
+
+            return $provider.'|'.$route['channel'].'|'.$route['sound'];
+        });
+
         $total = 0;
-        foreach ($rows->groupBy(fn ($row) => $row->provider ?: PushToken::inferProvider($row->token)) as $provider => $group) {
+        foreach ($groups as $groupKey => $group) {
+            [$provider, $channel, $sound] = explode('|', (string) $groupKey, 3);
             $tokens = $group->pluck('token')->all();
 
             try {
-                $driver = $this->providerFor((string) $provider);
-                if ($driver->sendPush($tokens, $title, $body, $data)) {
+                $driver = $this->providerFor($provider);
+                if ($driver->sendPush($tokens, $title, $body, PushChannels::tag($data, $channel, $sound))) {
                     PushToken::query()->whereIn('token', $tokens)->whereNull('disabled_at')->update(['last_used_at' => now()]);
                     $total += count($tokens);
                 }

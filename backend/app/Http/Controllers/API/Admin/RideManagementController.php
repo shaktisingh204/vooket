@@ -8,6 +8,8 @@ use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\RideStatusHistory;
 use App\Services\AuditService;
+use App\Services\RefundService;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,10 @@ class RideManagementController extends BaseController
         Ride::STATUS_IN_PROGRESS,
     ];
 
-    public function __construct(private readonly AuditService $audit) {}
+    public function __construct(
+        private readonly AuditService $audit,
+        private readonly RefundService $refunds,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -114,16 +119,26 @@ class RideManagementController extends BaseController
         ]));
     }
 
+    /** Payment statuses that mean the customer's online payment was captured. */
+    private const CAPTURED_PAYMENT_STATUSES = ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED'];
+
     /**
      * Admin force-cancel. Works at any non-terminal stage (including an
      * in-progress trip, e.g. after an SOS). No cancellation fee is charged to
      * the customer; the assigned driver is freed and pending offers are
      * withdrawn.
+     *
+     * A ride whose cash was already collected is refused (the cash and its
+     * journal entries must be reconciled first). A ride whose online payment
+     * was captured is refused unless `refund: true` is sent, in which case
+     * the captured amount is refunded to the original source once the cancel
+     * has committed.
      */
     public function cancel(Request $request, int $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'reason' => 'required|string|min:3|max:500',
+            'refund' => 'sometimes|boolean',
         ]);
 
         if ($validator->fails()) {
@@ -132,8 +147,9 @@ class RideManagementController extends BaseController
 
         $admin = $request->user();
         $reason = (string) $request->input('reason');
+        $refundRequested = $request->boolean('refund');
 
-        $result = DB::transaction(function () use ($id, $admin, $reason) {
+        $result = DB::transaction(function () use ($id, $admin, $reason, $refundRequested) {
             $ride = Ride::query()->lockForUpdate()->find($id);
 
             if (! $ride) {
@@ -142,6 +158,24 @@ class RideManagementController extends BaseController
 
             if (in_array($ride->status, [Ride::STATUS_COMPLETED, Ride::STATUS_CANCELLED], true)) {
                 return [422, 'Ride is already '.strtolower($ride->status).' and cannot be cancelled', null];
+            }
+
+            if ($ride->cash_collected) {
+                return [422, 'Cash has already been collected for this ride. Reconcile the cash with the driver before cancelling it.', null];
+            }
+
+            $capturedPayment = $ride->payments()
+                ->whereIn(DB::raw('UPPER(status)'), self::CAPTURED_PAYMENT_STATUSES)
+                ->latest('id')
+                ->first();
+            $markedPaid = strtoupper((string) $ride->payment_status) === Ride::PAYMENT_STATUS_PAID;
+
+            if (($capturedPayment || $markedPaid) && ! $refundRequested) {
+                return [422, 'The customer has already paid for this ride. Cancel with refund enabled to refund the payment.', null];
+            }
+
+            if ($markedPaid && ! $capturedPayment) {
+                return [422, 'This ride is marked paid but has no captured online payment to refund. Resolve the payment before cancelling.', null];
             }
 
             $previous = $ride->status;
@@ -173,7 +207,7 @@ class RideManagementController extends BaseController
                 'changed_by' => $admin->id,
             ]);
 
-            return [200, 'Ride cancelled', [$ride, $previous]];
+            return [200, 'Ride cancelled', [$ride, $previous, $capturedPayment]];
         });
 
         [$status, $message, $payload] = $result;
@@ -182,7 +216,7 @@ class RideManagementController extends BaseController
             return $this->error($message, null, $status);
         }
 
-        [$ride, $previous] = $payload;
+        [$ride, $previous, $capturedPayment] = $payload;
 
         $this->audit->log(
             'admin.ride.cancelled',
@@ -193,6 +227,27 @@ class RideManagementController extends BaseController
             "Admin cancelled ride {$ride->ride_number}",
             'warning'
         );
+
+        if ($capturedPayment) {
+            // The gateway is never called inside the cancel transaction. A
+            // failed gateway call leaves the refund FAILED in the refund queue,
+            // where it can be retried.
+            try {
+                $fare = Money::fromMajor((float) ($ride->final_fare ?? $ride->estimated_fare));
+                $paid = Money::fromMajor((float) $capturedPayment->amount);
+                $this->refunds->refundRide(
+                    $ride,
+                    $admin,
+                    $paid->compareTo($fare) > 0 ? $fare : $paid,
+                    'ride_cancelled_by_admin',
+                    $reason,
+                );
+            } catch (\Throwable $e) {
+                report($e);
+
+                return $this->error('Ride cancelled, but the refund could not be issued: '.$e->getMessage().'. Retry it from the refunds queue.', null, 502);
+            }
+        }
 
         return $this->show($ride->id)->setStatusCode(200);
     }

@@ -60,6 +60,9 @@ class RefundGatewayLifecycleTest extends TestCase
 
                 return ['id' => 'rfnd_retry', 'status' => 'processed'];
             });
+            // The retry first confirms the provider holds no refund from
+            // the timed-out attempt before sending a new one.
+            $mock->shouldReceive('fetchRefunds')->once()->andReturn([]);
         });
 
         $service = app(RefundService::class);
@@ -71,7 +74,9 @@ class RefundGatewayLifecycleTest extends TestCase
             $this->assertSame('Refund processing failed at the payment gateway.', $e->getMessage());
         }
 
-        $this->assertSame('FAILED', $refund->fresh()->status);
+        // A timeout has an unknown outcome: the refund stays PROCESSING.
+        $this->assertSame('PROCESSING', $refund->fresh()->status);
+        $this->assertSame('unknown', $refund->fresh()->meta['gateway_outcome']);
         $this->assertSame('SUCCESS', $refund->payment->fresh()->status);
 
         $retried = $service->process($refund->fresh());
@@ -79,7 +84,7 @@ class RefundGatewayLifecycleTest extends TestCase
         $this->assertSame('COMPLETED', $retried->status);
         $this->assertSame('rfnd_retry', $retried->provider_reference);
         $this->assertSame(2, $calls);
-        $this->assertSame(1, JournalEntry::where('idempotency_key', 'refund:gateway:'.$refund->id)->count());
+        $this->assertSame(1, JournalEntry::where('idempotency_key', 'refund:gateway:'.$refund->id.':2')->count());
     }
 
     public function test_refund_processed_webhook_completes_a_pending_refund_idempotently(): void

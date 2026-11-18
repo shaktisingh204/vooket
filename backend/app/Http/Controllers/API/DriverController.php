@@ -13,6 +13,7 @@ use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\VehicleDocument;
 use App\Models\WalletTransaction;
+use App\Observers\Realtime\LocationRealtimeObserver;
 use App\Services\DriverVehicleService;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\KycDocumentService;
@@ -197,7 +198,18 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            if (in_array($driver->status, ['pending', 'rejected', 'suspended'])) {
+            // Optional explicit target ({online: false}) makes the call
+            // idempotent, so a client can safely force "offline" (e.g. before
+            // a role switch) without risking a toggle back online.
+            $validator = Validator::make($request->all(), ['online' => 'sometimes|boolean']);
+
+            if ($validator->fails()) {
+                return $this->error('Validation failed', $validator->errors(), 422);
+            }
+
+            $requested = $request->has('online') ? $request->boolean('online') : null;
+
+            if ($requested !== false && in_array($driver->status, ['pending', 'rejected', 'suspended'])) {
                 return $this->error(
                     'Your application is '.$driver->status.'. You can go online only after it is approved.',
                     null,
@@ -208,9 +220,13 @@ class DriverController extends BaseController
             // Lock the driver row so the toggle serialises with acceptOffer
             // (which locks the same row): a driver can never end up offline
             // while assigned, and cannot go offline in the middle of a trip.
-            $goingOnline = DB::transaction(function () use ($driver): bool {
+            $goingOnline = DB::transaction(function () use ($driver, $requested): bool {
                 $locked = Driver::query()->lockForUpdate()->find($driver->id);
-                $goingOnline = ! $locked->is_online;
+                $goingOnline = $requested ?? ! $locked->is_online;
+
+                if ($requested !== null && $goingOnline === (bool) $locked->is_online) {
+                    return $goingOnline;
+                }
 
                 if (! $goingOnline) {
                     $hasActiveRide = Ride::where('driver_id', $locked->id)
@@ -276,29 +292,39 @@ class DriverController extends BaseController
                 return $this->success(['accepted' => false], 'Location update ignored: too frequent');
             }
 
+            $attributes = [
+                'latitude' => $request->latitude,
+                'longitude' => $request->longitude,
+                'heading' => $request->filled('heading') ? (float) $request->heading : null,
+                'speed' => $request->filled('speed') ? (float) $request->speed : null,
+                'accuracy' => $request->filled('accuracy') ? (float) $request->accuracy : null,
+                'current_zone_id' => $this->zoneService->resolve(
+                    (float) $request->latitude,
+                    (float) $request->longitude,
+                    'ride'
+                )?->id,
+                'last_location_at' => $now,
+                'updated_at' => $now,
+            ];
+
             $accepted = Driver::whereKey($driver->id)
                 ->where(function ($query) use ($threshold) {
                     $query->whereNull('last_location_at')
                         ->orWhere('last_location_at', '<=', $threshold);
                 })
-                ->update([
-                    'latitude' => $request->latitude,
-                    'longitude' => $request->longitude,
-                    'heading' => $request->filled('heading') ? (float) $request->heading : null,
-                    'speed' => $request->filled('speed') ? (float) $request->speed : null,
-                    'accuracy' => $request->filled('accuracy') ? (float) $request->accuracy : null,
-                    'current_zone_id' => $this->zoneService->resolve(
-                        (float) $request->latitude,
-                        (float) $request->longitude,
-                        'ride'
-                    )?->id,
-                    'last_location_at' => $now,
-                    'updated_at' => $now,
-                ]) > 0;
+                ->update($attributes) > 0;
 
             if (! $accepted) {
                 return $this->success(['accepted' => false], 'Location update ignored: too frequent');
             }
+
+            // The conditional query-builder update above does not fire model
+            // events, so hand the fresh position to the realtime observer
+            // directly; otherwise the customer never receives 'location' on
+            // ride.{id} and only sees the driver move via polling.
+            $driver->forceFill($attributes);
+            $driver->syncChanges();
+            app(LocationRealtimeObserver::class)->updated($driver);
 
             return $this->success(['accepted' => true], 'Location updated');
         } catch (\Exception $e) {
@@ -371,6 +397,14 @@ class DriverController extends BaseController
             ]);
 
             $driver->increment('rejected_rides');
+
+            // Hand the ride to the next queued candidate right away instead of
+            // waiting for the rides:dispatch-requeue scheduler.
+            $ride = Ride::find($rideRequest->ride_id);
+
+            if ($ride) {
+                $this->dispatch->promoteNextIfNeeded($ride);
+            }
 
             return $this->success(null, 'Request rejected');
         } catch (\Exception $e) {
@@ -751,7 +785,8 @@ class DriverController extends BaseController
                 $request->user(),
                 Money::fromMajor($request->input('amount')),
                 $request->input('payment_method'),
-                $request->input('idempotency_key')
+                $request->input('idempotency_key'),
+                'driver'
             );
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);

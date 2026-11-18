@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -48,6 +49,7 @@ class EnsureAdminAccess
         'app-settings' => 'settings',
         'app-setting-groups' => 'settings',
         'settings' => 'settings',
+        'cms-pages' => 'settings',
         'feature-flags' => 'feature_flags',
         'zones' => 'zones',
         'vehicle-types' => 'vehicles',
@@ -78,6 +80,40 @@ class EnsureAdminAccess
         'adjust-items' => 'adjust',
         'wallet' => 'adjust',
         'export' => 'export',
+        // Paying out a refund moves money, so it needs the refund permission
+        // rather than the create/update fallback.
+        'process' => 'refund',
+    ];
+
+    /**
+     * System roles whose permissions open the admin panel. Custom roles
+     * (is_system = false, created by a super admin from /admin/roles) count
+     * too unless they reuse a non-admin slug.
+     *
+     * @var list<string>
+     */
+    public const ADMIN_ROLES = [
+        'admin',
+        'operations_admin',
+        'finance_admin',
+        'support_admin',
+        'marketing_admin',
+        'customer_support',
+    ];
+
+    /**
+     * Roles held by vendors, partners and customers. Their permissions (for
+     * example the vendor's categories.update) never grant `/admin/*` access.
+     *
+     * @var list<string>
+     */
+    public const NON_ADMIN_ROLES = [
+        'vendor',
+        'vendor_manager',
+        'dark_store_staff',
+        'delivery_partner',
+        'driver',
+        'customer',
     ];
 
     public function handle(Request $request, Closure $next): Response
@@ -95,13 +131,17 @@ class EnsureAdminAccess
         $segments = $this->adminSegments($request);
         $first = $segments[0] ?? '';
 
-        if ($this->isSuperAdminOnly($segments)) {
+        if ($segments === null || $this->isSuperAdminOnly($segments)) {
             return $this->deny();
         }
 
+        // Only permissions carried by admin roles count: a vendor or dark-store
+        // staff account must never reach the admin panel through the
+        // categories.* slugs its own role holds.
         $grantedSlugs = $user->roles()
             ->with('permissions:permissions.id,permissions.slug')
             ->get()
+            ->filter(fn ($role) => self::isAdminRole($role->slug, (bool) $role->is_system))
             ->flatMap(fn ($role) => $role->permissions->pluck('slug'))
             ->unique()
             ->values()
@@ -127,14 +167,37 @@ class EnsureAdminAccess
         return $this->deny();
     }
 
-    /**
-     * Path segments after `api/v1/admin/`.
-     *
-     * @return list<string>
-     */
-    private function adminSegments(Request $request): array
+    public static function isAdminRole(string $slug, bool $isSystem): bool
     {
-        $path = trim($request->path(), '/');
+        if (in_array($slug, self::NON_ADMIN_ROLES, true)) {
+            return false;
+        }
+
+        return $slug === self::SUPER_ADMIN_ROLE
+            || in_array($slug, self::ADMIN_ROLES, true)
+            || ! $isSystem;
+    }
+
+    /**
+     * Segments after `api/v1/admin/` of the matched route's URI template.
+     *
+     * The decision is made on the route template, never the raw request path:
+     * the router matches against the rawurldecode()d path, so a segment such as
+     * `%72oles` would otherwise reach the `roles` route while this middleware
+     * saw an unknown word. Placeholders (`{id}`) never collide with module or
+     * action words. Returns null when no route is resolved (deny).
+     *
+     * @return list<string>|null
+     */
+    private function adminSegments(Request $request): ?array
+    {
+        $route = $request->route();
+
+        if (! $route instanceof Route) {
+            return null;
+        }
+
+        $path = trim($route->uri(), '/');
         $position = strpos($path, 'admin/');
         $tail = $position === false ? '' : substr($path, $position + strlen('admin/'));
 

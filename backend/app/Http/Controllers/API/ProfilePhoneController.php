@@ -6,6 +6,7 @@ use App\Exceptions\OtpCooldownException;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Services\AuthService;
+use App\Support\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -29,7 +30,7 @@ class ProfilePhoneController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'phone' => 'required|digits_between:7,15',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
         ]);
 
         if ($validator->fails()) {
@@ -37,9 +38,10 @@ class ProfilePhoneController extends BaseController
         }
 
         $user = $request->user();
-        $phone = (string) $request->input('phone');
+        $countryCode = PhoneNumber::normaliseCountryCode((string) $request->input('country_code', ''));
+        $phone = PhoneNumber::national((string) $request->input('phone'), $countryCode);
 
-        if ($phone === (string) $user->phone) {
+        if ($phone === (string) $user->phone && $countryCode === PhoneNumber::normaliseCountryCode($user->country_code)) {
             return $this->error('This is already your mobile number.', ['phone' => ['This is already your mobile number.']], 422);
         }
 
@@ -48,7 +50,7 @@ class ProfilePhoneController extends BaseController
         }
 
         try {
-            $result = $this->authService->sendOtp($phone, (string) $request->input('country_code', '+91'), self::PURPOSE);
+            $result = $this->authService->sendOtp($phone, $countryCode, self::PURPOSE);
 
             return $this->success($result, 'OTP sent successfully');
         } catch (OtpCooldownException $e) {
@@ -65,7 +67,7 @@ class ProfilePhoneController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'phone' => 'required|digits_between:7,15',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
             'otp' => 'required|digits:6',
             'token' => 'required|string',
         ]);
@@ -75,14 +77,17 @@ class ProfilePhoneController extends BaseController
         }
 
         $user = $request->user();
-        $phone = (string) $request->input('phone');
-        $countryCode = $this->normaliseCountryCode((string) $request->input('country_code', '+91'));
+        $countryCode = PhoneNumber::normaliseCountryCode((string) $request->input('country_code', ''));
+        $phone = PhoneNumber::national((string) $request->input('phone'), $countryCode);
+        // The OTP must have been delivered to exactly this number and country.
+        $destination = $countryCode.$phone;
         $maxAttempts = (int) config('auth.otp.max_attempts', 5);
         $failure = null;
 
-        DB::transaction(function () use ($user, $phone, $countryCode, $request, $maxAttempts, &$failure) {
+        DB::transaction(function () use ($user, $phone, $countryCode, $destination, $request, $maxAttempts, &$failure) {
             $record = OtpCode::lockForUpdate()
                 ->where('phone', $phone)
+                ->where('destination', $destination)
                 ->where('token', (string) $request->input('token'))
                 ->where('purpose', self::PURPOSE)
                 ->where('expires_at', '>', now())
@@ -143,12 +148,5 @@ class ProfilePhoneController extends BaseController
             ->where('phone', $phone)
             ->where('id', '!=', $exceptUserId)
             ->exists();
-    }
-
-    private function normaliseCountryCode(string $code): string
-    {
-        $digits = preg_replace('/\D+/', '', $code) ?: '91';
-
-        return '+'.$digits;
     }
 }

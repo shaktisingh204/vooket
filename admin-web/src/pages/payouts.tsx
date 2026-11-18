@@ -399,6 +399,44 @@ export function PayoutsPage() {
                 <p className="mt-1 text-sm text-neutral-500">No admin remark recorded.</p>
               )}
             </div>
+
+            <div>
+              <p className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Settlement records</p>
+              {detailsQ.data.settlements && detailsQ.data.settlements.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-ink-100">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-ink-50/60 text-xs text-neutral-500">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Settlement</th>
+                        <th className="px-3 py-2 font-medium">Period</th>
+                        <th className="px-3 py-2 text-right font-medium">Gross</th>
+                        <th className="px-3 py-2 text-right font-medium">Commission</th>
+                        <th className="px-3 py-2 text-right font-medium">Net</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailsQ.data.settlements.map((st) => (
+                        <tr key={st.id} className="border-t border-ink-100">
+                          <td className="px-3 py-2 font-medium text-neutral-900">{st.settlement_number}</td>
+                          <td className="px-3 py-2 text-neutral-700">
+                            {st.period_start?.slice(0, 10)} – {st.period_end?.slice(0, 10)}
+                          </td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(Number(st.gross_earnings))}</td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(Number(st.total_commission))}</td>
+                          <td className="px-3 py-2 text-right font-semibold">{formatCurrency(Number(st.net_payable))}</td>
+                          <td className="px-3 py-2">
+                            <StatusBadge status={st.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-neutral-500">No settlement records are linked to this payout.</p>
+              )}
+            </div>
           </div>
         ) : null}
       </Modal>

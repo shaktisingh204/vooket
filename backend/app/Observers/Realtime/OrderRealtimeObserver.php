@@ -37,17 +37,20 @@ class OrderRealtimeObserver
 
         $status = (string) $order->status;
         $previous = $order->getOriginal('status');
+        // An unpaid prepaid order was never shown to the vendor; keep its
+        // status changes (e.g. the customer abandoning checkout) off their channel.
+        $vendorSees = VendorOrderVisibility::wasVisible($order);
 
         RealtimePublisher::publish(new OrderStatusUpdated(
             orderId: (int) $order->id,
             status: $status,
             updatedAt: ($order->updated_at ?? now())->toISOString(),
-            vendorId: $order->vendor_id ? (int) $order->vendor_id : null,
+            vendorId: $vendorSees ? (int) $order->vendor_id : null,
             deliveryPartnerId: $order->delivery_partner_id ? (int) $order->delivery_partner_id : null,
             previousStatus: $previous !== null ? (string) $previous : null,
         ));
 
-        if ($order->vendor_id && strtoupper($status) === 'CANCELLED') {
+        if ($vendorSees && strtoupper($status) === 'CANCELLED') {
             RealtimePublisher::publish(new VendorOrderEvent(VendorOrderEvent::CANCELLED, (int) $order->vendor_id, $this->vendorPayload($order)));
         }
     }

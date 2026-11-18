@@ -6,6 +6,7 @@ use App\Models\Commission;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PaymentTransaction;
 use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\Settlement;
@@ -13,7 +14,10 @@ use App\Models\SettlementItem;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -41,6 +45,12 @@ class RefundService
     public const DESTINATION_ORIGINAL = 'original_payment';
 
     public const DESTINATION_BANK = 'bank';
+
+    /**
+     * How long a claimed gateway call is treated as still in flight (the
+     * provider HTTP client times out well before this).
+     */
+    public const GATEWAY_IN_FLIGHT_SECONDS = 120;
 
     public function __construct(
         private WalletService $walletService,
@@ -177,7 +187,128 @@ class RefundService
      */
     public function process(Refund $refund): Refund
     {
-        $claim = DB::transaction(function () use ($refund) {
+        $claim = $this->claimForProcessing($refund);
+
+        if (! empty($claim['reconcile'])) {
+            // An earlier gateway attempt has an unknown outcome. Ask the
+            // provider (outside any transaction) whether it already created
+            // this refund before ever sending a second one.
+            try {
+                $match = $this->findProviderRefund((string) $claim['provider_payment_id'], $claim['refund']);
+            } catch (\Throwable $e) {
+                report($e);
+
+                throw new RuntimeException('The refund outcome at the payment gateway is still being confirmed. Try again shortly.', 0, $e);
+            }
+
+            $claim = $this->claimForProcessing($refund, ['entity' => $match]);
+        }
+
+        if (! empty($claim['bank'])) {
+            throw new RuntimeException('Bank refunds are settled manually and cannot be auto-processed');
+        }
+
+        if (! $claim['call_gateway']) {
+            return $claim['refund']->fresh();
+        }
+
+        /** @var Refund $claimed */
+        $claimed = $claim['refund'];
+
+        // Original payment method: the provider call runs outside any
+        // transaction this service opened, so no row lock is held across
+        // the network round-trip.
+        try {
+            $response = $this->paymentService->gateway()->refund($claim['request']);
+        } catch (\Throwable $e) {
+            // Only a 4xx answer proves the provider did not create the
+            // refund. A timeout, connection error or 5xx may come after the
+            // provider accepted it, so the refund stays PROCESSING with an
+            // unknown outcome and is reconciled (never blindly re-sent).
+            $declined = $e instanceof RequestException && $e->response->clientError();
+
+            DB::transaction(function () use ($claimed, $declined) {
+                $locked = Refund::whereKey($claimed->id)->lockForUpdate()->first();
+
+                // A webhook may have completed the refund in the meantime.
+                if (! $locked || $locked->provider_reference || strtoupper((string) $locked->status) === 'COMPLETED') {
+                    return;
+                }
+
+                if ($declined) {
+                    $meta = $locked->meta ?? [];
+                    unset($meta['gateway_outcome']);
+                    $meta['error'] = 'gateway_rejected';
+                    $locked->update(['status' => 'FAILED', 'meta' => $meta]);
+
+                    return;
+                }
+
+                $locked->update([
+                    'status' => 'PROCESSING',
+                    'meta' => array_merge($locked->meta ?? [], [
+                        'error' => 'gateway_error',
+                        'gateway_outcome' => 'unknown',
+                        'gateway_error_at' => now()->toIso8601String(),
+                    ]),
+                ]);
+            });
+
+            // Log the raw gateway/SDK/driver error but never put that text in
+            // a client-visible message.
+            report($e);
+
+            throw new RuntimeException('Refund processing failed at the payment gateway.', 0, $e);
+        }
+
+        return DB::transaction(function () use ($claimed, $response) {
+            $locked = Refund::whereKey($claimed->id)->lockForUpdate()->first();
+            $payment = Payment::whereKey($locked->payment_id)->lockForUpdate()->first();
+
+            if (strtoupper((string) $locked->status) === 'COMPLETED') {
+                return $locked->fresh();
+            }
+
+            if (strtolower((string) ($response['status'] ?? '')) === 'failed') {
+                $meta = $locked->meta ?? [];
+                unset($meta['gateway_outcome']);
+                $meta['provider_response'] = $response;
+                $meta['error'] = 'gateway_declined';
+
+                $locked->update([
+                    'status' => 'FAILED',
+                    'provider_reference' => $response['id'] ?? null,
+                    'meta' => $meta,
+                ]);
+
+                return $locked->fresh();
+            }
+
+            $this->completeGatewayRefund($locked, $payment, $response);
+
+            return $locked->fresh();
+        });
+    }
+
+    /**
+     * Claim a refund for processing under its row lock and decide what has
+     * to happen next. Only one caller can ever be told to call the gateway
+     * for a given attempt:
+     *  - a PROCESSING refund whose gateway call is still in flight is
+     *    returned unchanged;
+     *  - an attempt with an unknown outcome (timeout / 5xx / crash) asks for
+     *    a provider lookup first (`reconcile`), and only re-sends once the
+     *    lookup proved the provider holds no refund for it;
+     *  - a refund the provider declined (FAILED with a provider reference)
+     *    archives that reference and sends a NEW provider refund instead of
+     *    being finalised locally.
+     *
+     * @param  array{entity: array<string, mixed>|null}|null  $lookup  Provider lookup result, once reconciled.
+     * @return array<string, mixed>
+     */
+    private function claimForProcessing(Refund $refund, ?array $lookup = null): array
+    {
+        return DB::transaction(function () use ($refund, $lookup) {
             $locked = Refund::whereKey($refund->id)
                 ->whereIn('status', ['REQUESTED', 'APPROVED', 'PROCESSING', 'FAILED'])
                 ->lockForUpdate()
@@ -206,22 +337,81 @@ class RefundService
                 return ['refund' => $locked, 'bank' => true, 'call_gateway' => false];
             }
 
-            if (! $locked->provider_reference) {
-                // Remaining refundable balance excluding this refund itself
-                // (it is already counted while in REQUESTED/APPROVED state).
-                $charged = Money::fromPaise((int) ($payment->amount_paise ?? Money::fromMajor($payment->amount)->paise()));
-                $otherOpen = 0;
-                foreach (Refund::where('payment_id', $payment->id)
-                    ->where('id', '!=', $locked->id)
-                    ->whereNotIn('status', ['FAILED', 'REJECTED'])
-                    ->get() as $other) {
-                    $otherOpen += Money::fromMajor($other->amount)->paise();
-                }
-                $remaining = Money::fromPaise(max(0, $charged->paise() - $otherOpen));
+            $status = strtoupper((string) $locked->status);
+            $meta = $locked->meta ?? [];
 
-                if (Money::fromMajor($locked->amount)->compareTo($remaining) > 0) {
-                    throw new RuntimeException('Refund amount exceeds the refundable balance');
+            if ($status === 'FAILED' && $locked->provider_reference) {
+                // The provider declined this refund (synchronously or via
+                // refund.failed). Its reference is history, not proof that
+                // money moved: archive it so a retry sends a new refund.
+                $meta = $this->archiveFailedProviderReference($meta, (string) $locked->provider_reference);
+                $locked->update(['provider_reference' => null, 'meta' => $meta]);
+            }
+
+            $hasAttempt = (int) ($meta['gateway_attempts'] ?? 0) > 0;
+            $awaitingOutcome = $destination === self::DESTINATION_ORIGINAL
+                && ! $locked->provider_reference
+                && $hasAttempt
+                && ($status === 'PROCESSING' || ($status === 'FAILED' && ($meta['error'] ?? null) === 'gateway_error'));
+
+            if ($awaitingOutcome) {
+                $requestedAt = isset($meta['gateway_requested_at']) ? Carbon::parse($meta['gateway_requested_at']) : null;
+                $inFlight = $status === 'PROCESSING'
+                    && ($meta['gateway_outcome'] ?? null) !== 'unknown'
+                    && $requestedAt !== null
+                    && $requestedAt->gt(now()->subSeconds(self::GATEWAY_IN_FLIGHT_SECONDS));
+
+                if ($inFlight) {
+                    // Another caller is talking to the gateway right now.
+                    return ['refund' => $locked, 'call_gateway' => false];
                 }
+
+                if ($lookup === null) {
+                    return [
+                        'refund' => $locked,
+                        'call_gateway' => false,
+                        'reconcile' => true,
+                        'provider_payment_id' => $payment->provider_payment_id,
+                    ];
+                }
+
+                $entity = $lookup['entity'] ?? null;
+                if (is_array($entity) && ! empty($entity['id'])) {
+                    if (strtolower((string) ($entity['status'] ?? '')) === 'failed') {
+                        $meta = $this->archiveFailedProviderReference($meta, (string) $entity['id']);
+                        $locked->update(['meta' => $meta]);
+                    } else {
+                        // The earlier attempt did reach the provider: adopt it.
+                        $locked->update(['provider_reference' => (string) $entity['id']]);
+                        $this->completeGatewayRefund($locked, $payment, $entity);
+
+                        return ['refund' => $locked, 'call_gateway' => false];
+                    }
+                }
+            }
+
+            if ($locked->provider_reference) {
+                // The provider already accepted this refund (a previous run
+                // or the refund.processed webhook); only finalise locally.
+                $this->completeGatewayRefund($locked, $payment, null);
+
+                return ['refund' => $locked, 'call_gateway' => false];
+            }
+
+            // Remaining refundable balance excluding this refund itself
+            // (it is already counted while in REQUESTED/APPROVED state).
+            $charged = Money::fromPaise((int) ($payment->amount_paise ?? Money::fromMajor($payment->amount)->paise()));
+            $otherOpen = 0;
+            foreach (Refund::where('payment_id', $payment->id)
+                ->where('id', '!=', $locked->id)
+                ->whereNotIn('status', ['FAILED', 'REJECTED'])
+                ->get() as $other) {
+                $otherOpen += Money::fromMajor($other->amount)->paise();
+            }
+            $remaining = Money::fromPaise(max(0, $charged->paise() - $otherOpen));
+
+            if (Money::fromMajor($locked->amount)->compareTo($remaining) > 0) {
+                throw new RuntimeException('Refund amount exceeds the refundable balance');
             }
 
             if ($destination === self::DESTINATION_WALLET) {
@@ -248,6 +438,9 @@ class RefundService
                         'refund_id' => $locked->id,
                         'payment_number' => $payment->payment_number,
                         'destination' => self::DESTINATION_WALLET,
+                        // Lets the journal book the refund against the
+                        // payable's revenue clearing account.
+                        'payable' => $payment->payable_type ? class_basename($payment->payable_type) : null,
                     ]
                 );
 
@@ -262,18 +455,9 @@ class RefundService
                 return ['refund' => $locked, 'call_gateway' => false];
             }
 
-            if ($locked->provider_reference) {
-                // The provider already accepted this refund (a previous run
-                // or the refund.processed webhook); only finalise locally.
-                $this->completeGatewayRefund($locked, $payment, null);
-
-                return ['refund' => $locked, 'call_gateway' => false];
-            }
-
-            $meta = $locked->meta ?? [];
             $meta['gateway_attempts'] = (int) ($meta['gateway_attempts'] ?? 0) + 1;
             $meta['gateway_requested_at'] = now()->toIso8601String();
-            unset($meta['error']);
+            unset($meta['error'], $meta['gateway_outcome'], $meta['gateway_refunded']);
 
             $locked->update(['status' => 'PROCESSING', 'meta' => $meta]);
 
@@ -288,75 +472,71 @@ class RefundService
                     'notes' => [
                         'refund_number' => $locked->refund_number,
                         'refund_id' => (string) $locked->id,
+                        'attempt' => (string) $meta['gateway_attempts'],
                         'reason' => $locked->reason,
                     ],
                 ],
             ];
         });
+    }
 
-        if (! empty($claim['bank'])) {
-            throw new RuntimeException('Bank refunds are settled manually and cannot be auto-processed');
+    /**
+     * Look up a provider refund created for this refund by an earlier
+     * attempt (matched on notes.refund_id), skipping references already
+     * known to have failed.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findProviderRefund(string $providerPaymentId, Refund $refund): ?array
+    {
+        if ($providerPaymentId === '') {
+            return null;
         }
 
-        if (! $claim['call_gateway']) {
-            return $claim['refund']->fresh();
-        }
+        $failed = (array) ($refund->meta['failed_provider_refs'] ?? []);
 
-        /** @var Refund $claimed */
-        $claimed = $claim['refund'];
-
-        // Original payment method: the provider call runs outside any
-        // transaction this service opened, so no row lock is held across
-        // the network round-trip.
-        try {
-            $response = $this->paymentService->gateway()->refund($claim['request']);
-        } catch (\Throwable $e) {
-            DB::transaction(function () use ($claimed) {
-                $locked = Refund::whereKey($claimed->id)->lockForUpdate()->first();
-
-                // A webhook may have completed the refund in the meantime.
-                if (! $locked || $locked->provider_reference || strtoupper((string) $locked->status) === 'COMPLETED') {
-                    return;
-                }
-
-                $locked->update([
-                    'status' => 'FAILED',
-                    'meta' => array_merge($locked->meta ?? [], ['error' => 'gateway_error']),
-                ]);
-            });
-
-            // Log the raw gateway/SDK/driver error but never put that text in
-            // a client-visible message.
-            report($e);
-
-            throw new RuntimeException('Refund processing failed at the payment gateway.', 0, $e);
-        }
-
-        return DB::transaction(function () use ($claimed, $response) {
-            $locked = Refund::whereKey($claimed->id)->lockForUpdate()->first();
-            $payment = Payment::whereKey($locked->payment_id)->lockForUpdate()->first();
-
-            if (strtoupper((string) $locked->status) === 'COMPLETED') {
-                return $locked->fresh();
+        foreach ($this->paymentService->gateway()->fetchRefunds($providerPaymentId) as $entity) {
+            if (! is_array($entity) || empty($entity['id']) || in_array($entity['id'], $failed, true)) {
+                continue;
             }
 
-            if (strtolower((string) ($response['status'] ?? '')) === 'failed') {
-                $locked->update([
-                    'status' => 'FAILED',
-                    'provider_reference' => $response['id'] ?? null,
-                    'meta' => array_merge($locked->meta ?? [], [
-                        'provider_response' => $response,
-                        'error' => 'gateway_declined',
-                    ]),
-                ]);
-
-                return $locked->fresh();
+            $notes = is_array($entity['notes'] ?? null) ? $entity['notes'] : [];
+            if ((string) ($notes['refund_id'] ?? '') === (string) $refund->id) {
+                return $entity;
             }
+        }
 
-            $this->completeGatewayRefund($locked, $payment, $response);
+        return null;
+    }
 
-            return $locked->fresh();
-        });
+    /**
+     * @param  array<string, mixed>  $meta
+     * @return array<string, mixed>
+     */
+    private function archiveFailedProviderReference(array $meta, string $reference): array
+    {
+        $refs = (array) ($meta['failed_provider_refs'] ?? []);
+        if (! in_array($reference, $refs, true)) {
+            $refs[] = $reference;
+        }
+        $meta['failed_provider_refs'] = $refs;
+        unset($meta['gateway_refunded']);
+
+        return $meta;
+    }
+
+    /**
+     * Journal idempotency key for the current gateway attempt. The first
+     * attempt keeps the historical key; later attempts get their own so a
+     * successful retry is booked even after an earlier booking was reversed.
+     */
+    private function gatewayJournalKey(Refund $refund): string
+    {
+        $attempt = (int) ($refund->meta['gateway_attempts'] ?? 0);
+
+        return $attempt > 1
+            ? 'refund:gateway:'.$refund->id.':'.$attempt
+            : 'refund:gateway:'.$refund->id;
     }
 
     /**
@@ -378,7 +558,8 @@ class RefundService
         if ($response !== null) {
             $meta['provider_response'] = $response;
         }
-        unset($meta['error']);
+        unset($meta['error'], $meta['gateway_outcome']);
+        $meta['journal_key'] = $this->gatewayJournalKey($locked);
 
         $locked->update([
             'status' => 'COMPLETED',
@@ -389,7 +570,7 @@ class RefundService
 
         $this->syncPayableAfterRefund($payment, $locked);
 
-        $this->postGatewayRefundJournal($payment, $locked);
+        $this->postGatewayRefundJournal($payment, $locked, $meta['journal_key']);
     }
 
     /**
@@ -419,6 +600,17 @@ class RefundService
 
             if (empty($refund)) {
                 return null;
+            }
+
+            // An event for an earlier, declined attempt (or for a different
+            // provider refund than the one this refund now tracks) must not
+            // complete or fail the current attempt.
+            if ($providerId) {
+                $failedRefs = (array) ($refund->meta['failed_provider_refs'] ?? []);
+                if (in_array($providerId, $failedRefs, true)
+                    || ($refund->provider_reference && $refund->provider_reference !== $providerId)) {
+                    return $refund;
+                }
             }
 
             $payment = Payment::whereKey($refund->payment_id)->lockForUpdate()->first();
@@ -456,7 +648,7 @@ class RefundService
                 if ($wasCompleted) {
                     // Undo the booking made on completion with a reversing
                     // entry (journal history is immutable).
-                    $booked = JournalEntry::where('idempotency_key', 'refund:gateway:'.$refund->id)->first();
+                    $booked = JournalEntry::where('idempotency_key', $refund->meta['journal_key'] ?? 'refund:gateway:'.$refund->id)->first();
                     if ($booked) {
                         $this->journalService->reverseEntry($booked, 'Gateway refund failed for '.$refund->refund_number);
                     }
@@ -474,9 +666,10 @@ class RefundService
      * Book a refund paid back through the original payment method:
      * revenue is given back and the gateway clearing asset shrinks.
      * Wallet refunds are already booked by their own wallet credit
-     * (Dr revenue clearing, Cr customer wallet).
+     * (Dr revenue clearing, Cr customer wallet). Each gateway attempt is
+     * booked under its own key (see gatewayJournalKey()).
      */
-    private function postGatewayRefundJournal(Payment $payment, Refund $refund): void
+    private function postGatewayRefundJournal(Payment $payment, Refund $refund, string $idempotencyKey): void
     {
         $revenueAccount = $payment->payable_type === Ride::class
             ? 'ride_revenue_clearing'
@@ -490,7 +683,7 @@ class RefundService
                 ['account' => $revenueAccount, 'direction' => 'debit', 'amount' => $refund->amount, 'memo' => 'Refund '.$refund->refund_number],
                 ['account' => 'payment_clearing', 'direction' => 'credit', 'amount' => $refund->amount, 'memo' => 'Refund '.$refund->refund_number],
             ],
-            idempotencyKey: 'refund:gateway:'.$refund->id,
+            idempotencyKey: $idempotencyKey,
             description: 'Gateway refund for '.$refund->refund_number,
             meta: [
                 'destination' => self::DESTINATION_ORIGINAL,
@@ -552,7 +745,7 @@ class RefundService
             }
 
             $idempotencyKey = 'ADMIN_ORDER_REFUND_'.$locked->id;
-            $payment = $locked->payments()->lockForUpdate()->first();
+            $payment = $this->paymentForRefund($locked);
 
             if (! $payment) {
                 throw new RuntimeException('No payment found for this order');
@@ -588,6 +781,12 @@ class RefundService
             $orderTotal = Money::fromMajor((float) $locked->total_amount);
             if ($amount->isNegative() || $amount->isZero() || $amount->compareTo($orderTotal) > 0) {
                 throw new RuntimeException('Refund amount must be between 0 and the order total');
+            }
+
+            // Validate against what the payment can still return BEFORE any
+            // vendor/commission reversal is written.
+            if ($amount->compareTo($this->refundableAmount($payment)) > 0) {
+                throw new RuntimeException('Refund amount exceeds the refundable balance');
             }
 
             $refund = Refund::create([
@@ -669,8 +868,9 @@ class RefundService
         ?string $notes = null,
         string $destination = self::DESTINATION_WALLET,
         ?int $ticketId = null,
+        ?string $idempotencyKey = null,
     ): Refund {
-        $refund = DB::transaction(function () use ($order, $amount, $reason, $notes, $destination, $ticketId) {
+        $refund = DB::transaction(function () use ($order, $amount, $reason, $notes, $destination, $ticketId, $idempotencyKey) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->first();
 
             if (! $locked) {
@@ -681,7 +881,7 @@ class RefundService
                 throw new RuntimeException('Only a delivered or cancelled order can be refunded through this flow');
             }
 
-            $payment = $locked->payments()->lockForUpdate()->first();
+            $payment = $this->paymentForRefund($locked);
 
             if (! $payment) {
                 throw new RuntimeException('No payment found for this order');
@@ -698,11 +898,21 @@ class RefundService
 
             $destination = $this->normalizeDestination($destination);
 
-            $idempotencyKey = 'SUPPORT_REFUND_'.($ticketId ?: $locked->id);
+            // Callers that can refund the same order more than once (e.g.
+            // successive grocery item adjustments) pass their own key; the
+            // per-ticket / per-order key is only the default.
+            $idempotencyKey ??= 'SUPPORT_REFUND_'.($ticketId ?: $locked->id);
 
             $existing = Refund::where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
             if ($existing) {
                 return $existing;
+            }
+
+            // Validate against what the payment can still return BEFORE the
+            // vendor share and commissions are reversed, so a refund that
+            // cannot be paid never debits the vendor.
+            if ($amount->compareTo($this->refundableAmount($payment)) > 0) {
+                throw new RuntimeException('Refund amount exceeds the refundable balance');
             }
 
             $refund = Refund::create([
@@ -770,7 +980,7 @@ class RefundService
                 $refundedTotal += (float) $refund->amount;
             }
 
-            $payment = $locked->payments()->lockForUpdate()->first();
+            $payment = $this->paymentForRefund($locked);
             if ($payment) {
                 $refundedTotal = max($refundedTotal, (float) $payment->amount - (float) $this->refundableAmount($payment)->major());
             }
@@ -820,7 +1030,9 @@ class RefundService
                 throw new RuntimeException('Ride not found');
             }
 
-            $payment = $locked->payments()->lockForUpdate()->first();
+            // Prefer the captured payment: a ride can also carry earlier
+            // failed or abandoned attempts.
+            $payment = $this->paymentForRefund($locked);
 
             if (! $payment) {
                 throw new RuntimeException('No online payment found for this ride; cash rides are settled through cash reconciliation');
@@ -1066,10 +1278,15 @@ class RefundService
         $paid = (float) $payment->amount;
         $fullyRefunded = $completed + 0.005 >= $paid;
 
+        $fundsPayable = $this->paymentFundsPayable($payment);
+
         if ($completed <= 0.0) {
             // No completed refund remains (e.g. the gateway reported a
             // refund as failed after it was booked): the payment stands.
             $payment->update(['status' => 'SUCCESS']);
+            if (! $fundsPayable) {
+                return;
+            }
             $payable = $payment->payable;
             if ($payable instanceof Order) {
                 $payable->update(['payment_status' => 'paid', 'refund_amount' => 0, 'refund_status' => 'failed']);
@@ -1081,6 +1298,13 @@ class RefundService
         }
 
         $payment->update(['status' => $fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED']);
+
+        // Refunding a duplicate capture leaves the payable alone: the
+        // original payment still fully pays for it (and an Order update to
+        // REFUNDED would release its coupon).
+        if (! $fundsPayable) {
+            return;
+        }
 
         $payable = $payment->payable;
 
@@ -1098,6 +1322,51 @@ class RefundService
                 'payment_status' => $fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
             ]);
         }
+    }
+
+    /**
+     * The payment a refund of an order/ride should run against: the newest
+     * captured, still-refundable, non-duplicate payment. A payable can carry
+     * failed or abandoned attempts and refunded duplicate captures, which
+     * must never be picked just because they have the lowest id. Falls back
+     * to the newest settled payment (so idempotent lookups of an already
+     * refunded payment still work), then to any payment. Locks the row.
+     */
+    public function paymentForRefund(Model $payable): ?Payment
+    {
+        $base = fn () => Payment::where('payable_type', get_class($payable))
+            ->where('payable_id', $payable->getKey());
+
+        return $base()
+            ->whereIn('status', ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED'])
+            ->whereNull('duplicate_of_payment_id')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->first()
+            ?? $base()
+                ->where('status', 'REFUNDED')
+                ->whereNull('duplicate_of_payment_id')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first()
+            ?? $base()->orderByDesc('id')->lockForUpdate()->first();
+    }
+
+    /**
+     * Whether a payment pays for its payable. A duplicate capture (or one
+     * flagged for automatic refund as a duplicate) does not, so refunding it
+     * must never change the payable's own payment/refund state.
+     */
+    private function paymentFundsPayable(Payment $payment): bool
+    {
+        if ($payment->duplicate_of_payment_id) {
+            return false;
+        }
+
+        return ! PaymentTransaction::where('payment_id', $payment->id)
+            ->where('status', 'AUTO_REFUND_PENDING')
+            ->get()
+            ->contains(fn (PaymentTransaction $transaction) => ($transaction->payload['reason'] ?? null) === 'duplicate');
     }
 
     private function normalizeDestination(string $destination): string

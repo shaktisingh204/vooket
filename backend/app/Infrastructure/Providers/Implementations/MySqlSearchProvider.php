@@ -7,49 +7,68 @@ use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\Store;
 use App\Services\Ai\SmartSearch;
+use App\Services\OrderRulesService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class MySqlSearchProvider implements SearchProviderInterface
 {
+    /** Rows the typo-tolerant fallback scores per entity type. */
+    private const FUZZY_POOL = 300;
+
+    /** Queries longer than this skip the fuzzy fallback: typo rescue rarely helps them. */
+    private const FUZZY_MAX_TOKENS = 4;
+
+    private const FUZZY_MAX_CHARS = 40;
+
     /**
-     * Typo-tolerant, synonym-aware catalog search.
+     * Typo-tolerant, synonym-aware catalog search over customer-visible rows.
      *
      * SQL LIKE over normalised tokens + synonyms narrows the candidates, then
      * {@see SmartSearch} ranks them. When that finds too little (typos such as
      * "panner" or "biriyani"), a bounded fuzzy pass scores recent catalog rows.
+     * Only id + the ranked text columns are read while ranking; the final page
+     * is hydrated (with its eager loads) afterwards.
      */
     public function search(string $query, array $options = []): array
     {
         $type = $options['type'] ?? 'all';
         $results = [];
         $terms = SmartSearch::likeTerms($query) ?: [SmartSearch::normalize($query)];
+        $approvedVendor = OrderRulesService::approvedVendor();
 
         if ($type === 'all' || $type === 'food') {
             $results['food'] = $this->rankedSearch(
-                Restaurant::query(),
+                Restaurant::query()->where('restaurants.is_open', true)->whereHas('vendor', $approvedVendor),
                 $query,
                 $terms,
                 ['name', 'cuisine_type'],
-                fn (Restaurant $r) => trim($r->name.' '.$r->cuisine_type),
+                fn ($r) => trim($r->name.' '.$r->cuisine_type),
             );
         }
 
         if ($type === 'all' || $type === 'grocery') {
             $results['grocery'] = $this->rankedSearch(
-                Store::query(),
+                Store::query()->where('stores.is_open', true)->whereHas('vendor', $approvedVendor),
                 $query,
                 $terms,
                 ['name'],
-                fn (Store $s) => (string) $s->name,
+                fn ($s) => (string) $s->name,
             );
             $results['products'] = $this->rankedSearch(
-                Product::query()->with('variationOptions.values'),
+                Product::query()
+                    ->where('products.is_active', true)
+                    ->where('products.is_available', true)
+                    ->whereHas('vendor', $approvedVendor)
+                    ->where(fn ($q) => $q->whereNull('restaurant_id')->orWhereHas('restaurant', fn ($r) => $r->where('is_open', true)))
+                    ->where(fn ($q) => $q->whereNull('store_id')->orWhereHas('store', fn ($st) => $st->where('is_open', true))),
                 $query,
                 $terms,
                 ['name'],
-                fn (Product $p) => (string) $p->name,
+                fn ($p) => (string) $p->name,
+                20,
+                fn (Builder $q) => $q->with('variationOptions.values'),
             );
         }
 
@@ -59,12 +78,16 @@ class MySqlSearchProvider implements SearchProviderInterface
     /**
      * @param  list<string>  $terms
      * @param  list<string>  $columns
+     * @param  (callable(Builder): mixed)|null  $hydrate  eager loads for the final page only
      */
-    private function rankedSearch(Builder $base, string $query, array $terms, array $columns, callable $text, int $limit = 20): Collection
+    private function rankedSearch(Builder $base, string $query, array $terms, array $columns, callable $text, int $limit = 20, ?callable $hydrate = null): Collection
     {
-        $raw = trim($query);
+        $raw = mb_substr(trim($query), 0, 100);
+        $table = $base->getModel()->getTable();
+        $select = array_merge(["{$table}.id"], array_map(fn ($c) => "{$table}.{$c}", $columns));
 
         $candidates = (clone $base)
+            ->select($select)
             ->where(function (Builder $q) use ($terms, $columns, $raw) {
                 foreach ($columns as $column) {
                     $q->orWhere($column, 'like', '%'.$raw.'%');
@@ -78,17 +101,34 @@ class MySqlSearchProvider implements SearchProviderInterface
 
         $ranked = SmartSearch::rank($query, $candidates, $text, 0.5);
 
-        if (count($ranked) < 5) {
+        $normalized = SmartSearch::normalize($query);
+        $fuzzyWorthIt = count(SmartSearch::tokens($query)) <= self::FUZZY_MAX_TOKENS
+            && mb_strlen($normalized) <= self::FUZZY_MAX_CHARS;
+
+        if (count($ranked) < 5 && $fuzzyWorthIt) {
             $seen = collect($ranked)->pluck('id')->all();
             $fuzzy = (clone $base)
-                ->whereNotIn('id', $seen ?: [0])
-                ->latest('id')
-                ->limit(1500)
+                ->select($select)
+                ->whereNotIn("{$table}.id", $seen ?: [0])
+                ->latest("{$table}.id")
+                ->limit(self::FUZZY_POOL)
                 ->get();
             $ranked = array_merge($ranked, SmartSearch::rank($query, $fuzzy, $text, 0.6));
         }
 
-        return collect(array_slice($ranked, 0, $limit))->values();
+        $ids = collect(array_slice($ranked, 0, $limit))->pluck('id')->all();
+
+        if (! $ids) {
+            return collect();
+        }
+
+        $final = (clone $base)->whereIn("{$table}.id", $ids);
+        if ($hydrate) {
+            $hydrate($final);
+        }
+        $rows = $final->get()->keyBy('id');
+
+        return collect($ids)->map(fn ($id) => $rows->get($id))->filter()->values();
     }
 
     public function index(string $model, array $data): bool

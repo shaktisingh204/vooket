@@ -35,6 +35,15 @@ interface PaymentGatewayInterface
     public function refund(array $data): array;
 
     /**
+     * List the provider refunds already created for a captured payment
+     * (each with at least id, status and notes). Used to reconcile a refund
+     * whose create call had an unknown outcome before ever re-sending it.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function fetchRefunds(string $paymentId): array;
+
+    /**
      * Verify a webhook signature against the raw request body.
      */
     public function verifyWebhookSignature(string $body, string $signature): bool;

@@ -133,6 +133,9 @@ return [
         'resend_cooldown_seconds' => (int) env('OTP_RESEND_COOLDOWN_SECONDS', 60),
         // Country code used to build E.164 numbers for SMS providers.
         'default_country_code' => env('OTP_DEFAULT_COUNTRY_CODE', '+91'),
+        // Country codes accepted for phone sign-in, registration and phone
+        // changes (comma separated). OTPs can only be sent to these countries.
+        'allowed_country_codes' => array_values(array_filter(array_map('trim', explode(',', (string) env('OTP_ALLOWED_COUNTRY_CODES', env('OTP_DEFAULT_COUNTRY_CODE', '+91')))))),
         'throttle' => [
             'send' => [
                 // Sent per request; keys combine normalized phone + IP.

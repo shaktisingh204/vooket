@@ -45,6 +45,12 @@ return [
     'requeue_interval_seconds' => (int) env('RIDE_REQUEUE_INTERVAL', 180),
 
     /**
+     * A scheduled ride is only offered to drivers this many minutes before
+     * its scheduled pickup time; "rides:dispatch-requeue" dispatches it then.
+     */
+    'scheduled_dispatch_lead_minutes' => (int) env('RIDE_SCHEDULED_DISPATCH_LEAD_MINUTES', 15),
+
+    /**
      * If set, drivers whose location is older than this many minutes are
      * excluded. Set to null to accept any driver with coordinates.
      */

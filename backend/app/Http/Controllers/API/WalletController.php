@@ -68,7 +68,8 @@ class WalletController extends BaseController
                 $request->user(),
                 Money::fromMajor($request->input('amount')),
                 $request->input('payment_method', 'upi'),
-                $request->input('idempotency_key') ?: $request->header('Idempotency-Key')
+                $request->input('idempotency_key') ?: $request->header('Idempotency-Key'),
+                'customer'
             );
 
             $gateway = $this->paymentService->gateway();

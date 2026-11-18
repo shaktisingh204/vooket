@@ -99,7 +99,10 @@ class GroceryController extends BaseController
 
         $resolved = $this->serviceability->resolveFromRequest($request);
 
+        // Only the store's own vendor's products: a row whose store_id points
+        // at someone else's store must never appear in this catalogue.
         $query = Product::where('store_id', $id)
+            ->where('vendor_id', $store->vendor_id)
             ->where('is_active', true)
             ->where('is_available', true)
             ->with(['category', 'brand', 'inventory'])

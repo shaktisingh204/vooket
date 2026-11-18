@@ -41,6 +41,7 @@ export function normalizeFoodStatus(status: OrderStatus | string | null | undefi
     case 'PREPARING':
     case 'PICKING':
     case 'PROCESSING':
+    case 'PACKING':
     case 'PACKED':
       return 'PREPARING';
     case 'READY':
@@ -124,6 +125,8 @@ export function orderStatusHeading(status: OrderStatus | string, orderType: Orde
     case 'ACCEPTED':
     case 'CONFIRMED':
       return `${orderType === 'grocery' ? 'Store' : 'Restaurant'} has accepted your order`;
+    case 'PACKING':
+      return 'Packing your order';
     case 'PREPARING':
     case 'PICKING':
     case 'PROCESSING':

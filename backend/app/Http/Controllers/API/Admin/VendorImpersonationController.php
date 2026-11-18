@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
+use App\Http\Middleware\EnsureAdminAccess;
 use App\Models\Vendor;
 use App\Services\ImpersonationService;
 use Illuminate\Http\Request;
@@ -26,6 +27,10 @@ class VendorImpersonationController extends BaseController
     public function start(Request $request, $id)
     {
         $actor = $request->user();
+
+        if (! $actor->hasRole(EnsureAdminAccess::SUPER_ADMIN_ROLE)) {
+            return $this->error('Only a super admin can impersonate vendors.', null, 403);
+        }
 
         if (! $actor->hasPermission('vendors.view')) {
             return $this->error('You do not have permission to impersonate vendors.', null, 403);

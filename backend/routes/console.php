@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('dispatch:requeue')->everyMinute()->withoutOverlapping();
 Schedule::command('rides:dispatch-requeue')->everyMinute()->withoutOverlapping();
 Schedule::command('grocery:activate-scheduled-orders')->everyMinute()->withoutOverlapping();
+Schedule::command('orders:expire-unpaid')->everyMinute()->withoutOverlapping();

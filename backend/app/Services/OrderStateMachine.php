@@ -58,13 +58,13 @@ class OrderStateMachine
     /**
      * Payment methods whose outstanding balance is settled at the door; such
      * an order is dispatchable before the full amount has been captured.
-     * `wallet` is included because a partially wallet-funded order collects
-     * its remainder on delivery (see DeliveryService::resolveDeliveredVia),
-     * exactly like cash on delivery.
+     * `wallet` is deliberately NOT here: a wallet order is prepaid (see
+     * Order::PREPAID_PAYMENT_METHODS) and checkout rejects a balance that
+     * cannot cover it, so dispatch follows the same rule as vendor visibility.
      *
      * @var list<string>
      */
-    public const CASH_PAYMENT_METHODS = ['cash_on_delivery', 'cod', 'cash', 'wallet'];
+    public const CASH_PAYMENT_METHODS = ['cash_on_delivery', 'cod', 'cash'];
 
     /**
      * Vendor preparation steps that may still be recorded after a partner has
@@ -249,9 +249,8 @@ class OrderStateMachine
 
     /**
      * An order may only be handed to a partner when it is paid, or when the
-     * customer settles the remainder at the door (cash on delivery / wallet
-     * top-up remainder). A pending online payment must never put a partner
-     * on the road.
+     * customer settles at the door (cash on delivery). A pending online or
+     * wallet payment must never put a partner on the road.
      */
     public static function isPaymentClearedForDispatch(Order $order): bool
     {

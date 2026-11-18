@@ -7,10 +7,18 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { pushApi } from '@/api/auth';
+import type { PartnerRole } from '@/api/types';
 
 export const OFFER_CHANNEL = 'offers';
-const APP_ID = 'delivery_app';
+/** Everything except offers (backend PushChannels routes by event). */
+export const DEFAULT_CHANNEL = 'default';
 let registeredToken: string | null = null;
+let registeredRole: PartnerRole | null = null;
+
+/** Backend app ids (PushTokenController::APP_IDS): one per role this app serves. */
+function appIdFor(role: PartnerRole): 'driver_app' | 'partner_app' {
+  return role === 'driver' ? 'driver_app' : 'partner_app';
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -30,10 +38,14 @@ export async function ensureNotificationChannels(): Promise<void> {
     vibrationPattern: [0, 400, 200, 400],
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   }).catch(() => undefined);
+  await Notifications.setNotificationChannelAsync(DEFAULT_CHANNEL, {
+    name: 'Job updates',
+    importance: Notifications.AndroidImportance.HIGH,
+  }).catch(() => undefined);
 }
 
 /** Best effort: never throws. Returns the token registered, if any. */
-export async function registerForPush(): Promise<string | null> {
+export async function registerForPush(role: PartnerRole): Promise<string | null> {
   try {
     await ensureNotificationChannels();
     if (!Device.isDevice) return null;
@@ -47,12 +59,14 @@ export async function registerForPush(): Promise<string | null> {
       Constants.easConfig?.projectId;
     if (!projectId) return null; // EAS project id is required for Expo push tokens
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
-    if (data && data !== registeredToken) {
-      await pushApi.register(data, 'expo', APP_ID);
+    if (data && (data !== registeredToken || role !== registeredRole)) {
+      await pushApi.register(data, 'expo', appIdFor(role));
       registeredToken = data;
+      registeredRole = role;
     }
     return data;
-  } catch {
+  } catch (err) {
+    console.warn('[push] registration failed', err);
     return null;
   }
 }
@@ -61,5 +75,6 @@ export async function unregisterPush(): Promise<void> {
   if (!registeredToken) return;
   const token = registeredToken;
   registeredToken = null;
+  registeredRole = null;
   await pushApi.revoke(token).catch(() => undefined);
 }

@@ -283,8 +283,12 @@ function RideDetail({ id }: { id: number }) {
 
 function CancelRideModal({ ride, onClose, onDone }: { ride: AdminRide; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
+  // A paid ride can only be cancelled together with a refund of the captured
+  // payment; the backend refuses a plain cancel for it.
+  const isPaid = (ride.payment_status ?? '').toUpperCase() === 'PAID';
+  const [refund, setRefund] = useState(isPaid);
   const mutation = useMutation({
-    mutationFn: () => ridesAdminApi.cancel(ride.id, reason.trim()),
+    mutationFn: () => ridesAdminApi.cancel(ride.id, reason.trim(), refund),
     onSuccess: () => {
       toast(`Ride ${ride.ride_number} cancelled`);
       onDone();
@@ -309,13 +313,22 @@ function CancelRideModal({ ride, onClose, onDone }: { ride: AdminRide; onClose: 
         onChange={(e) => setReason(e.target.value)}
         placeholder="e.g. Customer reported safety issue"
       />
+      {isPaid && (
+        <label className="mt-3 flex items-start gap-2 text-sm text-neutral-700">
+          <input type="checkbox" className="mt-0.5" checked={refund} onChange={(e) => setRefund(e.target.checked)} />
+          <span>
+            Refund the customer's payment to its original source. Required for a paid ride; rides paid in cash must be
+            reconciled with the driver first.
+          </span>
+        </label>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           Keep ride
         </Button>
         <Button
           variant="danger"
-          disabled={reason.trim().length < 3 || mutation.isPending}
+          disabled={reason.trim().length < 3 || (isPaid && !refund) || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
           {mutation.isPending ? 'Cancelling…' : 'Cancel ride'}

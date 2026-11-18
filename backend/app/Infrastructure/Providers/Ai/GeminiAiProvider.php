@@ -5,6 +5,7 @@ namespace App\Infrastructure\Providers\Ai;
 use App\Infrastructure\Interfaces\AiProviderInterface;
 use App\Infrastructure\Interfaces\TestableProvider;
 use App\Infrastructure\Providers\AbstractIntegrationProvider;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 class GeminiAiProvider extends AbstractIntegrationProvider implements AiProviderInterface, TestableProvider
@@ -13,21 +14,44 @@ class GeminiAiProvider extends AbstractIntegrationProvider implements AiProvider
 
     protected function model(): string
     {
-        return (string) ($this->opt('model') ?: 'gemini-1.5-flash');
+        return (string) ($this->opt('model') ?: 'gemini-2.5-flash');
     }
 
+    /**
+     * The API key travels in the x-goog-api-key header (PendingRequest::post
+     * has no query argument, so a third argument would be silently dropped).
+     */
+    protected function http(int $timeout = 60): PendingRequest
+    {
+        return Http::withHeaders(['x-goog-api-key' => (string) $this->cred('api_key')])
+            ->connectTimeout(10)
+            ->timeout($timeout);
+    }
+
+    /**
+     * @param  array{system?: string, max_tokens?: int, temperature?: float}  $options
+     */
     public function generateText(string $prompt, array $options = []): string
     {
-        $res = Http::connectTimeout(10)->timeout(60)->asJson()->post(
+        $body = [
+            'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+            'generationConfig' => array_filter([
+                'temperature' => $options['temperature'] ?? null,
+                'maxOutputTokens' => $options['max_tokens'] ?? null,
+            ], fn ($v) => $v !== null),
+        ];
+
+        if (! empty($options['system'])) {
+            $body['systemInstruction'] = ['parts' => [['text' => (string) $options['system']]]];
+        }
+
+        if ($body['generationConfig'] === []) {
+            unset($body['generationConfig']);
+        }
+
+        $res = $this->http()->asJson()->post(
             "{$this->baseUrl}/models/{$this->model()}:generateContent",
-            [
-                'contents' => [['parts' => [['text' => $prompt]]]],
-                'generationConfig' => array_filter([
-                    'temperature' => $options['temperature'] ?? null,
-                    'maxOutputTokens' => $options['max_tokens'] ?? null,
-                ]),
-            ],
-            ['key' => $this->cred('api_key')]
+            $body,
         );
 
         $res->throw();
@@ -70,10 +94,7 @@ class GeminiAiProvider extends AbstractIntegrationProvider implements AiProvider
     public function testConnection(): array
     {
         try {
-            $res = Http::connectTimeout(10)->timeout(30)->get(
-                "{$this->baseUrl}/models",
-                ['key' => $this->cred('api_key')]
-            );
+            $res = $this->http(30)->get("{$this->baseUrl}/models");
 
             return ['success' => $res->successful(), 'message' => $res->successful() ? 'Gemini reachable.' : 'Gemini API error.'];
         } catch (\Throwable $e) {

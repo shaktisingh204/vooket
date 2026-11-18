@@ -23,6 +23,8 @@ export const partnerApi = {
   uploadDocuments: (documents: { type: string; file: LocalFile }[]) =>
     api<unknown>('/delivery-partner/documents', { method: 'POST', body: buildDocumentsForm(documents) }),
   toggleAvailability: () => api<Availability>('/delivery-partner/availability', { method: 'POST' }),
+  /** Idempotent: sets the state instead of flipping it (safe to repeat). */
+  setAvailability: (online: boolean) => api<Availability>('/delivery-partner/availability', { method: 'POST', body: { online } }),
   updateLocation: (body: { latitude: number; longitude: number; heading?: number; speed?: number; accuracy?: number }) =>
     api<null>('/delivery-partner/location', { method: 'POST', body }),
   incomingOrders: () => api<DispatchLog[]>('/delivery-partner/incoming-orders'),

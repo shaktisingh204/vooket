@@ -134,8 +134,8 @@ export default function AssistantScreen() {
     return () => clearTimeout(t);
   }, [messages.length, sending]);
 
-  const onAction = (action: AiAction) => {
-    if (runAction(action)) return;
+  const onAction = (action: AiAction, items: AiItem[] = []) => {
+    if (runAction(action, items)) return;
     if (action.query) void send(action.query);
   };
 
@@ -220,7 +220,7 @@ export default function AssistantScreen() {
             {msg.actions && msg.actions.length > 0 ? (
               <View style={styles.actions}>
                 {msg.actions.map((a) => (
-                  <Pressable key={a.key} onPress={() => onAction(a)} style={styles.actionBtn} accessibilityRole="button">
+                  <Pressable key={a.key} onPress={() => onAction(a, msg.items)} style={styles.actionBtn} accessibilityRole="button">
                     <Text style={styles.actionText} numberOfLines={1}>
                       {a.label}
                     </Text>

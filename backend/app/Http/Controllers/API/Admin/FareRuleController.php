@@ -210,8 +210,12 @@ class FareRuleController extends BaseController
             $data['waiting_charge_per_min'] = $data['waiting_fee_per_minute'];
         }
 
+        // A blank / null commission clears the override so the global ride
+        // commission setting applies again.
         if (array_key_exists('driver_commission_percent', $data) && ! array_key_exists('driver_earn_percentage', $data)) {
-            $data['driver_earn_percentage'] = round(100 - (float) $data['driver_commission_percent'], 2);
+            $data['driver_earn_percentage'] = $data['driver_commission_percent'] === null || $data['driver_commission_percent'] === ''
+                ? null
+                : round(100 - (float) $data['driver_commission_percent'], 2);
         }
 
         unset($data['waiting_fee_per_minute'], $data['driver_commission_percent']);

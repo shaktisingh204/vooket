@@ -6,6 +6,14 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Build) when the config is evaluated. See `.env.example`.
  */
 const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
+/**
+ * Path to the Firebase google-services.json for com.superbasket.customer.
+ * Android Expo push tokens need FCM initialised from it; without it
+ * getExpoPushTokenAsync throws and no Android device gets pushes. Provide it
+ * as an EAS file environment variable (GOOGLE_SERVICES_JSON) so it stays out
+ * of the repo, and upload the FCM V1 service-account key to EAS credentials.
+ */
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -45,6 +53,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(googleMapsAndroidApiKey
       ? { config: { googleMaps: { apiKey: googleMapsAndroidApiKey } } }
       : {}),
+    ...(googleServicesFile ? { googleServicesFile } : {}),
   },
   web: {
     output: 'static',

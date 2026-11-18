@@ -71,6 +71,7 @@ return [
             'auth_key' => env('MSG91_AUTH_KEY'),
             'sender_id' => env('MSG91_SENDER_ID'),
             'otp_template_id' => env('MSG91_TEMPLATE_ID'),
+            'delivery_otp_flow_id' => env('MSG91_DELIVERY_OTP_FLOW_ID'),
         ],
         'push' => [
             'project_id' => env('FIREBASE_PROJECT_ID'),

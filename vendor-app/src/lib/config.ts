@@ -4,13 +4,16 @@
  */
 const trimSlash = (v: string) => v.replace(/\/+$/, '');
 
+// Release builds never fall back to localhost: the URL comes from the EAS
+// build profile (eas.json), and a missing value fails loudly instead of
+// silently pointing a store build at the device itself.
 export const API_BASE_URL = trimSlash(
-  process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || 'http://localhost:8000/api/v1',
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || (__DEV__ ? 'http://localhost:8000/api/v1' : ''),
 );
 
 export const REVERB = {
   key: process.env.EXPO_PUBLIC_REVERB_APP_KEY?.trim() || '',
-  host: process.env.EXPO_PUBLIC_REVERB_HOST?.trim() || 'localhost',
+  host: process.env.EXPO_PUBLIC_REVERB_HOST?.trim() || (__DEV__ ? 'localhost' : ''),
   port: Number(process.env.EXPO_PUBLIC_REVERB_PORT || 8080),
   scheme: (process.env.EXPO_PUBLIC_REVERB_SCHEME?.trim() || 'http') as 'http' | 'https',
 };

@@ -103,6 +103,8 @@ export function ProfilePage() {
     : {
         business_name: vendor?.business_name ?? '',
         owner_name: vendor?.owner_name ?? '',
+        email: vendor?.email ?? '',
+        phone: vendor?.phone ?? '',
         address: vendor?.address ?? '',
         latitude: vendor?.latitude == null ? '' : String(vendor.latitude),
         longitude: vendor?.longitude == null ? '' : String(vendor.longitude),
@@ -175,6 +177,10 @@ export function ProfilePage() {
     }
 
     const payload: Record<string, unknown> = hydrated ? { ...values } : {};
+    // Business contact email/phone are optional; blank means "leave as is".
+    for (const key of ['email', 'phone'] as const) {
+      if (typeof payload[key] === 'string' && !(payload[key] as string).trim()) delete payload[key];
+    }
     if (isRestaurant) {
       payload.avg_prep_time_min = Number(scheduleValues.avg_prep_time_min);
       payload.opens_at = scheduleValues.opens_at;
@@ -184,7 +190,9 @@ export function ProfilePage() {
     saveMutation.mutate(payload);
   };
 
-  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  // The first edit seeds the form from the loaded values so the other fields
+  // keep their current contents instead of turning blank.
+  const set = (k: string, v: string) => setForm((f) => ({ ...(Object.keys(f).length > 0 ? f : values), [k]: v }));
 
   const saveMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) => profileApi.update(payload),
@@ -230,6 +238,19 @@ export function ProfilePage() {
             <Field label="Owner name">
               <Input value={values.owner_name} onChange={(e) => set('owner_name', e.target.value)} />
             </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Business contact email">
+                <Input type="email" value={values.email} onChange={(e) => set('email', e.target.value)} />
+              </Field>
+              <Field label="Business contact phone">
+                <Input
+                  type="tel"
+                  inputMode="numeric"
+                  value={values.phone}
+                  onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').slice(0, 15))}
+                />
+              </Field>
+            </div>
             <Field label="Address">
               <Textarea rows={2} value={values.address} onChange={(e) => set('address', e.target.value)} />
             </Field>

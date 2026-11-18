@@ -17,6 +17,7 @@ class ProfilePhoneChangeTest extends TestCase
     {
         return OtpCode::create([
             'phone' => $phone,
+            'destination' => '+91'.$phone,
             'otp' => bcrypt($otp),
             'purpose' => $purpose,
             'token' => $token,

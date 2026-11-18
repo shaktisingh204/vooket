@@ -24,7 +24,7 @@ export function UsersPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-users', page, search, status],
-    queryFn: () => usersApi.list({ page, search: search || null, status: status || null }),
+    queryFn: () => usersApi.list({ page, search: search || null, status: status || null, user_type: 'customer' }),
   });
 
   const statusMutation = useMutation({

@@ -78,6 +78,10 @@ class OrderService
 
             $subtotal = 0;
             $taxAmount = 0.0;
+            // Items without their own tax_rate fall back to the admin tax rule
+            // for the service (prices are tax-inclusive, so this only splits
+            // out the GST component; the total is unchanged).
+            $defaultItemTaxRate = app(TaxRuleResolver::class)->percentFor((string) $orderType) ?? 0.0;
             $orderItems = [];
             $outletChecked = false;
             foreach ($cart->items as $cartItem) {
@@ -135,6 +139,9 @@ class OrderService
                 $lineTotal = round($unitPrice * $quantity, 2);
 
                 $productTaxRate = (float) ($product->tax_rate ?? 0);
+                if ($productTaxRate <= 0) {
+                    $productTaxRate = $defaultItemTaxRate;
+                }
                 if ($productTaxRate > 0) {
                     $taxAmount += $this->extractInclusiveTax($lineTotal, $productTaxRate);
                 }
@@ -289,6 +296,8 @@ class OrderService
                         'payment_method' => $data['payment_method'] ?? 'cash_on_delivery',
                         'category_ids' => $cart->items->pluck('product.category_id')->filter()->all(),
                         'product_ids' => $cart->items->pluck('product_id')->all(),
+                        'zone_id' => $dropZone?->id,
+                        'city' => ($addressSnapshot['city'] ?? null) ?: $dropZone?->city,
                     ]
                 );
                 $couponCode = $coupon->code;
@@ -303,6 +312,19 @@ class OrderService
             $walletUsed = 0;
             if (($data['payment_method'] ?? '') === 'wallet') {
                 $walletBalance = $this->walletService->getAvailableBalance($user, 'customer')->major();
+
+                // A wallet order must be fully covered by the balance. A short
+                // wallet would leave a prepaid order that is hidden from the
+                // vendor (Order::isAwaitingOnlinePayment) while the wallet spend,
+                // stock and slot stay held, and no client pays the remainder.
+                if ((float) $walletBalance + 0.005 < $totalAmount) {
+                    throw new OrderRuleException(
+                        'Insufficient wallet balance. Add money to your wallet, or pay online or with cash on delivery.',
+                        'insufficient_wallet_balance',
+                        ['wallet_balance' => round((float) $walletBalance, 2), 'order_total' => round($totalAmount, 2)]
+                    );
+                }
+
                 $walletUsed = min((float) $walletBalance, $totalAmount);
                 $totalAmount -= $walletUsed;
             }
@@ -434,11 +456,16 @@ class OrderService
 
     /**
      * Rebuild the customer's cart for the order's vertical from the order's
-     * still-available items (C6). The existing cart of that vertical is
-     * replaced. Prices, variants, options and stock are re-resolved from the
-     * catalogue; anything no longer orderable is reported, never added.
+     * still-available items (C6). Prices, variants, options and stock are
+     * re-resolved from the catalogue; anything no longer orderable is
+     * reported, never added.
      *
-     * @return array{cart: Cart, unavailable_items: array<int, array<string, mixed>>}
+     * Every line is resolved before anything is written. The existing cart
+     * of that vertical is replaced only when at least one line can be added;
+     * when nothing is orderable the current cart is left untouched and
+     * `cart` is null.
+     *
+     * @return array{cart: Cart|null, unavailable_items: array<int, array<string, mixed>>}
      */
     public function rebuildCartFromOrder(User $user, Order $order): array
     {
@@ -455,30 +482,9 @@ class OrderService
                 );
             }
 
-            Cart::where('user_id', $user->id)->where('cart_type', $cartType)->each(function (Cart $cart) {
-                $cart->items()->delete();
-                $cart->delete();
-            });
-
-            $addressId = $order->address_id && $user->addresses()->whereKey($order->address_id)->exists()
-                ? $order->address_id
-                : null;
-
-            $cart = Cart::create([
-                'user_id' => $user->id,
-                'cart_type' => $cartType,
-                'vendor_id' => $order->vendor_id,
-                'address_id' => $addressId,
-                'subtotal' => 0,
-                'discount' => 0,
-                'tax' => 0,
-                'delivery_fee' => 0,
-                'total' => 0,
-                'items_count' => 0,
-            ]);
-
             $unavailable = [];
             $quantities = [];
+            $resolvedLines = [];
 
             foreach ($order->items as $item) {
                 $reason = null;
@@ -515,8 +521,7 @@ class OrderService
                     $this->orderRules->assertStockAvailable($product, $variant?->id, ($quantities[$key] ?? 0) + $quantity);
                     $quantities[$key] = ($quantities[$key] ?? 0) + $quantity;
 
-                    CartItem::create([
-                        'cart_id' => $cart->id,
+                    $resolvedLines[] = [
                         'product_id' => $product->id,
                         'product_variant_id' => $variant?->id,
                         'unit_price' => $unitPrice,
@@ -526,7 +531,7 @@ class OrderService
                         'selected_addons' => null,
                         'special_instructions' => $item->special_instructions,
                         'line_signature' => $this->optionService->selectionSignature($selections),
-                    ]);
+                    ];
                 } catch (OrderRuleException $e) {
                     $reason = $e->getMessage();
                 }
@@ -540,6 +545,37 @@ class OrderService
                         'reason' => $reason,
                     ];
                 }
+            }
+
+            // Nothing can be added back: keep the customer's current cart.
+            if ($resolvedLines === []) {
+                return ['cart' => null, 'unavailable_items' => $unavailable];
+            }
+
+            Cart::where('user_id', $user->id)->where('cart_type', $cartType)->each(function (Cart $cart) {
+                $cart->items()->delete();
+                $cart->delete();
+            });
+
+            $addressId = $order->address_id && $user->addresses()->whereKey($order->address_id)->exists()
+                ? $order->address_id
+                : null;
+
+            $cart = Cart::create([
+                'user_id' => $user->id,
+                'cart_type' => $cartType,
+                'vendor_id' => $order->vendor_id,
+                'address_id' => $addressId,
+                'subtotal' => 0,
+                'discount' => 0,
+                'tax' => 0,
+                'delivery_fee' => 0,
+                'total' => 0,
+                'items_count' => 0,
+            ]);
+
+            foreach ($resolvedLines as $line) {
+                CartItem::create(['cart_id' => $cart->id] + $line);
             }
 
             return ['cart' => $cart, 'unavailable_items' => $unavailable];

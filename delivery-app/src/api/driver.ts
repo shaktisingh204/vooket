@@ -1,4 +1,4 @@
-import { api, queryString, type LocalFile } from './client';
+import { api, apiList, queryString, type LocalFile } from './client';
 import { buildDocumentsForm } from './auth';
 import type {
   Availability,
@@ -24,6 +24,8 @@ export const driverApi = {
   uploadDocuments: (documents: { type: string; file: LocalFile }[]) =>
     api<unknown>('/driver/documents', { method: 'POST', body: buildDocumentsForm(documents) }),
   toggleAvailability: () => api<Availability>('/driver/availability', { method: 'POST' }),
+  /** Idempotent: sets the state instead of flipping it (safe to repeat). */
+  setAvailability: (online: boolean) => api<Availability>('/driver/availability', { method: 'POST', body: { online } }),
   updateLocation: (body: { latitude: number; longitude: number; heading?: number; speed?: number; accuracy?: number }) =>
     api<null>('/driver/location', { method: 'POST', body }),
   incomingRequests: () => api<RideRequest[]>('/driver/incoming-requests'),
@@ -39,7 +41,7 @@ export const driverApi = {
   settleCash: (rideId: number) => api<RideSettleResponse>(`/driver/rides/${rideId}/cash-settle`, { method: 'POST' }),
   earnings: () => api<EarningsSummary>('/driver/earnings'),
   /** C9 per-ride earnings. */
-  rideEarnings: (page = 1) => api<Paginated<RideEarningRow>>(`/driver/earnings/rides${queryString({ page })}`),
+  rideEarnings: (page = 1) => apiList<RideEarningRow>(`/driver/earnings/rides${queryString({ page })}`),
   withdrawals: (params: { page?: number; per_page?: number } = {}) =>
     api<Paginated<Payout>>(`/driver/withdrawals${queryString(params)}`),
   requestWithdrawal: (amount: number) => api<Payout>('/driver/withdrawals', { method: 'POST', body: { amount } }),

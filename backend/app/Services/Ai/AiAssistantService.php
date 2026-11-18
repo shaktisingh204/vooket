@@ -11,6 +11,7 @@ use App\Models\SavedPlace;
 use App\Models\User;
 use App\Services\AiRecommendationService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Grounded shopping assistant (C12 POST /ai/assistant).
@@ -52,26 +53,35 @@ class AiAssistantService
         return ! ($this->ai instanceof MockAiProvider) && ! ($this->ai instanceof LogAiProvider);
     }
 
+    /** Rows the assistant's typo-tolerant fallback search scores. */
+    private const FUZZY_POOL = 300;
+
+    /** Messages with more search tokens than this skip the fuzzy fallback. */
+    private const FUZZY_MAX_TOKENS = 4;
+
     /**
+     * @param  array{latitude: float, longitude: float}|null  $location
      * @return array{reply: string, response: string, items: list<Product>, actions: list<array<string, mixed>>, intent: string, source: string}
      */
-    public function respond(User $user, string $message, ?string $context = null): array
+    public function respond(User $user, string $message, ?string $context = null, ?array $location = null): array
     {
         $intent = $this->detectIntent($message, $context);
 
         $grounded = match ($intent) {
-            'recipe' => $this->recipe($message),
-            'reorder' => $this->reorder($user),
+            'recipe' => $this->recipe($message, $location),
+            'reorder' => $this->reorder($user, $location),
             'replenish' => $this->replenish($user),
             'ride' => $this->ride($user, $message),
-            'recommend' => $this->recommend($user, $context),
-            default => $this->catalogSearch($message, $context),
+            'recommend' => $this->recommend($user, $context, $location),
+            default => $this->catalogSearch($message, $context, $location),
         };
+
+        $this->recommendations->withCardRelations($grounded['items']);
 
         $reply = $grounded['reply'];
         $source = 'heuristic';
 
-        if ($this->llmConfigured()) {
+        if ($this->llmConfigured() && $this->consumeLlmBudget($user)) {
             try {
                 $reply = $this->ai->generateText($this->llmPrompt($user, $message, $intent, $grounded), [
                     'system' => 'You are the shopping assistant of a food delivery, grocery and ride-hailing super app in India. '
@@ -95,13 +105,38 @@ class AiAssistantService
         ];
     }
 
+    /**
+     * Per-user and global daily caps on LLM phrasing calls. Past either cap
+     * the grounded heuristic reply is used, so spend is bounded.
+     */
+    private function consumeLlmBudget(User $user): bool
+    {
+        $perUser = (int) config('services.ai.assistant_daily_user_limit', 100);
+        $global = (int) config('services.ai.assistant_daily_global_limit', 5000);
+        $day = now()->toDateString();
+        $userKey = "ai-assistant-llm:user:{$user->id}:{$day}";
+        $globalKey = "ai-assistant-llm:global:{$day}";
+
+        if (($perUser > 0 && RateLimiter::tooManyAttempts($userKey, $perUser))
+            || ($global > 0 && RateLimiter::tooManyAttempts($globalKey, $global))) {
+            return false;
+        }
+
+        RateLimiter::hit($userKey, 86400);
+        RateLimiter::hit($globalKey, 86400);
+
+        return true;
+    }
+
     public function detectIntent(string $message, ?string $context = null): string
     {
         $text = SmartSearch::normalize($message);
         $has = fn (array $words) => collect($words)->contains(fn ($w) => preg_match('/\b'.preg_quote($w, '/').'\b/u', $text) === 1);
+        // Separators must be read off the raw message: normalize() strips them.
+        $isList = preg_match('/[,;\n]/', $message) === 1;
 
         return match (true) {
-            $has(['recipe', 'ingredient', 'ingredients', 'cook', 'make', 'prepare']) || str_contains($text, ',') && $context === 'grocery' => 'recipe',
+            $has(['recipe', 'ingredient', 'ingredients', 'cook', 'make', 'prepare']) || ($isList && $context === 'grocery') => 'recipe',
             $has(['again', 'reorder', 'usual', 'last order', 'repeat']) => 'reorder',
             $has(['running low', 'restock', 'replenish', 'run out', 'finished']) => 'replenish',
             $context === 'rides' || $has(['ride', 'cab', 'taxi', 'auto', 'drop me', 'go to', 'take me']) => 'ride',
@@ -113,7 +148,7 @@ class AiAssistantService
     /**
      * @return array{reply: string, items: list<Product>, actions: list<array<string, mixed>>, context?: array<string, mixed>}
      */
-    public function recipe(string $message): array
+    public function recipe(string $message, ?array $location = null): array
     {
         $text = SmartSearch::normalize($message);
         $dish = collect(array_keys(self::RECIPES))->first(fn ($d) => str_contains($text, $d));
@@ -132,7 +167,10 @@ class AiAssistantService
 
         $matched = [];
         $missing = [];
-        $pool = $this->recommendations->availableProducts('grocery')->latest('id')->limit(2000)->get();
+        $pool = $this->recommendations->orderable(
+            $this->recommendations->availableProducts('grocery')->latest('id')->limit(2000)->get(),
+            $location,
+        );
 
         foreach ($ingredients as $ingredient) {
             $best = SmartSearch::rank($ingredient, $pool, fn (Product $p) => (string) $p->name, 0.65)[0] ?? null;
@@ -161,7 +199,7 @@ class AiAssistantService
     /**
      * @return array{reply: string, items: list<Product>, actions: list<array<string, mixed>>, context?: array<string, mixed>}
      */
-    public function reorder(User $user): array
+    public function reorder(User $user, ?array $location = null): array
     {
         $orders = Order::query()
             ->where('user_id', $user->id)
@@ -177,7 +215,10 @@ class AiAssistantService
 
         $last = $orders->first();
         $productIds = $last->items->pluck('product_id')->all();
-        $items = $this->recommendations->availableProducts()->whereIn('id', $productIds ?: [0])->get()->all();
+        $items = $this->recommendations->orderable(
+            $this->recommendations->availableProducts()->whereIn('id', $productIds ?: [0])->get(),
+            $location,
+        )->all();
 
         return [
             'reply' => 'Your last order #'.$last->order_number.' had '.$last->items->pluck('product_name')->implode(', ').'. I can rebuild your cart with the items still available.',
@@ -236,10 +277,10 @@ class AiAssistantService
     /**
      * @return array{reply: string, items: list<Product>, actions: list<array<string, mixed>>}
      */
-    public function recommend(User $user, ?string $context): array
+    public function recommend(User $user, ?string $context, ?array $location = null): array
     {
         $vertical = $context === 'grocery' ? 'grocery' : 'food';
-        $result = $this->recommendations->recommend($user, $vertical, 6);
+        $result = $this->recommendations->recommend($user, $vertical, 6, null, $location);
 
         return [
             'reply' => $result['items']
@@ -253,7 +294,7 @@ class AiAssistantService
     /**
      * @return array{reply: string, items: list<Product>, actions: list<array<string, mixed>>}
      */
-    public function catalogSearch(string $message, ?string $context): array
+    public function catalogSearch(string $message, ?string $context, ?array $location = null): array
     {
         $vertical = in_array($context, ['food', 'grocery'], true) ? $context : null;
         $terms = SmartSearch::likeTerms($message);
@@ -270,12 +311,14 @@ class AiAssistantService
         $candidates = $query->limit(200)->get();
         $items = SmartSearch::rank($message, $candidates, fn (Product $p) => (string) $p->name, 0.5);
 
-        if (! $items) {
-            $pool = $this->recommendations->availableProducts($vertical)->latest('id')->limit(1500)->get();
+        // Typo rescue only for short queries: long messages average below the
+        // threshold anyway, and scoring them is the expensive part.
+        if (! $items && count(SmartSearch::tokens($message)) <= self::FUZZY_MAX_TOKENS) {
+            $pool = $this->recommendations->availableProducts($vertical)->latest('id')->limit(self::FUZZY_POOL)->get();
             $items = SmartSearch::rank($message, $pool, fn (Product $p) => (string) $p->name, 0.65);
         }
 
-        $items = array_slice($items, 0, 8);
+        $items = $this->recommendations->orderable(array_slice($items, 0, 24), $location)->take(8)->all();
 
         return [
             'reply' => $items

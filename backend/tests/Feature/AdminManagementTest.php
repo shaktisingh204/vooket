@@ -7,11 +7,13 @@ use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Permission;
 use App\Models\Restaurant;
+use App\Models\Ride;
 use App\Models\Role;
 use App\Models\TaxRule;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -90,6 +92,69 @@ class AdminManagementTest extends TestCase
 
         $this->putJson("/api/v1/admin/users/{$customer->id}/status", ['action' => 'ban', 'ban_reason' => 'Fraud'])
             ->assertOk();
+    }
+
+    public function test_percent_encoded_path_segments_cannot_bypass_super_admin_and_action_checks(): void
+    {
+        $superAdminRoleId = Role::updateOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin', 'is_system' => true])->id;
+        $ops = $this->makeAdminWithPermissions('operations_admin', ['users.view', 'users.update']);
+        Sanctum::actingAs($ops, ['*']);
+
+        $this->postJson("/api/v1/admin/users/{$ops->id}/%72oles", ['role' => $superAdminRoleId])->assertForbidden();
+        $this->deleteJson("/api/v1/admin/users/{$ops->id}/%72oles/{$superAdminRoleId}")->assertForbidden();
+        $this->postJson("/api/v1/admin/users/{$ops->id}/%77allet", [
+            'wallet_type' => 'customer', 'amount' => 500, 'type' => 'credit',
+        ])->assertForbidden();
+        $this->getJson('/api/v1/admin/%72oles')->assertForbidden();
+
+        $this->assertFalse($ops->fresh()->hasRole('super_admin'));
+    }
+
+    public function test_vendor_side_roles_cannot_reach_the_admin_panel(): void
+    {
+        foreach (['vendor', 'vendor_manager', 'dark_store_staff'] as $slug) {
+            $user = $this->makeAdminWithPermissions($slug, ['categories.view', 'categories.update']);
+            $user->update(['user_type' => 'vendor']);
+            Sanctum::actingAs($user, ['*']);
+
+            $this->getJson('/api/v1/admin/me')->assertForbidden();
+            $this->getJson('/api/v1/admin/categories')->assertForbidden();
+            $this->postJson('/api/v1/admin/categories/bulk', [])->assertForbidden();
+        }
+    }
+
+    public function test_custom_admin_role_permissions_still_open_the_admin_panel(): void
+    {
+        $role = Role::create(['name' => 'Catalog Editor', 'slug' => 'catalog-editor', 'is_system' => false]);
+        $role->permissions()->sync([Permission::firstOrCreate(['slug' => 'categories.view'], ['name' => 'Categories View', 'module' => 'categories'])->id]);
+        $vendorRole = Role::updateOrCreate(['slug' => 'vendor'], ['name' => 'Vendor', 'is_system' => true]);
+        $vendorRole->permissions()->sync([Permission::firstOrCreate(['slug' => 'categories.update'], ['name' => 'Categories Update', 'module' => 'categories'])->id]);
+        $editor = User::factory()->create(['user_type' => 'admin', 'is_active' => true]);
+        $editor->roles()->sync([$role->id, $vendorRole->id]);
+        Sanctum::actingAs($editor, ['*']);
+
+        $this->getJson('/api/v1/admin/categories')->assertOk();
+        $this->getJson('/api/v1/admin/me')->assertOk()->assertJsonPath('data.permissions', ['categories.view']);
+    }
+
+    public function test_user_and_driver_details_count_completed_rides(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $customer = User::factory()->create(['user_type' => 'customer', 'is_active' => true]);
+        $driver = Driver::factory()->create();
+        $this->makeRide($customer, $driver, Ride::STATUS_COMPLETED, 150);
+        $this->makeRide($customer, $driver, Ride::STATUS_COMPLETED, 250);
+        $this->makeRide($customer, $driver, Ride::STATUS_CANCELLED, 999);
+
+        $this->getJson("/api/v1/admin/users/{$customer->id}")
+            ->assertOk()
+            ->assertJsonPath('data.summary.completed_rides', 2)
+            ->assertJsonPath('data.summary.ride_spend', 400);
+
+        $this->getJson("/api/v1/admin/drivers/{$driver->id}")
+            ->assertOk()
+            ->assertJsonPath('data.earnings_summary.completed_rides', 2)
+            ->assertJsonPath('data.earnings_summary.cancelled_rides', 1);
     }
 
     public function test_users_without_admin_permissions_are_rejected(): void
@@ -304,6 +369,27 @@ class AdminManagementTest extends TestCase
         $admin->roles()->sync([$role->id]);
 
         return $admin;
+    }
+
+    private function makeRide(User $customer, Driver $driver, string $status, float $fare): Ride
+    {
+        return Ride::create([
+            'ride_number' => 'RIDE_'.Str::upper(Str::random(8)),
+            'user_id' => $customer->id,
+            'driver_id' => $driver->id,
+            'vehicle_type_id' => $driver->vehicle_type_id,
+            'status' => $status,
+            'pickup_address' => 'Airport Road',
+            'pickup_latitude' => 28.5562,
+            'pickup_longitude' => 77.1000,
+            'destination_address' => 'Connaught Place',
+            'destination_latitude' => 28.6315,
+            'destination_longitude' => 77.2167,
+            'estimated_fare' => $fare,
+            'final_fare' => $fare,
+            'payment_method' => 'cash',
+            'payment_status' => Ride::PAYMENT_STATUS_PAID,
+        ]);
     }
 
     private function makePartner(): DeliveryPartner

@@ -396,6 +396,14 @@ class OrderController extends BaseController
             $result = $this->orderService->rebuildCartFromOrder($request->user(), $originalOrder);
             $cart = $result['cart'];
 
+            // Nothing could be added back; the current cart was left as it is.
+            if ($cart === null) {
+                return $this->error('None of the items from this order are available right now. Your cart was not changed.', [
+                    'reason' => ['nothing_available'],
+                    'unavailable_items' => $result['unavailable_items'],
+                ], 422);
+            }
+
             if ($cart->items()->exists()) {
                 app(CartController::class)->recalculateCart($cart);
             }

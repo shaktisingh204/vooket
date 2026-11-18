@@ -40,7 +40,12 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       }
       onChanged();
     },
-    onError: (e) => setError(errorMessage(e, 'Update failed')),
+    onError: (e) => {
+      setError(errorMessage(e, 'Update failed'));
+      // The server may have changed the ride (e.g. a short wallet switched it
+      // to cash collection), so reload it.
+      onChanged();
+    },
   });
 
   const otpM = useMutation({

@@ -21,6 +21,12 @@ class OrderNotificationObserver
     public function created(Order $order): void
     {
         $this->guard(function () use ($order) {
+            // A prepaid order awaiting payment is not "placed" yet: the
+            // customer and the vendor hear about it once payment succeeds.
+            if ($order->isAwaitingOnlinePayment()) {
+                return;
+            }
+
             $this->customer($order, 'order.placed');
 
             if (VendorOrderVisibility::visibleAtCreation($order)) {
@@ -35,22 +41,49 @@ class OrderNotificationObserver
             // Online/wallet order becomes visible to the vendor once paid
             // (same rule as Order::scopeVisibleToVendor and 'order.new').
             if (VendorOrderVisibility::becameVisible($order)) {
+                $this->customer($order, 'order.placed');
                 $this->vendor($order, 'vendor.order_new');
             }
 
-            if ($order->wasChanged('delivery_partner_id') && $order->delivery_partner_id) {
-                $this->customer($order, 'order.partner_assigned');
-                $this->partner($order, 'partner.delivery_assigned');
-                $this->vendor($order, 'vendor.order_status', ['status_label' => 'assigned to a delivery partner']);
+            // Vendor-directed updates only for orders the vendor could see.
+            $vendorSees = VendorOrderVisibility::wasVisible($order);
+            $oldStatus = strtoupper((string) $order->getOriginal('status'));
+            $newStatus = strtoupper((string) $order->status);
+            $partnerChanged = $order->wasChanged('delivery_partner_id');
+            $previousPartnerId = $partnerChanged ? (int) $order->getOriginal('delivery_partner_id') : 0;
+
+            // The partner taken off the order (admin unassign / reassign, or a
+            // cancellation that clears the partner) must hear about it.
+            if ($previousPartnerId > 0) {
+                $this->partnerById(
+                    $previousPartnerId,
+                    $order,
+                    $newStatus === 'CANCELLED' ? 'partner.delivery_cancelled' : 'partner.delivery_unassigned'
+                );
             }
 
-            if ($order->wasChanged('status')) {
-                $this->statusChanged($order, strtoupper((string) $order->getOriginal('status')), strtoupper((string) $order->status));
+            if ($partnerChanged && $order->delivery_partner_id) {
+                $this->customer($order, 'order.partner_assigned');
+                $this->partner($order, 'partner.delivery_assigned');
+                if ($vendorSees) {
+                    $this->vendor($order, 'vendor.order_status', ['status_label' => 'assigned to a delivery partner']);
+                }
+            }
+
+            // Unassigning rolls PARTNER_ASSIGNED back to READY / PACKED /
+            // PICKING...; that is not progress, so the customer is not told
+            // "ready" or "preparing" again.
+            $isUnassignRollback = $previousPartnerId > 0
+                && ! $order->delivery_partner_id
+                && $oldStatus === 'PARTNER_ASSIGNED';
+
+            if ($order->wasChanged('status') && ! $isUnassignRollback) {
+                $this->statusChanged($order, $oldStatus, $newStatus, $vendorSees, $previousPartnerId > 0);
             }
         });
     }
 
-    private function statusChanged(Order $order, string $old, string $new): void
+    private function statusChanged(Order $order, string $old, string $new, bool $vendorSees, bool $previousPartnerNotified): void
     {
         switch ($new) {
             case 'ACCEPTED':
@@ -78,12 +111,16 @@ class OrderNotificationObserver
                 break;
             case 'PICKED_UP':
                 $this->customer($order, 'order.out_for_delivery');
-                $this->vendor($order, 'vendor.order_status', ['status_label' => 'picked up']);
+                if ($vendorSees) {
+                    $this->vendor($order, 'vendor.order_status', ['status_label' => 'picked up']);
+                }
                 break;
             case 'OUT_FOR_DELIVERY':
                 if ($old !== 'PICKED_UP') {
                     $this->customer($order, 'order.out_for_delivery');
-                    $this->vendor($order, 'vendor.order_status', ['status_label' => 'out for delivery']);
+                    if ($vendorSees) {
+                        $this->vendor($order, 'vendor.order_status', ['status_label' => 'out for delivery']);
+                    }
                 }
                 break;
             case 'ARRIVED':
@@ -92,12 +129,18 @@ class OrderNotificationObserver
             case 'DELIVERED':
                 $this->customer($order, 'order.delivered');
                 $this->partner($order, 'partner.delivery_completed');
-                $this->vendor($order, 'vendor.order_status', ['status_label' => 'delivered']);
+                if ($vendorSees) {
+                    $this->vendor($order, 'vendor.order_status', ['status_label' => 'delivered']);
+                }
                 break;
             case 'CANCELLED':
                 $this->customer($order, 'order.cancelled');
-                $this->vendor($order, 'vendor.order_cancelled');
-                $this->partner($order, 'partner.delivery_cancelled');
+                if ($vendorSees) {
+                    $this->vendor($order, 'vendor.order_cancelled');
+                }
+                if (! $previousPartnerNotified) {
+                    $this->partner($order, 'partner.delivery_cancelled');
+                }
                 break;
         }
     }
@@ -174,7 +217,13 @@ class OrderNotificationObserver
         if (! $order->delivery_partner_id) {
             return;
         }
-        $userId = DeliveryPartner::query()->whereKey($order->delivery_partner_id)->value('user_id');
+
+        $this->partnerById((int) $order->delivery_partner_id, $order, $key, $extra);
+    }
+
+    private function partnerById(int $partnerId, Order $order, string $key, array $extra = []): void
+    {
+        $userId = DeliveryPartner::query()->whereKey($partnerId)->value('user_id');
         $this->notifications->notify($userId, $key, $this->vars($order, $extra), $this->options($order, 'delivery_partner'));
     }
 

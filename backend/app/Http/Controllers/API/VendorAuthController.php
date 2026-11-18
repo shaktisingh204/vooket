@@ -9,6 +9,7 @@ use App\Models\Vendor;
 use App\Services\AuthService;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\WalletService;
+use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ class VendorAuthController extends BaseController
             'email' => 'required|email|unique:users,email',
             'phone' => 'required|digits_between:7,15',
             'password' => 'required|string|min:8',
-            'country_code' => 'sometimes|string|max:5',
+            'country_code' => PhoneNumber::countryCodeRules(),
             'otp' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|digits:6',
             'otp_token' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|string|max:128',
             'address' => 'sometimes|nullable|string|max:500',
@@ -60,18 +61,22 @@ class VendorAuthController extends BaseController
         try {
             $data = $validator->validated();
 
+            // One canonical spelling per handset, in a supported country.
+            $data['country_code'] = PhoneNumber::normaliseCountryCode($data['country_code'] ?? null);
+            $data['phone'] = PhoneNumber::national($data['phone'], $data['country_code']);
+
             // Never reuse or modify an existing account (by email OR phone).
             AuthService::assertCredentialsAvailable($data['phone'], $data['email']);
 
             // Prove control of the phone before creating the account.
-            app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null);
+            app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null, $data['country_code']);
 
             $user = DB::transaction(function () use ($data) {
                 $user = User::create([
                     'name' => $data['owner_name'],
                     'email' => $data['email'],
                     'phone' => $data['phone'],
-                    'country_code' => $data['country_code'] ?? '+91',
+                    'country_code' => $data['country_code'],
                     'password' => $data['password'],
                     'referral_code' => $this->generateReferralCode(),
                     'user_type' => 'vendor',
@@ -173,6 +178,15 @@ class VendorAuthController extends BaseController
             return $this->error('No vendor profile found for this account', null, 404);
         }
 
+        // Only an application still under review or one that was rejected can
+        // be (re)submitted. An approved or suspended vendor must never reset
+        // itself to "pending" (which would also erase the suspension reason).
+        if (! in_array($vendor->status, ['pending', 'rejected'], true)) {
+            return $this->error('Your application cannot be resubmitted in its current state.', null, 422);
+        }
+
+        $wasRejected = $vendor->status === 'rejected';
+
         $vendor->update(array_merge($validator->validated(), [
             'status' => 'pending',
             'rejection_reason' => null,
@@ -180,7 +194,12 @@ class VendorAuthController extends BaseController
             'is_active' => true,
         ]));
 
-        $user->update(['is_active' => true, 'banned_at' => null]);
+        // A rejected application may have left the login deactivated; turn it
+        // back on, but never lift an admin ban (banned_at) from a self-service
+        // endpoint.
+        if ($wasRejected && ! $user->is_active && $user->banned_at === null) {
+            $user->update(['is_active' => true]);
+        }
 
         return $this->success($vendor->fresh(), 'Application resubmitted for review');
     }

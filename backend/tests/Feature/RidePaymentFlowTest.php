@@ -7,6 +7,8 @@ use App\Models\AppSetting;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\FareRule;
+use App\Models\JournalEntry;
+use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\Role;
@@ -14,6 +16,7 @@ use App\Models\User;
 use App\Models\VehicleType;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Services\RideService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -379,14 +382,18 @@ class RidePaymentFlowTest extends TestCase
      *
      * @return array{0: User, 1: array{user: User, driver: Driver}, 2: int, 3: Ride}
      */
-    private function assignedRide(string $paymentMethod, string $stage, float $driverBalance = 0.0): array
+    private function assignedRide(string $paymentMethod, string $stage, float $driverBalance = 0.0, float $customerBalance = 0.0, ?User $user = null, ?VehicleType $vt = null): array
     {
-        $vt = $this->vehicleTypeWithFare();
+        $vt ??= $this->vehicleTypeWithFare();
         $driver = $this->driverNear($vt);
-        $user = User::factory()->create(['user_type' => 'customer']);
+        $user ??= User::factory()->create(['user_type' => 'customer']);
 
         if ($driverBalance > 0) {
             app(WalletService::class)->credit($driver['user'], 'driver', $driverBalance, 'CREDIT', null, null, 'Test funding');
+        }
+
+        if ($customerBalance > 0) {
+            app(WalletService::class)->credit($user, 'customer', $customerBalance, 'TOP_UP', null, null, 'Test top-up');
         }
 
         $res = $this->postJson('/api/v1/rides', [
@@ -499,5 +506,103 @@ class RidePaymentFlowTest extends TestCase
 
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driver['user']))
             ->assertStatus(400);
+    }
+
+    public function test_wallet_ride_short_at_completion_switches_to_cash_instead_of_getting_stuck(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+
+        [$user, $driver, $rideId, $ride] = $this->assignedRide('wallet', 'in_progress', customerBalance: 1000);
+        $fare = (float) $ride->estimated_fare;
+
+        // The customer spends the balance elsewhere while the trip is running.
+        app(WalletService::class)->debit($user, 'customer', 1000, 'DEBIT', null, null, 'Food order');
+
+        $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driver['user']))
+            ->assertStatus(409)
+            ->assertJsonPath('message', "The customer's wallet balance does not cover this fare. Collect ₹".number_format($fare, 2).' in cash, then complete the trip.');
+
+        $switched = Ride::find($rideId);
+        $this->assertSame(Ride::STATUS_IN_PROGRESS, $switched->status);
+        $this->assertSame(Ride::PAYMENT_METHOD_CASH, $switched->payment_method);
+        $this->assertSame(Ride::PAYMENT_STATUS_PENDING, $switched->payment_status);
+        $this->assertSame(0, WalletTransaction::where('idempotency_key', "ride:{$rideId}")->count());
+
+        $this->postJson("/api/v1/driver/rides/{$rideId}/cash-collect", ['method' => 'cash'], $this->headers($driver['user']))->assertOk();
+        $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driver['user']))->assertOk();
+
+        $this->assertSame(Ride::STATUS_COMPLETED, Ride::find($rideId)->status);
+        $this->assertFalse((bool) Driver::find($driver['driver']->id)->is_busy);
+    }
+
+    public function test_customer_cancel_refunds_a_prepaid_online_ride(): void
+    {
+        [$user, $driver, $rideId, $ride] = $this->assignedRide('online', 'assigned');
+        $this->payOnline($user, $rideId);
+
+        $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
+
+        $refund = Refund::where('refundable_type', Ride::class)->where('refundable_id', $rideId)->sole();
+        $this->assertSame((float) $ride->estimated_fare, (float) $refund->amount);
+        $this->assertSame('COMPLETED', $refund->status);
+        $this->assertSame('REFUNDED', Ride::find($rideId)->payment_status);
+    }
+
+    public function test_cancel_after_arrival_keeps_the_fee_from_the_online_payment_and_refunds_the_rest(): void
+    {
+        [$user, $driver, $rideId, $ride] = $this->assignedRide('online', 'driver_arrived');
+        $this->payOnline($user, $rideId);
+
+        $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
+
+        $cancelled = Ride::find($rideId);
+        $this->assertSame(25.0, (float) $cancelled->meta['cancellation']['fee']);
+        $this->assertTrue($cancelled->meta['cancellation']['collected']);
+        $this->assertSame('online_payment', $cancelled->meta['cancellation']['collected_via']);
+
+        $refund = Refund::where('refundable_type', Ride::class)->where('refundable_id', $rideId)->sole();
+        $this->assertEqualsWithDelta((float) $ride->estimated_fare - 25, (float) $refund->amount, 0.001);
+        $this->assertNotNull(JournalEntry::where('idempotency_key', 'ride:cancellation-fee:'.$cancelled->ride_number)->first());
+    }
+
+    public function test_unpaid_cash_cancellation_fee_is_carried_to_the_next_ride_and_collected_there(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+
+        [$user, $firstDriver, $firstId, $first] = $this->assignedRide('cash', 'driver_arrived');
+        $this->postJson("/api/v1/rides/{$firstId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
+        $firstDriver['driver']->update(['is_online' => false]);
+        $this->assertSame('outstanding', Ride::find($firstId)->meta['cancellation']['status']);
+
+        $vt = VehicleType::findOrFail($first->vehicle_type_id);
+        $quoted = $this->postJson('/api/v1/rides/estimate', [
+            'pickup_latitude' => self::PICKUP['lat'],
+            'pickup_longitude' => self::PICKUP['lng'],
+            'destination_latitude' => self::DESTINATION['lat'],
+            'destination_longitude' => self::DESTINATION['lng'],
+        ], $this->headers($user))->assertOk()->json('data.0');
+        $this->assertSame(25.0, (float) $quoted['outstanding_cancellation_fee']);
+
+        [, $driver, $secondId, $second] = $this->assignedRide('cash', 'in_progress', user: $user, vt: $vt);
+        $this->assertSame(25.0, (float) $second->meta['fare']['outstanding_cancellation_fee']);
+        $this->assertSame((float) $quoted['estimated_fare'], (float) $second->estimated_fare);
+        $this->assertEqualsWithDelta((float) $first->estimated_fare + 25, (float) $second->estimated_fare, 0.001);
+
+        $this->postJson("/api/v1/driver/rides/{$secondId}/cash-collect", ['method' => 'cash'], $this->headers($driver['user']))->assertOk();
+        $this->postJson("/api/v1/driver/trips/{$secondId}/status", ['status' => 'completed'], $this->headers($driver['user']))->assertOk();
+
+        $collected = Ride::find($firstId)->meta['cancellation'];
+        $this->assertSame('collected', $collected['status']);
+        $this->assertSame($second->ride_number, $collected['collected_on_ride']);
+        $this->assertNotNull(JournalEntry::where('idempotency_key', 'ride:cancellation-fee:'.$first->ride_number)->first());
+
+        // The carried fee is platform revenue, not part of the driver's trip fare.
+        $this->assertEqualsWithDelta((float) $second->estimated_fare - 25, (float) DriverEarning::where('ride_id', $secondId)->value('trip_fare'), 0.001);
+        $this->assertSame(0, $this->rideService()->outstandingCancellationFees($user)['total']->paise());
+    }
+
+    private function rideService(): RideService
+    {
+        return app(RideService::class);
     }
 }

@@ -4,7 +4,9 @@
  * After sign-in the app asks for notification permission, fetches an Expo
  * push token (EAS projectId from the app config) and registers it with the
  * API (`POST /push-tokens`, provider `expo`). On logout the token is revoked
- * (`DELETE /push-tokens`) while the session is still valid.
+ * (`DELETE /push-tokens`) while the session is still valid. When the session
+ * ends any other way (401), the server stops delivering because each push
+ * token is bound to the access token that registered it.
  *
  * Every step is best-effort: web, simulators, Expo Go (no remote push on
  * Android since SDK 53) and a denied permission simply skip registration.
@@ -18,6 +20,8 @@ import { apiClient } from './client';
 const APP_ID = 'customer_app';
 
 let registeredToken: string | null = null;
+/** Bumped whenever the session ends, so an in-flight registration can tell. */
+let sessionGeneration = 0;
 let handlerConfigured = false;
 
 export function configureNotificationHandler(): void {
@@ -63,26 +67,50 @@ export async function registerForPushNotifications(): Promise<string | null> {
     if (!granted) return null;
 
     const projectId = resolveProjectId();
+    const generation = sessionGeneration;
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    if (!token) return null;
+    if (!token || generation !== sessionGeneration) return null;
 
+    // Remember the token before the POST so a logout() that runs while the
+    // request is in flight still revokes it.
+    registeredToken = token;
     await apiClient.post('/push-tokens', {
       token,
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
       provider: 'expo',
       app_id: APP_ID,
     });
-    registeredToken = token;
+    if (generation !== sessionGeneration) {
+      // The session ended while registering: revoke it if the call is still
+      // authorised. Otherwise the server drops it with the ended session
+      // (push tokens are bound to the access token that registered them).
+      void apiClient.delete('/push-tokens', { token }).catch(() => undefined);
+      return null;
+    }
     return token;
-  } catch {
+  } catch (error) {
+    // Typically a missing FCM setup on Android (no google-services.json) or
+    // missing APNs credentials; surface it instead of failing silently.
+    console.warn('[push] registration failed', error);
     return null;
   }
+}
+
+/**
+ * The session ended without logout() (e.g. a 401 after a failed refresh). The
+ * bearer token is already gone, so the server cannot be asked to revoke; it
+ * stops delivering on its own because the push token is bound to the ended
+ * session. Forget the local registration and invalidate in-flight ones.
+ */
+export function forgetPushRegistration(): void {
+  sessionGeneration += 1;
+  registeredToken = null;
 }
 
 /** Revokes the registered token. Call before the auth token is cleared. */
 export async function unregisterPushNotifications(): Promise<void> {
   const token = registeredToken;
-  registeredToken = null;
+  forgetPushRegistration();
   if (!token) return;
   try {
     await apiClient.delete('/push-tokens', { token });

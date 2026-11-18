@@ -9,7 +9,7 @@ customer, vendor, delivery-partner/driver and admin clients below.
 
 | Path | What it is | Stack |
 |------|------------|-------|
-| `backend/` | REST API (`/api/v1`), queues, scheduler, realtime broadcasting | Laravel 13, PHP 8.3, MySQL 8, Redis, Laravel Reverb, Sanctum |
+| `backend/` | REST API (`/api/v1`), queues, scheduler, realtime broadcasting | Laravel 13, PHP 8.4, MySQL 8, Redis, Laravel Reverb, Sanctum |
 | `admin-web/` | Admin panel: users, vendors, partners, drivers, orders, rides, payments, refunds, settlements, dark stores, integrations | React 18 + TypeScript + Vite + Tailwind |
 | `vendor-web/` | Vendor / store panel: menu & inventory, orders, hours, earnings | React 18 + TypeScript + Vite |
 | `partner-web/` | Delivery partner and driver web panel | React 18 + TypeScript + Vite |
@@ -43,7 +43,7 @@ docker-compose.yml Production-style stack (nginx, php-fpm, queue, scheduler, Rev
 
 ### Prerequisites
 
-PHP 8.3 + Composer 2, Node.js 22, MySQL 8, Redis 7. (Or run the whole stack
+PHP 8.4 + Composer 2, Node.js 22, MySQL 8, Redis 7. (Or run the whole stack
 with Docker — see below.)
 
 ### Backend

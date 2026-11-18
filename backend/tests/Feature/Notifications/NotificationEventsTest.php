@@ -10,6 +10,7 @@ use App\Models\Notification;
 use App\Models\NotificationTemplate;
 use App\Models\Order;
 use App\Models\OtpCode;
+use App\Models\PushToken;
 use App\Models\Restaurant;
 use App\Models\Ride;
 use App\Models\RideRequest;
@@ -19,6 +20,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\DeliveryOtpService;
 use App\Services\Integration\IntegrationManager;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Notifications\PushNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -102,13 +104,49 @@ class NotificationEventsTest extends TestCase
     {
         [$order, $vendorUser] = $this->makeOrder(['payment_method' => 'online', 'payment_status' => 'pending', 'status' => 'PENDING']);
 
-        $this->assertNotified($order->user_id, 'order.placed');
+        $this->assertNotNotified($order->user_id, 'order.placed');
         $this->assertNotNotified($vendorUser->id, 'vendor.order_new');
 
         $order->update(['payment_status' => 'paid']);
 
+        $this->assertNotified($order->user_id, 'order.placed');
         $this->assertNotified($vendorUser->id, 'vendor.order_new');
         $this->assertSame(1, $this->eventCount($vendorUser->id, 'vendor.order_new'));
+        $this->assertSame(1, $this->eventCount($order->user_id, 'order.placed'));
+    }
+
+    public function test_cancelling_an_unpaid_prepaid_order_never_alerts_the_vendor(): void
+    {
+        [$order, $vendorUser] = $this->makeOrder(['payment_method' => 'online', 'payment_status' => 'pending', 'status' => 'PENDING']);
+
+        $order->update(['status' => 'CANCELLED']);
+
+        $this->assertNotified($order->user_id, 'order.cancelled');
+        $this->assertNotNotified($vendorUser->id, 'vendor.order_cancelled');
+        $this->assertFalse(collect($this->push->sent)->contains(fn ($s) => $s['user_id'] === $vendorUser->id));
+    }
+
+    public function test_admin_unassign_tells_the_removed_partner_and_does_not_repeat_customer_updates(): void
+    {
+        [$order] = $this->makeOrder();
+        $customerId = $order->user_id;
+        $order->update(['status' => 'READY', 'ready_at' => now()]);
+        [$first, $firstUser] = $this->makePartner();
+        $order->update(['status' => 'PARTNER_ASSIGNED', 'delivery_partner_id' => $first->id]);
+        $this->assertSame(1, $this->eventCount($customerId, 'order.ready'));
+
+        // DeliveryService::unassignPartner: status rolls back with the partner cleared.
+        $order->update(['status' => 'READY', 'delivery_partner_id' => null]);
+
+        $this->assertNotified($firstUser->id, 'partner.delivery_unassigned');
+        $this->assertSame(1, $this->eventCount($customerId, 'order.ready'));
+
+        [$second, $secondUser] = $this->makePartner();
+        $order->update(['status' => 'PARTNER_ASSIGNED', 'delivery_partner_id' => $second->id]);
+
+        $this->assertNotified($secondUser->id, 'partner.delivery_assigned');
+        $this->assertNotNotified($secondUser->id, 'partner.delivery_unassigned');
+        $this->assertSame(1, $this->eventCount($firstUser->id, 'partner.delivery_unassigned'));
     }
 
     public function test_ride_lifecycle_notifies_customer_and_driver(): void
@@ -199,6 +237,42 @@ class NotificationEventsTest extends TestCase
         $this->assertNotContains($bystander->id, $pushedTo);
     }
 
+    public function test_sos_push_skips_deactivated_banned_and_role_less_admins(): void
+    {
+        $role = Role::firstOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin']);
+        $active = User::factory()->create(['user_type' => 'super_admin', 'is_active' => true]);
+        $deactivated = User::factory()->create(['user_type' => 'super_admin', 'is_active' => false]);
+        $banned = User::factory()->create(['user_type' => 'super_admin', 'is_active' => true, 'banned_at' => now()]);
+        foreach ([$active, $deactivated, $banned] as $admin) {
+            $admin->roles()->sync([$role->id]);
+        }
+        $roleLess = User::factory()->create(['user_type' => 'admin', 'is_active' => true]);
+
+        SosIncident::factory()->create();
+
+        $pushedTo = collect($this->push->sent)->filter(fn ($s) => ($s['data']['event'] ?? null) === 'admin.sos')->pluck('user_id')->all();
+        $this->assertSame([$active->id], $pushedTo);
+        $this->assertNotContains($roleLess->id, $pushedTo);
+    }
+
+    public function test_banning_a_user_disables_their_push_tokens_and_stops_pushes(): void
+    {
+        $role = Role::firstOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin']);
+        $admin = User::factory()->create(['user_type' => 'super_admin', 'is_active' => true]);
+        $admin->roles()->sync([$role->id]);
+        $customer = User::factory()->create(['user_type' => 'customer', 'is_active' => true]);
+        PushToken::create(['user_id' => $customer->id, 'token' => 'ExponentPushToken[banned]', 'platform' => 'android', 'provider' => 'expo', 'app_id' => 'customer_app']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/v1/admin/users/{$customer->id}/status", ['action' => 'ban'])
+            ->assertOk();
+
+        $this->assertNotNull(PushToken::where('token', 'ExponentPushToken[banned]')->first()->disabled_at);
+
+        app(NotificationDispatcher::class)->deliver($customer->id, 'order.delivered', ['order_number' => 'ORD_1']);
+        $this->assertFalse(collect($this->push->sent)->contains(fn ($s) => $s['user_id'] === $customer->id));
+    }
+
     public function test_inbox_api_returns_lifecycle_notifications_only_to_owner(): void
     {
         [$order] = $this->makeOrder();
@@ -259,7 +333,7 @@ class NotificationEventsTest extends TestCase
 
             public function send(string $phoneNumber, string $message, array $options = []): bool
             {
-                $this->sent[] = [$phoneNumber, $message];
+                $this->sent[] = [$phoneNumber, $message, $options];
 
                 return true;
             }
@@ -289,6 +363,8 @@ class NotificationEventsTest extends TestCase
         $this->assertCount(1, $sms->sent);
         $this->assertSame((string) $customer->phone, $sms->sent[0][0]);
         $this->assertStringContainsString('482913', $sms->sent[0][1]);
+        $this->assertSame('delivery_otp_flow_id', $sms->sent[0][2]['flow']);
+        $this->assertSame('482913', $sms->sent[0][2]['variables']['otp']);
         $this->assertNotNotified($customer->id, 'order.delivery_otp');
     }
 

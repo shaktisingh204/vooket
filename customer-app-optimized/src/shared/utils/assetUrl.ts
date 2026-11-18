@@ -36,6 +36,10 @@ export function assetUrl(src: string | null | undefined): string {
   // Data URIs (placeholder SVGs / inline images) pass through untouched.
   if (src.startsWith('data:')) return src;
 
+  // On-device URIs (picked / resized images, photo library, blobs) are already
+  // loadable by <Image>; prefixing the API origin would break them.
+  if (/^(file|content|ph|assets-library|blob):/i.test(src)) return src;
+
   if (src.startsWith('http://') || src.startsWith('https://')) {
     // Already absolute. Only rewrite development-localhost hosts (which are the
     // backend's own assets); any other third-party image URL is left alone.

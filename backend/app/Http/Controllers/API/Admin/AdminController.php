@@ -20,7 +20,11 @@ class AdminController extends BaseController
 
         $permissions = $isSuperAdmin
             ? Permission::query()->pluck('slug')
-            : $user->roles->flatMap(fn ($role) => $role->permissions->pluck('slug'))->unique()->values();
+            : $user->roles
+                ->filter(fn ($role) => EnsureAdminAccess::isAdminRole($role->slug, (bool) $role->is_system))
+                ->flatMap(fn ($role) => $role->permissions->pluck('slug'))
+                ->unique()
+                ->values();
 
         $user->roles->each(fn ($role) => $role->unsetRelation('permissions'));
 

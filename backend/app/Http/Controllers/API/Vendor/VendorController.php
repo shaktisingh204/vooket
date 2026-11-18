@@ -7,6 +7,7 @@ use App\Models\Store;
 use App\Models\Vendor;
 use App\Services\Maps\ZoneService;
 use App\Services\RestaurantOperatingHoursService;
+use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -115,7 +116,16 @@ class VendorController extends BaseController
                 return $error;
             }
 
-            $vendor->ensureOutlet()?->update($schedule);
+            $outlet = $vendor->ensureOutlet();
+
+            // A saved weekly schedule (PUT /vendor/hours) is what customers are
+            // held to, so a changed single window is applied to it instead of
+            // only to the legacy columns nobody reads any more.
+            $window = array_intersect_key($schedule, array_flip(['opens_at', 'closes_at']));
+            $outlet?->update(array_merge(
+                array_diff_key($schedule, $window),
+                WeeklyOperatingHours::legacyWindowUpdate($outlet, $window),
+            ));
         }
 
         foreach (['logo', 'cover_image'] as $field) {

@@ -30,6 +30,9 @@ class PaymentService
 
     private const CURRENCY = 'INR';
 
+    /** A webhook event stuck in `processing` this long is re-claimable. */
+    private const WEBHOOK_STALE_SECONDS = 300;
+
     public function __construct(
         private WalletService $walletService,
         private WebhookNotifier $webhookNotifier,
@@ -167,9 +170,13 @@ class PaymentService
      * Create a wallet top-up intent. No wallet credit ever happens here —
      * funds are credited only after server-side verification.
      */
-    public function initiateWalletTopup(User $user, Money $amount, string $method, ?string $idempotencyKey = null): Payment
+    public function initiateWalletTopup(User $user, Money $amount, string $method, ?string $idempotencyKey = null, string $walletType = 'customer'): Payment
     {
         $this->validateMethod($method);
+
+        if (! in_array($walletType, ['customer', 'driver', 'delivery_partner'], true)) {
+            throw new RuntimeException('Unsupported wallet type for top-up');
+        }
         $this->assertGatewayUsable();
 
         $min = Money::fromMajor(config('integrations.wallet.topup.min_amount', 10));
@@ -185,7 +192,9 @@ class PaymentService
                 ->first();
 
             if ($existing) {
-                if ($existing->payable_type === Wallet::class && (int) $existing->amount_paise === $amount->paise()) {
+                if ($existing->payable_type === Wallet::class
+                    && (int) $existing->amount_paise === $amount->paise()
+                    && $this->topupWalletFor($existing)?->wallet_type === $walletType) {
                     return $existing;
                 }
 
@@ -193,14 +202,21 @@ class PaymentService
             }
         }
 
+        // The top-up targets the wallet of the endpoint that started it (a
+        // dual-role partner keeps separate driver / delivery-partner /
+        // customer wallets), recorded as the payable so the capture credits
+        // exactly that wallet.
+        $wallet = $this->walletService->ensureWallet($user, $walletType);
+
         return $this->createProviderOrder(
             $user,
             Wallet::class,
-            (int) $user->id,
+            (int) $wallet->id,
             $amount->paise(),
             $method,
             $idempotencyKey,
-            'Wallet top-up via '.$method
+            'Wallet top-up via '.$method,
+            ['wallet_type' => $walletType]
         );
     }
 
@@ -482,16 +498,11 @@ class PaymentService
         }
 
         $payableClass = $payment->payable_type;
-        $snapshot = null;
 
-        if ($restorePayable && in_array($payableClass, [Order::class, Ride::class], true)) {
-            $row = DB::table((new $payableClass)->getTable())->where('id', $payment->payable_id)->first();
-            $columns = $payableClass === Order::class
-                ? ['payment_status', 'refund_amount', 'refund_status', 'refunded_at']
-                : ['payment_status'];
-            $snapshot = $row ? array_intersect_key((array) $row, array_flip($columns)) : null;
-        }
-
+        // A duplicate capture never changes the payable's own state when it
+        // is refunded: RefundService recognises the payment as a duplicate
+        // (duplicate_of_payment_id / AUTO_REFUND_PENDING reason) and leaves
+        // the order/ride alone, whichever path later completes the refund.
         try {
             $refunds = app(RefundService::class);
             $refund = $refunds->request(
@@ -509,12 +520,6 @@ class PaymentService
                 'payment_number' => $payment->payment_number,
                 'error' => $e->getMessage(),
             ]);
-        } finally {
-            // Refunding a duplicate must not change the payable's own state:
-            // the original payment still fully pays for it.
-            if ($snapshot) {
-                DB::table((new $payableClass)->getTable())->where('id', $payment->payable_id)->update($snapshot);
-            }
         }
     }
 
@@ -609,6 +614,25 @@ class PaymentService
 
                         return $existing;
                     }
+
+                    // A provider retry of an event whose processing failed
+                    // (or whose worker died mid-way) must be processed again,
+                    // otherwise a capture seen only by webhook is lost. The
+                    // conditional update lets exactly one retry re-claim it.
+                    $reclaimed = WebhookEvent::whereKey($existing->id)
+                        ->where(function ($query) {
+                            $query->where('status', 'failed')
+                                ->orWhere(function ($stale) {
+                                    $stale->whereIn('status', ['processing', 'received'])
+                                        ->where('updated_at', '<', now()->subSeconds(self::WEBHOOK_STALE_SECONDS));
+                                });
+                        })
+                        ->update(['status' => 'processing', 'error' => null, 'updated_at' => now()]);
+
+                    if ($reclaimed === 1) {
+                        return $existing->fresh();
+                    }
+
                     throw new RuntimeException('Webhook event is still being processed');
                 }
 
@@ -747,11 +771,14 @@ class PaymentService
         return app(PaymentGatewayInterface::class);
     }
 
-    private function createProviderOrder(User $user, string $payableType, int $payableId, int $amountPaise, string $method, ?string $idempotencyKey, string $description): Payment
+    /**
+     * @param  array<string, string>  $context  Extra notes sent to the gateway and kept on the INITIATED transition.
+     */
+    private function createProviderOrder(User $user, string $payableType, int $payableId, int $amountPaise, string $method, ?string $idempotencyKey, string $description, array $context = []): Payment
     {
         $payment = $this->createPaymentRow($user, $payableType, $payableId, $amountPaise, $method, $idempotencyKey);
 
-        return $this->attachProviderOrder($payment, $user, $description);
+        return $this->attachProviderOrder($payment, $user, $description, $context);
     }
 
     private function createPaymentRow(User $user, string $payableType, int $payableId, int $amountPaise, string $method, ?string $idempotencyKey): Payment
@@ -780,7 +807,10 @@ class PaymentService
         return 'u'.$user->id.':'.$idempotencyKey;
     }
 
-    private function attachProviderOrder(Payment $payment, User $user, string $description): Payment
+    /**
+     * @param  array<string, string>  $context
+     */
+    private function attachProviderOrder(Payment $payment, User $user, string $description, array $context = []): Payment
     {
         $amountPaise = (int) $payment->amount_paise;
         $payableType = $payment->payable_type;
@@ -791,12 +821,12 @@ class PaymentService
             'amount_paise' => $amountPaise,
             'currency' => self::CURRENCY,
             'receipt' => $payment->payment_number,
-            'notes' => [
+            'notes' => array_merge([
                 'payment_number' => $payment->payment_number,
                 'user_id' => $user->id,
                 'payable_type' => $payableType,
                 'payable_id' => $payableId,
-            ],
+            ], $context),
         ]);
 
         $orderId = $providerOrder['id'] ?? null;
@@ -809,7 +839,7 @@ class PaymentService
             ]);
         }
 
-        $this->recordTransition($payment->fresh(), 'INITIATED', $providerOrder, null, null);
+        $this->recordTransition($payment->fresh(), 'INITIATED', $context === [] ? $providerOrder : array_merge($providerOrder, ['context' => $context]), null, null);
 
         return $payment->fresh();
     }
@@ -853,10 +883,11 @@ class PaymentService
         $user = $payment->user;
 
         if ($payment->payable_type === Wallet::class) {
-            // The credited wallet follows the payer's role so the same
-            // server-side top-up intent works for customers, drivers and
-            // delivery partners without a second wallet system.
-            $walletType = match ($user->user_type) {
+            $wallet = $this->topupWalletFor($payment);
+
+            // Legacy top-ups stored the user id as payable_id: those fall
+            // back to the wallet implied by the payer's role.
+            $walletType = $wallet?->wallet_type ?? match ($user->user_type) {
                 'delivery_partner' => 'delivery_partner',
                 'driver' => 'driver',
                 default => 'customer',
@@ -868,7 +899,7 @@ class PaymentService
                 $payment->amount,
                 'TOP_UP',
                 Wallet::class,
-                (int) $payment->payable_id,
+                (int) ($wallet?->id ?? $payment->payable_id),
                 'Wallet top-up for payment '.$payment->payment_number,
                 'topup:'.$payment->payment_number,
                 ['payment_id' => $payment->id]
@@ -912,6 +943,34 @@ class PaymentService
                 $this->syncPayableCoverage($ride);
             }
         }
+    }
+
+    /**
+     * The wallet a top-up payment was created for, or null for legacy
+     * top-ups whose payable_id held the user id. The wallet type recorded
+     * on the INITIATED transition disambiguates a wallet id that happens to
+     * equal the user id.
+     */
+    private function topupWalletFor(Payment $payment): ?Wallet
+    {
+        if ($payment->payable_type !== Wallet::class) {
+            return null;
+        }
+
+        $wallet = Wallet::whereKey((int) $payment->payable_id)
+            ->where('user_id', $payment->user_id)
+            ->first();
+
+        if (! $wallet) {
+            return null;
+        }
+
+        $marker = PaymentTransaction::where('payment_id', $payment->id)
+            ->where('status', 'INITIATED')
+            ->orderBy('id')
+            ->first();
+
+        return ($marker?->payload['context']['wallet_type'] ?? null) === $wallet->wallet_type ? $wallet : null;
     }
 
     /**

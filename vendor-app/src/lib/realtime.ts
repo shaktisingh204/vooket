@@ -1,7 +1,7 @@
 import Pusher from 'pusher-js';
 import type { Channel } from 'pusher-js';
 import { BROADCAST_AUTH_URL, REVERB } from './config';
-import { getToken } from './tokenStorage';
+import { getCachedToken, getToken } from './tokenStorage';
 
 /**
  * Laravel Reverb client over the pusher protocol (contract C3).
@@ -11,11 +11,19 @@ import { getToken } from './tokenStorage';
 let client: Pusher | null = null;
 const listeners = new Set<(connected: boolean) => void>();
 let connected = false;
+let socketConnected = false;
+/** Private channels whose authorization failed (e.g. stale token): treat realtime as down so polling resumes. */
+const failedChannels = new Set<string>();
+const SUBSCRIBE_RETRY_MS = 30_000;
 
 function setConnected(v: boolean) {
   if (connected === v) return;
   connected = v;
   listeners.forEach((l) => l(v));
+}
+
+function recompute() {
+  setConnected(socketConnected && failedChannels.size === 0);
 }
 
 export const isRealtimeConnected = () => connected;
@@ -42,10 +50,16 @@ export async function getRealtime(): Promise<Pusher | null> {
     channelAuthorization: {
       endpoint: BROADCAST_AUTH_URL,
       transport: 'ajax',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      // Read the token on every auth request: /auth/refresh rotates it and
+      // deletes the old one, so a token captured here would break every
+      // re-subscription after a reconnect.
+      headersProvider: () => ({ Authorization: `Bearer ${getCachedToken() ?? token}`, Accept: 'application/json' }),
     },
   });
-  client.connection.bind('state_change', (s: { current: string }) => setConnected(s.current === 'connected'));
+  client.connection.bind('state_change', (s: { current: string }) => {
+    socketConnected = s.current === 'connected';
+    recompute();
+  });
   return client;
 }
 
@@ -56,11 +70,36 @@ export async function subscribePrivate(
 ): Promise<() => void> {
   const pusher = await getRealtime();
   if (!pusher) return () => undefined;
-  const channel: Channel = pusher.subscribe(`private-${name}`);
+  const channelName = `private-${name}`;
+  const channel: Channel = pusher.subscribe(channelName);
+  let active = true;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  const onSucceeded = () => {
+    failedChannels.delete(channelName);
+    recompute();
+  };
+  const onError = () => {
+    failedChannels.add(channelName);
+    recompute();
+    // Retry the authorization later (with the then-current token).
+    if (retry) clearTimeout(retry);
+    retry = setTimeout(() => {
+      retry = null;
+      if (active && !channel.subscribed && socketConnected) channel.subscribe();
+    }, SUBSCRIBE_RETRY_MS);
+  };
+  channel.bind('pusher:subscription_succeeded', onSucceeded);
+  channel.bind('pusher:subscription_error', onError);
   Object.entries(events).forEach(([event, handler]) => channel.bind(event, handler));
   return () => {
+    active = false;
+    if (retry) clearTimeout(retry);
+    channel.unbind('pusher:subscription_succeeded', onSucceeded);
+    channel.unbind('pusher:subscription_error', onError);
     Object.entries(events).forEach(([event, handler]) => channel.unbind(event, handler));
-    pusher.unsubscribe(`private-${name}`);
+    pusher.unsubscribe(channelName);
+    failedChannels.delete(channelName);
+    recompute();
   };
 }
 
@@ -69,5 +108,7 @@ export function disconnectRealtime(): void {
     client.disconnect();
     client = null;
   }
+  socketConnected = false;
+  failedChannels.clear();
   setConnected(false);
 }

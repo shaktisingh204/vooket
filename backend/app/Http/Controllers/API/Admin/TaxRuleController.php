@@ -78,7 +78,9 @@ class TaxRuleController extends BaseController
         return [
             'name' => "{$required}|string|max:120",
             'service' => "{$required}|in:food,grocery,ride,all",
-            'type' => 'sometimes|in:percentage,fixed',
+            // Only percentage rules feed pricing (TaxRuleResolver); a fixed
+            // rule would be stored but silently never applied, so it is refused.
+            'type' => 'sometimes|in:percentage',
             'rate' => "{$required}|numeric|min:0|max:100000",
             'country_code' => 'sometimes|string|size:2',
             'is_active' => 'sometimes|boolean',

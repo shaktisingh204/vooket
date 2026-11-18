@@ -30,7 +30,7 @@ import { useCart } from '@/features/cart/hooks/useCart';
 import { useGroceryCategories } from '@/modules/grocery/hooks/useGroceryCategories';
 import { findGroceryCategory } from '@/modules/grocery/utils/groceryCategories';
 import { discountPercent } from '@/shared/utils/utils';
-import { AiAssistantEntry, AiBuyAgainRail, AiRecommendedRail } from '@/features/ai';
+import { AiAssistantEntry, AiBuyAgainRail, AiRecommendedRail, AiSuggestionCards } from '@/features/ai';
 import { colors } from '@/modules/grocery/styles/theme';
 import type { Category, Offer, Product } from '@/shared/types/catalog';
 
@@ -451,6 +451,7 @@ export default function GroceryHomeScreen() {
                 <>
                   {/* AI layer (C12): personalised + "running low" rails and the
                       assistant entry. Each renders nothing when unavailable. */}
+                  <AiSuggestionCards context="grocery" />
                   <AiBuyAgainRail storeId={activeStoreId} />
                   <AiRecommendedRail vertical="grocery" storeId={activeStoreId} title="Picked for you" />
                   <AiAssistantEntry context="grocery" />

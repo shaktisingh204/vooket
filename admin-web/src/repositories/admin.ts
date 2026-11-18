@@ -51,6 +51,9 @@ type FilterParams = {
   service_type?: 'food' | 'grocery' | null;
   group?: string | null;
   placement?: string | null;
+  user_type?: string | null;
+  vendor_id?: number | null;
+  low_stock?: boolean;
 };
 
 type PaginationMeta = { current_page: number; last_page: number; per_page: number; total: number };
@@ -76,6 +79,9 @@ async function listEndpoint<T>(path: string, params: FilterParams): Promise<Pagi
   if (params.service_type) query.set('service_type', params.service_type);
   if (params.group) query.set('group', params.group);
   if (params.placement) query.set('placement', params.placement);
+  if (params.user_type) query.set('user_type', params.user_type);
+  if (params.vendor_id) query.set('vendor_id', String(params.vendor_id));
+  if (params.low_stock) query.set('low_stock', '1');
   const qs = query.toString();
   const payload = await apiPayload<T[]>(`${path}${qs ? `?${qs}` : ''}`);
   const raw = payload.data;

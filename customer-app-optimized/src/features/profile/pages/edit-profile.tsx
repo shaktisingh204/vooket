@@ -246,6 +246,9 @@ export default function EditProfileScreen() {
     onSuccess: (result) => {
       if (!result) return;
       if (user) setUser({ ...user, avatar: result.avatar ?? null });
+      // Show the stored photo from now on; keep the local preview only when
+      // the server did not echo a path back.
+      if (result.avatar) setLocalAvatar(null);
       queryClient.invalidateQueries({ queryKey: ['auth-profile'] });
       toast('Profile photo updated');
     },

@@ -22,6 +22,7 @@ interface Envelope<T> {
   message?: string;
   data: T;
   errors?: Record<string, string[]>;
+  meta?: Record<string, unknown>;
 }
 
 export interface RequestOptions {
@@ -121,6 +122,28 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<E
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const payload = await request<T>(path, options);
   return (payload?.data ?? null) as T;
+}
+
+/** Pagination block the backend sends under `meta.pagination` for list endpoints. */
+export interface MetaPagination {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+}
+
+/**
+ * For endpoints that return `data: [rows]` with pagination under
+ * `meta.pagination` (instead of a Laravel paginator object inside `data`).
+ */
+export async function apiList<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ rows: T[]; pagination: MetaPagination | null }> {
+  const payload = await request<T[]>(path, options);
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const pagination = (payload?.meta?.pagination ?? null) as MetaPagination | null;
+  return { rows, pagination };
 }
 
 export function queryString(params: Record<string, string | number | null | undefined> = {}): string {

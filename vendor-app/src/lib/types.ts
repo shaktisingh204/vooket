@@ -142,7 +142,12 @@ export interface VendorProduct {
   image?: string | null;
   is_veg?: boolean;
   is_active: boolean;
+  /** Effective flag: manual_available && in_stock (read-only). */
   is_available: boolean;
+  /** The vendor's own on/off switch. */
+  manual_available?: boolean;
+  /** False when sellable stock has run out. */
+  in_stock?: boolean;
   unit_label?: string | null;
   category?: { id: number; name: string } | null;
   inventory?: Inventory | null;

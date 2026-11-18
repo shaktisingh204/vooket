@@ -26,6 +26,11 @@ export async function getToken(): Promise<string | null> {
   return memoryToken;
 }
 
+/** Synchronous read of the in-memory token (null until getToken/setToken ran). */
+export function getCachedToken(): string | null {
+  return memoryToken;
+}
+
 export async function setToken(token: string | null): Promise<void> {
   memoryToken = token;
   loaded = true;

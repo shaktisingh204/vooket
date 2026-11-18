@@ -19,7 +19,7 @@ There are two supported ways to run the backend:
 |-----------|-----------------|
 | OS | Ubuntu 22.04/24.04 LTS (or any host that runs Docker 24+ with Compose v2) |
 | CPU / RAM | 2 vCPU / 4 GB minimum for a single-box deploy (MySQL + Redis + PHP) |
-| PHP | 8.3 with `pdo_mysql`, `redis` (phpredis), `gd`, `intl`, `bcmath`, `zip`, `exif`, `pcntl`, `opcache`, `mbstring`, `curl`, `xml`, `fileinfo` |
+| PHP | 8.4 (8.4.1 or later; the lock file pins Symfony 8) with `pdo_mysql`, `redis` (phpredis), `gd`, `intl`, `bcmath`, `zip`, `exif`, `pcntl`, `opcache`, `mbstring`, `curl`, `xml`, `fileinfo` |
 | Composer | 2.x |
 | MySQL | 8.0+ (`utf8mb4` / `utf8mb4_unicode_ci`) |
 | Redis | 7.x (cache, queues, Reverb scaling) |
@@ -205,8 +205,20 @@ Reverb outage degrades but does not break the apps. Check health with
   (auto-renews via the certbot timer).
 - Docker: terminate TLS on the host (host nginx/Caddy with certbot) or a load
   balancer/Cloudflare and forward to the compose nginx on `HTTP_PORT`. The
-  edge config trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from private
-  networks so Laravel sees the real client IP and https.
+  edge config trusts `X-Forwarded-For` / `X-Forwarded-Proto` only from
+  trusted proxies, so Laravel sees the real client IP and https. Private
+  networks (a TLS terminator on the host or docker network) are always
+  trusted. Anything with a public IP must be added in the root `.env`, or
+  every client behind it shares one per-IP rate-limit bucket (OTP, login,
+  token refresh, support tickets) and gets 429s at peak:
+  - Cloudflare proxying to this host (directly or through a host proxy):
+    `TRUST_CLOUDFLARE=true`. The ranges live in
+    `infrastructure/nginx/trusted-proxies.sh`; refresh them from
+    <https://www.cloudflare.com/ips/> occasionally.
+  - Another load balancer or CDN with public addresses: list its ranges in
+    `TRUSTED_PROXY_CIDRS` (space or comma separated).
+  Only trust ranges that actually sit in front of the server: a trusted peer
+  can claim any client IP. Restart the `nginx` service after changing them.
 - Websockets go over the same certificate: clients use `wss://api.example.com/app/<key>`
   (port 443, scheme `https`).
 - Enable HSTS at the TLS terminator once everything is on https.

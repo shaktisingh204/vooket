@@ -36,6 +36,22 @@ class VendorOrderVisibility
             return false;
         }
 
+        return self::wasAwaitingPayment($order);
+    }
+
+    /**
+     * Whether the vendor could already see the order before the update being
+     * observed. Vendor-directed notifications and broadcasts about an update
+     * (status, partner, cancellation) are sent only when this holds; an
+     * unpaid prepaid order the vendor never saw stays silent to them.
+     */
+    public static function wasVisible(Order $order): bool
+    {
+        return (bool) $order->vendor_id && ! self::wasAwaitingPayment($order);
+    }
+
+    private static function wasAwaitingPayment(Order $order): bool
+    {
         $before = (new Order)->forceFill([
             'payment_method' => $order->getOriginal('payment_method'),
             'payment_status' => $order->getOriginal('payment_status'),

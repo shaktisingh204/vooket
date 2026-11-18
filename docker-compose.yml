@@ -51,8 +51,13 @@ services:
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.localhost}
       VENDOR_DOMAIN: ${VENDOR_DOMAIN:-vendor.localhost}
       PARTNER_DOMAIN: ${PARTNER_DOMAIN:-partner.localhost}
+      # Proxies whose X-Forwarded-For / -Proto are trusted, on top of private
+      # networks. See infrastructure/nginx/trusted-proxies.sh.
+      TRUST_CLOUDFLARE: ${TRUST_CLOUDFLARE:-false}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
     volumes:
       - ./infrastructure/nginx/templates:/etc/nginx/templates:ro
+      - ./infrastructure/nginx/trusted-proxies.sh:/docker-entrypoint.d/15-trusted-proxies.sh:ro
       - storage-app:/var/www/storage-app:ro
     depends_on:
       - app
@@ -117,11 +122,25 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    # Uses the same REDIS_PASSWORD the backend services authenticate with.
+    # Empty or the literal "null" (Laravel's "no password") starts Redis
+    # without auth; anything else becomes --requirepass.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ] && [ "$$REDIS_PASSWORD" != "null" ]; then
+          exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        fi
+        exec redis-server --appendonly yes
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test:
+        - CMD-SHELL
+        - '[ -n "$$REDIS_PASSWORD" ] && [ "$$REDIS_PASSWORD" != "null" ] && export REDISCLI_AUTH="$$REDIS_PASSWORD"; redis-cli ping | grep -q PONG'
       interval: 10s
       timeout: 3s
       retries: 10

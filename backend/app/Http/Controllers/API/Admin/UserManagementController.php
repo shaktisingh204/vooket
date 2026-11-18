@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
+use App\Http\Middleware\EnsureAdminAccess;
 use App\Models\Order;
+use App\Models\PushToken;
 use App\Models\Ride;
 use App\Models\Role;
 use App\Models\User;
@@ -91,8 +93,8 @@ class UserManagementController extends BaseController
             'cancelled_orders' => Order::where('user_id', $user->id)->whereIn('status', ['CANCELLED', 'cancelled'])->count(),
             'total_spent' => round((float) Order::where('user_id', $user->id)->whereIn('payment_status', ['PAID', 'paid'])->sum('total_amount'), 2),
             'rides_count' => Ride::where('user_id', $user->id)->count(),
-            'completed_rides' => Ride::where('user_id', $user->id)->where('status', 'TRIP_COMPLETED')->count(),
-            'ride_spend' => round((float) Ride::where('user_id', $user->id)->where('status', 'TRIP_COMPLETED')->sum('final_fare'), 2),
+            'completed_rides' => Ride::where('user_id', $user->id)->where('status', Ride::STATUS_COMPLETED)->count(),
+            'ride_spend' => round((float) Ride::where('user_id', $user->id)->where('status', Ride::STATUS_COMPLETED)->sum('final_fare'), 2),
             'wallet_balance' => (float) ($user->wallet?->balance ?? 0),
         ]);
 
@@ -138,6 +140,8 @@ class UserManagementController extends BaseController
                 'ban_reason' => $request->input('ban_reason') ?: 'Banned by admin',
             ]);
             $user->tokens()->delete();
+            // Stop pushes to the banned account's devices.
+            PushToken::query()->where('user_id', $user->id)->whereNull('disabled_at')->update(['disabled_at' => now()]);
         }
 
         $this->auditService->log(
@@ -155,6 +159,10 @@ class UserManagementController extends BaseController
 
     public function assignRole(Request $request, int $id)
     {
+        if (! $request->user()?->hasRole(EnsureAdminAccess::SUPER_ADMIN_ROLE)) {
+            return $this->error('Only a super admin can change user roles.', null, 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'role' => 'required|exists:roles,id',
         ]);
@@ -186,6 +194,10 @@ class UserManagementController extends BaseController
 
     public function removeRole(Request $request, int $id, int $roleId)
     {
+        if (! $request->user()?->hasRole(EnsureAdminAccess::SUPER_ADMIN_ROLE)) {
+            return $this->error('Only a super admin can change user roles.', null, 403);
+        }
+
         $user = User::find($id);
         if (! $user) {
             return $this->error('User not found', null, 404);

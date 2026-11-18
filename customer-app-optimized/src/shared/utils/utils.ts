@@ -54,6 +54,11 @@ const VENDOR_ACCEPTED_OR_LATER_STATUSES = [
   'ACCEPTED',
   'CONFIRMED',
   'PREPARING',
+  // Grocery preparation (pick / pack) steps.
+  'PICKING',
+  'PROCESSING',
+  'PACKING',
+  'PACKED',
   'READY',
   'PARTNER_ASSIGNED',
   'PICKED_UP',

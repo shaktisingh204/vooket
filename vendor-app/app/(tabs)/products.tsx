@@ -26,17 +26,24 @@ export default function ProductsScreen() {
     getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
   });
 
+  // The switch shows (and sets) the vendor's manual flag, never the
+  // effective is_available: a sold-out product is still "on" by hand and
+  // comes back by itself once restocked.
   const toggle = useMutation({
-    mutationFn: (p: VendorProduct) => productsApi.toggle(p.id),
-    onMutate: async (p) => {
-      // optimistic flip
+    mutationFn: ({ product, available }: { product: VendorProduct; available: boolean }) =>
+      productsApi.toggle(product.id, available),
+    onMutate: async ({ product, available }) => {
       qc.setQueryData<InfiniteData<Paginated<VendorProduct>>>(key, (old) =>
         old
           ? {
               ...old,
               pages: old.pages.map((pg) => ({
                 ...pg,
-                data: pg.data.map((x) => (x.id === p.id ? { ...x, is_available: !x.is_available } : x)),
+                data: pg.data.map((x) =>
+                  x.id === product.id
+                    ? { ...x, manual_available: available, is_available: available && (x.in_stock ?? true) }
+                    : x,
+                ),
               })),
             }
           : old,
@@ -106,10 +113,13 @@ export default function ProductsScreen() {
                       {stock !== undefined && stock !== null ? ` · Stock ${Number(stock)}` : ''}
                     </Text>
                     {!item.is_active ? <Text style={[styles.muted, { fontSize: 12 }]}>Inactive / pending review</Text> : null}
+                    {item.in_stock === false ? (
+                      <Text style={[styles.muted, { fontSize: 12, color: colors.warn }]}>Sold out</Text>
+                    ) : null}
                   </View>
                   <Switch
-                    value={!!item.is_available}
-                    onValueChange={() => toggle.mutate(item)}
+                    value={!!(item.manual_available ?? item.is_available)}
+                    onValueChange={(next) => toggle.mutate({ product: item, available: next })}
                     trackColor={{ true: colors.success, false: '#d1d5db' }}
                     accessibilityLabel={`${item.name} available`}
                   />

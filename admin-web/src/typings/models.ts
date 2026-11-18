@@ -410,6 +410,13 @@ export interface AdminProduct {
   restaurant?: { id: number; name: string } | null;
   store?: { id: number; name: string } | null;
   stock?: number;
+  inventory?: {
+    id: number;
+    quantity: number;
+    reserved_quantity: number;
+    low_stock_threshold: number;
+    track_inventory: boolean;
+  } | null;
 }
 
 export interface AdminCoupon {
@@ -818,6 +825,8 @@ export interface AdminFareRule {
   cancellation_fee?: string | null;
   driver_earn_percentage?: string | null;
   driver_commission_percent?: number | string | null;
+  /** True only for a zone rule with an explicit commission; otherwise the global ride commission setting applies. */
+  commission_override_applies?: boolean;
   is_active: boolean;
   meta?: Record<string, unknown> | null;
   created_at?: string;
@@ -923,10 +932,26 @@ export interface AdminPayout {
   delivery_partner?: { id: number; user?: { name?: string | null; phone?: string | null } | null } | null;
 }
 
+export interface AdminSettlement {
+  id: number;
+  settlement_number: string;
+  party_type: string;
+  gross_earnings: string;
+  total_commission: string;
+  total_adjustments?: string;
+  total_refunds?: string;
+  net_payable: string;
+  status: string;
+  period_start: string;
+  period_end: string;
+  period_type?: string;
+  paid_at?: string | null;
+}
+
 export interface AdminPayoutDetail extends AdminPayout {
+  settlements?: AdminSettlement[];
   bank_account_name?: string | null;
   bank_account_number?: string | null;
   bank_ifsc?: string | null;
   bank_name?: string | null;
-  settlements?: { id: number; amount: string; status: string }[];
 }

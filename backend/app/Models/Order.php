@@ -269,7 +269,8 @@ class Order extends Model
 
     /**
      * Payment methods that must be settled online before the order may reach
-     * the vendor or dispatch (a wallet order pays any shortfall online).
+     * the vendor or dispatch. A wallet order must be covered in full by the
+     * balance at checkout (OrderService rejects a short wallet).
      */
     public const PREPAID_PAYMENT_METHODS = ['online', 'wallet'];
 

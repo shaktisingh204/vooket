@@ -182,6 +182,13 @@ class RefundController extends BaseController
 
     public function process(Refund $refund)
     {
+        // The admin payout path never skips approval: a REQUESTED refund must
+        // go through /approve first. PROCESSING and FAILED are retries of an
+        // already-approved refund.
+        if (! in_array($refund->status, ['APPROVED', 'PROCESSING', 'FAILED'], true)) {
+            return $this->error('Only an approved refund can be processed.', null, 422);
+        }
+
         try {
             $refund = $this->refundService->process($refund);
 

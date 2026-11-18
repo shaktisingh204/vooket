@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { productsApi } from '@/repositories/admin';
@@ -17,10 +18,14 @@ export function ProductsPage() {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [lowStock, setLowStock] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const vendorId = Number(params.get('vendor_id')) || null;
+  const vendorName = params.get('vendor_name');
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-products', page, search],
-    queryFn: () => productsApi.list({ page, search: search || null }),
+    queryKey: ['admin-products', page, search, vendorId, lowStock],
+    queryFn: () => productsApi.list({ page, search: search || null, vendor_id: vendorId, low_stock: lowStock }),
   });
 
   const toggleMutation = useMutation({
@@ -34,9 +39,12 @@ export function ProductsPage() {
 
   return (
     <>
-      <PageHeader title="Products" description="Catalog items across all partners" />
+      <PageHeader
+        title="Products"
+        description={vendorId ? `Catalog and stock for ${vendorName ?? `store #${vendorId}`}` : 'Catalog items and stock across all partners'}
+      />
 
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
@@ -52,6 +60,29 @@ export function ProductsPage() {
             className="w-64 pl-9"
           />
         </div>
+        <label className="flex items-center gap-2 text-sm text-neutral-700">
+          <input
+            type="checkbox"
+            checked={lowStock}
+            onChange={(e) => {
+              setLowStock(e.target.checked);
+              setPage(1);
+            }}
+          />
+          Low stock only
+        </label>
+        {vendorId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Showing {vendorName ?? `store #${vendorId}`} · Clear
+          </Button>
+        )}
       </div>
 
       <Card className="px-0 py-0">
@@ -68,6 +99,7 @@ export function ProductsPage() {
                   <THeadCell>Outlet</THeadCell>
                   <THeadCell>Category</THeadCell>
                   <THeadCell>Price</THeadCell>
+                  <THeadCell>Stock</THeadCell>
                   <THeadCell>Availability</THeadCell>
                   <THeadCell>Active</THeadCell>
                   <THeadCell className="text-right">Actions</THeadCell>
@@ -90,6 +122,21 @@ export function ProductsPage() {
                     </TCell>
                     <TCell className="text-sm">{p.category?.name ?? '—'}</TCell>
                     <TCell className="font-medium">{p.price ? `₹${Number(p.price).toLocaleString('en-IN')}` : '—'}</TCell>
+                    <TCell className="text-sm">
+                      {p.inventory && p.inventory.track_inventory ? (
+                        <span
+                          className={
+                            p.inventory.quantity <= p.inventory.low_stock_threshold ? 'font-semibold text-amber-600' : 'text-neutral-700'
+                          }
+                          title={`Reserved ${p.inventory.reserved_quantity} · low-stock at ${p.inventory.low_stock_threshold}`}
+                        >
+                          {p.inventory.quantity}
+                          {p.inventory.quantity <= p.inventory.low_stock_threshold ? ' (low)' : ''}
+                        </span>
+                      ) : (
+                        <span className="text-neutral-400">Not tracked</span>
+                      )}
+                    </TCell>
                     <TCell>
                       <StatusBadge status={p.is_available ? 'available' : 'unavailable'} />
                     </TCell>

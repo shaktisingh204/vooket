@@ -194,6 +194,7 @@ class DarkStoreStaffIntegrationTest extends TestCase
     {
         OtpCode::create([
             'phone' => $phone,
+            'destination' => '+91'.$phone,
             'otp' => bcrypt(self::OTP),
             'purpose' => 'login',
             'token' => $token,

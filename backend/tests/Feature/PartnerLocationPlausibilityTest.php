@@ -126,11 +126,21 @@ class PartnerLocationPlausibilityTest extends TestCase
             'user_id' => $user->id,
             'status' => 'approved',
             'service_type' => 'food',
-            'is_online' => false,
+            'is_online' => true,
             'is_busy' => false,
             'latitude' => self::BASE_LAT,
             'longitude' => self::BASE_LNG,
             'last_location_at' => $lastSeen,
         ]);
+    }
+
+    public function test_offline_partner_without_active_job_cannot_stream_location(): void
+    {
+        $partner = $this->makePartner(lastSeen: now()->subMinutes(10));
+        $partner->update(['is_online' => false]);
+
+        $this->ping($partner, self::BASE_LAT + 0.001, self::BASE_LNG)->assertStatus(409);
+
+        $this->assertEqualsWithDelta(self::BASE_LAT, (float) $partner->fresh()->latitude, 0.00001);
     }
 }

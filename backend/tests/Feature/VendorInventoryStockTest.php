@@ -139,6 +139,30 @@ class VendorInventoryStockTest extends TestCase
             ->assertJsonPath('data.is_available', true);
     }
 
+    public function test_toggle_with_explicit_target_never_switches_a_sold_out_product_off_by_hand(): void
+    {
+        [$vendor, $product] = $this->makeVendorProduct(stock: 0);
+        Sanctum::actingAs($vendor->user, ['*']);
+
+        // Sold out but still switched on by the vendor; the app sends the
+        // target it shows, so tapping "on" (twice) keeps the manual flag on.
+        $this->postJson("/api/v1/vendor/products/{$product->id}/toggle-availability", ['available' => true])
+            ->assertOk()
+            ->assertJsonPath('data.manual_available', true)
+            ->assertJsonPath('data.is_available', false);
+        $this->postJson("/api/v1/vendor/products/{$product->id}/toggle-availability", ['available' => true])
+            ->assertOk()
+            ->assertJsonPath('data.manual_available', true);
+
+        $this->putJson("/api/v1/vendor/products/{$product->id}/inventory", ['quantity' => 5])->assertOk();
+        $this->assertTrue($product->fresh()->is_available);
+
+        $this->postJson("/api/v1/vendor/products/{$product->id}/toggle-availability", ['available' => false])
+            ->assertOk()
+            ->assertJsonPath('data.manual_available', false)
+            ->assertJsonPath('data.is_available', false);
+    }
+
     public function test_manual_toggle_on_while_sold_out_stays_unavailable_until_restock(): void
     {
         [$vendor, $product] = $this->makeVendorProduct(stock: 0);

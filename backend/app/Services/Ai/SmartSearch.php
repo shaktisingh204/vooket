@@ -52,6 +52,21 @@ class SmartSearch
         ['water', 'pani', 'paani'],
     ];
 
+    /**
+     * Query tokens beyond this are ignored: long pasted text would otherwise
+     * fan out into hundreds of LIKE clauses and fuzzy comparisons per row.
+     */
+    public const MAX_QUERY_TOKENS = 8;
+
+    /** Upper bound on SQL LIKE terms (tokens + synonyms) per query. */
+    public const MAX_LIKE_TERMS = 24;
+
+    /** @var list<list<string>>|null */
+    private static ?array $stemmedGroups = null;
+
+    /** @var array<string, list<string>> */
+    private static array $candidateTokenCache = [];
+
     private const STOPWORDS = ['a', 'an', 'the', 'and', 'or', 'of', 'for', 'with', 'in', 'to', 'some', 'me', 'i', 'want', 'need', 'get', 'buy', 'order', 'please', 'show'];
 
     public static function normalize(string $text): string
@@ -77,6 +92,16 @@ class SmartSearch
         }
 
         return array_values(array_unique($tokens));
+    }
+
+    /**
+     * Tokens of a search query, capped at {@see MAX_QUERY_TOKENS}.
+     *
+     * @return list<string>
+     */
+    public static function queryTokens(string $query): array
+    {
+        return array_slice(self::tokens($query), 0, self::MAX_QUERY_TOKENS);
     }
 
     public static function stem(string $token): string
@@ -105,8 +130,12 @@ class SmartSearch
     {
         $out = [$token];
 
-        foreach (self::SYNONYM_GROUPS as $group) {
-            $stemmed = array_map([self::class, 'stem'], $group);
+        self::$stemmedGroups ??= array_map(
+            fn (array $group) => array_map([self::class, 'stem'], $group),
+            self::SYNONYM_GROUPS,
+        );
+
+        foreach (self::$stemmedGroups as $stemmed) {
             if (in_array($token, $stemmed, true)) {
                 $out = array_merge($out, $stemmed);
             }
@@ -124,7 +153,7 @@ class SmartSearch
     {
         $terms = [];
 
-        foreach (self::tokens($query) as $token) {
+        foreach (self::queryTokens($query) as $token) {
             foreach (self::synonyms($token) as $syn) {
                 if (mb_strlen($syn) >= 2) {
                     $terms[] = $syn;
@@ -132,7 +161,7 @@ class SmartSearch
             }
         }
 
-        return array_values(array_unique($terms));
+        return array_slice(array_values(array_unique($terms)), 0, self::MAX_LIKE_TERMS);
     }
 
     /**
@@ -140,8 +169,30 @@ class SmartSearch
      */
     public static function score(string $query, string $candidate): float
     {
-        $queryTokens = self::tokens($query);
-        $candidateTokens = self::tokens($candidate);
+        return self::scorePrepared(self::prepare($query), $candidate);
+    }
+
+    /**
+     * Query-side work (tokens, synonyms, normalised phrase) done once so a
+     * ranking pass does not redo it for every candidate.
+     *
+     * @return array{tokens: list<array{0: string, 1: list<string>}>, phrase: string}
+     */
+    public static function prepare(string $query): array
+    {
+        return [
+            'tokens' => array_map(fn (string $t) => [$t, self::synonyms($t)], self::queryTokens($query)),
+            'phrase' => self::normalize($query),
+        ];
+    }
+
+    /**
+     * @param  array{tokens: list<array{0: string, 1: list<string>}>, phrase: string}  $prepared
+     */
+    public static function scorePrepared(array $prepared, string $candidate): float
+    {
+        $queryTokens = $prepared['tokens'];
+        $candidateTokens = self::candidateTokens($candidate);
 
         if (! $queryTokens || ! $candidateTokens) {
             return 0.0;
@@ -149,9 +200,9 @@ class SmartSearch
 
         $total = 0.0;
 
-        foreach ($queryTokens as $qt) {
+        foreach ($queryTokens as [$qt, $variants]) {
             $best = 0.0;
-            foreach (self::synonyms($qt) as $variant) {
+            foreach ($variants as $variant) {
                 foreach ($candidateTokens as $ct) {
                     $best = max($best, self::tokenScore($variant, $ct) * ($variant === $qt ? 1.0 : 0.95));
                     if ($best >= 1.0) {
@@ -165,11 +216,31 @@ class SmartSearch
         $score = $total / count($queryTokens);
 
         // Whole-phrase containment is a strong signal.
-        if (str_contains(self::normalize($candidate), self::normalize($query))) {
+        if ($prepared['phrase'] !== '' && str_contains(self::normalize($candidate), $prepared['phrase'])) {
             $score = max($score, 0.98);
         }
 
         return round($score, 4);
+    }
+
+    /**
+     * Candidate tokens, memoised per text (catalog names repeat across the
+     * passes of one request, e.g. one recipe ranks every ingredient against
+     * the same product pool).
+     *
+     * @return list<string>
+     */
+    private static function candidateTokens(string $candidate): array
+    {
+        if (isset(self::$candidateTokenCache[$candidate])) {
+            return self::$candidateTokenCache[$candidate];
+        }
+
+        if (count(self::$candidateTokenCache) >= 5000) {
+            self::$candidateTokenCache = [];
+        }
+
+        return self::$candidateTokenCache[$candidate] = self::tokens($candidate);
     }
 
     public static function tokenScore(string $q, string $c): float
@@ -222,9 +293,10 @@ class SmartSearch
     public static function rank(string $query, iterable $items, callable $text, float $threshold = 0.6): array
     {
         $scored = [];
+        $prepared = self::prepare($query);
 
         foreach ($items as $item) {
-            $score = self::score($query, $text($item));
+            $score = self::scorePrepared($prepared, $text($item));
             if ($score >= $threshold) {
                 $scored[] = [$score, $item];
             }

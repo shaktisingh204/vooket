@@ -456,6 +456,30 @@ class DispatchStateIntegrityTest extends TestCase
         $this->assertNull($order->fresh()->out_for_delivery_at);
     }
 
+    #[DataProvider('partnerOwnedStatuses')]
+    public function test_admin_cannot_move_an_order_without_a_partner_onto_the_delivery_leg(string $from, string $target): void
+    {
+        $order = $this->makeOrder($from);
+
+        $this->actingAs($this->makeAdmin())
+            ->putJson("/api/v1/admin/orders/{$order->id}/status", ['status' => $target])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Assign a delivery partner to this order before moving it to '.str_replace('_', ' ', $target).'.');
+
+        $fresh = $order->fresh();
+        $this->assertSame($from, $fresh->status);
+        $this->assertNull($fresh->delivered_at);
+    }
+
+    public static function partnerOwnedStatuses(): array
+    {
+        return [
+            'ready to out for delivery' => ['READY', 'out_for_delivery'],
+            'out for delivery to arrived' => ['OUT_FOR_DELIVERY', 'arrived'],
+            'out for delivery to delivered' => ['OUT_FOR_DELIVERY', 'delivered'],
+        ];
+    }
+
     public function test_active_job_tells_the_partner_when_the_order_is_ready_for_pickup(): void
     {
         $partner = $this->makePartner();

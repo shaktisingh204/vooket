@@ -60,6 +60,7 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)/login" />
           <Stack.Screen name="(auth)/register" options={{ headerShown: true, title: 'Join as a partner' }} />
           <Stack.Screen name="status" />
+          <Stack.Screen name="profile-edit" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="support/[id]" options={{ headerShown: true, title: 'Ticket' }} />
         </Stack>

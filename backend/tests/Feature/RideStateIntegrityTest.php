@@ -77,7 +77,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_driver_cannot_revive_a_cancelled_ride_with_the_otp_or_complete_it(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 1000, 'total_credited' => 1000]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 1000, 'total_credited' => 1000]);
 
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
 
@@ -100,7 +100,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_complete_refuses_a_cancelled_ride_even_if_its_status_was_moved_back_to_in_progress(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 1000, 'total_credited' => 1000]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 1000, 'total_credited' => 1000]);
 
         Ride::whereKey($rideId)->update([
             'status' => Ride::STATUS_IN_PROGRESS,
@@ -313,7 +313,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_cancelling_within_the_free_window_after_accept_is_free(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 500, 'total_credited' => 500]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 500, 'total_credited' => 500]);
 
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Booked by mistake'], $this->headers($user))->assertOk();
 
@@ -327,7 +327,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_cancelling_after_the_driver_arrived_charges_the_fare_rule_fee(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 500, 'total_credited' => 500]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 500, 'total_credited' => 500]);
         $this->toArrived($a, $rideId);
 
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
@@ -341,7 +341,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_driver_cannot_mark_arrived_while_far_from_the_pickup(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 500, 'total_credited' => 500]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 500, 'total_credited' => 500]);
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'arriving'], $this->headers($a['user']))->assertOk();
         $this->moveDriver($a, 26.9300, 75.8100);
 
@@ -371,7 +371,7 @@ class RideStateIntegrityTest extends TestCase
     public function test_an_unverified_arrival_does_not_skip_the_free_cancellation_window(): void
     {
         [$user, $a, $rideId] = $this->acceptedRide('wallet');
-        Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 500, 'total_credited' => 500]);
+        Wallet::updateOrCreate(['user_id' => $user->id, 'wallet_type' => 'customer'], ['balance' => 500, 'total_credited' => 500]);
         Ride::whereKey($rideId)->update(['status' => Ride::STATUS_DRIVER_ARRIVED, 'driver_arrived_at' => now()]);
 
         $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Changed plans'], $this->headers($user))->assertOk();
@@ -456,6 +456,21 @@ class RideStateIntegrityTest extends TestCase
         $this->getJson('/api/v1/driver/incoming-requests', $this->headers($a['user']))
             ->assertOk()
             ->assertJsonCount(0, 'data');
+    }
+
+    public function test_rejecting_an_offer_immediately_offers_the_ride_to_the_next_driver(): void
+    {
+        $vt = $this->vehicleType();
+        $a = $this->driverNear($vt, 26.9150, 75.7900);
+        $b = $this->driverNear($vt, 26.9200, 75.7950);
+        [, $rideId] = $this->book($vt);
+
+        $offerId = RideRequest::where('ride_id', $rideId)->where('driver_id', $a['driver']->id)->value('id');
+
+        $this->postJson("/api/v1/driver/requests/{$offerId}/reject", [], $this->headers($a['user']))->assertOk();
+
+        $this->assertSame('rejected', RideRequest::find($offerId)->status);
+        $this->assertSame(RideRequest::STATUS_PENDING, RideRequest::where('ride_id', $rideId)->where('driver_id', $b['driver']->id)->value('status'));
     }
 
     public function test_driver_with_an_active_ride_cannot_go_offline(): void
@@ -628,6 +643,11 @@ class RideStateIntegrityTest extends TestCase
     private function book(VehicleType $vt, string $paymentMethod = 'cash'): array
     {
         $user = User::factory()->create(['user_type' => 'customer']);
+
+        if ($paymentMethod === 'wallet') {
+            // A wallet booking needs a balance that covers the quoted fare.
+            Wallet::create(['user_id' => $user->id, 'wallet_type' => 'customer', 'balance' => 1000, 'total_credited' => 1000]);
+        }
 
         $res = $this->postJson('/api/v1/rides', [
             'pickup_latitude' => self::PICKUP['lat'],

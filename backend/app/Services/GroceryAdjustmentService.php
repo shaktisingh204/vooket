@@ -63,7 +63,7 @@ class GroceryAdjustmentService
                 throw new RuntimeException('Only a delivered or cancelled order can be adjusted');
             }
 
-            $payment = $locked->payments()->lockForUpdate()->first();
+            $payment = $this->refundService->paymentForRefund($locked);
             if (! $payment) {
                 throw new RuntimeException('No payment found for this order');
             }
@@ -131,8 +131,9 @@ class GroceryAdjustmentService
                 .'|'.$reason
             ), 0, 16);
 
-            // Idempotency is anchored on the adjustment rows we own, since the
-            // underlying refund is keyed per order/ticket by RefundService.
+            // Idempotency is anchored on the adjustment rows we own; the
+            // underlying refund is keyed by this same adjustment key so a
+            // second, different adjustment on the order gets its own refund.
             $existingAdjustment = FinancialAdjustment::where('reference_type', Refund::class)
                 ->where('idempotency_key', 'like', $idempotencyKey.':item:%')
                 ->first();
@@ -160,6 +161,7 @@ class GroceryAdjustmentService
                 $notes,
                 $destination,
                 $ticketId,
+                $idempotencyKey,
             );
 
             $adjustments = [];

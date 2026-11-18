@@ -10,6 +10,7 @@ use App\Models\DispatchLog;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\FareRule;
+use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\RideStatusHistory;
@@ -24,7 +25,10 @@ use App\Services\Maps\ZoneService;
 use App\Services\Ride\RideDispatchService;
 use App\Support\CashFloatPolicy;
 use App\Support\Money;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -47,16 +51,22 @@ class RideService
      * Fare quote for a route: the pickup zone's fare rule (fallback to the
      * global rule), peak-period surge and night fare applied. createRide()
      * stores exactly this breakdown so the fare is locked at booking.
+     *
+     * Surge and night fare are evaluated at the pickup time: the scheduled
+     * time for a scheduled ride (data.scheduled_at), otherwise now. A caller
+     * quoting several vehicle types for one route passes the already
+     * computed $trip so the route is only fetched once.
+     *
+     * @param  array{source: string, distance_km: float, duration_min: int}|null  $trip
      */
-    public function estimateFare(array $data, ?Zone $pickupZone = null): array
+    public function estimateFare(array $data, ?Zone $pickupZone = null, ?CarbonInterface $at = null, ?array $trip = null): array
     {
         $pickupLat = (float) $data['pickup_latitude'];
         $pickupLng = (float) $data['pickup_longitude'];
-        $destLat = (float) $data['destination_latitude'];
-        $destLng = (float) $data['destination_longitude'];
         $vehicleTypeId = $data['vehicle_type_id'] ?? null;
 
-        $trip = $this->distanceBetween($pickupLat, $pickupLng, $destLat, $destLng);
+        $trip ??= $this->routeFor($data);
+        $at ??= $this->pricingTime($data);
         $distanceKm = $trip['distance_km'];
         $durationMin = $trip['duration_min'];
 
@@ -70,7 +80,7 @@ class RideService
         $vehicleType = $fareRule->vehicleType;
 
         return array_merge(
-            $this->fareCalculation->quote($fareRule, $distanceKm, $durationMin, $pickupZone),
+            $this->fareCalculation->quote($fareRule, $distanceKm, $durationMin, $pickupZone, $at),
             [
                 'vehicle_type' => $vehicleType,
                 'distance_km' => round($distanceKm, 2),
@@ -79,13 +89,42 @@ class RideService
                 'currency' => config('ride.currency', 'INR'),
                 'fare_rule_id' => $fareRule->id,
                 'zone_id' => $pickupZone?->id,
+                'priced_at' => ($at ?? Carbon::now())->toISOString(),
             ]
         );
     }
 
+    /**
+     * Routed distance/duration for the booking's pickup and destination.
+     *
+     * @return array{source: string, distance_km: float, duration_min: int}
+     */
+    public function routeFor(array $data): array
+    {
+        return $this->distanceBetween(
+            (float) $data['pickup_latitude'],
+            (float) $data['pickup_longitude'],
+            (float) $data['destination_latitude'],
+            (float) $data['destination_longitude'],
+        );
+    }
+
+    /**
+     * The moment a ride is priced for: its scheduled pickup time when it is
+     * scheduled, otherwise null (now).
+     */
+    public function pricingTime(array $data): ?CarbonInterface
+    {
+        return empty($data['scheduled_at']) ? null : Carbon::parse((string) $data['scheduled_at']);
+    }
+
     public function createRide(User $user, array $data): Ride
     {
-        return DB::transaction(function () use ($user, $data) {
+        // Resolve the route before opening the transaction so a slow maps
+        // provider never holds the booking transaction (and its locks) open.
+        $trip = $this->routeFor($data);
+
+        return DB::transaction(function () use ($user, $data, $trip) {
             $idempotencyKey = $data['idempotency_key'] ?? null;
             $fingerprint = $idempotencyKey ? $this->fingerprint($data) : null;
 
@@ -103,7 +142,27 @@ class RideService
 
             [$pickupZone, $destinationZone] = $this->assertRideServiceable($data);
 
-            $estimate = $this->estimateFare($data, $pickupZone);
+            $estimate = $this->estimateFare($data, $pickupZone, null, $trip);
+
+            // Unpaid cancellation fees from earlier cash/online rides are
+            // carried onto this booking and collected with its fare.
+            $carried = $this->outstandingCancellationFees($user, true);
+            $carriedFee = $carried['total'];
+
+            if ($carriedFee->paise() > 0) {
+                $estimate['estimated_fare'] = (float) Money::fromMajor($estimate['estimated_fare'])->add($carriedFee)->major();
+                $estimate['fare_breakdown']['cancellation_fee'] = (float) $carriedFee->major();
+                $estimate['fare_breakdown']['total'] = $estimate['estimated_fare'];
+            }
+
+            $paymentMethod = $data['payment_method'] ?? 'cash';
+
+            // A wallet ride is debited at completion; refuse the booking up
+            // front when the wallet cannot cover the quoted fare.
+            if ($paymentMethod === Ride::PAYMENT_METHOD_WALLET
+                && $this->walletService->availableForUpdate($user, 'customer')->compareTo(Money::fromMajor($estimate['estimated_fare'])) < 0) {
+                throw new RideActionException('Your wallet balance is not enough for this ride. Top up your wallet or choose another payment method.', 422);
+            }
 
             $ride = Ride::create([
                 'ride_number' => $this->generateRideNumber(),
@@ -132,9 +191,11 @@ class RideService
                 'tax_amount' => $estimate['tax_amount'],
                 'discount_amount' => $estimate['discount_amount'],
                 'estimated_fare' => $estimate['estimated_fare'],
-                'payment_method' => $data['payment_method'] ?? 'cash',
+                'payment_method' => $paymentMethod,
                 'is_scheduled' => ! empty($data['scheduled_at']),
-                'scheduled_at' => $data['scheduled_at'] ?? null,
+                // Normalised to the app timezone: a datetime column drops the
+                // client's UTC offset, which would shift the pickup time.
+                'scheduled_at' => $this->pricingTime($data)?->copy()->setTimezone((string) config('app.timezone')),
                 'otp' => (string) random_int(100000, 999999),
                 'meta' => [
                     'distance_source' => $estimate['distance_source'],
@@ -147,7 +208,10 @@ class RideService
                         'night_charge' => $estimate['night_charge'],
                         'subtotal' => $estimate['subtotal'],
                         'breakdown' => $estimate['fare_breakdown'],
+                        'priced_at' => $estimate['priced_at'],
                         'locked_at' => now()->toISOString(),
+                        'outstanding_cancellation_fee' => (float) $carriedFee->major(),
+                        'carried_cancellation_rides' => $carried['ride_ids'],
                     ],
                 ],
             ]);
@@ -275,10 +339,26 @@ class RideService
                 'meta' => $meta,
             ]);
 
+            // A ride the customer already paid online for is refunded (minus
+            // the cancellation fee, which is kept from the captured payment).
+            // Otherwise the fee is charged to the wallet or left outstanding,
+            // to be collected with the customer's next ride.
+            $settlement = $this->refundCapturedPaymentsOnCancel($ride, Money::fromMajor($fee), 'Ride cancelled by customer'.($reason ? ': '.$reason : ''));
+
             if ($fee > 0) {
-                $meta['cancellation'] = $this->chargeCancellationFee($ride, $fee, $phase);
-                $ride->update(['meta' => $meta]);
+                $meta['cancellation'] = $settlement['fee_retained']
+                    ? $this->recordFeeFromCapturedPayment($ride, $fee, $phase)
+                    : $this->chargeCancellationFee($ride, $fee, $phase);
             }
+
+            if ($settlement['refund_ids'] !== []) {
+                $meta['cancellation']['refund'] = [
+                    'amount' => (float) $settlement['refunded']->major(),
+                    'refund_ids' => $settlement['refund_ids'],
+                ];
+            }
+
+            $ride->update(['meta' => $meta]);
 
             RideStatusHistory::create([
                 'ride_id' => $ride->id,
@@ -338,20 +418,23 @@ class RideService
      *
      * Only money the platform actually holds may be captured, so the fee is
      * debited from the customer wallet when the ride is wallet-paid. For any
-     * other method (cash, online) no money is held at cancellation time, so
-     * the fee is recorded as a deferred, uncollected charge instead of
-     * inventing a receivable. A short wallet is treated the same way.
+     * other method (cash, online not yet paid) no money is held at
+     * cancellation time, so the fee is recorded as "outstanding" and added
+     * to the customer's next booking. A short wallet is treated the same way.
      *
      * @return array{fee: float, applied: bool, phase: string, collected: bool, deferred: bool, method: string|null}
      */
     private function chargeCancellationFee(Ride $ride, float $fee, string $phase): array
     {
+        // An uncollected fee stays "outstanding" and is carried onto the
+        // customer's next booking (see outstandingCancellationFees()).
         $state = [
             'fee' => round($fee, 2),
             'applied' => true,
             'phase' => $phase,
             'collected' => false,
             'deferred' => true,
+            'status' => 'outstanding',
             'method' => $ride->payment_method,
         ];
 
@@ -377,6 +460,40 @@ class RideService
             return $state;
         }
 
+        $this->postCancellationFeeJournal($ride, $amount, 'wallet');
+
+        $state['collected'] = true;
+        $state['deferred'] = false;
+        $state['status'] = 'collected';
+        $state['collected_via'] = 'wallet';
+
+        return $state;
+    }
+
+    /**
+     * Record a cancellation fee kept back from the customer's captured online
+     * payment (the rest of that payment is refunded).
+     *
+     * @return array<string, mixed>
+     */
+    private function recordFeeFromCapturedPayment(Ride $ride, float $fee, string $phase): array
+    {
+        $this->postCancellationFeeJournal($ride, Money::fromMajor($fee), 'online');
+
+        return [
+            'fee' => round($fee, 2),
+            'applied' => true,
+            'phase' => $phase,
+            'collected' => true,
+            'deferred' => false,
+            'status' => 'collected',
+            'collected_via' => 'online_payment',
+            'method' => $ride->payment_method,
+        ];
+    }
+
+    private function postCancellationFeeJournal(Ride $ride, Money $amount, string $method, ?string $collectedOn = null): void
+    {
         $this->journalService->post(
             sourceType: Ride::class,
             sourceId: $ride->id,
@@ -387,13 +504,191 @@ class RideService
             ],
             idempotencyKey: 'ride:cancellation-fee:'.$ride->ride_number,
             description: 'Cancellation fee for ride #'.$ride->ride_number,
-            meta: ['fee' => round($fee, 2), 'method' => 'wallet']
+            meta: array_filter(['fee' => (float) $amount->major(), 'method' => $method, 'collected_on' => $collectedOn], fn ($v) => $v !== null)
         );
+    }
 
-        $state['collected'] = true;
-        $state['deferred'] = false;
+    /**
+     * Refund the customer's captured online payments for a ride that is
+     * being cancelled, keeping back $retainFee (the cancellation fee) when
+     * the captured amount covers it. Must run inside the cancelling
+     * transaction with the ride row locked; the refund rows are created
+     * there and the gateway is only called after the transaction commits.
+     *
+     * A payment still in flight when the ride is cancelled is refunded
+     * automatically when it is captured (PaymentService rejects payment for
+     * a cancelled ride).
+     *
+     * @return array{captured: Money, refunded: Money, fee_retained: bool, refund_ids: list<int>}
+     */
+    public function refundCapturedPaymentsOnCancel(Ride $ride, Money $retainFee, string $reason): array
+    {
+        $payments = $ride->payments()
+            ->whereIn('status', ['SUCCESS', 'PARTIALLY_REFUNDED'])
+            ->whereNull('duplicate_of_payment_id')
+            ->orderBy('id')
+            ->get();
 
-        return $state;
+        $refundService = app(RefundService::class);
+        $refundable = $payments->mapWithKeys(fn ($payment) => [$payment->id => $refundService->refundableAmount($payment)]);
+        $captured = $refundable->reduce(fn (Money $sum, Money $amount) => $sum->add($amount), Money::zero());
+
+        $feeRetained = $retainFee->paise() > 0 && $captured->compareTo($retainFee) >= 0;
+        $toKeep = $feeRetained ? $retainFee : Money::zero();
+        $refunded = Money::zero();
+        $refundIds = [];
+
+        foreach ($payments as $payment) {
+            $amount = $refundable[$payment->id];
+
+            if ($toKeep->paise() > 0) {
+                $kept = $amount->compareTo($toKeep) < 0 ? $amount : $toKeep;
+                $amount = $amount->sub($kept);
+                $toKeep = $toKeep->sub($kept);
+            }
+
+            if ($amount->paise() <= 0 || ! $payment->user) {
+                continue;
+            }
+
+            $refund = $refundService->request(
+                $payment->user,
+                $payment,
+                $amount,
+                $reason,
+                'Automatic refund on cancellation of ride '.$ride->ride_number,
+                'ride-cancel-refund:'.$payment->payment_number,
+                RefundService::DESTINATION_ORIGINAL
+            );
+
+            $refunded = $refunded->add($amount);
+            $refundIds[] = $refund->id;
+        }
+
+        if ($refundIds !== []) {
+            DB::afterCommit(function () use ($refundIds, $refundService, $ride) {
+                foreach ($refundIds as $refundId) {
+                    $refund = Refund::find($refundId);
+
+                    if (! $refund) {
+                        continue;
+                    }
+
+                    try {
+                        $refundService->process($refund);
+                    } catch (\Throwable $e) {
+                        // Left REQUESTED/FAILED in the refund queue for an admin retry.
+                        Log::error('Automatic ride cancellation refund failed', [
+                            'ride_number' => $ride->ride_number,
+                            'refund_id' => $refundId,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
+            });
+        }
+
+        return [
+            'captured' => $captured,
+            'refunded' => $refunded,
+            'fee_retained' => $feeRetained,
+            'refund_ids' => $refundIds,
+        ];
+    }
+
+    /**
+     * Cancellation fees the customer still owes from earlier cancelled
+     * rides (cash/online rides, or a wallet that was short). A fee is owed
+     * until a later ride that carries it completes; fees carried by a ride
+     * that is still active are not counted again.
+     *
+     * @return array{total: Money, ride_ids: list<int>}
+     */
+    public function outstandingCancellationFees(User $user, bool $lock = false): array
+    {
+        $query = Ride::query()
+            ->where('user_id', $user->id)
+            ->where('status', Ride::STATUS_CANCELLED)
+            ->whereNotNull('meta')
+            ->orderBy('id');
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $owed = $query->get()->filter(fn (Ride $ride) => ($ride->meta['cancellation']['status'] ?? null) === 'outstanding'
+            && (float) ($ride->meta['cancellation']['fee'] ?? 0) > 0);
+
+        if ($owed->isEmpty()) {
+            return ['total' => Money::zero(), 'ride_ids' => []];
+        }
+
+        $activeQuery = Ride::query()
+            ->where('user_id', $user->id)
+            ->whereNotIn('status', [Ride::STATUS_COMPLETED, Ride::STATUS_CANCELLED]);
+
+        if ($lock) {
+            $activeQuery->lockForUpdate();
+        }
+
+        $alreadyCarried = $activeQuery->get()
+            ->flatMap(fn (Ride $ride) => (array) ($ride->meta['fare']['carried_cancellation_rides'] ?? []))
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $owed = $owed->reject(fn (Ride $ride) => in_array((int) $ride->id, $alreadyCarried, true));
+
+        return [
+            'total' => $owed->reduce(fn (Money $sum, Ride $ride) => $sum->add(Money::fromMajor($ride->meta['cancellation']['fee'])), Money::zero()),
+            'ride_ids' => $owed->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+        ];
+    }
+
+    /**
+     * Cancellation fees from earlier rides that this ride's fare carries.
+     */
+    private function carriedCancellationFee(Ride $ride): Money
+    {
+        return Money::fromMajor($ride->meta['fare']['outstanding_cancellation_fee'] ?? 0);
+    }
+
+    /**
+     * Mark the earlier rides' outstanding cancellation fees carried by $ride
+     * as collected (the carrying ride was paid) and book them as platform
+     * revenue.
+     */
+    private function settleCarriedCancellationFees(Ride $ride): void
+    {
+        $ids = (array) ($ride->meta['fare']['carried_cancellation_rides'] ?? []);
+
+        if ($ids === []) {
+            return;
+        }
+
+        foreach (Ride::query()->whereIn('id', $ids)->lockForUpdate()->get() as $source) {
+            $meta = $source->meta ?? [];
+
+            if (($meta['cancellation']['status'] ?? null) !== 'outstanding') {
+                continue;
+            }
+
+            $fee = Money::fromMajor($meta['cancellation']['fee'] ?? 0);
+
+            if ($fee->paise() > 0) {
+                $this->postCancellationFeeJournal($source, $fee, (string) $ride->payment_method, $ride->ride_number);
+            }
+
+            $meta['cancellation'] = array_merge($meta['cancellation'], [
+                'status' => 'collected',
+                'collected' => true,
+                'deferred' => false,
+                'collected_via' => 'next_ride',
+                'collected_on_ride' => $ride->ride_number,
+                'collected_at' => now()->toISOString(),
+            ]);
+
+            $source->update(['meta' => $meta]);
+        }
     }
 
     /**
@@ -770,7 +1065,7 @@ class RideService
      */
     public function completeRide(Ride $ride, ?Driver $driver = null): Ride
     {
-        return DB::transaction(function () use ($ride, $driver) {
+        $result = DB::transaction(function () use ($ride, $driver) {
             $ride = Ride::query()->lockForUpdate()->find($ride->id);
 
             if (! $ride) {
@@ -830,7 +1125,12 @@ class RideService
                     );
                     $updates['payment_status'] = Ride::PAYMENT_STATUS_PAID;
                 } catch (RuntimeException) {
-                    $updates['payment_status'] = Ride::PAYMENT_STATUS_FAILED;
+                    // The wallet can no longer cover the fare (spent since
+                    // booking, or the live route cost more). Switch the ride
+                    // to cash so the driver can collect it, and commit that
+                    // switch: throwing here would roll it back and leave the
+                    // trip stuck in progress.
+                    return $this->switchShortWalletRideToCash($ride, $finalFare);
                 }
             }
 
@@ -857,8 +1157,15 @@ class RideService
                 ]);
             }
 
-            $paid = Money::fromMajor($finalFare);
-            $commissionRate = $this->rideCommissionPercentage($ride);
+            // Cancellation fees carried from earlier rides are platform
+            // revenue, not part of this trip's fare: they are excluded from
+            // the driver's earning and commission base.
+            $carriedFee = $this->carriedCancellationFee($ride);
+            $paid = Money::fromMajor($finalFare)->sub($carriedFee);
+            $paid = $paid->isNegative() ? Money::zero() : $paid;
+            $this->settleCarriedCancellationFees($ride);
+
+            [$commissionRate, $commissionSource] = $this->rideCommission($ride);
             $commission = $commissionRate > 0 ? $paid->percent((string) $commissionRate) : Money::zero();
             $earning = $paid->sub($commission);
 
@@ -866,7 +1173,7 @@ class RideService
                 ['ride_id' => $ride->id],
                 [
                     'driver_id' => $ride->driver_id,
-                    'trip_fare' => $finalFare,
+                    'trip_fare' => $paid->major(),
                     'driver_percentage' => round(100 - $commissionRate, 2),
                     'commission_percentage' => round($commissionRate, 2),
                     'commission_amount' => $commission->major(),
@@ -876,8 +1183,8 @@ class RideService
                     'meta' => [
                         'payment_method' => $ride->payment_method,
                         'payment_status' => $ride->payment_status,
-                        'commission_source' => 'app_settings',
-                        'commission_key' => 'ride_commission',
+                        ...$commissionSource,
+                        'carried_cancellation_fee' => (float) $carriedFee->major(),
                     ],
                 ]
             );
@@ -919,8 +1226,7 @@ class RideService
                         'breakdown' => [
                             'ride_number' => $ride->ride_number,
                             'payment_method' => $ride->payment_method,
-                            'commission_source' => 'app_settings',
-                            'commission_key' => 'ride_commission',
+                            ...$commissionSource,
                             'earning_id' => $earned->id,
                         ],
                     ]
@@ -950,6 +1256,50 @@ class RideService
 
             return $ride->fresh(['vehicleType', 'driver.vehicleType']);
         });
+
+        if (is_array($result)) {
+            throw new RideActionException(
+                'The customer\'s wallet balance does not cover this fare. Collect ₹'.number_format($result['amount'], 2).' in cash, then complete the trip.',
+                409
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * A wallet ride whose wallet is short at completion becomes a cash ride
+     * for the full fare. The change is returned (not thrown) so the
+     * surrounding transaction commits it; the driver then collects the cash
+     * and completes the trip as a cash ride.
+     *
+     * @return array{wallet_shortfall: true, amount: float}
+     */
+    private function switchShortWalletRideToCash(Ride $ride, float $finalFare): array
+    {
+        $meta = $ride->meta ?? [];
+        $meta['wallet_shortfall'] = [
+            'fare' => $finalFare,
+            'available' => (float) $this->walletService->available($ride->user, 'customer')->major(),
+            'switched_to' => Ride::PAYMENT_METHOD_CASH,
+            'at' => now()->toISOString(),
+        ];
+
+        $ride->update([
+            'final_fare' => $finalFare,
+            'payment_method' => Ride::PAYMENT_METHOD_CASH,
+            'payment_status' => Ride::PAYMENT_STATUS_PENDING,
+            'meta' => $meta,
+        ]);
+
+        RideStatusHistory::create([
+            'ride_id' => $ride->id,
+            'status' => $ride->status,
+            'notes' => 'Wallet balance short at completion; switched to cash collection',
+            'changed_by' => $ride->driver?->user_id,
+        ]);
+
+        return ['wallet_shortfall' => true, 'amount' => $finalFare];
     }
 
     /**
@@ -1309,9 +1659,12 @@ class RideService
 
         $extras = (float) $ride->waiting_charge + (float) $ride->tip_amount;
         $subtotal = $quote['subtotal'] + $extras;
-        $tax = round($subtotal * (float) $fareRule->tax_rate / 100, 2);
+        $taxRate = app(TaxRuleResolver::class)->effectivePercent((float) $fareRule->tax_rate, 'ride');
+        $tax = round($subtotal * $taxRate / 100, 2);
 
-        return round(max($subtotal + $tax, (float) $fareRule->minimum_fare), 2);
+        $tripFare = max($subtotal + $tax, (float) $fareRule->minimum_fare);
+
+        return round($tripFare + (float) $this->carriedCancellationFee($ride)->major(), 2);
     }
 
     /**
@@ -1431,32 +1784,38 @@ class RideService
     }
 
     /**
-     * The admin-configured ride commission percentage for a ride.
+     * The ride commission percentage and where it came from, for the earning
+     * / commission audit trail.
      *
-     * Source of truth is the `app_settings` row (group "commission", key
-     * "ride_commission"), read live so an Admin change applies to the next
-     * ride immediately and completed rides keep their persisted snapshot.
-     * A missing/unconfigured setting resolves to 0 (no commission), never a
-     * hardcoded fallback.
+     * A zone fare rule with an explicit commission wins; otherwise the
+     * `app_settings` row (group "commission", key "ride_commission") is read
+     * live so an Admin change applies to the next ride immediately. A
+     * missing setting resolves to 0 (no commission), never a hardcoded
+     * fallback.
+     *
+     * @return array{0: float, 1: array{commission_source: string, commission_key?: string, fare_rule_id?: int}}
      */
-    private function rideCommissionPercentage(?Ride $ride = null): float
+    private function rideCommission(?Ride $ride = null): array
     {
-        // A zone-specific fare rule's commission (100 - driver_earn_percentage)
-        // overrides the global admin setting for rides in that zone.
-        $zoneCommission = $ride ? $this->fareCalculation->commissionPercentForRule($this->fareRuleForRide($ride)) : null;
+        // A zone-specific fare rule's explicit commission (100 -
+        // driver_earn_percentage) overrides the global admin setting.
+        $rule = $ride ? $this->fareRuleForRide($ride) : null;
+        $zoneCommission = $this->fareCalculation->commissionPercentForRule($rule);
 
         if ($zoneCommission !== null) {
-            return $zoneCommission;
+            return [$zoneCommission, ['commission_source' => 'zone_fare_rule', 'fare_rule_id' => (int) $rule->id]];
         }
+
+        $source = ['commission_source' => 'app_settings', 'commission_key' => 'ride_commission'];
 
         $settingValue = AppSetting::where('group', 'commission')
             ->where('key', 'ride_commission')
             ->value('value');
 
         if ($settingValue === null) {
-            return 0.0;
+            return [0.0, $source];
         }
 
-        return max(0.0, min(100.0, (float) $settingValue));
+        return [max(0.0, min(100.0, (float) $settingValue)), $source];
     }
 }

@@ -34,7 +34,7 @@ class RideFareZoneSurgeReceiptTest extends TestCase
         config(['integrations.mode' => 'mock']);
         config(['integrations.provider.maps' => 'nominatim']);
         config(['ride.location_freshness_minutes' => null]);
-        Carbon::setTestNow(Carbon::parse('2026-11-18 14:00:00'));
+        Carbon::setTestNow(Carbon::parse('2026-11-18 14:00:00', 'Asia/Kolkata'));
     }
 
     protected function tearDown(): void
@@ -116,12 +116,79 @@ class RideFareZoneSurgeReceiptTest extends TestCase
         $day = $this->postJson('/api/v1/rides/estimate', $this->body($vt))->json('data.0');
         $this->assertSame(0.0, (float) $day['night_charge']);
 
-        Carbon::setTestNow(Carbon::parse('2026-11-18 23:30:00'));
+        Carbon::setTestNow(Carbon::parse('2026-11-18 23:30:00', 'Asia/Kolkata'));
         $night = $this->postJson('/api/v1/rides/estimate', $this->body($vt))->json('data.0');
 
         $this->assertSame(1.25, (float) $night['night_multiplier']);
         $this->assertGreaterThan(0, (float) $night['night_charge']);
         $this->assertGreaterThan((float) $day['estimated_fare'], (float) $night['estimated_fare']);
+    }
+
+    public function test_night_fare_and_peak_windows_use_indian_local_time_not_utc(): void
+    {
+        config(['fares.night.multiplier' => 1.5]);
+        $vt = $this->vehicle();
+        $this->rule($vt, ['surge_multiplier_max' => 3]);
+        PeakPeriod::create(['name' => 'Morning', 'zone_id' => null, 'day_of_week' => 'all', 'start_time' => '08:00:00', 'end_time' => '10:00:00', 'surge_multiplier' => 2.0, 'is_active' => true]);
+
+        // 23:30 IST is 18:00 UTC: night fare applies, morning peak does not.
+        Carbon::setTestNow(Carbon::parse('2026-11-18 23:30:00', 'Asia/Kolkata'));
+        $night = $this->postJson('/api/v1/rides/estimate', $this->body($vt))->assertOk()->json('data.0');
+        $this->assertSame(1.5, (float) $night['night_multiplier']);
+        $this->assertSame(1.0, (float) $night['surge_multiplier']);
+
+        // 08:30 IST is 03:00 UTC (inside 23:00-05:00 if read as UTC): peak applies, night fare does not.
+        Carbon::setTestNow(Carbon::parse('2026-11-19 08:30:00', 'Asia/Kolkata'));
+        $morning = $this->postJson('/api/v1/rides/estimate', $this->body($vt))->assertOk()->json('data.0');
+        $this->assertSame(1.0, (float) $morning['night_multiplier']);
+        $this->assertSame(2.0, (float) $morning['surge_multiplier']);
+    }
+
+    public function test_scheduled_ride_is_priced_for_its_pickup_time_and_dispatched_only_near_it(): void
+    {
+        $vt = $this->vehicle();
+        $this->rule($vt, ['surge_multiplier_max' => 3]);
+        PeakPeriod::create(['name' => 'Late', 'zone_id' => null, 'day_of_week' => 'all', 'start_time' => '21:00:00', 'end_time' => '23:00:00', 'surge_multiplier' => 2.0, 'is_active' => true]);
+        $pickupAt = Carbon::parse('2026-11-18 22:00:00', 'Asia/Kolkata');
+
+        $quoted = $this->postJson('/api/v1/rides/estimate', $this->body($vt) + ['scheduled_at' => $pickupAt->toIso8601String()])->assertOk()->json('data.0');
+        $this->assertSame(2.0, (float) $quoted['surge_multiplier']);
+
+        $customer = User::factory()->create(['user_type' => 'customer']);
+        $booked = $this->postJson('/api/v1/rides', $this->body($vt) + ['payment_method' => 'cash', 'scheduled_at' => $pickupAt->toIso8601String()], $this->headers($customer))->assertCreated();
+
+        $ride = Ride::findOrFail($booked->json('data.id'));
+        $this->assertSame(2.0, (float) $ride->surge_multiplier);
+        $this->assertSame((float) $quoted['estimated_fare'], (float) $ride->estimated_fare);
+
+        // Not offered at booking (no drivers would otherwise mark it NO_DRIVER_FOUND), nor on polling.
+        $this->getJson("/api/v1/rides/{$ride->id}", $this->headers($customer))->assertOk();
+        $this->assertSame(Ride::STATUS_REQUESTING, $ride->fresh()->status);
+        $this->artisan('rides:dispatch-requeue')->assertSuccessful();
+        $this->assertSame(Ride::STATUS_REQUESTING, $ride->fresh()->status);
+
+        // Inside the lead window the scheduled dispatch runs.
+        Carbon::setTestNow($pickupAt->copy()->subMinutes(10));
+        $this->artisan('rides:dispatch-requeue')->assertSuccessful();
+        $this->assertSame(Ride::STATUS_NO_DRIVER_FOUND, $ride->fresh()->status);
+    }
+
+    public function test_zone_rule_without_an_explicit_commission_uses_the_global_setting(): void
+    {
+        AppSetting::create(['group' => 'commission', 'key' => 'ride_commission', 'label' => 'Ride Commission %', 'value' => '10', 'type' => 'number']);
+        $vt = $this->vehicle();
+        $zone = $this->zone();
+        $rule = FareRule::create(['vehicle_type_id' => $vt->id, 'zone_id' => (string) $zone->id, 'base_fare' => 40, 'per_km' => 12, 'per_minute' => 1, 'minimum_fare' => 60, 'is_active' => true]);
+
+        $this->assertNull($rule->fresh()->driver_commission_percent);
+        $this->assertFalse($rule->fresh()->commission_override_applies);
+
+        $ride = $this->completedRide($vt, ['meta' => ['fare' => ['fare_rule_id' => $rule->id]]], Ride::STATUS_IN_PROGRESS);
+        app(RideService::class)->completeRide($ride);
+
+        $earning = DriverEarning::where('ride_id', $ride->id)->firstOrFail();
+        $this->assertSame(10.0, (float) $earning->commission_percentage);
+        $this->assertSame('app_settings', $earning->meta['commission_source']);
     }
 
     public function test_zone_rule_commission_overrides_global_setting_at_completion(): void
@@ -137,6 +204,8 @@ class RideFareZoneSurgeReceiptTest extends TestCase
         $earning = DriverEarning::where('ride_id', $ride->id)->firstOrFail();
         $this->assertSame(30.0, (float) $earning->commission_percentage);
         $this->assertSame(70.0, (float) $earning->driver_percentage);
+        $this->assertSame('zone_fare_rule', $earning->meta['commission_source']);
+        $this->assertSame($rule->id, $earning->meta['fare_rule_id']);
     }
 
     public function test_global_rule_keeps_admin_commission_setting(): void

@@ -831,7 +831,12 @@ class DeliveryService
      * side effect exactly once (partner busy flag, inventory reservation,
      * wallet refund, gateway refund request).
      */
-    public function cancelOrder(Order $order, User $user, ?string $reason = null, ?string $actorScope = null): Order
+    /**
+     * Cancel an order and unwind everything it holds (dispatch offers, the
+     * partner, stock reservation, delivery slot, customer payments). A null
+     * $user is the system itself (e.g. an unpaid prepaid order expiring).
+     */
+    public function cancelOrder(Order $order, ?User $user, ?string $reason = null, ?string $actorScope = null): Order
     {
         return DB::transaction(function () use ($order, $user, $reason, $actorScope) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->first();
@@ -851,6 +856,7 @@ class DeliveryService
             $oldStatus = (string) $locked->status;
 
             $cancelledByType = match (true) {
+                $user === null => 'system',
                 $user->user_type === 'vendor' => 'vendor',
                 $user->user_type === 'delivery_partner' => 'delivery_partner',
                 in_array($user->user_type, ['admin', 'super_admin'], true) => 'admin',
@@ -862,10 +868,10 @@ class DeliveryService
                 'cancelled_at' => now(),
                 'cancel_reason' => $reason,
                 'cancelled_by_type' => $cancelledByType,
-                'cancelled_by' => $user->id,
+                'cancelled_by' => $user?->id,
             ]);
 
-            $this->recordHistory($locked, 'CANCELLED', $user->id, $cancelledByType, $reason ?? 'Order cancelled', $oldStatus);
+            $this->recordHistory($locked, 'CANCELLED', $user?->id, $cancelledByType, $reason ?? 'Order cancelled', $oldStatus);
 
             DispatchLog::where('order_id', $locked->id)
                 ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
@@ -884,7 +890,7 @@ class DeliveryService
                 $this->releasePartnerIfIdle(DeliveryPartner::whereKey($locked->delivery_partner_id)->lockForUpdate()->first());
             }
 
-            $this->inventoryService->releaseReservation($locked, $user->id);
+            $this->inventoryService->releaseReservation($locked, $user?->id);
 
             $this->deliverySlotService->releaseForOrder($locked);
 
@@ -1063,7 +1069,7 @@ class DeliveryService
         OrderStateMachine::assertCanTransition($order, $target);
     }
 
-    private function recordHistory(Order $order, string $newStatus, int $changedBy, string $changedByType, ?string $note, ?string $oldStatus = null): void
+    private function recordHistory(Order $order, string $newStatus, ?int $changedBy, string $changedByType, ?string $note, ?string $oldStatus = null): void
     {
         $previous = strtoupper((string) ($oldStatus ?? $order->status));
 

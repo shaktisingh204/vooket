@@ -9,7 +9,6 @@ declare(strict_types=1);
  *
  * Usage: php collage.php <dest.jpg> <cellW> <cellH> <src1> <src2> [...]
  */
-
 $dest = $argv[1] ?? null;
 $cellW = (int) ($argv[2] ?? 900);
 $cellH = (int) ($argv[3] ?? 675);

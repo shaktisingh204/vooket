@@ -72,9 +72,20 @@ function draftFromRule(rule: AdminFareRule): FareRuleDraft {
     tax_rate: rule.tax_rate ?? '',
     waiting_fee_per_minute: rule.waiting_fee_per_minute ?? rule.waiting_charge_per_min ?? '',
     cancellation_fee: rule.cancellation_fee ?? '',
-    driver_commission_percent: rule.driver_commission_percent != null ? String(rule.driver_commission_percent) : '',
+    driver_commission_percent:
+      rule.commission_override_applies !== false && rule.driver_commission_percent != null
+        ? String(rule.driver_commission_percent)
+        : '',
     is_active: Boolean(rule.is_active),
   };
+}
+
+/** The commission that actually applies to rides under this rule. */
+function commissionLabel(rule: AdminFareRule): string {
+  if (rule.commission_override_applies && rule.driver_commission_percent != null) {
+    return `${num(rule.driver_commission_percent)}%`;
+  }
+  return 'Global setting';
 }
 
 function requiredBody(draft: FareRuleDraft): Record<string, unknown> {
@@ -97,11 +108,13 @@ function optionalBody(draft: FareRuleDraft): Record<string, unknown> {
     'tax_rate',
     'waiting_fee_per_minute',
     'cancellation_fee',
-    'driver_commission_percent',
   ] as const;
   for (const key of optionalKeys) {
     if (draft[key].trim() !== '') body[key] = draft[key];
   }
+  // A blank commission is sent as null so a zone rule can drop its override
+  // and fall back to the global ride commission setting.
+  body.driver_commission_percent = draft.driver_commission_percent.trim() !== '' ? draft.driver_commission_percent : null;
   return body;
 }
 
@@ -277,7 +290,7 @@ function FareRuleFormModal({
             <NumberField label="Tax rate (%)" value={draft.tax_rate} onChange={(v) => set('tax_rate', v)} />
             <NumberField label="Waiting fee / min" value={draft.waiting_fee_per_minute} onChange={(v) => set('waiting_fee_per_minute', v)} />
             <NumberField label="Cancellation fee" value={draft.cancellation_fee} onChange={(v) => set('cancellation_fee', v)} />
-            <NumberField label="Commission (%)" value={draft.driver_commission_percent} onChange={(v) => set('driver_commission_percent', v)} hint="Platform share, 0–100" />
+            <NumberField label="Commission (%)" value={draft.driver_commission_percent} onChange={(v) => set('driver_commission_percent', v)} hint="Zone rules only. Blank uses the global ride commission." />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -356,7 +369,7 @@ function FareRuleViewModal({
     { label: 'Tax rate', value: `${num(rule.tax_rate) ?? 0}%` },
     { label: 'Waiting fee / min', value: money(rule.waiting_fee_per_minute ?? rule.waiting_charge_per_min ?? 0) },
     { label: 'Cancellation fee', value: money(rule.cancellation_fee ?? 0) },
-    { label: 'Commission', value: `${num(rule.driver_commission_percent ?? 0)}%` },
+    { label: 'Commission', value: commissionLabel(rule) },
     { label: 'Status', value: <StatusBadge status={rule.is_active ? 'active' : 'inactive'} /> },
   ];
 
@@ -489,7 +502,7 @@ export function FareRulesPage() {
                   <TCell className="text-sm">{money(r.booking_fee ?? 0)}</TCell>
                   <TCell className="text-sm">{money(r.platform_fee ?? 0)}</TCell>
                   <TCell className="text-sm">{num(r.tax_rate) ?? 0}%</TCell>
-                  <TCell className="text-sm">{num(r.driver_commission_percent ?? 0)}%</TCell>
+                  <TCell className="text-sm">{commissionLabel(r)}</TCell>
                   <TCell>
                     <StatusBadge status={r.is_active ? 'active' : 'inactive'} />
                   </TCell>

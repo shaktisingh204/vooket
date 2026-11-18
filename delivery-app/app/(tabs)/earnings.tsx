@@ -108,7 +108,7 @@ function DriverEarnings() {
   const summary = useQuery({ queryKey: ['earnings', 'driver', 'summary'], queryFn: driverApi.earnings });
   const rides = useQuery({ queryKey: ['earnings', 'driver', 'rides', page], queryFn: () => driverApi.rideEarnings(page) });
   const notDeployed = rides.error instanceof ApiError && rides.error.status === 404;
-  const rows = rides.data?.data ?? [];
+  const rows = rides.data?.rows ?? [];
 
   return (
     <View>
@@ -134,14 +134,14 @@ function DriverEarnings() {
             <Label>#{r.ride_number ?? r.ride_id}</Label>
             {r.status ? <Badge text={titleCase(r.status)} /> : null}
           </Row>
-          <KV k="Your earning" v={money(r.payout ?? r.amount)} strong />
-          {r.fare != null ? <KV k="Fare" v={money(r.fare)} /> : null}
+          <KV k="Your earning" v={money(r.earning)} strong />
+          {r.trip_fare != null ? <KV k="Fare" v={money(r.trip_fare)} /> : null}
           {r.commission != null ? <KV k="Commission" v={money(r.commission)} /> : null}
-          {r.pickup_address ? <Muted>{r.pickup_address} → {r.destination_address ?? ''}</Muted> : null}
-          <Muted>{formatDate(r.completed_at ?? r.created_at)}</Muted>
+          {r.pickup || r.drop ? <Muted>{r.pickup ?? ''} → {r.drop ?? ''}</Muted> : null}
+          <Muted>{formatDate(r.created_at)}</Muted>
         </Card>
       ))}
-      <Pager page={page} last={rides.data?.last_page ?? 1} onChange={setPage} />
+      <Pager page={page} last={rides.data?.pagination?.last_page ?? 1} onChange={setPage} />
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
+import { errorMessage } from '@/api/client';
 import type { DeliveryPartner, Driver } from '@/api/types';
 import { Badge, Button, Card, KV, Label, Row, Screen, Title } from '@/components/ui';
 import { titleCase, toNum } from '@/lib/format';
@@ -45,6 +46,7 @@ export default function Profile() {
         <KV k="Account" v={profile?.bank_account_number ? `••••${String(profile.bank_account_number).slice(-4)}` : 'Not added'} />
         <KV k="IFSC" v={profile?.bank_ifsc ?? '—'} />
       </Card>
+      <Button title="Edit vehicle & bank details" variant="secondary" onPress={() => router.push('/profile-edit')} />
       <Button title="Documents & application" variant="secondary" onPress={() => router.push('/status')} />
       {roles.length > 1 ? (
         <Button
@@ -56,6 +58,8 @@ export default function Profile() {
             try {
               await switchRole();
               router.replace('/');
+            } catch (err) {
+              Alert.alert('Could not switch role', errorMessage(err));
             } finally {
               setBusy(false);
             }

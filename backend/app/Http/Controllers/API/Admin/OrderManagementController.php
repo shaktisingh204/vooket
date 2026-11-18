@@ -423,7 +423,20 @@ class OrderManagementController extends BaseController
                     $locked = Order::whereKey($id)->lockForUpdate()->firstOrFail();
                     $note = $request->input('note');
 
-                    if ($status === 'DELIVERED' && $locked->delivery_partner_id && $locked->deliveryPartner) {
+                    // Delivery-leg statuses belong to a partner. Without one,
+                    // DELIVERED would skip markDelivered (completeSale, partner
+                    // earning, settlement) and leave the stock reserved forever.
+                    if (in_array($status, ['OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED'], true)
+                        && (! $locked->delivery_partner_id || ! $locked->deliveryPartner)) {
+                        throw new InvalidOrderTransitionException(
+                            'Assign a delivery partner to this order before moving it to '.strtolower(str_replace('_', ' ', $status)).'.',
+                            (string) $locked->status,
+                            $status,
+                            (int) $locked->id
+                        );
+                    }
+
+                    if ($status === 'DELIVERED') {
                         return app(DeliveryService::class)->markDelivered($locked, $locked->deliveryPartner, $note, false);
                     }
 

@@ -44,6 +44,10 @@ class RideDispatchService
             return ['status' => 'not_dispatchable', 'ride_status' => $ride->status];
         }
 
+        if ($this->awaitingScheduledTime($ride)) {
+            return ['status' => 'scheduled', 'dispatch_at' => $ride->scheduled_at->copy()->subMinutes($this->scheduledLeadMinutes())->toISOString()];
+        }
+
         $active = $this->activeOffer($ride);
         if ($active) {
             return ['status' => 'already_offering', 'offer' => $active];
@@ -206,11 +210,36 @@ class RideDispatchService
             return null;
         }
 
+        // A scheduled ride has no offers until its dispatch window opens;
+        // promoting now would wrongly mark it NO_DRIVER_FOUND.
+        if ($this->awaitingScheduledTime($ride)) {
+            return null;
+        }
+
         if ($this->activeOffer($ride)) {
             return null;
         }
 
         return $this->promoteNext($ride);
+    }
+
+    /**
+     * Whether a scheduled ride is still too far from its pickup time to be
+     * offered to drivers (config ride.scheduled_dispatch_lead_minutes). The
+     * rides:dispatch-requeue command dispatches it once the window opens.
+     */
+    public function awaitingScheduledTime(Ride $ride): bool
+    {
+        if (! $ride->is_scheduled || $ride->scheduled_at === null) {
+            return false;
+        }
+
+        return $ride->scheduled_at->copy()->subMinutes($this->scheduledLeadMinutes())->isFuture();
+    }
+
+    private function scheduledLeadMinutes(): int
+    {
+        return max(0, (int) config('ride.scheduled_dispatch_lead_minutes', 15));
     }
 
     /**

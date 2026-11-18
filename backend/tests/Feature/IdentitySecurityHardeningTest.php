@@ -606,6 +606,7 @@ class IdentitySecurityHardeningTest extends TestCase
     ): OtpCode {
         return OtpCode::create([
             'phone' => $phone,
+            'destination' => '+91'.$phone,
             'otp' => bcrypt($plainOtp),
             'purpose' => 'login',
             'token' => $token,

@@ -60,6 +60,12 @@ return [
         'model' => env('AI_OPENAI_MODEL', 'gpt-4o-mini'),
         // Default Claude model for the Anthropic provider (overridable per IntegrationSetting `model`).
         'anthropic_model' => env('AI_MODEL', 'claude-opus-5-5'),
+        // Seconds before a stalled Anthropic call is abandoned (enforced by the HTTP transport).
+        'anthropic_timeout' => (float) env('AI_ANTHROPIC_TIMEOUT', 30),
+        // LLM phrasing budget for POST /ai/assistant; past it the grounded
+        // heuristic reply is returned instead. 0 disables a cap.
+        'assistant_daily_user_limit' => (int) env('AI_ASSISTANT_DAILY_USER_LIMIT', 100),
+        'assistant_daily_global_limit' => (int) env('AI_ASSISTANT_DAILY_GLOBAL_LIMIT', 5000),
     ],
 
     'kyc' => [
@@ -68,6 +74,8 @@ return [
 
     'search' => [
         'provider' => env('SEARCH_PROVIDER', 'mysql'),
+        // Public GET /discovery/search requests per minute, per user or IP.
+        'per_minute' => (int) env('SEARCH_RATE_PER_MINUTE', 60),
     ],
 
     'razorpay' => [

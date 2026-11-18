@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\AccountDeletionBlockedException;
 use App\Models\Order;
 use App\Models\Ride;
 use App\Models\SavedPlace;
@@ -176,6 +177,8 @@ class UserController extends BaseController
             $deletion->delete($request->user(), $request->input('reason'));
 
             return $this->success(null, 'Your account has been deleted');
+        } catch (AccountDeletionBlockedException $e) {
+            return $this->error($e->getMessage(), ['reason_code' => $e->reasonCode()], 409);
         } catch (\Exception $e) {
             return $this->serverError($e);
         }

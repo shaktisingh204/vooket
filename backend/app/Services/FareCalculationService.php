@@ -48,7 +48,9 @@ class FareCalculationService
         $gross = $tripCharge + $surgeAmount + $nightCharge + $bookingFee + $platformFee;
         $discount = round(min(max(0.0, $discount), $gross), 2);
         $subtotal = $gross - $discount;
-        $tax = round($subtotal * (float) ($rule['tax_rate'] ?? 0) / 100, 2);
+        // A fare rule without its own tax rate uses the admin tax rule for rides.
+        $taxRate = app(TaxRuleResolver::class)->effectivePercent((float) ($rule['tax_rate'] ?? 0), 'ride');
+        $tax = round($subtotal * $taxRate / 100, 2);
         $estimatedFare = round($subtotal + $tax, 2);
         $estimatedFare = round(max($estimatedFare, (float) ($rule['minimum_fare'] ?? 0)), 2);
 
@@ -87,7 +89,7 @@ class FareCalculationService
      */
     public function quote(FareRule $rule, float $distanceKm, int $durationMin, ?Zone $zone = null, ?CarbonInterface $at = null, float $discount = 0.0): array
     {
-        $at ??= Carbon::now();
+        $at = $this->localTime($at);
 
         return $this->calculate(
             $rule->toArray(),
@@ -133,6 +135,7 @@ class FareCalculationService
      */
     public function surgeMultiplier(FareRule $rule, ?Zone $zone, CarbonInterface $at): float
     {
+        $at = $this->localTime($at);
         $time = $at->format('H:i:s');
         $day = (string) $at->dayOfWeek;
 
@@ -171,6 +174,7 @@ class FareCalculationService
      */
     public function nightMultiplier(FareRule $rule, CarbonInterface $at): float
     {
+        $at = $this->localTime($at);
         $meta = is_array($rule->meta) ? $rule->meta : [];
         $multiplier = (float) ($meta['night_fare_multiplier'] ?? config('fares.night.multiplier', 1.0));
 
@@ -187,15 +191,27 @@ class FareCalculationService
     /**
      * Platform commission % for a rule, or null when the global admin
      * setting (app_settings ride_commission) applies. A zone-specific rule's
-     * driver_earn_percentage overrides the global commission for that zone.
+     * driver_earn_percentage overrides the global commission for that zone,
+     * but only when an admin explicitly set it (a null share means "use the
+     * global setting").
      */
     public function commissionPercentForRule(?FareRule $rule): ?float
     {
-        if (! $rule || blank($rule->zone_id)) {
+        if (! $rule || blank($rule->zone_id) || $rule->driver_earn_percentage === null) {
             return null;
         }
 
         return round(max(0.0, min(100.0, 100 - (float) $rule->driver_earn_percentage)), 2);
+    }
+
+    /**
+     * The moment expressed in the business timezone (config fares.timezone).
+     * Peak periods, night windows and day-of-week are local wall-clock
+     * values, so they must never be compared against UTC.
+     */
+    public function localTime(?CarbonInterface $at = null): Carbon
+    {
+        return Carbon::instance($at ?? Carbon::now())->setTimezone((string) config('fares.timezone', 'Asia/Kolkata'));
     }
 
     /**

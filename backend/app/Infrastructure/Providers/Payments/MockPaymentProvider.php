@@ -19,6 +19,9 @@ class MockPaymentProvider extends AbstractIntegrationProvider implements Payment
     /** @var array<string, array{payment_id: string, order_id: string, amount: int, currency: string}> */
     private static array $registry = [];
 
+    /** @var array<string, array<int, array<string, mixed>>> */
+    private static array $refunds = [];
+
     public function createPayment(array $data): array
     {
         return $this->register($data);
@@ -65,14 +68,24 @@ class MockPaymentProvider extends AbstractIntegrationProvider implements Payment
 
     public function refund(array $data): array
     {
-        return [
+        $refund = [
             'id' => 'ref_'.Str::random(16),
             'payment_id' => $data['payment_id'] ?? null,
             'status' => 'refunded',
             'amount' => $data['amount_paise'] ?? $data['amount'] ?? 0,
             'currency' => $data['currency'] ?? 'INR',
+            'notes' => $data['notes'] ?? [],
             'mock' => true,
         ];
+
+        self::$refunds[(string) ($data['payment_id'] ?? '')][] = $refund;
+
+        return $refund;
+    }
+
+    public function fetchRefunds(string $paymentId): array
+    {
+        return self::$refunds[$paymentId] ?? [];
     }
 
     public function verifyWebhookSignature(string $body, string $signature): bool

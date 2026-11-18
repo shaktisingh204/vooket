@@ -73,6 +73,13 @@ export interface AiAction {
   type: string;
   route: string | null;
   query?: string | null;
+  /**
+   * Backend `add_to_cart` actions carry the product ids to add. These are run
+   * against the products already shown with the action (reply items / card
+   * items) instead of being routed: the product screen can only render a
+   * product that was carried to it.
+   */
+  productIds?: number[];
 }
 
 export interface AiSuggestionCard {
@@ -189,12 +196,33 @@ export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
   let route = str(raw.route) ?? str(raw.deeplink) ?? str(raw.url) ?? str(payload.route);
   if (route && /^https?:/i.test(route)) route = null;
 
-  if (!route) {
+  const rawProductIds = Array.isArray(payload.product_ids)
+    ? payload.product_ids
+    : Array.isArray(raw.product_ids)
+      ? raw.product_ids
+      : [];
+  const cartProductIds = type.includes('cart')
+    ? rawProductIds.map((v) => num(v)).filter((v): v is number => v !== null)
+    : [];
+
+  // Backend add_to_cart actions carry product_ids: the caller adds them to the
+  // cart (see useRunAiAction) instead of routing to a product page.
+  // A suggested trip (commute card / ride assistant) carries its destination:
+  // prefill it on the rides screen instead of opening an empty booking.
+  const destination = isObj(payload.destination) ? payload.destination : isObj(raw.destination) ? raw.destination : null;
+  if (!route && type.includes('ride') && destination) {
+    const lat = num(destination.latitude ?? destination.lat);
+    const lng = num(destination.longitude ?? destination.lng);
+    if (lat !== null && lng !== null) {
+      const label = str(destination.address) ?? str(destination.label) ?? '';
+      route = `/rides?drop_lat=${lat}&drop_lng=${lng}&drop_label=${encodeURIComponent(label)}`;
+    }
+  }
+
+  if (!route && cartProductIds.length === 0) {
     const storeId = id('store_id') ?? (type.includes('store') ? id('id') : null);
     const restaurantId = id('restaurant_id') ?? (type.includes('restaurant') ? id('id') : null);
-    // Backend add_to_cart actions carry product_ids: open the first product.
-    const productIds = Array.isArray(payload.product_ids) ? payload.product_ids : Array.isArray(raw.product_ids) ? raw.product_ids : [];
-    const productId = id('product_id') ?? (type.includes('product') ? id('id') : null) ?? num(productIds[0]);
+    const productId = id('product_id') ?? (type.includes('product') ? id('id') : null);
     const orderId = id('order_id') ?? (type.includes('order') ? id('id') : null);
     const vertical = str(payload.vertical) ?? str(raw.vertical);
     if (storeId) route = `/store/${storeId}`;
@@ -218,8 +246,15 @@ export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
     DEFAULT_ACTION_LABELS[type] ??
     (query ? query : null);
   if (!label) return null;
-  if (!route && !query) return null;
-  return { key: `a-${index}-${type}`, label, type, route, query };
+  if (!route && !query && cartProductIds.length === 0) return null;
+  return {
+    key: `a-${index}-${type}`,
+    label,
+    type,
+    route,
+    query,
+    ...(cartProductIds.length > 0 ? { productIds: cartProductIds } : {}),
+  };
 }
 
 export function normalizeAiActions(value: unknown): AiAction[] {

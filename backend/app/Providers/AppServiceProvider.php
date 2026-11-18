@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Observers\OrderCouponReleaseObserver;
 use App\Services\Tracking\OrderTrackingService;
+use App\Support\PhoneNumber;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
@@ -112,7 +113,7 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(
                 (int) ($otp['send_per_phone']['decay_minutes'] ?? 60),
                 (int) ($otp['send_per_phone']['max'] ?? 10)
-            )->by('otp-send:phone-only:'.(preg_replace('/\D+/', '', (string) $request->input('phone', '')) ?: $request->ip())),
+            )->by('otp-send:phone-only:'.(PhoneNumber::national((string) $request->input('phone', ''), (string) $request->input('country_code', '')) ?: $request->ip())),
             // Per IP across all phones (SMS pumping from one origin).
             Limit::perMinutes(
                 (int) ($otp['send_per_ip']['decay_minutes'] ?? 60),
@@ -139,7 +140,7 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(
                 (int) ($limits['login_per_account']['decay_minutes'] ?? 60),
                 (int) ($limits['login_per_account']['max'] ?? 30)
-            )->by('login:account:'.(preg_replace('/\D+/', '', (string) $request->input('phone', '')) ?: $request->ip())),
+            )->by('login:account:'.(PhoneNumber::national((string) $request->input('phone', ''), (string) $request->input('country_code', '')) ?: $request->ip())),
         ]);
 
         RateLimiter::for('token-refresh', fn (Request $request) => Limit::perMinutes(
@@ -206,6 +207,11 @@ class AppServiceProvider extends ServiceProvider
             60
         )->by($request->user()?->id ?: $request->ip().':guest'));
 
+        // Public catalog search ranks rows in PHP; bound it per user / IP.
+        RateLimiter::for('search', fn (Request $request) => Limit::perMinute(
+            (int) config('services.search.per_minute', 60)
+        )->by('search:'.($request->user('sanctum')?->id ?: $request->ip().':guest')));
+
         RateLimiter::for('partner-delivery-otp', fn (Request $request) => Limit::perMinutes(
             (int) config('auth.otp.throttle.send.decay_minutes', 1),
             (int) config('auth.otp.throttle.send.max', 5)
@@ -224,7 +230,7 @@ class AppServiceProvider extends ServiceProvider
 
     private function phoneKey(Request $request, string $prefix): string
     {
-        $phone = preg_replace('/\D+/', '', (string) $request->input('phone', ''));
+        $phone = PhoneNumber::national((string) $request->input('phone', ''), (string) $request->input('country_code', ''));
 
         return $prefix.':phone:'.($phone ?: $request->ip()).':ip:'.$request->ip();
     }

@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\Validator;
 
 class AiController extends BaseController
 {
+    /** Optional customer coordinates: when sent, picks are limited to outlets serving them. */
+    private const LOCATION_RULES = [
+        'latitude' => 'sometimes|nullable|numeric|between:-90,90|required_with:longitude',
+        'longitude' => 'sometimes|nullable|numeric|between:-180,180|required_with:latitude',
+    ];
+
     public function __construct(
         private AiRecommendationService $aiService,
         private AiAssistantService $assistantService,
@@ -25,7 +31,8 @@ class AiController extends BaseController
         $validator = Validator::make($request->all(), [
             'vertical' => 'sometimes|in:food,grocery',
             'limit' => 'sometimes|integer|min:1|max:30',
-        ]);
+            'store_id' => 'sometimes|nullable|integer|exists:stores,id',
+        ] + self::LOCATION_RULES);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -36,6 +43,8 @@ class AiController extends BaseController
                 $request->user(),
                 (string) $request->input('vertical', 'food'),
                 (int) $request->input('limit', 10),
+                $request->filled('store_id') ? (int) $request->input('store_id') : null,
+                $this->location($request),
             );
 
             return $this->success($result);
@@ -69,8 +78,14 @@ class AiController extends BaseController
      */
     public function suggestions(Request $request)
     {
+        $validator = Validator::make($request->all(), self::LOCATION_RULES);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
         try {
-            return $this->success($this->aiService->getProactiveSuggestions($request->user()));
+            return $this->success($this->aiService->getProactiveSuggestions($request->user(), $this->location($request)));
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -149,6 +164,18 @@ class AiController extends BaseController
     }
 
     /**
+     * @return array{latitude: float, longitude: float}|null
+     */
+    private function location(Request $request): ?array
+    {
+        if (! $request->filled('latitude') || ! $request->filled('longitude')) {
+            return null;
+        }
+
+        return ['latitude' => (float) $request->input('latitude'), 'longitude' => (float) $request->input('longitude')];
+    }
+
+    /**
      * C12: POST /ai/assistant {message, context?} -> {reply, items, actions}.
      */
     public function assistant(Request $request)
@@ -156,7 +183,7 @@ class AiController extends BaseController
         $validator = Validator::make($request->all(), [
             'message' => 'required|string|max:1000',
             'context' => 'sometimes|nullable|in:food,grocery,rides,general',
-        ]);
+        ] + self::LOCATION_RULES);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -178,6 +205,7 @@ class AiController extends BaseController
                 $request->user(),
                 (string) $request->input('message'),
                 $request->input('context'),
+                $this->location($request),
             ));
         } catch (\Exception $e) {
             return $this->serverError($e);

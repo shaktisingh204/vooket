@@ -91,13 +91,24 @@ class RazorpayProvider extends AbstractIntegrationProvider implements PaymentGat
     public function refund(array $data): array
     {
         $paymentId = $data['payment_id'] ?? null;
-        $res = $this->client()->post("{$this->baseUrl}/v1/payments/{$paymentId}/refund", [
+        $res = $this->client()->post("{$this->baseUrl}/v1/payments/{$paymentId}/refund", array_filter([
             'amount' => $data['amount_paise'] ?? $data['amount'] ?? null,
+            'receipt' => $data['receipt'] ?? null,
             'notes' => $data['notes'] ?? [],
-        ]);
+        ], fn ($value) => $value !== null));
         $res->throw();
 
         return $res->json();
+    }
+
+    public function fetchRefunds(string $paymentId): array
+    {
+        $res = $this->client()->get("{$this->baseUrl}/v1/payments/{$paymentId}/refunds", ['count' => 100]);
+        $res->throw();
+
+        $items = $res->json('items');
+
+        return is_array($items) ? array_values($items) : [];
     }
 
     public function verifyWebhookSignature(string $body, string $signature): bool

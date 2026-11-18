@@ -380,8 +380,11 @@ class JournalService
         $service = strtolower((string) ($meta['service'] ?? ''));
         $reference = $referenceType ? class_basename($referenceType) : '';
         $revenueClearing = $this->revenueClearingFor($referenceType, $service, $meta);
+        // A movement referencing a Refund (or other intermediate record)
+        // carries the original payable in meta.payable.
         $isOrderOrRide = in_array($reference, ['Order', 'Ride'], true)
-            || in_array($service, ['food', 'grocery', 'ride'], true);
+            || in_array($service, ['food', 'grocery', 'ride'], true)
+            || in_array($meta['payable'] ?? null, ['Order', 'Ride'], true);
 
         if ($direction === 'credit') {
             return match ($type) {
@@ -412,7 +415,7 @@ class JournalService
     {
         $reference = $referenceType ? class_basename($referenceType) : '';
 
-        if ($reference === 'Ride' || $service === 'ride') {
+        if ($reference === 'Ride' || $service === 'ride' || ($meta['payable'] ?? null) === 'Ride') {
             return 'ride_revenue_clearing';
         }
 

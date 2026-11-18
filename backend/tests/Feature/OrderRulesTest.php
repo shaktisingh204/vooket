@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\OrderRulesService;
 use App\Services\ProductOptionService;
+use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
@@ -280,6 +281,68 @@ class OrderRulesTest extends TestCase
             ->assertJsonPath('data.unavailable_items.0.product_id', $gone->id);
         $this->assertSame(1, Cart::where('user_id', $customer->id)->where('cart_type', 'food')->count());
         $this->assertSame(1, Order::count());
+    }
+
+    public function test_reorder_with_nothing_available_keeps_the_current_cart(): void
+    {
+        [$vendor, $restaurant, $category] = $this->makeOutlet();
+        $gone = $this->makeProduct($vendor, $restaurant, $category, 80);
+        [$otherVendor, $otherRestaurant, $otherCategory] = $this->makeOutlet();
+        $inCart = $this->makeProduct($otherVendor, $otherRestaurant, $otherCategory, 60);
+        $customer = $this->actingAsCustomer();
+
+        $this->postJson('/api/v1/cart/items', ['product_id' => $inCart->id, 'quantity' => 3])->assertOk();
+
+        $order = Order::create([
+            'order_number' => 'ORD-RE-3', 'user_id' => $customer->id, 'vendor_id' => $vendor->id, 'restaurant_id' => $restaurant->id,
+            'order_type' => 'food', 'status' => 'DELIVERED', 'payment_status' => 'paid', 'payment_method' => 'cash_on_delivery',
+            'subtotal' => 80, 'total_amount' => 80,
+        ]);
+        OrderItem::create(['order_id' => $order->id, 'product_id' => $gone->id, 'product_name' => $gone->name, 'unit_price' => 80, 'price_snapshot' => 80, 'quantity' => 1, 'line_total' => 80, 'status' => 'delivered']);
+        $gone->update(['is_available' => false]);
+
+        $this->postJson("/api/v1/orders/{$order->id}/reorder")
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'nothing_available')
+            ->assertJsonPath('errors.unavailable_items.0.product_id', $gone->id);
+
+        $cart = Cart::where('user_id', $customer->id)->where('cart_type', 'food')->sole();
+        $this->assertSame((int) $otherVendor->id, (int) $cart->vendor_id);
+        $this->assertSame(3, (int) $cart->items()->sole()->quantity);
+    }
+
+    public function test_wallet_checkout_is_rejected_when_the_balance_cannot_cover_the_order(): void
+    {
+        [$vendor, $store, $category] = $this->makeOutlet('grocery');
+        $product = $this->makeProduct($vendor, $store, $category, 300);
+        $customer = $this->actingAsCustomer();
+        app(WalletService::class)->credit($customer, 'customer', 50, 'CREDIT', null, null, 'Test credit');
+
+        $this->postJson('/api/v1/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'cart_type' => 'grocery'])->assertOk();
+        $this->postJson('/api/v1/orders', ['order_type' => 'grocery', 'payment_method' => 'wallet'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'insufficient_wallet_balance');
+
+        $this->assertSame(0, Order::count());
+        $this->assertEquals(50, app(WalletService::class)->getAvailableBalance($customer, 'customer')->major());
+        $this->assertSame(1, Cart::where('user_id', $customer->id)->where('cart_type', 'grocery')->sole()->items()->count());
+    }
+
+    public function test_wallet_checkout_covered_by_the_balance_is_paid_and_visible_to_the_vendor(): void
+    {
+        [$vendor, $store, $category] = $this->makeOutlet('grocery');
+        $product = $this->makeProduct($vendor, $store, $category, 300);
+        $customer = $this->actingAsCustomer();
+        app(WalletService::class)->credit($customer, 'customer', 5000, 'CREDIT', null, null, 'Test credit');
+
+        $this->postJson('/api/v1/cart/items', ['product_id' => $product->id, 'quantity' => 1, 'cart_type' => 'grocery'])->assertOk();
+        $this->postJson('/api/v1/orders', ['order_type' => 'grocery', 'payment_method' => 'wallet'])
+            ->assertCreated()
+            ->assertJsonPath('data.payment_status', 'paid');
+
+        $order = Order::sole();
+        $this->assertFalse($order->isAwaitingOnlinePayment());
+        $this->assertTrue(Order::visibleToVendor()->whereKey($order->id)->exists());
     }
 
     public function test_reorder_of_another_customers_order_is_not_found(): void

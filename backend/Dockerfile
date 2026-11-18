@@ -5,16 +5,20 @@
 # command. Build from backend/:  docker build -t vooket-api backend
 
 # ---- Composer dependencies -------------------------------------------------
+# The lock file needs PHP >= 8.4.1 (Symfony 8). Keep the PHP version here, the
+# runtime stage below, .github/workflows/ci.yml and docs/DEPLOYMENT.md in step.
+# Only ext-* requirements are ignored (the extensions are installed in the
+# runtime stage); a PHP version mismatch fails the install with a clear error.
 FROM composer:2 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist \
-    --no-interaction --no-progress --ignore-platform-reqs
+    --no-interaction --no-progress --ignore-platform-req='ext-*'
 COPY . .
 RUN composer dump-autoload --no-dev --optimize --no-scripts
 
 # ---- Runtime ---------------------------------------------------------------
-FROM php:8.3-fpm-bookworm AS app
+FROM php:8.4-fpm-bookworm AS app
 
 # Extensions: pdo_mysql (MySQL 8), redis (cache/queue/Reverb scaling),
 # gd (intervention/image, dompdf), intl, bcmath, zip, exif, pcntl (queue

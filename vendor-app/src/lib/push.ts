@@ -6,6 +6,8 @@ import { APP_ID } from './config';
 import { pushApi } from '@/repositories/vendor';
 
 export const NEW_ORDER_CHANNEL = 'new-orders';
+/** Order updates other than new orders (backend PushChannels routes by event). */
+export const DEFAULT_CHANNEL = 'default';
 
 let registeredToken: string | null = null;
 
@@ -34,6 +36,10 @@ export async function registerForPush(): Promise<string | null> {
       sound: 'new_order.wav',
       vibrationPattern: [0, 400, 200, 400],
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }).catch(() => undefined);
+    await Notifications.setNotificationChannelAsync(DEFAULT_CHANNEL, {
+      name: 'Order updates',
+      importance: Notifications.AndroidImportance.HIGH,
     }).catch(() => undefined);
   }
 

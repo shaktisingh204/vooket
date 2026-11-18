@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { LifeBuoy } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
@@ -22,10 +23,16 @@ function formatDate(value: string): string {
 }
 
 function TicketCard({ ticket }: { ticket: SupportTicketRow }) {
+  const router = useRouter();
   const status = (ticket.status ?? 'open').toLowerCase();
   const tone = STATUS_TONE[status] ?? STATUS_TONE.open;
   return (
-    <View style={styles.card}>
+    <Pressable
+      style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ticket ${ticket.subject}`}
+      onPress={() => router.push(`/profile/ticket/${ticket.id}` as never)}
+    >
       <View style={styles.cardHead}>
         <Text style={styles.number} numberOfLines={1}>
           {ticket.ticket_number ? `#${ticket.ticket_number}` : `Ticket #${ticket.id}`}
@@ -42,11 +49,13 @@ function TicketCard({ ticket }: { ticket: SupportTicketRow }) {
         {ticket.reference_type ? `${ticket.reference_type} #${ticket.reference_id ?? ''} · ` : ''}
         {formatDate(ticket.created_at)}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
 /** The signed-in customer's support tickets, newest first, paginated. */
+export { STATUS_TONE, formatDate };
+
 export default function MyTicketsScreen() {
   const query = useInfiniteQuery({
     queryKey: ['my-support-tickets'],

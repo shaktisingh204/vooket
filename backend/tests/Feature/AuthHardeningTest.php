@@ -353,6 +353,7 @@ class AuthHardeningTest extends TestCase
     {
         return OtpCode::create([
             'phone' => $phone,
+            'destination' => '+91'.$phone,
             'otp' => bcrypt(self::OTP),
             'purpose' => $purpose,
             'token' => $token,

@@ -3,11 +3,9 @@
 namespace App\Support\Realtime;
 
 use App\Models\DeliveryPartner;
-use App\Models\DispatchLog;
 use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Ride;
-use App\Models\RideRequest;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Support\Facades\DB;
@@ -56,17 +54,11 @@ class ChannelAccess
             return false;
         }
 
-        if ((int) $order->delivery_partner_id === (int) $partnerId) {
-            return true;
-        }
-
-        // A partner holding a live offer for the order may watch it while deciding.
-        return DispatchLog::query()
-            ->where('order_id', $order->id)
-            ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
-            ->where('candidate_id', $partnerId)
-            ->where('status', DispatchLog::STATUS_PENDING)
-            ->exists();
+        // Only the currently assigned partner (same rule as
+        // OrderTrackingService::canTrack). Partners holding an offer get the
+        // offer on partner.{id}; this channel carries the customer's address
+        // and the assigned courier's phone and live location.
+        return (int) $order->delivery_partner_id === (int) $partnerId;
     }
 
     public static function ride(User $user, int|string $rideId): bool
@@ -87,15 +79,9 @@ class ChannelAccess
             return false;
         }
 
-        if ((int) $ride->driver_id === (int) $driverId) {
-            return true;
-        }
-
-        return RideRequest::query()
-            ->where('ride_id', $ride->id)
-            ->where('driver_id', $driverId)
-            ->where('status', RideRequest::STATUS_PENDING)
-            ->exists();
+        // Only the assigned driver (same rule as RideTrackingService::canTrack);
+        // drivers with a pending request get it on driver.{id}.
+        return (int) $ride->driver_id === (int) $driverId;
     }
 
     public static function vendor(User $user, int|string $vendorId): bool

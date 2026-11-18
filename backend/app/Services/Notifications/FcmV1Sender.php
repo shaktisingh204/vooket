@@ -86,6 +86,8 @@ class FcmV1Sender
         }
 
         $url = sprintf((string) config('notifications.fcm.endpoint'), $account['project_id']);
+        [$data, $channel, $sound] = PushChannels::extract($data);
+        $androidSound = $sound === PushChannels::DEFAULT_SOUND ? $sound : pathinfo($sound, PATHINFO_FILENAME);
         $stringData = $this->stringify($data);
         $sent = 0;
         $invalid = [];
@@ -96,11 +98,11 @@ class FcmV1Sender
                 'notification' => ['title' => $title, 'body' => $body],
                 'android' => [
                     'priority' => 'HIGH',
-                    'notification' => ['sound' => 'default', 'channel_id' => 'default'],
+                    'notification' => ['sound' => $androidSound, 'channel_id' => $channel],
                 ],
                 'apns' => [
                     'headers' => ['apns-priority' => '10'],
-                    'payload' => ['aps' => ['sound' => 'default']],
+                    'payload' => ['aps' => ['sound' => $sound]],
                 ],
                 'webpush' => ['notification' => ['title' => $title, 'body' => $body]],
             ];

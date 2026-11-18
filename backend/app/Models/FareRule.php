@@ -31,7 +31,7 @@ class FareRule extends Model
     ];
 
     /** @var array<int, string> */
-    protected $appends = ['driver_commission_percent', 'waiting_fee_per_minute'];
+    protected $appends = ['driver_commission_percent', 'commission_override_applies', 'waiting_fee_per_minute'];
 
     protected function casts(): array
     {
@@ -59,11 +59,26 @@ class FareRule extends Model
 
     /**
      * Platform commission is the inverse of the driver earnings share.
-     * Kept as a derived, read-only value on the same schema column.
+     * Kept as a derived, read-only value on the same schema column. Null when
+     * no share was set: the global ride commission setting applies.
      */
-    public function getDriverCommissionPercentAttribute(): float
+    public function getDriverCommissionPercentAttribute(): ?float
     {
+        if ($this->driver_earn_percentage === null) {
+            return null;
+        }
+
         return round(100 - (float) $this->driver_earn_percentage, 2);
+    }
+
+    /**
+     * Whether this rule's commission is actually used at completion: only a
+     * zone rule with an explicit driver share overrides the global setting.
+     * Global rules always use app_settings ride_commission.
+     */
+    public function getCommissionOverrideAppliesAttribute(): bool
+    {
+        return filled($this->zone_id) && $this->driver_earn_percentage !== null;
     }
 
     /**

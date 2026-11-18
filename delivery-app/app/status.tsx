@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
@@ -26,7 +26,20 @@ export default function ApplicationStatus() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const status = (profile?.status ?? 'pending').toLowerCase();
+  // No profile means it could not be loaded (offline boot), not "pending".
+  const status = profile ? (profile.status ?? 'pending').toLowerCase() : 'unknown';
+
+  // When the profile loads later (background retry) for an approved partner
+  // who landed here only because it was missing, continue to Home.
+  const wasUnknown = useRef(!profile);
+  useEffect(() => {
+    if (!profile) {
+      wasUnknown.current = true;
+      return;
+    }
+    if (wasUnknown.current && isApproved(profile)) router.replace('/home');
+    wasUnknown.current = false;
+  }, [profile]);
   const docs = (profile as DeliveryPartner | null)?.documents ?? [];
 
   const pickImage = async (type: string, camera: boolean) => {
@@ -84,7 +97,8 @@ export default function ApplicationStatus() {
   const reapply = async () => {
     setBusy('reapply');
     try {
-      await authApi.reapply({});
+      // Dual-role accounts: resubmit the profile for the role in use, not whichever the server finds first.
+      await authApi.reapply(role ? { role } : {});
       await refreshProfile();
     } catch (err) {
       setError(errorMessage(err, 'Could not resubmit'));
@@ -101,6 +115,7 @@ export default function ApplicationStatus() {
           <Label>Status</Label>
           <Badge text={titleCase(status)} tone={status === 'rejected' ? 'danger' : isApproved(profile) ? 'ok' : 'warn'} />
         </Row>
+        {status === 'unknown' ? <Muted>Could not load your application status. Check your connection and tap Check status.</Muted> : null}
         {status === 'pending' ? <Muted>We are reviewing your profile. Upload your documents to speed this up.</Muted> : null}
         {profile?.rejection_reason ? <KV k="Reason" v={profile.rejection_reason} /> : null}
         {status === 'rejected' ? <Button title="Resubmit application" loading={busy === 'reapply'} onPress={reapply} /> : null}

@@ -4,6 +4,7 @@ namespace App\Services\Maps;
 
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\IntegrationManager;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Single source of truth for server-side distance and ETA.
@@ -84,6 +85,16 @@ class RouteEstimator
         $durationMin = $this->minutesForKm($roadKm);
 
         if (config('routing.use_provider', true) && $this->resolver->provider('maps') === 'google') {
+            // Routed results are cached briefly by ~11m-rounded coordinates, so
+            // a fare estimate across vehicle types (and the booking that
+            // follows it) costs one Distance Matrix call, not one per call.
+            $cacheKey = sprintf('route-estimate:%.4f,%.4f:%.4f,%.4f', $lat1, $lng1, $lat2, $lng2);
+            $cached = Cache::get($cacheKey);
+
+            if (is_array($cached) && ($cached['source'] ?? null) === self::SOURCE_ROUTED) {
+                return $cached;
+            }
+
             try {
                 $routed = $this->integrationManager->maps()->calculateDistanceAndTime(
                     ['latitude' => $lat1, 'longitude' => $lng1],
@@ -95,11 +106,17 @@ class RouteEstimator
                 if ($routedKm > 0) {
                     $routedMin = (int) ($routed['duration_min'] ?? $routed['duration_mins'] ?? 0);
 
-                    return [
+                    $result = [
                         'source' => self::SOURCE_ROUTED,
                         'distance_km' => round($routedKm, 2),
                         'duration_min' => $routedMin > 0 ? $routedMin : $this->minutesForKm($routedKm),
                     ];
+
+                    // Only routed results are cached: a transient provider
+                    // failure must not pin the haversine fallback.
+                    Cache::put($cacheKey, $result, max(1, (int) config('routing.cache_ttl_seconds', 180)));
+
+                    return $result;
                 }
             } catch (\Throwable $e) {
                 report($e);

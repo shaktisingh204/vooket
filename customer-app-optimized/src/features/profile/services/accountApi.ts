@@ -85,6 +85,27 @@ export function getMyTickets(page = 1): Promise<Paginated<SupportTicketRow>> {
   return apiClient.get(`/support-tickets?page=${page}`);
 }
 
+export interface SupportTicketMessage {
+  id: number;
+  message: string;
+  is_from_customer: boolean;
+  created_at: string;
+}
+
+export interface SupportTicketDetail extends SupportTicketRow {
+  messages?: SupportTicketMessage[];
+}
+
+/** GET /support-tickets/{id} — one ticket with its customer-visible thread. */
+export function getMyTicket(id: number): Promise<SupportTicketDetail> {
+  return apiClient.get(`/support-tickets/${id}`);
+}
+
+/** POST /support-tickets/{id}/messages {message} — customer reply. */
+export function replyToTicket(id: number, message: string): Promise<SupportTicketMessage> {
+  return apiClient.post(`/support-tickets/${id}/messages`, { message });
+}
+
 /** Avatar paths are stored relative to the public disk (`avatars/x.jpg`). */
 export function avatarSource(avatar: string | null | undefined): string | null {
   if (!avatar) return null;

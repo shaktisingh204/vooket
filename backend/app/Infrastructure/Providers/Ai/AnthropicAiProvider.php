@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Infrastructure\Interfaces\AiProviderInterface;
 use App\Infrastructure\Interfaces\TestableProvider;
 use App\Infrastructure\Providers\AbstractIntegrationProvider;
+use GuzzleHttp\Client as GuzzleClient;
 
 /**
  * Claude (Anthropic) LLM provider via the official anthropic-ai/sdk.
@@ -24,7 +25,19 @@ class AnthropicAiProvider extends AbstractIntegrationProvider implements AiProvi
 
     protected function client(): Client
     {
-        return $this->client ??= new Client(apiKey: (string) $this->cred('api_key'));
+        // The SDK's per-request `timeout` option is advisory only (nothing in
+        // the SDK reads it); the PSR-18 transport enforces it. Without this the
+        // discovered Guzzle client waits forever and pins a PHP worker.
+        return $this->client ??= new Client(
+            apiKey: (string) $this->cred('api_key'),
+            requestOptions: [
+                'transporter' => new GuzzleClient([
+                    'timeout' => (float) config('services.ai.anthropic_timeout', 30),
+                    'connect_timeout' => 5,
+                ]),
+                'maxRetries' => 1,
+            ],
+        );
     }
 
     /**
@@ -40,7 +53,6 @@ class AnthropicAiProvider extends AbstractIntegrationProvider implements AiProvi
             outputConfig: ['effort' => $options['effort'] ?? 'low'],
             fallbacks: 'default',
             betas: ['server-side-fallback-2026-07-01'],
-            requestOptions: ['timeout' => 60],
         );
 
         if ($message->stopReason === 'refusal') {

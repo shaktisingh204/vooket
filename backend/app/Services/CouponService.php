@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\City;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
@@ -50,6 +51,14 @@ class CouponService
     /**
      * Validate a coupon against the current database/user state.
      *
+     * Zone and city targeting is checked whenever the context carries a
+     * location (`zone_id` and/or `city` keys). A null value means the location
+     * is unknown, which fails closed for a targeted coupon. Previews that do
+     * not yet know the delivery location omit the keys; redemption always
+     * supplies them (see resolveForRedemption).
+     *
+     * @param  array{service?: string|null, vendor_id?: int|null, payment_method?: string|null, category_ids?: array<int, int>, product_ids?: array<int, int>, zone_id?: int|null, city?: string|null}  $context
+     *
      * @throws RuntimeException with a customer-safe message on any failure
      */
     public function validateForUser(Coupon $coupon, User $user, Money $subtotal, array $context = []): void
@@ -90,6 +99,7 @@ class CouponService
 
         $this->validateCsvRestriction($coupon->category_ids, $context['category_ids'] ?? [], 'This coupon is not valid for items in your cart');
         $this->validateCsvRestriction($coupon->product_ids, $context['product_ids'] ?? [], 'This coupon is not valid for items in your cart');
+        $this->validateLocation($coupon, $context);
 
         $this->validatePaymentMethod($coupon, $context['payment_method'] ?? null);
         $this->validateUserEligibility($coupon, $user);
@@ -115,6 +125,10 @@ class CouponService
         if (! $coupon) {
             throw new RuntimeException('Invalid coupon code');
         }
+
+        // Redemption always checks location targeting: a caller that does not
+        // know the delivery zone or city gets the fail-closed behaviour.
+        $context += ['zone_id' => null, 'city' => null];
 
         $this->validateForUser($coupon, $user, $subtotal, $context);
 
@@ -182,6 +196,45 @@ class CouponService
         if (! array_intersect($allowed, $present)) {
             throw new RuntimeException($message);
         }
+    }
+
+    /**
+     * Enforce the coupon's zone_ids / city_ids targeting.
+     *
+     * city_ids reference the cities table while addresses and zones store the
+     * city as free text, so cities are matched case-insensitively by name.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function validateLocation(Coupon $coupon, array $context): void
+    {
+        if ($coupon->zone_ids && array_key_exists('zone_id', $context)) {
+            $zoneId = $context['zone_id'];
+
+            if ($zoneId === null || ! in_array((int) $zoneId, $this->csvIds($coupon->zone_ids), true)) {
+                throw new RuntimeException('This coupon is not valid in your area');
+            }
+        }
+
+        if ($coupon->city_ids && array_key_exists('city', $context)) {
+            $city = strtolower(trim((string) ($context['city'] ?? '')));
+            $allowedCities = City::whereIn('id', $this->csvIds($coupon->city_ids))
+                ->pluck('name')
+                ->map(fn ($name) => strtolower(trim((string) $name)))
+                ->all();
+
+            if ($city === '' || ! in_array($city, $allowedCities, true)) {
+                throw new RuntimeException('This coupon is not valid in your city');
+            }
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function csvIds(string $csv): array
+    {
+        return array_values(array_map('intval', array_filter(explode(',', $csv), fn ($id) => trim($id) !== '')));
     }
 
     private function validatePaymentMethod(Coupon $coupon, ?string $paymentMethod): void

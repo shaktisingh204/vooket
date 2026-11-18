@@ -158,7 +158,12 @@ function DriverActiveJob() {
         setActiveRide(updated);
       }
     },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Update failed', 'error'),
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Update failed', 'error');
+      // The server may have changed the ride (e.g. a short wallet switched it
+      // to cash collection), so resync it.
+      void qc.invalidateQueries({ queryKey: ['driver', 'active-trip'] });
+    },
   });
 
   const otpMutation = useMutation({
