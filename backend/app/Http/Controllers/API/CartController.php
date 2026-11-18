@@ -169,11 +169,11 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Item added to cart');
         } catch (\InvalidArgumentException $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -205,9 +205,9 @@ class CartController extends BaseController
 
             return $this->success($item->cart->fresh(['items.product']), 'Cart updated');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -243,9 +243,9 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(['items.product']), 'Item removed');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -293,9 +293,9 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Delivery address updated');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -333,7 +333,7 @@ class CartController extends BaseController
                     'product_ids' => $cart->items->pluck('product_id')->all(),
                 ]);
             } catch (\Exception $e) {
-                return $this->error($e->getMessage(), null, 400);
+                return $this->error($this->safeMessage($e), null, 400);
             }
 
             $discount = $this->couponService->calculateDiscount($coupon, $subtotal);
@@ -346,9 +346,9 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Coupon applied');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -369,9 +369,9 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(), 'Coupon removed');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -385,9 +385,9 @@ class CartController extends BaseController
 
             return $this->success(null, 'Cart cleared');
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

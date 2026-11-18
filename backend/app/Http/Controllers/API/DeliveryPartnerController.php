@@ -23,6 +23,7 @@ use App\Services\Dispatch\OrderDispatchService;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\WebhookNotifier;
+use App\Services\KycDocumentService;
 use App\Services\PaymentService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
@@ -42,7 +43,7 @@ class DeliveryPartnerController extends BaseController
             return $this->error('Delivery partner profile not found', null, 404);
         }
 
-        return $this->success($partner);
+        return $this->success($partner->revealSensitive());
     }
 
     public function updateProfile(Request $request)
@@ -70,19 +71,17 @@ class DeliveryPartnerController extends BaseController
 
             $partner->update($validator->validated());
 
-            return $this->success($partner->fresh(), 'Profile updated');
+            return $this->success($partner->fresh()->revealSensitive(), 'Profile updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
     public function uploadDocuments(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'documents' => 'required|array|min:1',
-            'documents.*.type' => 'required|string|in:license,insurance,rc,profile_photo,aadhar',
-            'documents.*.file' => 'required|file|max:5120',
-        ]);
+        $kycDocuments = app(KycDocumentService::class);
+        $validator = Validator::make($request->all(), $kycDocuments->uploadRules(['license', 'insurance', 'rc', 'profile_photo', 'aadhar']));
+        $kycDocuments->rejectNonImagePublicDocuments($validator);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -98,10 +97,11 @@ class DeliveryPartnerController extends BaseController
             $currentDocs = $partner->documents ?? [];
 
             foreach ($request->documents as $doc) {
-                $path = $doc['file']->store('delivery-partner-documents', 'public');
+                $stored = $kycDocuments->store($doc['file'], $doc['type'], 'delivery-partner-documents');
                 $currentDocs[] = [
                     'type' => $doc['type'],
-                    'file_path' => $path,
+                    'disk' => $stored['disk'],
+                    'file_path' => $stored['path'],
                     'filename' => $doc['file']->getClientOriginalName(),
                     'status' => 'pending',
                 ];
@@ -111,7 +111,7 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success($partner->fresh()->documents, 'Documents uploaded', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -137,9 +137,9 @@ class DeliveryPartnerController extends BaseController
 
             $partner->update($validator->validated());
 
-            return $this->success($partner->fresh(), 'Bank details updated');
+            return $this->success($partner->fresh()->revealSensitive(), 'Bank details updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -170,7 +170,7 @@ class DeliveryPartnerController extends BaseController
                 'is_online' => $partner->fresh()->is_online,
             ], 'Availability updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -204,7 +204,7 @@ class DeliveryPartnerController extends BaseController
                     'accuracy',
                 ]));
             } catch (\InvalidArgumentException $e) {
-                return $this->error($e->getMessage(), null, 422);
+                return $this->error($this->safeMessage($e), null, 422);
             }
 
             if ($partner->is_online) {
@@ -218,7 +218,7 @@ class DeliveryPartnerController extends BaseController
                 'last_location_at' => $partner->last_location_at?->toISOString(),
             ], 'Location updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -595,7 +595,7 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success($acceptance, 'Order accepted');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -630,7 +630,7 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success(null, 'Order rejected');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -684,13 +684,13 @@ class DeliveryPartnerController extends BaseController
                 'Status updated'
             );
         } catch (InvalidOrderTransitionException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (OtpCooldownException $e) {
-            return $this->error($e->getMessage(), null, 429);
+            return $this->error($this->safeMessage($e), null, 429);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -729,9 +729,9 @@ class DeliveryPartnerController extends BaseController
                 'payment' => $payment,
             ], 'Cash collected — settle the amount in your wallet');
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -761,9 +761,9 @@ class DeliveryPartnerController extends BaseController
                 'settled' => $result['settled'],
             ], $result['settled'] ? 'Cash settlement complete' : 'Wallet balance is short of the settlement amount');
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -795,7 +795,7 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -843,7 +843,7 @@ class DeliveryPartnerController extends BaseController
                 ],
             ], 'Wallet credited');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -885,11 +885,11 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success($result, 'Delivery OTP sent to the customer');
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (OtpCooldownException $e) {
-            return $this->error($e->getMessage(), null, 429);
+            return $this->error($this->safeMessage($e), null, 429);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -926,9 +926,9 @@ class DeliveryPartnerController extends BaseController
                 'Customer delivery OTP verified'
             );
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -972,7 +972,7 @@ class DeliveryPartnerController extends BaseController
 
             return $this->success(['proof_path' => $path], 'Proof uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -1187,7 +1187,7 @@ class DeliveryPartnerController extends BaseController
             // amount input rather than showing a bare toast.
             return $this->error($e->getMessage(), ['amount' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 }

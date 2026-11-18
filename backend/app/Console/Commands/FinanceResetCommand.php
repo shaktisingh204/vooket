@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
 class FinanceResetCommand extends Command
 {
     protected $signature = 'finance:reset
-        {--force : Skip the confirmation prompt}';
+        {--force : Skip the confirmation prompt (non-production only)}
+        {--allow-production : Required, together with typing the database name, to run against a production environment}';
 
     protected $description = 'Delete all order/ride/finance data and zero all wallet balances so the system can be tested from a clean slate';
 
@@ -71,7 +72,11 @@ class FinanceResetCommand extends Command
 
     public function handle(): int
     {
-        if (! $this->option('force') && ! $this->confirm('This permanently deletes all order/ride/finance data and zeroes every wallet. Continue?', false)) {
+        if (app()->isProduction()) {
+            if (! $this->confirmProductionReset()) {
+                return self::FAILURE;
+            }
+        } elseif (! $this->option('force') && ! $this->confirm('This permanently deletes all order/ride/finance data and zeroes every wallet. Continue?', false)) {
             $this->warn('Aborted.');
 
             return self::FAILURE;
@@ -100,6 +105,37 @@ class FinanceResetCommand extends Command
         $this->info('Finance reset complete. All wallets are 0 and order/ride/finance tables are empty.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * In production --force alone is never enough: the operator must pass
+     * --allow-production AND interactively type the database name. Running
+     * non-interactively (cron, CI, `--no-interaction`) always refuses.
+     */
+    private function confirmProductionReset(): bool
+    {
+        if (! $this->option('allow-production')) {
+            $this->error('Refusing to run finance:reset in production. Pass --allow-production and confirm interactively if this is truly intended.');
+
+            return false;
+        }
+
+        if (! $this->input->isInteractive()) {
+            $this->error('Refusing to run finance:reset in production without an interactive confirmation.');
+
+            return false;
+        }
+
+        $database = (string) DB::connection()->getDatabaseName();
+        $answer = (string) $this->ask("PRODUCTION: this permanently deletes all order/ride/finance data and zeroes every wallet. Type the database name [{$database}] to continue");
+
+        if ($database === '' || ! hash_equals($database, trim($answer))) {
+            $this->warn('Confirmation did not match. Aborted.');
+
+            return false;
+        }
+
+        return true;
     }
 
     private function resetCounters(): void

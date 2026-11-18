@@ -204,7 +204,7 @@ export interface Ride {
   cash_collected_via?: string | null;
   cash_settled?: boolean;
   cash_settled_at?: string | null;
-  otp?: string | null;
+  // The trip OTP is never sent to drivers: the customer reads it out and the driver submits it.
   otp_verified?: boolean;
   otp_verified_at?: string | null;
   payment?: DeliveryPaymentState;

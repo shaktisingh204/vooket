@@ -40,12 +40,14 @@ class FirebasePushProvider extends AbstractIntegrationProvider implements Notifi
                 'url' => 'https://fcm.googleapis.com/fcm/send',
                 'method' => 'POST',
                 'headers' => [
-                    'Authorization' => 'key='.$this->cred('api_key'),
                     'Content-Type' => 'application/json',
                 ],
                 'json' => $payload,
             ]
         );
+        $job->withCredentialsFrom('push', [
+            'headers.Authorization' => ['credential' => 'api_key', 'prefix' => 'key='],
+        ]);
 
         Bus::dispatch($job);
 

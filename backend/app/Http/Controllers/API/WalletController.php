@@ -83,7 +83,7 @@ class WalletController extends BaseController
                 'mock' => $isMock,
             ], 'Payment intent created', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -120,7 +120,7 @@ class WalletController extends BaseController
                 'payment_number' => $result['payment']->payment_number,
             ], 'Top-up verified');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 }

@@ -75,7 +75,7 @@ class RefundController extends BaseController
 
             return $this->success($refund, 'Refund requested', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -88,8 +88,9 @@ class RefundController extends BaseController
     public function refundCancelledOrder(Request $request, int $orderId)
     {
         $validator = Validator::make($request->all(), [
+            'amount' => 'sometimes|nullable|numeric|gt:0',
             'reason' => 'sometimes|string|max:100',
-            'notes' => 'sometimes|string|max:1000',
+            'notes' => 'sometimes|nullable|string|max:1000',
             'destination' => 'sometimes|in:wallet,bank,original_payment',
         ]);
 
@@ -115,7 +116,7 @@ class RefundController extends BaseController
 
             return $this->success($refund, 'Order refunded, revenue reversed', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -157,7 +158,7 @@ class RefundController extends BaseController
                 'refund_amount' => $result['refund_amount'],
             ], 'Grocery items adjusted and refunded', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -168,7 +169,7 @@ class RefundController extends BaseController
 
             return $this->success($refund, 'Refund approved');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -179,7 +180,7 @@ class RefundController extends BaseController
 
             return $this->success($refund, 'Refund processed');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -198,7 +199,7 @@ class RefundController extends BaseController
 
             return $this->success($refund, 'Refund rejected');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 }

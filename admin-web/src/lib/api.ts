@@ -76,6 +76,37 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return payload.data as T;
 }
 
+/** Authenticated binary download (e.g. private KYC documents) returned as a Blob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = getToken();
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      Accept: 'application/pdf,image/*,application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    let message = response.status === 404 ? 'Document not found.' : 'Could not open the document.';
+    try {
+      const payload = (await response.json()) as ApiResponse<unknown>;
+      if (payload?.message) message = payload.message;
+    } catch {
+      // Non-JSON error body; keep the default message.
+    }
+
+    if (response.status === 401) {
+      setToken(null);
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
+
+    throw new ApiError(message, response.status);
+  }
+
+  return response.blob();
+}
+
 export async function upload<T>(path: string, formData: FormData): Promise<T> {
   const token = getToken();
 

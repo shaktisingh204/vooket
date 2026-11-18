@@ -17,6 +17,7 @@ use App\Models\Vendor;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookSubscription;
 use App\Services\Integration\WebhookNotifier;
+use App\Services\Integration\WebhookUrlGuard;
 use App\Services\RideService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,33 @@ use Tests\TestCase;
 class WebhookDispatchTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Resolve every webhook host to a public address so delivery-time
+        // SSRF checks pass without real DNS lookups.
+        $this->app->instance(WebhookUrlGuard::class, new WebhookUrlGuard(fn (string $host): array => ['93.184.216.34']));
+    }
+
+    private function makeAdmin(string $phone): User
+    {
+        $admin = User::create(['name' => 'Admin', 'phone' => $phone, 'user_type' => 'super_admin', 'is_active' => true]);
+        $role = Role::firstOrCreate(['slug' => 'super_admin'], ['name' => 'SUPER_ADMIN', 'slug' => 'super_admin']);
+        $admin->roles()->sync([$role->id]);
+
+        return $admin;
+    }
+
+    /**
+     * Subscriptions are platform-level and only admin-owned rows receive
+     * events, so positive-path tests register them under this admin.
+     */
+    private function platformAdminId(): int
+    {
+        return (User::where('phone', '9111111111')->first() ?? $this->makeAdmin('9111111111'))->id;
+    }
 
     private function makeOrder(User $customer, User $merchant, string $number): Order
     {
@@ -60,7 +88,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '4444444444', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['order.created'],
             'status' => true,
@@ -85,7 +113,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '2222222222', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['order.cancelled'],
             'status' => true,
@@ -122,7 +150,7 @@ class WebhookDispatchTest extends TestCase
         ]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['order.delivered'],
             'status' => true,
@@ -159,7 +187,7 @@ class WebhookDispatchTest extends TestCase
         $this->assertContains('order.arrived', $catalog);
         $this->assertContains('order.delivered', $catalog);
 
-        $merchant = User::create(['name' => 'Merchant', 'phone' => '9000000002', 'user_type' => 'vendor', 'is_active' => true]);
+        $merchant = $this->makeAdmin('9000000002');
 
         Sanctum::actingAs($merchant, ['*']);
 
@@ -183,7 +211,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '9999999998', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['order.created'],
             'status' => false,
@@ -204,7 +232,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500001', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['payment.captured', 'order.updated'],
             'status' => true,
@@ -243,7 +271,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500002', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['payment.captured', 'payment.failed'],
             'status' => true,
@@ -276,9 +304,9 @@ class WebhookDispatchTest extends TestCase
 
     public function test_health_endpoint_lists_catalog_events(): void
     {
-        $customer = User::create(['name' => 'Customer', 'phone' => '1234500003', 'user_type' => 'customer', 'is_active' => true]);
+        $admin = $this->makeAdmin('1234500003');
 
-        Sanctum::actingAs($customer, ['*']);
+        Sanctum::actingAs($admin, ['*']);
 
         $this->getJson('/api/v1/webhooks/health')
             ->assertOk()
@@ -293,7 +321,7 @@ class WebhookDispatchTest extends TestCase
         $customer = User::create(['name' => 'Customer', 'phone' => '1234500004', 'user_type' => 'customer', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $customer->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['wallet.credited', 'wallet.debited'],
             'status' => true,
@@ -343,7 +371,7 @@ class WebhookDispatchTest extends TestCase
         ]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['delivery.assigned'],
             'status' => true,
@@ -367,7 +395,7 @@ class WebhookDispatchTest extends TestCase
         $customer = User::create(['name' => 'Customer', 'phone' => '1234500006', 'user_type' => 'customer', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $customer->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['ride.requested'],
             'status' => true,
@@ -420,7 +448,7 @@ class WebhookDispatchTest extends TestCase
         ]);
 
         WebhookSubscription::create([
-            'user_id' => $customer->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['ride.completed'],
             'status' => true,
@@ -469,7 +497,7 @@ class WebhookDispatchTest extends TestCase
         $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500011', 'user_type' => 'vendor', 'is_active' => true]);
 
         WebhookSubscription::create([
-            'user_id' => $merchant->id,
+            'user_id' => $this->platformAdminId(),
             'target_url' => 'https://merchant.example.com/hook',
             'events' => ['order.created'],
             'status' => true,
@@ -490,105 +518,151 @@ class WebhookDispatchTest extends TestCase
         $this->assertSame('delivered', WebhookDelivery::where('event', 'order.created')->first()->status);
     }
 
-    public function test_order_events_are_scoped_to_owning_vendor_only(): void
+    public function test_admin_owned_subscription_receives_events_for_every_owner(): void
+    {
+        Http::fake();
+
+        $customer = User::create(['name' => 'Customer', 'phone' => '1234500012', 'user_type' => 'customer', 'is_active' => true]);
+        $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500012', 'user_type' => 'vendor', 'is_active' => true]);
+        $admin = $this->makeAdmin('9876500013');
+
+        WebhookSubscription::create([
+            'user_id' => $admin->id,
+            'target_url' => 'https://platform.example.com/hook',
+            'events' => ['order.created'],
+            'status' => true,
+        ]);
+
+        $order = $this->makeOrder($customer, $merchant, 'ORD_PLATFORM_1');
+
+        app(WebhookNotifier::class)->orderCreated($order);
+
+        $this->assertDatabaseHas('webhook_deliveries', [
+            'url' => 'https://platform.example.com/hook',
+            'event' => 'order.created',
+            'status' => 'delivered',
+        ]);
+    }
+
+    public function test_legacy_non_admin_subscriptions_receive_no_events(): void
     {
         Http::fake();
 
         $customer = User::create(['name' => 'Customer', 'phone' => '1234500008', 'user_type' => 'customer', 'is_active' => true]);
-        $merchantA = User::create(['name' => 'Merchant A', 'phone' => '9876500008', 'user_type' => 'vendor', 'is_active' => true]);
-        $merchantB = User::create(['name' => 'Merchant B', 'phone' => '9876500009', 'user_type' => 'vendor', 'is_active' => true]);
+        $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500008', 'user_type' => 'vendor', 'is_active' => true]);
 
-        $vendorA = Vendor::create([
-            'user_id' => $merchantA->id,
-            'business_name' => 'Shop A',
-            'vendor_type' => 'restaurant',
-            'owner_name' => $merchantA->name,
-            'phone' => $merchantA->phone,
-            'status' => 'approved',
-        ]);
-        $vendorB = Vendor::create([
-            'user_id' => $merchantB->id,
-            'business_name' => 'Shop B',
-            'vendor_type' => 'restaurant',
-            'owner_name' => $merchantB->name,
-            'phone' => $merchantB->phone,
-            'status' => 'approved',
-        ]);
-
+        // Rows registered by a vendor and a customer before subscription
+        // management was restricted to super admins.
         WebhookSubscription::create([
-            'user_id' => $merchantA->id,
-            'target_url' => 'https://a.example.com/hook',
+            'user_id' => $merchant->id,
+            'target_url' => 'https://vendor.example.com/hook',
             'events' => ['order.created'],
             'status' => true,
         ]);
-        WebhookSubscription::create([
-            'user_id' => $merchantB->id,
-            'target_url' => 'https://b.example.com/hook',
-            'events' => ['order.created'],
-            'status' => true,
-        ]);
-
-        $order = Order::create([
-            'order_number' => 'ORD_SCOPE_1',
-            'user_id' => $customer->id,
-            'vendor_id' => $vendorA->id,
-            'order_type' => 'food',
-            'status' => 'PENDING',
-            'payment_status' => 'pending',
-            'payment_method' => 'cash_on_delivery',
-            'total_amount' => 100.0,
-        ]);
-
-        app(WebhookNotifier::class)->orderCreated($order);
-
-        $this->assertDatabaseHas('webhook_deliveries', ['url' => 'https://a.example.com/hook', 'event' => 'order.created']);
-        $this->assertDatabaseMissing('webhook_deliveries', ['url' => 'https://b.example.com/hook', 'event' => 'order.created']);
-    }
-
-    public function test_ride_events_are_scoped_to_ride_owners_only(): void
-    {
-        Http::fake();
-
-        $customer = User::create(['name' => 'Customer', 'phone' => '1234500009', 'user_type' => 'customer', 'is_active' => true]);
-        $other = User::create(['name' => 'Bystander', 'phone' => '1234500010', 'user_type' => 'customer', 'is_active' => true]);
-
-        $vehicleType = VehicleType::create(['name' => 'Bike', 'code' => 'BIKE_3', 'capacity' => 1]);
-
         WebhookSubscription::create([
             'user_id' => $customer->id,
             'target_url' => 'https://customer.example.com/hook',
-            'events' => ['ride.requested'],
+            'events' => ['*'],
             'status' => true,
+        ]);
+
+        $order = $this->makeOrder($customer, $merchant, 'ORD_LEGACY_1');
+
+        app(WebhookNotifier::class)->orderCreated($order);
+        app(WebhookNotifier::class)->notify('order.updated', ['id' => $order->id], ['owners' => []]);
+
+        $this->assertSame(0, WebhookDelivery::count());
+        Http::assertNothingSent();
+    }
+
+    public function test_demoted_admin_subscription_stops_receiving_events(): void
+    {
+        Http::fake();
+
+        $customer = User::create(['name' => 'Customer', 'phone' => '1234500014', 'user_type' => 'customer', 'is_active' => true]);
+        $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500014', 'user_type' => 'vendor', 'is_active' => true]);
+        $admin = $this->makeAdmin('9876500015');
+
+        WebhookSubscription::create([
+            'user_id' => $admin->id,
+            'target_url' => 'https://platform.example.com/hook',
+            'events' => ['order.created'],
+            'status' => true,
+        ]);
+
+        $admin->roles()->detach();
+
+        app(WebhookNotifier::class)->orderCreated($this->makeOrder($customer, $merchant, 'ORD_DEMOTED_1'));
+
+        $this->assertSame(0, WebhookDelivery::count());
+    }
+
+    public function test_legacy_row_sharing_admin_target_url_does_not_inherit_events(): void
+    {
+        $captured = [];
+        Http::fake(function ($request) use (&$captured) {
+            $captured[] = $request;
+
+            return Http::response('ok', 200);
+        });
+
+        $customer = User::create(['name' => 'Customer', 'phone' => '1234500016', 'user_type' => 'customer', 'is_active' => true]);
+        $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500016', 'user_type' => 'vendor', 'is_active' => true]);
+        $admin = $this->makeAdmin('9876500017');
+
+        $platform = WebhookSubscription::create([
+            'user_id' => $admin->id,
+            'target_url' => 'https://shared.example.com/hook',
+            'events' => ['order.created'],
+            'status' => true,
+            'secret' => 'platform-secret',
         ]);
         WebhookSubscription::create([
-            'user_id' => $other->id,
-            'target_url' => 'https://other.example.com/hook',
-            'events' => ['ride.requested'],
+            'user_id' => $merchant->id,
+            'target_url' => 'https://shared.example.com/hook',
+            'events' => ['*'],
+            'status' => true,
+            'secret' => 'legacy-secret',
+        ]);
+
+        app(WebhookNotifier::class)->orderCreated($this->makeOrder($customer, $merchant, 'ORD_SHARED_1'));
+
+        $deliveries = WebhookDelivery::where('event', 'order.created')->get();
+        $this->assertCount(1, $deliveries);
+        $this->assertSame($platform->id, $deliveries->first()->subscription_id);
+
+        $this->assertCount(1, $captured);
+        $this->assertSame(
+            hash_hmac('sha256', $captured[0]->body(), 'platform-secret'),
+            $captured[0]->header('X-SuperApp-Signature')[0] ?? null,
+        );
+    }
+
+    public function test_two_admin_subscriptions_on_one_url_each_get_one_delivery(): void
+    {
+        Http::fake();
+
+        $customer = User::create(['name' => 'Customer', 'phone' => '1234500018', 'user_type' => 'customer', 'is_active' => true]);
+        $merchant = User::create(['name' => 'Merchant', 'phone' => '9876500018', 'user_type' => 'vendor', 'is_active' => true]);
+
+        $first = WebhookSubscription::create([
+            'user_id' => $this->platformAdminId(),
+            'target_url' => 'https://shared.example.com/hook',
+            'events' => ['order.created'],
+            'status' => true,
+        ]);
+        $second = WebhookSubscription::create([
+            'user_id' => $this->platformAdminId(),
+            'target_url' => 'https://shared.example.com/hook',
+            'events' => ['*'],
             'status' => true,
         ]);
 
-        FareRule::create([
-            'vehicle_type_id' => $vehicleType->id,
-            'base_fare' => 30,
-            'per_km' => 12,
-            'per_minute' => 1,
-            'minimum_fare' => 30,
-            'booking_fee' => 5,
-            'platform_fee' => 2,
-            'tax_rate' => 5,
-            'is_active' => true,
-        ]);
+        app(WebhookNotifier::class)->orderCreated($this->makeOrder($customer, $merchant, 'ORD_SHARED_2'));
 
-        app(RideService::class)->createRide($customer, [
-            'vehicle_type_id' => $vehicleType->id,
-            'pickup_latitude' => 12.9716,
-            'pickup_longitude' => 77.5946,
-            'destination_latitude' => 12.9352,
-            'destination_longitude' => 77.6245,
-            'payment_method' => 'cash',
-        ]);
-
-        $this->assertDatabaseHas('webhook_deliveries', ['url' => 'https://customer.example.com/hook', 'event' => 'ride.requested']);
-        $this->assertDatabaseMissing('webhook_deliveries', ['url' => 'https://other.example.com/hook', 'event' => 'ride.requested']);
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id],
+            WebhookDelivery::where('event', 'order.created')->pluck('subscription_id')->all(),
+        );
     }
 }

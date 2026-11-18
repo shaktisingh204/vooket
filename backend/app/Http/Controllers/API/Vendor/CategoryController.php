@@ -337,7 +337,7 @@ class CategoryController extends BaseController
 
             return $this->success(['image' => $this->imageUrl($path)], 'Image uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

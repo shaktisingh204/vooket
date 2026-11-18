@@ -53,7 +53,7 @@ export function LoginPage() {
               <Input
                 type="email"
                 autoComplete="email"
-                placeholder="admin@superapp.com"
+                placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="pl-9"
@@ -86,10 +86,6 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-neutral-500">
-          Demo: <span className="font-semibold text-neutral-700">admin@superapp.com</span> /{' '}
-          <span className="font-semibold text-neutral-700">password</span>
-        </p>
       </div>
     </div>
   );

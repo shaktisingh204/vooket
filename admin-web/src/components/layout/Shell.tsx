@@ -150,7 +150,7 @@ function UserMenu() {
         </div>
         <div className="min-w-0 flex-1 text-left">
           <p className="truncate text-sm font-semibold text-neutral-800">{profile?.name ?? 'Admin'}</p>
-          <p className="truncate text-xs text-neutral-400">{profile?.email ?? 'admin@superapp.com'}</p>
+          <p className="truncate text-xs text-neutral-400">{profile?.email ?? ''}</p>
         </div>
         <ChevronDown className={cn('h-4 w-4 text-neutral-400 transition-transform', open && 'rotate-180')} />
       </button>

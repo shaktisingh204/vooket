@@ -56,7 +56,7 @@ Same contract as `customer-web`: the app obtains a Google **ID token** and posts
 
 - Google Cloud console (the project that owns the web client) still needs the native clients — public IDs only, no secrets, no backend change:
   - **Android**: an Android client for package `com.superbasket.customer` plus the signing-certificate SHA-1 (debug keystore: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`).
-  - **iOS**: an iOS client for bundle `com.superbasket.customer`, its public id in `.env` as `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and this entry in `app.json` → `expo.plugins` (registers the reversed-client-id URL scheme):
+  - **iOS**: an iOS client for bundle `com.superbasket.customer`, its public id in `.env` as `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, and this entry in `app.config.ts` → `plugins` (registers the reversed-client-id URL scheme):
 
     ```json
     ["@react-native-google-signin/google-signin", { "iosUrlScheme": "com.googleusercontent.apps.<iOS-CLIENT-ID>" }]

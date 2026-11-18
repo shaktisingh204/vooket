@@ -8,7 +8,8 @@ use App\Jobs\SyncOtpRequest;
 
 /**
  * MSG91 v5 OTP + SMS provider. Sends are queued through SyncOtpRequest which
- * applies per-phone rate limiting and auto-retries.
+ * applies per-phone rate limiting and auto-retries. The auth key is resolved
+ * when the job runs and is never serialised into the queue payload.
  */
 class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProviderInterface
 {
@@ -29,7 +30,6 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                     'Accept' => 'application/json',
                 ],
                 'json' => [
-                    'authkey' => $this->cred('auth_key'),
                     'mobile' => ltrim($phoneNumber, '+'),
                     'otp' => $otp,
                     'template_id' => $this->cred('otp_template_id'),
@@ -37,6 +37,7 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                 ],
             ]
         );
+        $job->withCredentialsFrom('otp', ['json.authkey' => 'auth_key']);
 
         dispatch($job);
 
@@ -56,7 +57,6 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                 'headers' => [
                     'Content-Type' => 'application/json',
                     'Accept' => 'application/json',
-                    'authkey' => (string) $this->cred('auth_key'),
                 ],
                 'json' => [
                     'flow_id' => $options['flow_id'] ?? null,
@@ -66,6 +66,7 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                 ],
             ]
         );
+        $job->withCredentialsFrom('otp', ['headers.authkey' => 'auth_key']);
 
         dispatch($job);
 

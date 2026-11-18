@@ -51,7 +51,7 @@ class PromotionController extends BaseController
 
             return $this->success($coupon, 'Coupon created', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -318,7 +318,7 @@ class PromotionController extends BaseController
 
             return $this->success(['image' => $this->imageUrl($path)], 'Image uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -337,7 +337,7 @@ class PromotionController extends BaseController
 
             return $this->success(['video' => $this->imageUrl($path)], 'Video uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

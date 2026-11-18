@@ -10,6 +10,7 @@ use App\Models\VehicleType;
 use App\Models\Zone;
 use App\Services\Maps\ZoneService;
 use App\Services\WalletService;
+use Database\Seeders\Concerns\GuardsDemoSeeding;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Hash;
  */
 class JaipurFleetSeeder extends Seeder
 {
+    use GuardsDemoSeeding;
+
     /**
      * Fleet blueprint per zone. Coordinates cycle through the zone's spread
      * points; every point sits safely inside the zone polygon.
@@ -70,6 +73,10 @@ class JaipurFleetSeeder extends Seeder
 
     public function run(): void
     {
+        if (! $this->demoSeedingAllowed()) {
+            return;
+        }
+
         $wallet = app(WalletService::class);
         $zoneService = app(ZoneService::class);
 

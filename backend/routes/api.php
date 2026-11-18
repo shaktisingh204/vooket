@@ -15,6 +15,7 @@ use App\Http\Controllers\API\Admin\RefundController;
 use App\Http\Controllers\API\Admin\RoleController;
 use App\Http\Controllers\API\Admin\SettingsController;
 use App\Http\Controllers\API\Admin\SmtpTestController;
+use App\Http\Controllers\API\Admin\SosIncidentController;
 use App\Http\Controllers\API\Admin\UserManagementController;
 use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\API\FoodController;
 use App\Http\Controllers\API\GeocodeController;
 use App\Http\Controllers\API\GroceryController;
 use App\Http\Controllers\API\ImpersonationExchangeController;
+use App\Http\Controllers\API\KycDocumentController;
 use App\Http\Controllers\API\LoyaltyController;
 use App\Http\Controllers\API\NotificationController;
 use App\Http\Controllers\API\OrderController;
@@ -144,8 +146,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/vendor/reapply', [VendorAuthController::class, 'reapply']);
         Route::delete('/account', [UserController::class, 'destroy']);
 
-        // Outbound webhook subscriptions / delivery history
-        Route::prefix('webhooks')->group(function () {
+        // Outbound webhook subscriptions / delivery history. Admin-only:
+        // registering a target makes the server issue outbound requests,
+        // so it must never be open to ordinary users (SSRF surface).
+        Route::prefix('webhooks')->middleware('role:super_admin')->group(function () {
             Route::get('/health', [WebhookSubscriptionController::class, 'health']);
             Route::get('/subscriptions', [WebhookSubscriptionController::class, 'index']);
             Route::post('/subscribe', [WebhookSubscriptionController::class, 'store']);
@@ -185,7 +189,6 @@ Route::prefix('v1')->group(function () {
             Route::post('/', [OrderController::class, 'store']);
             Route::get('/{id}', [OrderController::class, 'show']);
             Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
-            Route::post('/{id}/refund', [RefundController::class, 'refundCancelledOrder']);
             Route::post('/{id}/reorder', [OrderController::class, 'reorder']);
             Route::post('/{id}/rate', [OrderController::class, 'rate']);
             Route::get('/{id}/invoice', [OrderController::class, 'invoice']);
@@ -267,6 +270,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/saved-places', [UserController::class, 'storeSavedPlace']);
         Route::delete('/saved-places/{savedPlace}', [UserController::class, 'destroySavedPlace']);
 
+        // Private KYC document download (admin or the owning driver/partner/vendor only).
+        Route::get('/kyc-documents/{owner}/{ownerId}/{document}', [KycDocumentController::class, 'show'])
+            ->whereIn('owner', ['driver', 'delivery_partner', 'vendor'])
+            ->whereNumber('ownerId')
+            ->whereNumber('document')
+            ->middleware('throttle:60,1');
+
         // Driver-specific routes (driver role only)
         Route::prefix('driver')->middleware('role:driver')->group(function () {
             Route::get('/profile', [DriverController::class, 'profile']);
@@ -280,7 +290,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/requests/{rideRequestId}/reject', [DriverController::class, 'rejectRequest']);
             Route::get('/trips/active', [DriverController::class, 'activeTrip']);
             Route::post('/trips/{rideId}/status', [DriverController::class, 'updateTripStatus']);
-            Route::post('/rides/{rideId}/verify-customer-otp', [DriverController::class, 'verifyCustomerOtp']);
+            Route::post('/rides/{rideId}/verify-customer-otp', [DriverController::class, 'verifyCustomerOtp'])
+                ->middleware('throttle:ride-otp-verify');
             Route::post('/rides/{rideId}/cash-collect', [DriverController::class, 'confirmCashCollection']);
             Route::post('/rides/{rideId}/cash-settle', [DriverController::class, 'settleCash']);
             Route::get('/earnings', [DriverController::class, 'earnings']);
@@ -343,6 +354,10 @@ Route::prefix('v1')->group(function () {
 
         // Grocery item-level adjustments (admin)
         Route::post('/orders/{id}/adjust-items', [RefundController::class, 'adjustItems']);
+
+        // One-click refund + revenue reversal for a cancelled order (admin only;
+        // customers use POST /orders/{id}/refund-request instead).
+        Route::post('/orders/{id}/refund', [RefundController::class, 'refundCancelledOrder']);
 
         // Payouts (vendor/driver/delivery-partner settlement payouts)
         Route::get('/payouts', [PayoutController::class, 'index']);
@@ -470,6 +485,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/delivery-partners', [SettingsController::class, 'deliveryPartners']);
         Route::get('/delivery-partners/{id}', [SettingsController::class, 'deliveryPartnerDetail']);
         Route::put('/delivery-partners/{id}', [SettingsController::class, 'updateDeliveryPartner']);
+
+        // Ride SOS incidents raised by customers (admin queue)
+        Route::get('/sos-incidents', [SosIncidentController::class, 'index']);
+        Route::get('/sos-incidents/{sosIncident}', [SosIncidentController::class, 'show']);
+        Route::put('/sos-incidents/{sosIncident}', [SosIncidentController::class, 'update']);
 
         // Support tickets (admin)
         Route::get('/support-tickets', [App\Http\Controllers\API\Admin\SupportTicketController::class, 'index']);

@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\WalletService;
+use Database\Seeders\Concerns\GuardsDemoSeeding;
 use Database\Seeders\Concerns\SeedsWithImages;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Hash;
  */
 class JaipurFlowSeeder extends Seeder
 {
+    use GuardsDemoSeeding;
     use SeedsWithImages;
 
     private const CITY = [
@@ -37,6 +39,10 @@ class JaipurFlowSeeder extends Seeder
 
     public function run(): void
     {
+        if (! $this->demoSeedingAllowed()) {
+            return;
+        }
+
         $walletService = app(WalletService::class);
 
         // ============ JAIPUR CUSTOMER ============

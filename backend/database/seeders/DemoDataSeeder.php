@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Models\VehicleType;
 use App\Models\Vendor;
 use App\Services\WalletService;
+use Database\Seeders\Concerns\GuardsDemoSeeding;
 use Database\Seeders\Concerns\SeedsWithImages;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -25,10 +26,15 @@ use Illuminate\Support\Facades\Hash;
 
 class DemoDataSeeder extends Seeder
 {
+    use GuardsDemoSeeding;
     use SeedsWithImages;
 
     public function run(): void
     {
+        if (! $this->demoSeedingAllowed()) {
+            return;
+        }
+
         $walletService = app(WalletService::class);
 
         // ============ TEST CUSTOMER ============

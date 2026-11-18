@@ -50,7 +50,7 @@ class VendorImpersonationController extends BaseController
         } catch (\RuntimeException $e) {
             // Business-rule refusals (blocked, deleted, no vendor role, feature
             // disabled) are safe to surface verbatim.
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success($result, 'Impersonation session started');

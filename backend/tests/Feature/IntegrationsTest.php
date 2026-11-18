@@ -9,8 +9,10 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class IntegrationsTest extends TestCase
@@ -354,5 +356,52 @@ class IntegrationsTest extends TestCase
         $res = $this->putJson('/api/v1/admin/integrations/payments', [], ['Authorization' => 'Bearer '.$viewer->createToken('test')->plainTextToken]);
 
         $res->assertStatus(403);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public static function rawErrorProviders(): array
+    {
+        return [
+            'gemini' => ['ai', 'gemini', 'AIzaSyTestSecretGeminiKey123', 'cURL error 28: Operation timed out after 30001 milliseconds for https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyTestSecretGeminiKey123'],
+            'brevo' => ['email', 'brevo', 'xkeysib-test-secret-brevo-key', 'cURL error 6: Could not resolve host: api.brevo.com (api-key: xkeysib-test-secret-brevo-key)'],
+        ];
+    }
+
+    #[DataProvider('rawErrorProviders')]
+    public function test_connection_test_never_returns_raw_http_client_errors(string $service, string $provider, string $apiKey, string $rawError): void
+    {
+        Exceptions::fake();
+
+        IntegrationSetting::create([
+            'service' => $service,
+            'provider' => $provider,
+            'environment' => 'test',
+            'is_enabled' => true,
+            'credentials' => ['api_key' => $apiKey],
+        ]);
+        config(['integrations.mode' => 'test']);
+        Cache::flush();
+
+        Http::fake(function () use ($rawError) {
+            throw new ConnectionException($rawError);
+        });
+
+        $res = $this->postJson("/api/v1/admin/integrations/{$service}/test", [], $this->authHeaders());
+
+        $res->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', fn (string $m) => str_contains($m, 'connection failed'));
+
+        $this->assertStringNotContainsString($apiKey, $res->getContent());
+        $this->assertStringNotContainsString('cURL error', $res->getContent());
+
+        $stored = IntegrationSetting::where('service', $service)->value('last_test_message');
+        $this->assertNotNull($stored);
+        $this->assertStringNotContainsString($apiKey, $stored);
+        $this->assertStringNotContainsString('cURL error', $stored);
+
+        Exceptions::assertReported(ConnectionException::class);
     }
 }

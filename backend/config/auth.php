@@ -141,6 +141,13 @@ return [
                 'max' => (int) env('OTP_VERIFY_THROTTLE_MAX', 10),
                 'decay_minutes' => (int) env('OTP_VERIFY_THROTTLE_DECAY_MINUTES', 15),
             ],
+            // Driver submitting the customer's ride start OTP; keyed by driver + ride.
+            'ride_verify' => [
+                'max' => (int) env('RIDE_OTP_VERIFY_THROTTLE_MAX', 5),
+                'decay_minutes' => (int) env('RIDE_OTP_VERIFY_THROTTLE_DECAY_MINUTES', 10),
+                // Wrong guesses on one ride before its OTP is regenerated.
+                'max_failures' => (int) env('RIDE_OTP_MAX_FAILURES', 5),
+            ],
         ],
     ],
 

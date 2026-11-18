@@ -58,7 +58,7 @@ class PaymentController extends BaseController
 
             return $this->success($this->checkoutPayload($payment), 'Payment initiated', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -96,7 +96,7 @@ class PaymentController extends BaseController
                 'wallet' => $this->walletService->ensureWallet($request->user(), 'customer'),
             ], 'Payment verified');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 

@@ -39,7 +39,7 @@ class UserController extends BaseController
 
             return $this->success($user->fresh(), 'Profile updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -60,7 +60,7 @@ class UserController extends BaseController
 
             return $this->success(['avatar' => $user->fresh()->avatar], 'Avatar uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -73,7 +73,7 @@ class UserController extends BaseController
 
             return $this->success(null, 'Account deactivated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -127,7 +127,7 @@ class UserController extends BaseController
 
             return $this->success($place, 'Place saved', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

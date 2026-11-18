@@ -378,7 +378,7 @@ class SupportTicketController extends BaseController
 
             return $this->success($refund, 'Refund processed', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -403,7 +403,7 @@ class SupportTicketController extends BaseController
 
             return $this->success($result, 'Reconciliation completed');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -419,6 +419,7 @@ class SupportTicketController extends BaseController
         if (! $disk->exists($att->path)) {
             abort(404);
         }
+
         return response()->file($disk->path($att->path), ['Content-Type' => $att->mime_type]);
     }
 
@@ -429,6 +430,7 @@ class SupportTicketController extends BaseController
         if (! $att) {
             return $this->error('Attachment not found', null, 404);
         }
+
         return $this->success(['url' => $att->url]);
     }
 }

@@ -175,6 +175,11 @@ class AppServiceProvider extends ServiceProvider
             (int) config('auth.otp.throttle.verify.decay_minutes', 15),
             (int) config('auth.otp.throttle.verify.max', 10)
         )->by($request->user()?->id ?: $request->ip().':guest'));
+
+        RateLimiter::for('ride-otp-verify', fn (Request $request) => Limit::perMinutes(
+            (int) config('auth.otp.throttle.ride_verify.decay_minutes', 10),
+            (int) config('auth.otp.throttle.ride_verify.max', 5)
+        )->by('ride-otp-verify:'.($request->user()?->id ?: $request->ip().':guest').':ride:'.$request->route('rideId')));
     }
 
     private function phoneKey(Request $request, string $prefix): string

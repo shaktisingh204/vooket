@@ -100,17 +100,21 @@ class WebhookSubscriptionController extends BaseController
     {
         $subscription = $this->own($request, $id);
 
-        $result = $this->manager->webhook()->dispatch(
-            $subscription->target_url,
-            'ping',
-            [
+        $listensForPing = array_intersect((array) $subscription->events, ['ping', '*']) !== [];
+
+        // Ping only this subscription: other rows sharing the target URL must
+        // not receive (or be signed for) a ping they did not ask for.
+        $dispatched = 0;
+        if ($subscription->status && $listensForPing) {
+            $this->manager->webhook()->dispatchToSubscription($subscription, 'ping', [
                 'subscription_id' => $subscription->id,
                 'timestamp' => now()->toISOString(),
                 'app' => config('app.name'),
-            ]
-        );
+            ]);
+            $dispatched = 1;
+        }
 
-        return $this->success(['dispatched' => $result['dispatched'] ?? 0], 'Ping dispatched.');
+        return $this->success(['dispatched' => $dispatched], 'Ping dispatched.');
     }
 
     public function deliveries(Request $request, int $id)

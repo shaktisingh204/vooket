@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
-import { vendorsApi, settingsApi } from '@/repositories/admin';
+import { kycDocumentsApi, vendorsApi, settingsApi } from '@/repositories/admin';
 import { Modal } from '@/components/ui/modal';
 import { StatusBadge } from '@/components/ui/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton, ErrorState } from '@/components/ui/state';
+import { toast } from '@/components/ui/toast';
 import { RejectModal } from '@/components/review/reject-modal';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import type { AdminVendorDetail } from '@/typings/models';
@@ -78,7 +79,7 @@ export function VendorReviewModal({ open, onOpenChange, id, onApprove, onReject,
   const detail = data;
   const statusKey = (detail?.status ?? '').toLowerCase().replace(/\s+/g, '_');
   const outlets = [...(detail?.restaurants ?? []), ...(detail?.stores ?? [])];
-  const documents = detail?.vendorDocuments ?? [];
+  const documents = detail?.vendor_documents ?? detail?.vendorDocuments ?? [];
   const reviewable = ['pending', 'rejected', 'suspended', 'approved'].includes(statusKey);
 
   const globalFoodCommission = commissionSettings?.data?.find((s) => s.key === 'food_commission')?.value;
@@ -210,14 +211,17 @@ export function VendorReviewModal({ open, onOpenChange, id, onApprove, onReject,
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={doc.status} />
-                      <a
-                        href={`/storage/${doc.file_path}`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void kycDocumentsApi
+                            .open('vendor', detail.id, doc.id)
+                            .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
+                        }
                         className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-ink-50"
                       >
                         View <ExternalLink className="h-3 w-3" />
-                      </a>
+                      </button>
                     </div>
                   </div>
                 ))}

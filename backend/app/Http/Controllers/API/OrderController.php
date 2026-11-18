@@ -17,6 +17,7 @@ use App\Services\DeliveryOtpService;
 use App\Services\OrderService;
 use App\Services\PreparationInstructionService;
 use App\Services\RefundService;
+use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Tracking\OrderTrackingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -24,6 +25,11 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends BaseController
 {
+    /**
+     * Vendor columns a customer may see on their own orders.
+     */
+    private const CUSTOMER_VENDOR_COLUMNS = 'id,business_name,vendor_type,logo,cover_image';
+
     public function __construct(
         private OrderService $orderService,
         private RefundService $refundService,
@@ -78,8 +84,9 @@ class OrderController extends BaseController
         $orders = $query
             ->with([
                 'items',
-                'restaurant.vendor',
-                'store.vendor',
+                // Customers only ever see the vendor's public identity.
+                'restaurant.vendor:'.self::CUSTOMER_VENDOR_COLUMNS,
+                'store.vendor:'.self::CUSTOMER_VENDOR_COLUMNS,
                 'statusHistory' => fn ($q) => $q->where('status', 'DELIVERED'),
             ])
             ->latest()
@@ -98,10 +105,13 @@ class OrderController extends BaseController
      */
     private function rideHistory(Request $request)
     {
+        $presenter = app(CustomerRidePresenter::class);
+
         return Ride::where('user_id', $request->user()->id)
-            ->with(['driver.user', 'vehicleType'])
+            ->with(['driver.user', 'driver.vehicleType', 'vehicleType'])
             ->latest()
-            ->paginate($request->get('per_page', 15));
+            ->paginate($request->get('per_page', 15))
+            ->through(fn (Ride $ride) => $presenter->present($ride));
     }
 
     public function store(Request $request)
@@ -153,20 +163,26 @@ class OrderController extends BaseController
 
             return $this->success($order->hideInternalPricingSnapshot(), 'Order placed successfully', 201);
         } catch (DeliverySlotException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (DeliveryConfigurationException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (ValidationException $e) {
             return $this->error('Validation failed', $e->errors(), 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
     public function show(Request $request, $id)
     {
         $order = Order::where('user_id', $request->user()->id)
-            ->with(['items', 'statusHistory', 'deliveryPartner.user', 'restaurant.vendor', 'store.vendor'])
+            ->with([
+                'items',
+                'statusHistory',
+                'deliveryPartner.user',
+                'restaurant.vendor:'.self::CUSTOMER_VENDOR_COLUMNS,
+                'store.vendor:'.self::CUSTOMER_VENDOR_COLUMNS,
+            ])
             ->find($id);
 
         if (! $order) {
@@ -174,6 +190,12 @@ class OrderController extends BaseController
         }
 
         $snapshot = $order->hideInternalPricingSnapshot()->toArray();
+
+        // The assigned partner is reduced to the same contact-safe profile the
+        // tracking screen uses: never KYC, bank or document data.
+        $snapshot['delivery_partner'] = $order->deliveryPartner
+            ? $this->trackingService->partnerSafe($order->deliveryPartner, (string) $order->status)
+            : null;
 
         $tickets = SupportTicket::where('user_id', $request->user()->id)
             ->where('reference_type', 'order')
@@ -321,9 +343,9 @@ class OrderController extends BaseController
 
             return $this->success($otp, 'Delivery OTP');
         } catch (DeliveryGateException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -348,7 +370,7 @@ class OrderController extends BaseController
 
             return $this->success($order->hideInternalPricingSnapshot(), 'Order cancelled');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -372,8 +394,10 @@ class OrderController extends BaseController
             $order = $this->orderService->createOrder($request->user(), $cartData);
 
             return $this->success($order->hideInternalPricingSnapshot(), 'Order placed', 201);
+        } catch (ValidationException $e) {
+            return $this->error('Validation failed', $e->errors(), 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -422,7 +446,7 @@ class OrderController extends BaseController
 
             return $this->success($review, 'Rating submitted', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -514,7 +538,7 @@ class OrderController extends BaseController
 
             return $this->success($refund, 'Refund request submitted', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

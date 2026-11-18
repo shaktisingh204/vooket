@@ -22,6 +22,8 @@ class VendorController extends BaseController
 
         $vendor = $user->vendor;
         if ($vendor) {
+            // The vendor's own panel shows and edits its tax, bank and KYC details.
+            $vendor->revealSensitive();
             $user->setAttribute('vendor', $vendor);
             $user->vendor->setAttribute('wallet', $user->wallet);
         }
@@ -86,7 +88,7 @@ class VendorController extends BaseController
 
         $this->syncOutletLocation($vendor, $data);
 
-        return $this->success($vendor->fresh(), 'Profile updated');
+        return $this->success($vendor->fresh()->revealSensitive(), 'Profile updated');
     }
 
     /**
@@ -168,7 +170,7 @@ class VendorController extends BaseController
 
             return $this->success([$type => $this->imageUrl($path)], 'Image uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

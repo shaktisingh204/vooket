@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasSensitiveAttributes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -9,7 +10,31 @@ use Illuminate\Support\Str;
 
 class Vendor extends Model
 {
-    use HasFactory;
+    use HasFactory, HasSensitiveAttributes;
+
+    /**
+     * Tax, KYC, bank and document data. Hidden from every default
+     * serialization (customers see vendors through outlets and orders); the
+     * vendor's own panel and admin endpoints call revealSensitive().
+     *
+     * @var list<string>
+     */
+    public const SENSITIVE_ATTRIBUTES = [
+        'gst_number',
+        'pan_number',
+        'fssai_number',
+        'bank_account_name',
+        'bank_account_number',
+        'bank_ifsc',
+        'bank_name',
+        'documents',
+        'kyc_data',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = self::SENSITIVE_ATTRIBUTES;
 
     protected $fillable = [
         'user_id',
@@ -43,6 +68,9 @@ class Vendor extends Model
     protected function casts(): array
     {
         return [
+            'pan_number' => 'encrypted',
+            'bank_account_number' => 'encrypted',
+            'bank_ifsc' => 'encrypted',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
             'commission_rate' => 'decimal:2',

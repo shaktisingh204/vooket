@@ -69,15 +69,10 @@ export interface AdminVendorDetail extends AdminVendor {
   orders_count?: number;
   restaurants?: { id: number; name: string; cuisine_type?: string | null; is_open: boolean }[];
   stores?: { id: number; name: string; store_type?: string | null; is_open: boolean }[];
-  vendorDocuments?: {
-    id: number;
-    type: string;
-    file_path: string;
-    filename: string;
-    status: string;
-    rejection_reason?: string | null;
-    reviewed_at?: string | null;
-  }[];
+  /** Laravel serializes the `vendorDocuments` relation as `vendor_documents`. */
+  vendor_documents?: AdminVendorDocument[];
+  /** @deprecated never sent by the API; kept for older cached payloads. */
+  vendorDocuments?: AdminVendorDocument[];
   user?: { id: number; name?: string; email?: string; phone?: string | null } | null;
 }
 
@@ -564,6 +559,16 @@ export interface AdminDeliveryPartner {
   last_location_at?: string | null;
   created_at: string;
   user?: { id: number; name?: string; email?: string; phone?: string | null } | null;
+}
+
+export interface AdminVendorDocument {
+  id: number;
+  type: string;
+  file_path: string;
+  filename: string;
+  status: string;
+  rejection_reason?: string | null;
+  reviewed_at?: string | null;
 }
 
 export interface ReviewDocument {

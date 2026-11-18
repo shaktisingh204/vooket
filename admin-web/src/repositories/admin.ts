@@ -1,4 +1,4 @@
-import { api, apiClient, apiPayload, upload } from '@/lib/api';
+import { api, apiBlob, apiClient, apiPayload, upload } from '@/lib/api';
 import type {
   AdminBanner,
   AdminCategory,
@@ -329,6 +329,33 @@ export const settingsApi = {
   deliveryPartner: (id: number) => apiClient.get<AdminDeliveryPartnerDetail>(`/admin/delivery-partners/${id}`),
   updateDeliveryPartner: (id: number, body: { status?: PartnerReviewStatus; rejection_reason?: string | null }) =>
     apiClient.put<AdminDeliveryPartner>(`/admin/delivery-partners/${id}`, body),
+};
+
+export type KycDocumentOwner = 'driver' | 'delivery_partner' | 'vendor';
+
+/**
+ * Private KYC documents. Files are served only to an authenticated admin (or the
+ * owner), so they are fetched with the bearer token and opened as a blob URL.
+ * `documentKey` is the document id for drivers/vendors and the list position
+ * for delivery partners.
+ */
+export const kycDocumentsApi = {
+  download: (owner: KycDocumentOwner, ownerId: number, documentKey: number) =>
+    apiBlob(`/kyc-documents/${owner}/${ownerId}/${documentKey}`),
+  open: async (owner: KycDocumentOwner, ownerId: number, documentKey: number) => {
+    // Open the tab synchronously so popup blockers allow it, then point it at the file.
+    const tab = window.open('', '_blank');
+    try {
+      const blob = await kycDocumentsApi.download(owner, ownerId, documentKey);
+      const url = URL.createObjectURL(blob);
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank', 'noopener');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      tab?.close();
+      throw err;
+    }
+  },
 };
 
 export const zonesApi = {

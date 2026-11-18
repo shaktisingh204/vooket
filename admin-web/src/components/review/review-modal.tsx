@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
-import { settingsApi } from '@/repositories/admin';
+import { kycDocumentsApi, settingsApi } from '@/repositories/admin';
 import { Modal } from '@/components/ui/modal';
 import { StatusBadge } from '@/components/ui/status';
 import { Button } from '@/components/ui/button';
 import { Skeleton, ErrorState } from '@/components/ui/state';
+import { toast } from '@/components/ui/toast';
 import { RejectModal } from '@/components/review/reject-modal';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import type { AdminDeliveryPartnerDetail, AdminDriverDetail } from '@/typings/models';
@@ -198,14 +199,18 @@ export function ReviewModal({ open, onOpenChange, kind, id, onApprove, onReject,
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={doc.status} />
-                      <a
-                        href={`/storage/${doc.file_path}`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          // Driver documents are addressed by id; a partner's by their position in the list.
+                          void kycDocumentsApi
+                            .open(kind, detail.id, kind === 'driver' && doc.id != null ? doc.id : i)
+                            .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
+                        }
                         className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-ink-50"
                       >
                         View <ExternalLink className="h-3 w-3" />
-                      </a>
+                      </button>
                     </div>
                   </div>
                 ))}

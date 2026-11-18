@@ -37,6 +37,8 @@ class Payout extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'bank_account_number' => 'encrypted',
+            'bank_ifsc' => 'encrypted',
             'gateway_response' => 'array',
             'processed_at' => 'datetime',
             'meta' => 'array',

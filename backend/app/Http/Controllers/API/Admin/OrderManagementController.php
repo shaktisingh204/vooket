@@ -433,9 +433,9 @@ class OrderManagementController extends BaseController
                 $this->recordHistory($order, $status, $request->user(), 'admin', $request->input('note'), $oldStatus);
             }
         } catch (InvalidOrderTransitionException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
 
         $notifier = app(WebhookNotifier::class);
@@ -490,7 +490,7 @@ class OrderManagementController extends BaseController
 
             return $this->success($order->fresh('statusHistory'), 'Delivery partner assigned');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 409);
+            return $this->error($this->safeMessage($e), null, 409);
         }
     }
 
@@ -514,7 +514,7 @@ class OrderManagementController extends BaseController
         try {
             $result = app(ManualVendorDispatchService::class)->manualCandidates($order);
         } catch (ManualDispatchException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success($result['partners'], 'Eligible delivery partners retrieved', 200, [
@@ -558,9 +558,9 @@ class OrderManagementController extends BaseController
                 'admin'
             );
         } catch (ManualDispatchException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
 
         return $this->success([

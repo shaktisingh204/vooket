@@ -2,6 +2,9 @@
 
 namespace App\Infrastructure\Interfaces;
 
+use App\Models\WebhookDelivery;
+use App\Models\WebhookSubscription;
+
 interface WebhookProviderInterface
 {
     /**
@@ -15,4 +18,9 @@ interface WebhookProviderInterface
      * @param  array  $filters  ['owners' => [user_id,...], 'client_id' => int]
      */
     public function dispatchAll(string $event, array $payload, array $filters = []): array;
+
+    /**
+     * Queue one signed delivery for exactly this subscription.
+     */
+    public function dispatchToSubscription(WebhookSubscription $subscription, string $event, array $payload, array $headers = []): WebhookDelivery;
 }

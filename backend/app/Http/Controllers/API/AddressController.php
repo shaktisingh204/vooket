@@ -70,7 +70,7 @@ class AddressController extends BaseController
 
             return $this->success($address->fresh(), 'Address created', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -139,7 +139,7 @@ class AddressController extends BaseController
 
             return $this->success($address->fresh(), 'Address updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -164,7 +164,7 @@ class AddressController extends BaseController
 
             return $this->success(null, 'Address deleted');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -182,7 +182,7 @@ class AddressController extends BaseController
 
             return $this->success($address->fresh(), 'Default address set');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 }

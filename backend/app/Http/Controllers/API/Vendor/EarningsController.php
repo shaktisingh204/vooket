@@ -130,7 +130,7 @@ class EarningsController extends BaseController
             // amount input rather than showing a bare toast.
             return $this->error($e->getMessage(), ['amount' => [$e->getMessage()]], 422);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 }

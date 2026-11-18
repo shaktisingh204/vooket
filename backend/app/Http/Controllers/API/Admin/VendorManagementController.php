@@ -90,7 +90,7 @@ class VendorManagementController extends BaseController
             return $this->error('Vendor not found', null, 404);
         }
 
-        return $this->success($vendor);
+        return $this->success($vendor->revealSensitive());
     }
 
     public function review(Request $request, int $id)

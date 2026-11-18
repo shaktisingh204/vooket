@@ -6,6 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input, Field } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 
+// Seeded demo logins only exist in local/testing databases, so the shortcut
+// panel is shown in the Vite dev server only and never in production builds.
+const showDemoAccounts = import.meta.env.DEV;
+
 const demoAccounts = [
   { label: 'Food · Spice Villa', email: 'restaurant@superapp.com', icon: UtensilsCrossed, className: 'text-orange-600 bg-orange-50' },
   { label: 'Grocery · FreshMart', email: 'grocery@superapp.com', icon: ShoppingBasket, className: 'text-emerald-600 bg-emerald-50' },
@@ -99,6 +103,7 @@ export function LoginPage() {
           </Link>
         </p>
 
+        {showDemoAccounts && (
         <div className="mt-5 rounded-2xl border border-ink-100 bg-white p-3 shadow-card">
           <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-neutral-400">
             Demo accounts
@@ -126,6 +131,7 @@ export function LoginPage() {
             ))}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

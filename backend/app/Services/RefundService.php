@@ -220,8 +220,16 @@ class RefundService
             $locked->update(['status' => 'PROCESSING']);
 
             if ($destination === self::DESTINATION_WALLET) {
+                // Always reimburse the customer who paid, never whoever
+                // happened to record or trigger the refund (e.g. an admin).
+                $beneficiary = $payment->user ?? $locked->user;
+
+                if (! $beneficiary) {
+                    throw new RuntimeException('Refund beneficiary not found');
+                }
+
                 $this->walletService->credit(
-                    $locked->user,
+                    $beneficiary,
                     'customer',
                     $locked->amount,
                     'REFUND',
@@ -277,7 +285,12 @@ class RefundService
                         'meta' => array_merge($locked->meta ?? [], ['error' => $e->getMessage()]),
                     ]);
 
-                    throw new RuntimeException('Refund processing failed: '.$e->getMessage(), 0, $e);
+                    // Log the raw gateway/SDK/driver error (the meta update above
+                    // rolls back with this transaction) but never put that text in
+                    // a client-visible message.
+                    report($e);
+
+                    throw new RuntimeException('Refund processing failed at the payment gateway.', 0, $e);
                 }
             } else {
                 $locked->update(['status' => 'COMPLETED', 'processed_at' => $locked->processed_at ?? now()]);
@@ -415,18 +428,23 @@ class RefundService
             $refund = Refund::create([
                 'refund_number' => 'REF_'.date('YmdHis').'_'.strtoupper(Str::random(5)),
                 'payment_id' => $payment->id,
-                'user_id' => $admin->id,
+                // The refund belongs to the order's customer; the admin is
+                // recorded as the approving actor, never as the beneficiary.
+                'user_id' => $locked->user_id ?? $payment->user_id,
                 'refundable_type' => $payment->payable_type,
                 'refundable_id' => $payment->payable_id,
                 'amount' => $amount->major(),
                 'currency' => $payment->currency ?: 'INR',
                 'reason' => $reason,
                 'notes' => $notes,
-                'status' => 'REQUESTED',
+                'status' => 'APPROVED',
+                'approved_by' => $admin->id,
+                'approved_at' => now(),
                 'idempotency_key' => $idempotencyKey,
                 'meta' => [
                     'source' => 'admin_order_refund',
                     'order_id' => $locked->id,
+                    'actor_id' => $admin->id,
                     'destination' => $destination,
                     'reversed_revenue' => true,
                 ],

@@ -34,6 +34,17 @@ function roleFromUser(user: AuthUser, preferred: PartnerRole | null): PartnerRol
   return null;
 }
 
+/** The few user fields the app needs before the profile is refetched (role switching, header name). */
+function persistableUser(user: AuthUser | null): AuthUser | null {
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    user_type: user.user_type ?? null,
+    roles: user.roles?.map((r) => ({ id: r.id, name: r.name, slug: r.slug })),
+  };
+}
+
 async function fetchProfile(role: PartnerRole): Promise<JobProfile> {
   return role === 'driver' ? driverApi.profile() : partnerApi.profile();
 }
@@ -61,8 +72,11 @@ export const useAuthStore = create<AuthState>()(
         }
         setToken(token);
         try {
-          const profile = await fetchProfile(role);
-          set({ profile, initialized: true });
+          const [profile, me] = await Promise.all([fetchProfile(role), authApi.me().catch(() => null)]);
+          const persistedUser = get().user;
+          // Roles come from login; /profile does not return them.
+          const user = me ? { ...me, roles: persistedUser?.roles ?? me.roles } : persistedUser;
+          set({ profile, user, initialized: true });
         } catch {
           set({ token: null, user: null, role: null, profile: null, initialized: true });
         }
@@ -120,7 +134,14 @@ export const useAuthStore = create<AuthState>()(
     {
       name: 'pt-auth',
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ token: state.token, user: state.user, role: state.role, profile: state.profile }),
+      // Only session essentials touch localStorage. The job profile carries KYC
+      // and bank details, so it is never persisted: initialize() refetches it.
+      version: 1,
+      partialize: (state) => ({ token: state.token, user: persistableUser(state.user), role: state.role }),
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<Pick<AuthState, 'token' | 'user' | 'role'>> & { profile?: unknown };
+        return { token: state.token ?? null, user: persistableUser(state.user ?? null), role: state.role ?? null };
+      },
     }
   )
 );

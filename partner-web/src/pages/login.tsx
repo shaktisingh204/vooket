@@ -79,8 +79,12 @@ export function LoginPage() {
             Want to become a partner? Apply here
           </Link>
           <p className="text-center text-[11px] leading-relaxed text-neutral-400">
-            Demo accounts — driver@superapp.com / partner@superapp.com (password).
-            <br />
+            {import.meta.env.DEV && (
+              <>
+                Demo accounts — driver@superapp.com / partner@superapp.com (password).
+                <br />
+              </>
+            )}
             One account holding both roles can switch between panels.
           </p>
         </form>

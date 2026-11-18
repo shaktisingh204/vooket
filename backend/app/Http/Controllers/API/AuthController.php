@@ -181,7 +181,7 @@ class AuthController extends BaseController
 
             return $this->success($result, 'Login successful');
         } catch (GoogleTokenException $e) {
-            return $this->error($e->getMessage(), null, 401);
+            return $this->error($this->safeMessage($e), null, 401);
         } catch (QueryException $e) {
             return $this->isUniqueViolation($e)
                 ? $this->error(AuthService::ACCOUNT_ALREADY_EXISTS_MESSAGE, null, 422)
@@ -209,7 +209,7 @@ class AuthController extends BaseController
         try {
             $this->passwordResetService->sendResetLink($request->string('email')->toString());
         } catch (PasswordResetUnavailableException $e) {
-            return $this->error($e->getMessage(), null, 503);
+            return $this->error($this->safeMessage($e), null, 503);
         }
 
         return $this->success(null, PasswordResetService::GENERIC_MESSAGE);
@@ -251,7 +251,7 @@ class AuthController extends BaseController
 
             return $this->success($device, 'Device registered');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 }

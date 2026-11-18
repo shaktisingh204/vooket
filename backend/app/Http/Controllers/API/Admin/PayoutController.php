@@ -62,7 +62,7 @@ class PayoutController extends BaseController
 
             return $this->success($payout, 'Payout moved to processing');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -94,7 +94,7 @@ class PayoutController extends BaseController
 
             return $this->success($payout, 'Payout marked as paid');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -113,7 +113,7 @@ class PayoutController extends BaseController
 
             return $this->success($payout, 'Payout marked as failed');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 }

@@ -17,9 +17,10 @@ use RuntimeException;
  * to an order_id, is single-use, expires after the shared auth.otp TTL, is
  * attempt-limited, honours the shared resend cooldown plus a per-order resend
  * cap, and is only ever handed back to the order's customer. Unlike auth OTPs
- * the code is deliberately stored as plaintext in otp_codes.otp because there
- * is no SMS leg — the customer reads the code from their order screen and
- * shares it verbally with the delivery partner. A live code is reused on
+ * the code cannot be one-way hashed because there is no SMS leg — the
+ * customer reads the code from their order screen and shares it verbally with
+ * the delivery partner — so otp_codes.otp holds it encrypted at rest with the
+ * application key (OtpCode's EncryptedOtp cast). A live code is reused on
  * resend (never discarded, never duplicated); once it expires or is consumed
  * a fresh lifecycle starts with a clean resend budget, so the cap can never
  * strand a delivery that has no usable code.
@@ -82,8 +83,8 @@ class DeliveryOtpService
                 ->where('purpose', self::PURPOSE_DELIVERY)
                 ->delete();
 
-            // Stored in plaintext on purpose (no SMS leg): the customer
-            // retrieves the code from their own order screen via
+            // Encrypted at rest by the EncryptedOtp cast (not hashed): the
+            // customer retrieves the code from their own order screen via
             // getActiveOtp() and reads it aloud to the partner.
             OtpCode::create([
                 'order_id' => $locked->id,
@@ -156,11 +157,13 @@ class DeliveryOtpService
                 return null;
             }
 
-            // Delivery codes are stored in plaintext (see the class docblock);
-            // tolerate any bcrypt rows left over from a previous deployment.
-            $matches = str_starts_with($record->otp, '$2')
-                ? password_verify($otp, $record->otp)
-                : hash_equals($record->otp, $otp);
+            // The cast decrypts the stored code (see the class docblock);
+            // tolerate bcrypt rows left over from a previous deployment. A
+            // row that can no longer be decrypted never matches.
+            $stored = (string) $record->otp;
+            $matches = $stored !== '' && (str_starts_with($stored, '$2')
+                ? password_verify($otp, $stored)
+                : hash_equals($stored, $otp));
 
             if (! $matches) {
                 // Persist the attempt count even on failure; the exception is
@@ -224,7 +227,7 @@ class DeliveryOtpService
 
         $record = $this->liveOtp($order);
 
-        if (! $record || ! $record->otp) {
+        if (! $record || ! $record->otp || str_starts_with($record->otp, '$2')) {
             throw new DeliveryGateException('No active delivery OTP. Ask your delivery partner to request one.');
         }
 

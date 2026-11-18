@@ -8,16 +8,22 @@ use App\Models\Restaurant;
 use App\Models\Store;
 use App\Models\Vendor;
 use App\Models\VendorCategory;
+use Database\Seeders\Concerns\GuardsDemoSeeding;
 use Database\Seeders\Concerns\SeedsWithImages;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 class VendorCategorySeeder extends Seeder
 {
+    use GuardsDemoSeeding;
     use SeedsWithImages;
 
     public function run(): void
     {
+        if (! $this->demoSeedingAllowed()) {
+            return;
+        }
+
         $spiceVillaVendor = Vendor::whereHas('user', fn ($q) => $q->where('email', 'restaurant@superapp.com'))->first();
         $freshMartVendor = Vendor::whereHas('user', fn ($q) => $q->where('email', 'grocery@superapp.com'))->first();
 

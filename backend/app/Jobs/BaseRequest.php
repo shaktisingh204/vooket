@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Jobs\Middleware\RateLimited;
+use App\Services\Integration\IntegrationConfigResolver;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -14,8 +16,14 @@ use Illuminate\Support\Facades\Log;
 /**
  * Base outbound provider request. HTTP is built dynamically as an array so
  * subclass constructor signatures are stable and jobs remain serializable.
+ *
+ * Provider requests carry OTPs, phone numbers, email bodies and push tokens,
+ * so the serialised payload is encrypted in the jobs / failed_jobs tables
+ * (ShouldBeEncrypted). Provider credentials are never serialised at all:
+ * the dispatcher names the integration service and where each credential
+ * goes, and send() resolves the live values at handle() time.
  */
-abstract class BaseRequest implements ShouldQueue
+abstract class BaseRequest implements ShouldBeEncrypted, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -29,6 +37,57 @@ abstract class BaseRequest implements ShouldQueue
     public array $http = [];
 
     public bool $mock = false;
+
+    /**
+     * Integration service (e.g. "otp", "push") whose credentials are
+     * injected into the request when it is sent.
+     */
+    public ?string $credentialService = null;
+
+    /**
+     * Where each credential is placed in the outbound request, keyed by a
+     * dot path into $http (e.g. "headers.authkey" or "json.api_key").
+     *
+     * @var array<string, array{credential: string, prefix?: string}>
+     */
+    public array $credentialFields = [];
+
+    /**
+     * Inject the named integration credentials into the request at send time
+     * instead of serialising them into the queued payload.
+     *
+     * @param  array<string, string|array{credential: string, prefix?: string}>  $fields
+     */
+    public function withCredentialsFrom(string $service, array $fields): static
+    {
+        $this->credentialService = $service;
+        $this->credentialFields = array_map(
+            fn (string|array $field): array => is_string($field) ? ['credential' => $field] : $field,
+            $fields,
+        );
+
+        return $this;
+    }
+
+    /**
+     * Resolve the current credentials for the configured service and place
+     * them into the outbound request.
+     */
+    protected function applyCredentials(array $http): array
+    {
+        if ($this->credentialService === null || $this->credentialFields === []) {
+            return $http;
+        }
+
+        $credentials = app(IntegrationConfigResolver::class)->resolve($this->credentialService)['credentials'] ?? [];
+
+        foreach ($this->credentialFields as $path => $field) {
+            $value = (string) ($credentials[$field['credential']] ?? '');
+            data_set($http, $path, ($field['prefix'] ?? '').$value);
+        }
+
+        return $http;
+    }
 
     protected function runMock(string $marker, array $context = []): void
     {
@@ -65,6 +124,8 @@ abstract class BaseRequest implements ShouldQueue
         }
 
         $this->guardHttp($http);
+
+        $http = $this->applyCredentials($http);
 
         $client = Http::connectTimeout(10)
             ->timeout(30)

@@ -14,7 +14,10 @@ use App\Models\Vendor;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Services\WalletService;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -571,6 +574,63 @@ class PartnerDeliveryOtpFlowTest extends TestCase
 
         $this->assertSame(1, DeliveryPartnerEarning::where('order_id', $order->id)->count());
         $this->assertSame((float) $order->delivery_fee, (float) $partner->fresh()->total_earnings);
+    }
+
+    public function test_delivery_otp_is_encrypted_at_rest_but_shown_to_the_customer_and_verifiable(): void
+    {
+        [$order, $partner] = $this->makeArrivedOrder();
+
+        $record = $this->liveDeliveryOtp($order);
+        $stored = DB::table('otp_codes')->where('id', $record->id)->value('otp');
+
+        $this->assertStringOfDigits($record->otp);
+        $this->assertStringNotContainsString($record->otp, $stored);
+        $this->assertSame($record->otp, Crypt::decryptString($stored));
+
+        Sanctum::actingAs($order->user, ['*']);
+        $this->getJson("/api/v1/orders/{$order->id}/delivery-otp")
+            ->assertOk()
+            ->assertJsonPath('data.otp', $record->otp);
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/verify-delivery-otp", ['otp' => $record->otp])
+            ->assertOk();
+
+        $this->assertNotNull($order->fresh()->delivery_otp_verified_at);
+    }
+
+    public function test_legacy_plaintext_delivery_otp_row_still_verifies(): void
+    {
+        [$order, $partner] = $this->makeArrivedOrder();
+
+        $record = $this->liveDeliveryOtp($order);
+        DB::table('otp_codes')->where('id', $record->id)->update(['otp' => '135790']);
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/verify-delivery-otp", ['otp' => '135790'])
+            ->assertOk();
+
+        $this->assertNotNull($order->fresh()->delivery_otp_verified_at);
+    }
+
+    public function test_delivery_otp_encrypted_with_a_retired_key_is_neither_shown_nor_accepted(): void
+    {
+        [$order, $partner] = $this->makeArrivedOrder();
+
+        $record = $this->liveDeliveryOtp($order);
+        $retiredKeyCiphertext = (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString('246810');
+        DB::table('otp_codes')->where('id', $record->id)->update(['otp' => $retiredKeyCiphertext]);
+
+        Sanctum::actingAs($order->user, ['*']);
+        $response = $this->getJson("/api/v1/orders/{$order->id}/delivery-otp");
+        $this->assertFalse($response->isOk());
+        $this->assertStringNotContainsString($retiredKeyCiphertext, $response->getContent());
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/verify-delivery-otp", ['otp' => '246810'])
+            ->assertStatus(400);
+
+        $this->assertNull($order->fresh()->delivery_otp_verified_at);
     }
 
     private function makeArrivedOrder(): array

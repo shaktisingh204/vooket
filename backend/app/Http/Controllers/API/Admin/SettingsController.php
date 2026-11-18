@@ -162,7 +162,7 @@ class SettingsController extends BaseController
 
             return $this->success($setting->fresh(), 'Logo uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -295,7 +295,12 @@ class SettingsController extends BaseController
             });
         }
 
-        return $this->success($query->latest()->paginate($request->integer('per_page', 20)));
+        $drivers = $query->latest()->paginate($request->integer('per_page', 20));
+
+        // The list only needs the licence number; bank and KYC data stay on the detail view.
+        $drivers->getCollection()->each->makeVisible('license_number');
+
+        return $this->success($drivers);
     }
 
     public function driverDetail(int $id)
@@ -313,7 +318,7 @@ class SettingsController extends BaseController
         $documents = VehicleDocument::whereIn('vehicle_id', $driver->vehicles->pluck('id'))->get();
         $driver->setAttribute('documents', $documents);
 
-        return $this->success($driver);
+        return $this->success($driver->revealSensitive());
     }
 
     public function updateDriver(Request $request, int $id)
@@ -370,7 +375,12 @@ class SettingsController extends BaseController
             });
         }
 
-        return $this->success($query->latest()->paginate($request->integer('per_page', 20)));
+        $partners = $query->latest()->paginate($request->integer('per_page', 20));
+
+        // The list only needs the licence number; bank and KYC data stay on the detail view.
+        $partners->getCollection()->each->makeVisible('license_number');
+
+        return $this->success($partners);
     }
 
     public function deliveryPartnerDetail(int $id)
@@ -383,7 +393,7 @@ class SettingsController extends BaseController
             return $this->error('Delivery partner not found', null, 404);
         }
 
-        return $this->success($partner);
+        return $this->success($partner->revealSensitive());
     }
 
     public function updateDeliveryPartner(Request $request, int $id)

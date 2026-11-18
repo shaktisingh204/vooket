@@ -77,7 +77,7 @@ class GeminiAiProvider extends AbstractIntegrationProvider implements AiProvider
 
             return ['success' => $res->successful(), 'message' => $res->successful() ? 'Gemini reachable.' : 'Gemini API error.'];
         } catch (\Throwable $e) {
-            return ['success' => false, 'message' => $e->getMessage()];
+            return ['success' => false, 'message' => $this->connectionFailureMessage('Gemini', $e)];
         }
     }
 }

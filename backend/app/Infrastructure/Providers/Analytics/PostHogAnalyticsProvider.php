@@ -12,12 +12,11 @@ class PostHogAnalyticsProvider extends AbstractIntegrationProvider implements An
     {
         $host = rtrim((string) $this->cred('host'), '/');
 
-        dispatch(new AsyncPostHogRequest('posthog', [
+        $job = new AsyncPostHogRequest('posthog', [
             'url' => $host.'/batch/',
             'method' => 'POST',
             'headers' => ['Content-Type' => 'application/json'],
             'json' => [
-                'api_key' => $this->cred('key'),
                 'batch' => [[
                     'event' => $event,
                     'properties' => array_merge([
@@ -26,7 +25,10 @@ class PostHogAnalyticsProvider extends AbstractIntegrationProvider implements An
                     ], $properties),
                 ]],
             ],
-        ]));
+        ]);
+        $job->withCredentialsFrom('analytics', ['json.api_key' => 'key']);
+
+        dispatch($job);
 
         return true;
     }

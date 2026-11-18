@@ -71,7 +71,7 @@ class DeliverySlotController extends BaseController
         try {
             $result = $this->deliverySlotService->bulkCreateForVendor($vendor, $store, $validator->validated());
         } catch (DeliverySlotException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success($result, 'Delivery slots created', 201);
@@ -104,7 +104,7 @@ class DeliverySlotController extends BaseController
         try {
             $slot = $this->deliverySlotService->createForVendor($vendor, $store, $validator->validated());
         } catch (DeliverySlotException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success($slot, 'Delivery slot created', 201);
@@ -136,7 +136,7 @@ class DeliverySlotController extends BaseController
         try {
             $slot = $this->deliverySlotService->updateForVendor($vendor, $slot, $validator->validated());
         } catch (DeliverySlotException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success($slot, 'Delivery slot updated');
@@ -155,7 +155,7 @@ class DeliverySlotController extends BaseController
         try {
             $this->deliverySlotService->deleteForVendor($vendor, $slot);
         } catch (DeliverySlotException $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         return $this->success(null, 'Delivery slot deleted');

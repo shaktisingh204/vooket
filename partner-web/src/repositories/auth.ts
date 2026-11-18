@@ -30,5 +30,7 @@ export const authApi = {
     api('/auth/login/email', { method: 'POST', body: { email, password } }),
   register: async (body: PartnerRegistrationPayload): Promise<{ user: AuthUser; profile: JobProfile }> =>
     api('/auth/partner/register', { method: 'POST', body }),
+  /** Current user's account details (contact info is not kept in localStorage). */
+  me: async (): Promise<AuthUser> => api('/profile'),
   reapply: async (body: Partial<PartnerRegistrationPayload>) => api<JobProfile>('/auth/partner/reapply', { method: 'POST', body }),
 };

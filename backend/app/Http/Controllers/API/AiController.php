@@ -23,7 +23,7 @@ class AiController extends BaseController
 
             return $this->success($recommendations);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -34,7 +34,7 @@ class AiController extends BaseController
 
             return $this->success($suggestions);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -45,7 +45,7 @@ class AiController extends BaseController
 
             return $this->success($suggestions);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -73,7 +73,7 @@ class AiController extends BaseController
 
             return $this->success(['response' => $response]);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

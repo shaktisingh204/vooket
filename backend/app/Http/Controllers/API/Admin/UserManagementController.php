@@ -173,7 +173,7 @@ class UserManagementController extends BaseController
 
             return $this->success($wallet->fresh(), 'Wallet adjusted');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 }

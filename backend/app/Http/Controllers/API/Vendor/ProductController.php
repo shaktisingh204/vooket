@@ -78,7 +78,7 @@ class ProductController extends BaseController
 
             return $this->success(['image' => $this->imageUrl($path)], 'Image uploaded');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -206,7 +206,7 @@ class ProductController extends BaseController
         } catch (\InvalidArgumentException $e) {
             return $this->error($e->getMessage(), ['option_groups' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

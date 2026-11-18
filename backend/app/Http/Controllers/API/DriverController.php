@@ -14,6 +14,7 @@ use App\Models\RideStatusHistory;
 use App\Models\VehicleDocument;
 use App\Models\WalletTransaction;
 use App\Services\Integration\IntegrationConfigResolver;
+use App\Services\KycDocumentService;
 use App\Services\Maps\ZoneService;
 use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
@@ -23,6 +24,8 @@ use App\Services\WithdrawalService;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 class DriverController extends BaseController
@@ -43,7 +46,7 @@ class DriverController extends BaseController
             return $this->error('Driver profile not found', null, 404);
         }
 
-        return $this->success($driver);
+        return $this->success($driver->revealSensitive());
     }
 
     public function updateProfile(Request $request)
@@ -72,19 +75,17 @@ class DriverController extends BaseController
 
             $driver->update($validator->validated());
 
-            return $this->success($driver->fresh('vehicleType'), 'Profile updated');
+            return $this->success($driver->fresh('vehicleType')->revealSensitive(), 'Profile updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
     public function uploadDocuments(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'documents' => 'required|array|min:1',
-            'documents.*.type' => 'required|string|in:license,insurance,rc,profile_photo,aadhar',
-            'documents.*.file' => 'required|file|max:5120',
-        ]);
+        $kycDocuments = app(KycDocumentService::class);
+        $validator = Validator::make($request->all(), $kycDocuments->uploadRules(['license', 'insurance', 'rc', 'profile_photo', 'aadhar']));
+        $kycDocuments->rejectNonImagePublicDocuments($validator);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -97,23 +98,47 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            $uploadedDocs = [];
+            // Documents hang off a vehicle row; resolve it before any KYC file is
+            // written so a failed insert can never leave orphaned files on disk.
+            $vehicle = $driver->vehicles()->first();
 
-            foreach ($request->documents as $doc) {
-                $path = $doc['file']->store('driver-documents', 'public');
-                $docRecord = VehicleDocument::create([
-                    'vehicle_id' => $driver->vehicles()->first()?->id,
-                    'type' => $doc['type'],
-                    'file_path' => $path,
-                    'filename' => $doc['file']->getClientOriginalName(),
-                    'status' => 'pending',
-                ]);
-                $uploadedDocs[] = $docRecord;
+            if (! $vehicle) {
+                return $this->error('Add your vehicle before uploading documents', ['vehicle' => ['No vehicle is registered for this driver.']], 422);
+            }
+
+            $storedFiles = [];
+
+            try {
+                $uploadedDocs = DB::transaction(function () use ($request, $kycDocuments, $vehicle, &$storedFiles) {
+                    $records = [];
+
+                    foreach ($request->documents as $doc) {
+                        $stored = $kycDocuments->store($doc['file'], $doc['type'], 'driver-documents');
+                        $storedFiles[] = $stored;
+                        $records[] = VehicleDocument::create([
+                            'vehicle_id' => $vehicle->id,
+                            'type' => $doc['type'],
+                            'file_path' => $stored['path'],
+                            'filename' => $doc['file']->getClientOriginalName(),
+                            'status' => 'pending',
+                        ]);
+                    }
+
+                    return $records;
+                });
+            } catch (\Throwable $e) {
+                foreach ($storedFiles as $stored) {
+                    if (is_string($stored['path'] ?? null)) {
+                        Storage::disk($stored['disk'])->delete($stored['path']);
+                    }
+                }
+
+                throw $e;
             }
 
             return $this->success($uploadedDocs, 'Documents uploaded', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -139,9 +164,9 @@ class DriverController extends BaseController
 
             $driver->update($validator->validated());
 
-            return $this->success($driver->fresh(), 'Bank details updated');
+            return $this->success($driver->fresh()->revealSensitive(), 'Bank details updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -170,7 +195,7 @@ class DriverController extends BaseController
                 'is_online' => $driver->fresh()->is_online,
             ], 'Availability updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -211,7 +236,7 @@ class DriverController extends BaseController
 
             return $this->success(null, 'Location updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -336,7 +361,7 @@ class DriverController extends BaseController
 
             return $this->success($ride->fresh(['driver', 'vehicleType']), 'Request accepted');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -367,7 +392,7 @@ class DriverController extends BaseController
 
             return $this->success(null, 'Request rejected');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -464,7 +489,7 @@ class DriverController extends BaseController
 
             return $this->success($ride->fresh('vehicleType'), 'Status updated');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -493,9 +518,24 @@ class DriverController extends BaseController
                 return $this->error('Ride not found', null, 404);
             }
 
-            if ($ride->otp !== $request->otp) {
+            $failureKey = 'ride-otp-failures:'.$ride->id;
+
+            if (blank($ride->otp) || ! hash_equals((string) $ride->otp, (string) $request->otp)) {
+                RateLimiter::hit($failureKey, 3600);
+
+                // Too many wrong guesses: rotate the code so earlier guesses are
+                // worthless and the customer reads out the new one from their app.
+                if (RateLimiter::attempts($failureKey) >= (int) config('auth.otp.throttle.ride_verify.max_failures', 5)) {
+                    $ride->update(['otp' => (string) random_int(100000, 999999)]);
+                    RateLimiter::clear($failureKey);
+
+                    return $this->error('Too many incorrect OTP attempts. Ask the customer for the new OTP shown in their app.', null, 429);
+                }
+
                 return $this->error('Invalid OTP', null, 400);
             }
+
+            RateLimiter::clear($failureKey);
 
             $ride->update([
                 'otp_verified' => true,
@@ -513,7 +553,7 @@ class DriverController extends BaseController
 
             return $this->success($ride->fresh(), 'OTP verified');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 
@@ -695,7 +735,7 @@ class DriverController extends BaseController
                 'payment' => $result['payment'],
             ], 'Cash collected — settle the amount in your wallet');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -722,7 +762,7 @@ class DriverController extends BaseController
                 'settled' => $result['settled'],
             ], $result['settled'] ? 'Cash settlement complete' : 'Wallet balance is short of the settlement amount');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 400);
+            return $this->error($this->safeMessage($e), null, 400);
         }
     }
 
@@ -754,7 +794,7 @@ class DriverController extends BaseController
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -802,7 +842,7 @@ class DriverController extends BaseController
                 ],
             ], 'Wallet credited');
         } catch (\Throwable $e) {
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
     }
 
@@ -860,7 +900,7 @@ class DriverController extends BaseController
             // amount input rather than showing a bare toast.
             return $this->error($e->getMessage(), ['amount' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 }

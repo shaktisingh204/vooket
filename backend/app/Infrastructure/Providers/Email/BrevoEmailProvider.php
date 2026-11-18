@@ -24,7 +24,6 @@ class BrevoEmailProvider extends AbstractIntegrationProvider implements Notifica
             'url' => 'https://api.brevo.com/v3/smtp/email',
             'method' => 'POST',
             'headers' => [
-                'api-key' => (string) $this->cred('api_key'),
                 'Accept' => 'application/json',
             ],
             'json' => [
@@ -39,6 +38,7 @@ class BrevoEmailProvider extends AbstractIntegrationProvider implements Notifica
                 'attachment' => $attachments ?: [],
             ],
         ]);
+        $job->withCredentialsFrom('email', ['headers.api-key' => 'api_key']);
 
         dispatch($job);
 
@@ -64,7 +64,7 @@ class BrevoEmailProvider extends AbstractIntegrationProvider implements Notifica
 
             return ['success' => $res->successful(), 'message' => $res->successful() ? 'Brevo account reachable.' : 'Brevo API error.'];
         } catch (\Throwable $e) {
-            return ['success' => false, 'message' => $e->getMessage()];
+            return ['success' => false, 'message' => $this->connectionFailureMessage('Brevo', $e)];
         }
     }
 }

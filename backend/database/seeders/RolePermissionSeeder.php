@@ -105,23 +105,82 @@ class RolePermissionSeeder extends Seeder
             );
         }
 
-        // Create super admin user
-        $adminUser = User::updateOrCreate(
-            ['email' => 'admin@superapp.com'],
-            [
-                'name' => 'Super Admin',
-                'phone' => '9999999999',
-                'email' => 'admin@superapp.com',
-                'password' => Hash::make('password'),
-                'user_type' => 'admin',
-                'is_active' => true,
-                'is_verified' => true,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'referral_code' => 'ADMIN01',
-            ]
-        );
+        $this->seedSuperAdmin($superAdmin);
+    }
 
-        $adminUser->roles()->sync([$superAdmin->id]);
+    /**
+     * Local/testing get the well-known demo admin. Every other environment
+     * only gets an admin when explicit bootstrap credentials are configured
+     * (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD), so no known-password account
+     * can ever be created in staging or production.
+     */
+    private function seedSuperAdmin(Role $superAdmin): void
+    {
+        if (app()->environment(['local', 'testing'])) {
+            $adminUser = User::updateOrCreate(
+                ['email' => 'admin@superapp.com'],
+                [
+                    'name' => 'Super Admin',
+                    'phone' => '9999999999',
+                    'email' => 'admin@superapp.com',
+                    'password' => Hash::make('password'),
+                    'user_type' => 'admin',
+                    'is_active' => true,
+                    'is_verified' => true,
+                    'email_verified_at' => now(),
+                    'phone_verified_at' => now(),
+                    'referral_code' => 'ADMIN01',
+                ]
+            );
+
+            $adminUser->roles()->sync([$superAdmin->id]);
+
+            return;
+        }
+
+        $email = (string) config('app.bootstrap_admin.email', '');
+        $password = (string) config('app.bootstrap_admin.password', '');
+
+        if ($email === '' || $password === '') {
+            $this->command?->warn('Skipping super admin creation: set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to bootstrap one outside local/testing.');
+
+            return;
+        }
+
+        if (strlen($password) < 12 || strtolower($password) === 'password') {
+            $this->command?->error('Skipping super admin creation: SEED_ADMIN_PASSWORD must be at least 12 characters and not a default password.');
+
+            return;
+        }
+
+        $existingUser = User::where('email', $email)->first();
+
+        if ($existingUser) {
+            // Never promote an account the operator did not create here: the
+            // email may have been self-registered through a public signup,
+            // and its password was chosen by whoever registered it.
+            if ($existingUser->user_type === 'admin' && $existingUser->hasRole('super_admin')) {
+                $this->command?->info('Super admin for SEED_ADMIN_EMAIL already exists; leaving it unchanged.');
+
+                return;
+            }
+
+            $this->command?->error('Skipping super admin creation: an account with SEED_ADMIN_EMAIL already exists and is not a super admin. Use an unused email address.');
+
+            return;
+        }
+
+        $adminUser = User::create([
+            'name' => 'Super Admin',
+            'email' => $email,
+            'phone' => config('app.bootstrap_admin.phone') ?: null,
+            'password' => Hash::make($password),
+            'user_type' => 'admin',
+            'is_active' => true,
+            'is_verified' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        $adminUser->roles()->syncWithoutDetaching([$superAdmin->id]);
     }
 }

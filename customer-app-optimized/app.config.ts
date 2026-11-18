@@ -1,0 +1,89 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+/**
+ * Expo app config. Keys are never committed: they are read from the build
+ * environment (`.env` locally, EAS environment variables / secrets on EAS
+ * Build) when the config is evaluated. See `.env.example`.
+ */
+const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: 'SuperBasket',
+  slug: 'superbasket-customer',
+  version: '1.0.0',
+  orientation: 'portrait',
+  icon: './assets/images/icon.png',
+  scheme: 'superbasket',
+  userInterfaceStyle: 'light',
+  newArchEnabled: true,
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'com.superbasket.customer',
+    infoPlist: {
+      NSLocationWhenInUseUsageDescription:
+        'SuperBasket uses your location to show nearby stores, restaurants, drivers and delivery estimates.',
+      LSApplicationQueriesSchemes: ['tez', 'phonepe', 'paytmmp'],
+    },
+  },
+  android: {
+    package: 'com.superbasket.customer',
+    adaptiveIcon: {
+      backgroundColor: '#E6F4FE',
+      foregroundImage: './assets/images/android-icon-foreground.png',
+      backgroundImage: './assets/images/android-icon-background.png',
+      monochromeImage: './assets/images/android-icon-monochrome.png',
+    },
+    edgeToEdgeEnabled: true,
+    predictiveBackGestureEnabled: false,
+    permissions: [
+      'ACCESS_COARSE_LOCATION',
+      'ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+    ],
+    ...(googleMapsAndroidApiKey
+      ? { config: { googleMaps: { apiKey: googleMapsAndroidApiKey } } }
+      : {}),
+  },
+  web: {
+    output: 'static',
+    favicon: './assets/images/favicon.png',
+  },
+  plugins: [
+    'expo-router',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/images/splash-icon.png',
+        imageWidth: 256,
+        resizeMode: 'contain',
+        backgroundColor: '#D72022',
+        dark: {
+          image: './assets/images/splash-icon.png',
+          imageWidth: 256,
+          backgroundColor: '#D72022',
+        },
+      },
+    ],
+    'expo-secure-store',
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'Allow SuperBasket to use your location to show nearby stores, restaurants, drivers and delivery estimates.',
+      },
+    ],
+    'expo-video',
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+  extra: {
+    router: {},
+    eas: {
+      projectId: '89bdffed-fe1e-4493-aad6-e56952aadbd5',
+    },
+  },
+  owner: 'gaurav87',
+});

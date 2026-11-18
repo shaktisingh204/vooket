@@ -2,13 +2,37 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasSensitiveAttributes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DeliveryPartner extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasSensitiveAttributes, SoftDeletes;
+
+    /**
+     * KYC, bank and document data. Hidden from every default serialization
+     * (customers and vendors see partners through orders); owner and admin
+     * endpoints call revealSensitive().
+     *
+     * @var list<string>
+     */
+    public const SENSITIVE_ATTRIBUTES = [
+        'license_number',
+        'aadhar_number',
+        'bank_account_name',
+        'bank_account_number',
+        'bank_ifsc',
+        'bank_name',
+        'documents',
+        'kyc_data',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = self::SENSITIVE_ATTRIBUTES;
 
     protected $fillable = [
         'user_id',
@@ -51,6 +75,9 @@ class DeliveryPartner extends Model
     {
         return [
             'license_expiry' => 'date',
+            'aadhar_number' => 'encrypted',
+            'bank_account_number' => 'encrypted',
+            'bank_ifsc' => 'encrypted',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
             'heading' => 'decimal:2',

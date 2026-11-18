@@ -43,7 +43,7 @@ class IntegrationController extends BaseController
         try {
             $resolved = $this->resolver->resolve($service);
         } catch (\InvalidArgumentException $e) {
-            return $this->error($e->getMessage(), null, 404);
+            return $this->error($this->safeMessage($e), null, 404);
         }
 
         $def = $this->resolver->definition($service);
@@ -81,7 +81,7 @@ class IntegrationController extends BaseController
         try {
             $this->resolver->definition($service);
         } catch (\InvalidArgumentException $e) {
-            return $this->error($e->getMessage(), null, 404);
+            return $this->error($this->safeMessage($e), null, 404);
         }
 
         $def = $this->resolver->definition($service);

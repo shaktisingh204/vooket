@@ -356,7 +356,7 @@ class SupportTicketController extends BaseController
                 }
             }
 
-            return $this->error($e->getMessage(), null, 422);
+            return $this->error($this->safeMessage($e), null, 422);
         }
 
         $ticket->setRelation('attachments', $uploaded);
@@ -499,7 +499,7 @@ class SupportTicketController extends BaseController
 
             return $this->success($message, 'Message sent', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 }

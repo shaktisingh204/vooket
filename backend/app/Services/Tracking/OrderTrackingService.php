@@ -6,6 +6,7 @@ use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Dispatch\OrderDispatchService;
+use App\Services\KycDocumentService;
 use App\Services\RideService;
 use Illuminate\Support\Facades\Cache;
 
@@ -31,6 +32,14 @@ class OrderTrackingService
     ];
 
     private const TERMINAL_STATUSES = ['DELIVERED', 'CANCELLED'];
+
+    /**
+     * Order statuses after which the customer no longer needs to reach the
+     * delivery partner, so the partner's phone number is withheld.
+     *
+     * @var list<string>
+     */
+    private const CONTACT_CLOSED_STATUSES = ['DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'FAILED', 'RETURNED', 'COMPLETED'];
 
     private const STAGE_PRE_PICKUP = 'to_pickup';
 
@@ -108,7 +117,7 @@ class OrderTrackingService
 
         return [
             'order' => $this->orderSummary($order),
-            'partner' => $partner ? $this->partnerSafe($partner) : null,
+            'partner' => $partner ? $this->partnerSafe($partner, $status) : null,
             'location' => $location,
             'route' => $route,
             'eta' => $eta,
@@ -168,16 +177,22 @@ class OrderTrackingService
      * data. `phone` is null when the partner has no number on file, so clients
      * can present an "unavailable" state without fabricating one.
      *
+     * When the order status is given, the phone is only shared while the
+     * assigned delivery is still open; once the order is delivered,
+     * cancelled, rejected or refunded it is withheld.
+     *
      * @return array<string, mixed>
      */
-    public function partnerSafe(DeliveryPartner $partner): array
+    public function partnerSafe(DeliveryPartner $partner, ?string $orderStatus = null): array
     {
         $user = $partner->user;
+        $sharePhone = $orderStatus === null
+            || ! in_array(strtoupper($orderStatus), self::CONTACT_CLOSED_STATUSES, true);
 
         return [
             'id' => $partner->id,
             'name' => $user?->name ?: 'Delivery Partner',
-            'phone' => $user?->phone ?: null,
+            'phone' => $sharePhone ? ($user?->phone ?: null) : null,
             'vehicle_type' => $partner->vehicle_type,
             'vehicle_number' => $this->maskVehicleNumber($partner->vehicle_number),
             'photo' => $user?->avatar ?: $this->profilePhoto($partner->documents),
@@ -427,9 +442,12 @@ class OrderTrackingService
 
     private function profilePhoto(?array $documents): ?string
     {
+        $kycDocuments = app(KycDocumentService::class);
+
         foreach ((array) ($documents ?? []) as $document) {
-            if (($document['type'] ?? null) === 'profile_photo' && ! blank($document['file_path'] ?? null)) {
-                return $document['file_path'];
+            // Only the public profile photo ever gets a URL; private KYC files never do.
+            if (is_array($document) && ($url = $kycDocuments->publicUrl($document)) !== null) {
+                return $url;
             }
         }
 

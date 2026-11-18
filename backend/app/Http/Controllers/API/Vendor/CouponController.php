@@ -87,7 +87,7 @@ class CouponController extends BaseController
 
             return $this->success($coupon, 'Coupon created', 201);
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 

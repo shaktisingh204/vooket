@@ -18,9 +18,12 @@ use App\Models\Vendor;
 use App\Services\CommissionService;
 use App\Services\OrderService;
 use App\Services\RefundService;
+use App\Services\WalletService;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AdminCancelledOrderRefundRevenueTest extends TestCase
@@ -64,6 +67,7 @@ class AdminCancelledOrderRefundRevenueTest extends TestCase
 
         $this->assertSame('CANCELLED', $order->fresh()->status);
         $this->assertSame('COMPLETED', $refund->status);
+        $this->assertSame($customer->id, (int) $refund->user_id, 'Refund belongs to the order customer, not the admin');
         $this->assertSame('REFUNDED', $order->fresh()->payment_status);
         $this->assertNotNull($refund->processed_at, 'Admin refund must actually move money (processed_at set)');
         $this->assertTrue($beforeDashboard - $afterDashboard >= 0.01, 'Dashboard revenue must drop');
@@ -82,6 +86,128 @@ class AdminCancelledOrderRefundRevenueTest extends TestCase
             Order::where('payment_status', '!=', 'failed')->where('payment_status', '!=', 'REFUNDED')->sum('total_amount'),
             'Re-click must not re-reverse'
         );
+    }
+
+    public function test_customer_cannot_trigger_admin_refund_for_own_or_other_orders(): void
+    {
+        $customer = $this->makeCustomer('9898980502');
+        $vendor = $this->makeVendor();
+        $product = $this->makeProduct($vendor, 20);
+        $this->makeCartWithProduct($customer, $vendor, $product);
+        $order = $this->checkoutAndPay($customer, $vendor);
+
+        $attacker = $this->makeCustomer('9898980503');
+
+        foreach ([$customer, $attacker] as $user) {
+            Sanctum::actingAs($user, ['*']);
+
+            // The customer-group refund route no longer exists...
+            $this->postJson("/api/v1/orders/{$order->id}/refund", ['destination' => 'wallet'])
+                ->assertNotFound();
+
+            // ...and the admin route is role-gated.
+            $this->postJson("/api/v1/admin/orders/{$order->id}/refund", ['destination' => 'wallet'])
+                ->assertForbidden();
+        }
+
+        $this->assertSame(0, Refund::count());
+        $this->assertSame('SUCCESS', Payment::where('payable_id', $order->id)->first()->status);
+        $this->assertSame(0.0, (float) app(WalletService::class)->getBalance($attacker));
+        $this->assertSame(0.0, (float) app(WalletService::class)->getBalance($customer));
+    }
+
+    public function test_admin_refund_route_credits_order_customer_and_records_admin_as_actor(): void
+    {
+        $customer = $this->makeCustomer('9898980504');
+        $vendor = $this->makeVendor();
+        $product = $this->makeProduct($vendor, 20);
+        $this->makeCartWithProduct($customer, $vendor, $product);
+        $order = $this->checkoutAndPay($customer, $vendor);
+        $admin = $this->makeAdmin();
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $response = $this->postJson("/api/v1/admin/orders/{$order->id}/refund", [
+            'amount' => (float) $order->total_amount,
+            'reason' => 'Cancelled by store',
+            'destination' => 'wallet',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.status', 'COMPLETED');
+
+        $refund = Refund::firstOrFail();
+        $this->assertSame($customer->id, (int) $refund->user_id, 'Refund must belong to the order customer');
+        $this->assertSame($admin->id, (int) $refund->approved_by, 'Admin must be recorded as the actor');
+        $this->assertSame($admin->id, (int) $refund->meta['actor_id']);
+
+        $wallets = app(WalletService::class);
+        $this->assertEqualsWithDelta((float) $order->total_amount, (float) $wallets->getBalance($customer), 0.001);
+        $this->assertSame(0.0, (float) $wallets->getBalance($admin), 'Admin wallet must never be credited');
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function misattributedRefundRows(): array
+    {
+        return [
+            'requested, recorded under a bystander' => ['REQUESTED', false],
+            'approved, recorded under a bystander' => ['APPROVED', false],
+            'requested, recorded under an admin' => ['REQUESTED', true],
+            'approved, recorded under an admin' => ['APPROVED', true],
+        ];
+    }
+
+    #[DataProvider('misattributedRefundRows')]
+    public function test_processing_a_wallet_refund_recorded_under_another_user_credits_the_payer(string $status, bool $recordedUnderAdmin): void
+    {
+        $customer = $this->makeCustomer('9898980506');
+        $vendor = $this->makeVendor();
+        $product = $this->makeProduct($vendor, 20);
+        $this->makeCartWithProduct($customer, $vendor, $product);
+        $order = $this->checkoutAndPay($customer, $vendor);
+        $payment = Payment::where('payable_id', $order->id)->firstOrFail();
+
+        // A row created through the old customer-reachable route recorded the
+        // caller (not the payer) as the refund user.
+        $recordedUser = $recordedUnderAdmin ? $this->makeAdmin() : $this->makeCustomer('9898980507');
+
+        $refund = Refund::create([
+            'refund_number' => 'RF_LEGACY_'.Str::upper(Str::random(6)),
+            'payment_id' => $payment->id,
+            'user_id' => $recordedUser->id,
+            'refundable_type' => Order::class,
+            'refundable_id' => $order->id,
+            'amount' => 100,
+            'currency' => 'INR',
+            'reason' => 'Legacy misattributed refund',
+            'status' => $status,
+            'idempotency_key' => 'RF_LEGACY_'.Str::random(8),
+            'meta' => ['destination' => 'wallet'],
+        ]);
+
+        $processed = $this->refundService->process($refund);
+
+        $this->assertSame('COMPLETED', $processed->status);
+        $wallets = app(WalletService::class);
+        $this->assertEqualsWithDelta(100.0, (float) $wallets->getBalance($customer), 0.001);
+        $this->assertSame(0.0, (float) $wallets->getBalance($recordedUser), 'Only the payer may be credited');
+    }
+
+    public function test_admin_refund_route_rejects_invalid_amount(): void
+    {
+        $customer = $this->makeCustomer('9898980505');
+        $vendor = $this->makeVendor();
+        $product = $this->makeProduct($vendor, 20);
+        $this->makeCartWithProduct($customer, $vendor, $product);
+        $order = $this->checkoutAndPay($customer, $vendor);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        $this->postJson("/api/v1/admin/orders/{$order->id}/refund", ['amount' => -50])
+            ->assertStatus(422);
+
+        $this->assertSame(0, Refund::count());
     }
 
     private function checkoutAndPay(User $customer, Vendor $vendor): Order

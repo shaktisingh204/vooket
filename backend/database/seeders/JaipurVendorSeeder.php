@@ -13,6 +13,7 @@ use App\Models\Vendor;
 use App\Models\Zone;
 use App\Services\Maps\ZoneService;
 use App\Services\WalletService;
+use Database\Seeders\Concerns\GuardsDemoSeeding;
 use Database\Seeders\Concerns\SeedsWithImages;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Hash;
  */
 class JaipurVendorSeeder extends Seeder
 {
+    use GuardsDemoSeeding;
     use SeedsWithImages;
 
     /**
@@ -67,6 +69,10 @@ class JaipurVendorSeeder extends Seeder
 
     public function run(): void
     {
+        if (! $this->demoSeedingAllowed()) {
+            return;
+        }
+
         $wallet = app(WalletService::class);
         $zoneService = app(ZoneService::class);
 

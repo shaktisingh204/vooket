@@ -256,7 +256,7 @@ class DiscoveryController extends BaseController
 
         if ($restaurants instanceof Collection) {
             $restaurants = $restaurants
-                ->map(fn (Restaurant $restaurant) => $restaurant->loadMissing('vendor'))
+                ->map(fn (Restaurant $restaurant) => $restaurant->loadMissing('vendor:id,business_name,logo,cover_image,zone_id'))
                 ->filter(fn (Restaurant $restaurant) => $this->serviceability->restaurantIsServiceable($restaurant, $resolved))
                 ->values();
         }
@@ -270,7 +270,7 @@ class DiscoveryController extends BaseController
 
         if ($stores instanceof Collection) {
             $stores = $stores
-                ->map(fn (Store $store) => $store->loadMissing('vendor'))
+                ->map(fn (Store $store) => $store->loadMissing('vendor:id,business_name,logo,cover_image,zone_id'))
                 ->filter(fn (Store $store) => $this->groceryServiceability->storeIsServiceable($store, $groceryResolved))
                 ->values();
         }

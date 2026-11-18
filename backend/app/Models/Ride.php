@@ -37,6 +37,16 @@ class Ride extends Model
 
     public const PAYMENT_METHOD_ONLINE = 'online';
 
+    /**
+     * The trip-start OTP belongs to the customer: drivers submit it, they
+     * never receive it. Only the ride's customer endpoints reveal it.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'otp',
+    ];
+
     protected $fillable = [
         'ride_number',
         'idempotency_key',

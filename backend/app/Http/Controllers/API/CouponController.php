@@ -58,7 +58,7 @@ class CouponController extends BaseController
                     ['service' => $request->service ?? null, 'payment_method' => null]
                 );
             } catch (\Exception $e) {
-                return $this->error($e->getMessage(), null, 400);
+                return $this->error($this->safeMessage($e), null, 400);
             }
 
             $discount = $this->couponService->calculateDiscount($coupon, Money::fromMajor($request->order_amount));
@@ -72,7 +72,7 @@ class CouponController extends BaseController
                 'min_order_amount' => $coupon->min_order_amount,
             ], 'Coupon is valid');
         } catch (\Exception $e) {
-            return $this->error($e->getMessage(), null, 500);
+            return $this->serverError($e);
         }
     }
 }

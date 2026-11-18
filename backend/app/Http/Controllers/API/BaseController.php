@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\AccountAlreadyExistsException;
 use App\Exceptions\OtpCooldownException;
 use App\Http\Controllers\Controller;
+use App\Support\SafeExceptionMessage;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 
@@ -30,6 +31,33 @@ abstract class BaseController extends Controller
     }
 
     /**
+     * Client-safe message for a caught exception. Messages raised by our own
+     * domain code pass through; framework/driver/vendor/engine errors (SQL,
+     * TypeErrors, file paths, provider payloads) are reported to the log and
+     * replaced with $fallback so they never reach API clients.
+     */
+    protected function safeMessage(\Throwable $e, string $fallback = SafeExceptionMessage::GENERIC): string
+    {
+        if (! SafeExceptionMessage::isUserFacing($e)) {
+            report($e);
+        }
+
+        return SafeExceptionMessage::for($e, $fallback);
+    }
+
+    /**
+     * Standard response for an unexpected failure inside a catch-all block:
+     * always logged, and the raw exception message is only exposed when it
+     * is an intentional, user-facing domain message.
+     */
+    protected function serverError(\Throwable $e, int $status = 500): JsonResponse
+    {
+        report($e);
+
+        return $this->error(SafeExceptionMessage::for($e), null, $status);
+    }
+
+    /**
      * Map auth/registration exceptions onto the matching HTTP status while
      * preserving the standard error envelope.
      */
@@ -43,7 +71,7 @@ abstract class BaseController extends Controller
             return $this->error($e->getMessage(), null, 429);
         }
 
-        return $this->error($e->getMessage(), null, $defaultStatus);
+        return $this->error($this->safeMessage($e), null, $defaultStatus);
     }
 
     /**

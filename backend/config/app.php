@@ -123,4 +123,22 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Bootstrap Super Admin
+    |--------------------------------------------------------------------------
+    |
+    | Outside local/testing the RolePermissionSeeder never creates the demo
+    | admin (admin@superapp.com / "password"). To bootstrap the first super
+    | admin on a fresh staging/production database, set both values before
+    | running `php artisan db:seed --class=RolePermissionSeeder`.
+    |
+    */
+
+    'bootstrap_admin' => [
+        'email' => env('SEED_ADMIN_EMAIL'),
+        'password' => env('SEED_ADMIN_PASSWORD'),
+        'phone' => env('SEED_ADMIN_PHONE'),
+    ],
+
 ];
