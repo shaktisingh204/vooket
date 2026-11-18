@@ -31,7 +31,7 @@ class DeliveryPartnerEligibilityService
     public function eligibleQuery(Order $order, string $serviceType): Builder
     {
         $query = DeliveryPartner::query()
-            ->where('service_type', $serviceType)
+            ->servingService($serviceType)
             ->whereNotIn('status', self::UNAVAILABLE_STATUSES)
             ->where('is_online', true)
             ->whereNotNull('latitude')
@@ -70,7 +70,7 @@ class DeliveryPartnerEligibilityService
     public function servicePartners(string $serviceType): Builder
     {
         return DeliveryPartner::query()
-            ->where('service_type', $serviceType)
+            ->servingService($serviceType)
             ->whereNotIn('status', self::UNAVAILABLE_STATUSES);
     }
 
@@ -107,7 +107,7 @@ class DeliveryPartnerEligibilityService
     {
         $serviceType = app(OrderServiceTypeResolver::class)->resolve($order);
 
-        if ((string) $partner->service_type !== $serviceType) {
+        if (! $partner->servesService($serviceType)) {
             return false;
         }
 

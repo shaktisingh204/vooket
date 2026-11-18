@@ -1,3 +1,4 @@
+import type { LocationExtras } from '@/lib/geo';
 import { api, uploadForm, queryString } from '@/lib/api';
 import type { Paginated } from '@/typings/api';
 import type {
@@ -32,8 +33,9 @@ export const driverApi = {
     return uploadForm<unknown>('/driver/documents', form);
   },
   toggleAvailability: () => api<Availability>('/driver/availability', { method: 'POST' }),
-  updateLocation: (latitude: number, longitude: number) =>
-    api<null>('/driver/location', { method: 'POST', body: { latitude, longitude } }),
+  updateLocation: (latitude: number, longitude: number, extras: LocationExtras = {}) =>
+    // `accepted` is false when the server ignored a fix sent too soon after the last one.
+    api<{ accepted: boolean }>('/driver/location', { method: 'POST', body: { latitude, longitude, ...extras } }),
   incomingRequests: () => api<RideRequest[]>('/driver/incoming-requests'),
   acceptRequest: (id: number) => api<Ride>(`/driver/requests/${id}/accept`, { method: 'POST' }),
   rejectRequest: (id: number) => api<null>(`/driver/requests/${id}/reject`, { method: 'POST' }),

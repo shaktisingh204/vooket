@@ -1,0 +1,338 @@
+/**
+ * AI surfaces for the customer homes (contract C12):
+ *  - `AiRecommendedRail`   "Recommended for you" rail (Food + Grocery homes)
+ *  - `AiBuyAgainRail`      "Buy again / running low" rail (Grocery home)
+ *  - `AiSuggestionCards`   proactive suggestion cards (main home)
+ *  - `AiAssistantEntry`    entry point to the AI assistant chat
+ *
+ * Every surface renders nothing for guests, while loading, on error, or when
+ * the endpoint is missing/disabled — the homes look exactly as before then.
+ */
+import { useSyncExternalStore } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Sparkles } from 'lucide-react-native';
+import { useAuthStore } from '@/features/auth/store/authStore';
+import { FoodDishCard, FoodRecommendedCard, FoodSectionTitle } from '@/modules/food/components/food';
+import { GroceryProductShelf } from '@/modules/grocery/components/grocery';
+import { ProductImage } from '@/shared/components/ui/ProductImage';
+import { colors } from '@/shared/theme';
+import { repositories } from '@/shared/repositories';
+import type { Product } from '@/shared/types/catalog';
+import {
+  aiApi,
+  isAiAvailable,
+  subscribeAiAvailability,
+  type AiAction,
+  type AiEndpoint,
+  type AiItem,
+  type AiVertical,
+} from '../api';
+
+const AI_QUERY = {
+  staleTime: 5 * 60 * 1000,
+  gcTime: 30 * 60 * 1000,
+  retry: false,
+  refetchOnWindowFocus: false,
+} as const;
+
+/** Re-renders when an AI endpoint is discovered to be unavailable. */
+export function useAiAvailable(endpoint: AiEndpoint): boolean {
+  return useSyncExternalStore(
+    subscribeAiAvailability,
+    () => isAiAvailable(endpoint),
+    () => isAiAvailable(endpoint)
+  );
+}
+
+export function useAiRecommendations(vertical: AiVertical, storeId?: number | null) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const available = useAiAvailable('recommendations');
+  return useQuery({
+    queryKey: ['ai', 'recommendations', vertical, storeId ?? null],
+    queryFn: () => aiApi.recommendations(vertical, { store_id: storeId }),
+    enabled: isAuthenticated && available,
+    ...AI_QUERY,
+  });
+}
+
+/** Navigate for an AI action/CTA. Returns false when the action has no route. */
+export function useRunAiAction() {
+  const router = useRouter();
+  return (action: AiAction | null | undefined): boolean => {
+    if (!action?.route) return false;
+    router.push(action.route as never);
+    return true;
+  };
+}
+
+const productsOf = (items: AiItem[]): Product[] =>
+  items.flatMap((i) => (i.kind === 'product' ? [i.product] : []));
+
+/* ------------------------------------------------------------------ */
+/* Recommended for you                                                 */
+/* ------------------------------------------------------------------ */
+
+export function AiRecommendedRail({
+  vertical,
+  storeId,
+  title = 'Recommended for you',
+}: {
+  vertical: AiVertical;
+  /** Grocery: only products the active store stocks are shown. */
+  storeId?: number | null;
+  title?: string;
+}) {
+  const query = useAiRecommendations(vertical, storeId);
+  const data = query.data;
+  if (!data) return null;
+
+  if (vertical === 'grocery') {
+    const products = productsOf(data.items).filter(
+      (p) => !storeId || !p.store_id || p.store_id === storeId
+    );
+    if (products.length === 0) return null;
+    return (
+      <GroceryProductShelf
+        title={title}
+        subtitle={data.reason ?? 'Picked for you by Vooket AI'}
+        products={products.slice(0, 12)}
+      />
+    );
+  }
+
+  const items = data.items.filter((i) => i.kind === 'restaurant' || i.kind === 'product').slice(0, 12);
+  if (items.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <View style={styles.pad}>
+        <FoodSectionTitle title={title.toUpperCase()} subtitle={data.reason ?? 'Picked for you by Vooket AI'} />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+        {items.map((item) =>
+          item.kind === 'restaurant' ? (
+            <FoodRecommendedCard key={item.key} restaurant={item.restaurant} />
+          ) : item.kind === 'product' ? (
+            <FoodDishCard key={item.key} product={{ ...item.product, type: 'food' }} />
+          ) : null
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Buy again / running low                                             */
+/* ------------------------------------------------------------------ */
+
+export function AiBuyAgainRail({ storeId }: { storeId?: number | null }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const recs = useAiRecommendations('grocery', storeId);
+  const available = useAiAvailable('replenishment');
+  const inline = recs.data?.buyAgain ?? [];
+  // The recommendations envelope may carry buy-again rows inline; otherwise the
+  // replenishment predictions endpoint supplies the "running low" list.
+  const replenishment = useQuery({
+    queryKey: ['ai', 'replenishment'],
+    queryFn: () => repositories.grocery.getMonthlySuggestions(),
+    enabled: isAuthenticated && available && !recs.isLoading && inline.length === 0,
+    ...AI_QUERY,
+  });
+
+  const source = inline.length > 0 ? inline : (replenishment.data ?? []);
+  const products = productsOf(source).filter((p) => !storeId || !p.store_id || p.store_id === storeId);
+  if (products.length === 0) return null;
+  const firstReason = source.find((i) => i.reason)?.reason;
+
+  return (
+    <GroceryProductShelf
+      title="Buy again"
+      subtitle={firstReason ? `Running low? ${firstReason}` : 'Running low? Restock in one tap'}
+      products={products.slice(0, 12)}
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Proactive suggestion cards                                          */
+/* ------------------------------------------------------------------ */
+
+export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const available = useAiAvailable('suggestions');
+  const runAction = useRunAiAction();
+  const router = useRouter();
+  const query = useQuery({
+    queryKey: ['ai', 'suggestions'],
+    queryFn: () => aiApi.suggestions(),
+    enabled: isAuthenticated && available,
+    ...AI_QUERY,
+  });
+  const cards = query.data ?? [];
+  if (cards.length === 0) return null;
+
+  return (
+    <View style={styles.section}>
+      <View style={[styles.pad, styles.headRow]}>
+        <View style={styles.headTitle}>
+          <Sparkles size={16} color={colors.brand[600]} />
+          <Text style={styles.headText}>Suggested for you</Text>
+        </View>
+        <AiAssistantEntry context={context} variant="chip" />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+        {cards.map((card) => {
+          const onPress = () => {
+            if (runAction(card.action)) return;
+            const prompt = card.action?.query ?? card.title;
+            router.push(`/assistant?context=${encodeURIComponent(context)}&q=${encodeURIComponent(prompt)}` as never);
+          };
+          return (
+            <Pressable
+              key={card.key}
+              onPress={onPress}
+              style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]}
+              accessibilityRole="button"
+              accessibilityLabel={card.title}
+            >
+              {card.image ? <ProductImage src={card.image} style={styles.cardImg} rounded={false} /> : null}
+              <View style={styles.cardBody}>
+                <Text style={styles.cardTitle} numberOfLines={2}>
+                  {card.title}
+                </Text>
+                {card.body ? (
+                  <Text style={styles.cardText} numberOfLines={3}>
+                    {card.body}
+                  </Text>
+                ) : null}
+                <View style={styles.cardCta}>
+                  <Text style={styles.cardCtaText} numberOfLines={1}>
+                    {card.action?.label ?? 'Ask AI'}
+                  </Text>
+                  <ChevronRight size={14} color={colors.brand[600]} />
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Assistant entry                                                     */
+/* ------------------------------------------------------------------ */
+
+export function AiAssistantEntry({
+  context,
+  variant = 'banner',
+  query,
+  inset = true,
+}: {
+  context?: string;
+  variant?: 'banner' | 'chip';
+  /** Banner only: false when the parent already pads horizontally. */
+  inset?: boolean;
+  /** Pre-filled prompt (e.g. the current search term). */
+  query?: string;
+}) {
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const available = useAiAvailable('assistant');
+  if (!isAuthenticated || !available) return null;
+
+  const qs = new URLSearchParams();
+  if (context) qs.set('context', context);
+  if (query) qs.set('q', query);
+  const open = () => router.push(`/assistant${qs.toString() ? `?${qs.toString()}` : ''}` as never);
+
+  if (variant === 'chip') {
+    return (
+      <Pressable onPress={open} style={styles.chip} accessibilityRole="button" accessibilityLabel="Ask Vooket AI">
+        <Sparkles size={13} color="#fff" />
+        <Text style={styles.chipText}>Ask AI</Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={open}
+      style={({ pressed }) => [styles.banner, !inset && { marginHorizontal: 0 }, pressed && { opacity: 0.94 }]}
+      accessibilityRole="button"
+      accessibilityLabel="Ask Vooket AI"
+    >
+      <View style={styles.bannerIcon}>
+        <Sparkles size={18} color="#fff" />
+      </View>
+      <View style={styles.bannerTextCol}>
+        <Text style={styles.bannerTitle} numberOfLines={1}>
+          {query ? `Ask AI about “${query}”` : 'Ask Vooket AI'}
+        </Text>
+        <Text style={styles.bannerSub} numberOfLines={1}>
+          {context === 'grocery'
+            ? 'Turn a recipe into a grocery list'
+            : 'Get dish ideas, recipes and quick reorders'}
+        </Text>
+      </View>
+      <ChevronRight size={18} color={colors.neutral[500]} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: 12 },
+  pad: { paddingHorizontal: 16 },
+  rail: { paddingHorizontal: 16, gap: 12 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headText: { fontFamily: 'Outfit_800ExtraBold', fontSize: 16, color: colors.ink[900] },
+  card: {
+    width: 240,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.brand[100],
+    overflow: 'hidden',
+  },
+  cardImg: { width: '100%', height: 96 },
+  cardBody: { padding: 12, gap: 6 },
+  cardTitle: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.ink[900] },
+  cardText: { fontFamily: 'Outfit_400Regular', fontSize: 12, color: colors.neutral[500] },
+  cardCta: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  cardCtaText: { fontFamily: 'Outfit_700Bold', fontSize: 12, color: colors.brand[600] },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.brand[600],
+  },
+  chipText: { fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#fff' },
+  banner: {
+    marginHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: colors.brand[50],
+    borderWidth: 1,
+    borderColor: colors.brand[100],
+  },
+  bannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brand[600],
+  },
+  bannerTextCol: { flex: 1, minWidth: 0 },
+  bannerTitle: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.ink[900] },
+  bannerSub: { fontFamily: 'Outfit_400Regular', fontSize: 12, color: colors.neutral[500] },
+});

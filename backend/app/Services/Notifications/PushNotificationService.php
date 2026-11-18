@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Infrastructure\Interfaces\NotificationProviderInterface;
+use App\Infrastructure\Providers\Push\ExpoPushProvider;
 use App\Models\PushToken;
 use App\Services\Integration\IntegrationManager;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,13 @@ class PushNotificationService
         protected IntegrationManager $manager,
     ) {}
 
+    /**
+     * Push to every active device of a user. Tokens are routed by their
+     * provider: Expo tokens go to exp.host, FCM tokens to the configured
+     * "push" integration (FCM HTTP v1, or mock in development).
+     *
+     * @return int number of tokens a provider accepted the send for
+     */
     public function sendToUser(int $userId, string $title, string $body, array $data = [], ?array $appIds = null): int
     {
         $query = PushToken::query()->where('user_id', $userId)->active();
@@ -20,23 +28,27 @@ class PushNotificationService
             $query->whereIn('app_id', $appIds);
         }
 
-        $tokens = $query->pluck('token')->all();
-        if (empty($tokens)) {
+        $rows = $query->get(['token', 'provider']);
+        if ($rows->isEmpty()) {
             return 0;
         }
 
-        try {
-            $provider = $this->manager->notifications();
-            if ($provider instanceof NotificationProviderInterface) {
-                $provider->sendPush($tokens, $title, $body, $data);
-                PushToken::query()->whereIn('token', $tokens)->update(['last_used_at' => now()]);
-                return count($tokens);
+        $total = 0;
+        foreach ($rows->groupBy(fn ($row) => $row->provider ?: PushToken::inferProvider($row->token)) as $provider => $group) {
+            $tokens = $group->pluck('token')->all();
+
+            try {
+                $driver = $this->providerFor((string) $provider);
+                if ($driver->sendPush($tokens, $title, $body, $data)) {
+                    PushToken::query()->whereIn('token', $tokens)->whereNull('disabled_at')->update(['last_used_at' => now()]);
+                    $total += count($tokens);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('push.send_to_user_failed', ['user_id' => $userId, 'provider' => $provider, 'error' => $e->getMessage()]);
             }
-        } catch (\Throwable $e) {
-            Log::warning('push.send_to_user_failed', ['user_id' => $userId, 'error' => $e->getMessage()]);
         }
 
-        return 0;
+        return $total;
     }
 
     public function sendToUsers(array $userIds, string $title, string $body, array $data = [], ?array $appIds = null): int
@@ -48,5 +60,14 @@ class PushNotificationService
         }
 
         return $total;
+    }
+
+    protected function providerFor(string $provider): NotificationProviderInterface
+    {
+        if ($provider === PushToken::PROVIDER_EXPO) {
+            return app()->make(ExpoPushProvider::class, ['config' => ['service' => 'push', 'provider' => 'expo']]);
+        }
+
+        return $this->manager->notifications();
     }
 }

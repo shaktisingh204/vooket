@@ -12,7 +12,10 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+// VITE_API_BASE_URL is required for production builds; the localhost default is
+// a dev-only convenience, and a build without it falls back to same-origin.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '/api/v1');
 
 function getToken(): string | null {
   return localStorage.getItem('sb-token');

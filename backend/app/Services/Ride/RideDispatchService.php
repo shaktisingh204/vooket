@@ -160,6 +160,40 @@ class RideDispatchService
     }
 
     /**
+     * A driver went offline: expire every open offer addressed to them (the
+     * active "pending" one and any queued "sent" ones) and hand each affected
+     * ride's active offer to the next candidate. Returns the number of offers
+     * withdrawn.
+     */
+    public function withdrawDriverOffers(Driver $driver): int
+    {
+        $offers = RideRequest::where('driver_id', $driver->id)
+            ->whereIn('status', [RideRequest::STATUS_PENDING, RideRequest::STATUS_SENT])
+            ->get();
+
+        if ($offers->isEmpty()) {
+            return 0;
+        }
+
+        RideRequest::whereIn('id', $offers->pluck('id'))
+            ->whereIn('status', [RideRequest::STATUS_PENDING, RideRequest::STATUS_SENT])
+            ->update([
+                'status' => RideRequest::STATUS_EXPIRED,
+                'responded_at' => now(),
+            ]);
+
+        $offers->pluck('ride_id')->unique()->each(function ($rideId): void {
+            $ride = Ride::find($rideId);
+
+            if ($ride) {
+                $this->promoteNextIfNeeded($ride);
+            }
+        });
+
+        return $offers->count();
+    }
+
+    /**
      * Promote for a ride only when it has no unexpired active offer.
      */
     public function promoteNextIfNeeded(Ride $ride): ?RideRequest

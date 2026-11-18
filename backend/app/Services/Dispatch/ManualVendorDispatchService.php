@@ -189,6 +189,15 @@ class ManualVendorDispatchService
                 );
             }
 
+            // Same payment rule as automatic dispatch: a partner is never sent
+            // for an order whose online payment has not been captured.
+            if (! OrderStateMachine::isPaymentClearedForDispatch($locked)) {
+                throw new ManualDispatchException(
+                    'This order cannot be assigned until its payment is completed.',
+                    'awaiting_payment'
+                );
+            }
+
             $freshPartner = DeliveryPartner::whereKey($partner->id)->first();
 
             if (! $freshPartner || ! $this->eligibility->isEligible($freshPartner, $locked)) {

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Restaurant;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
+use App\Services\OrderRulesService;
 use Illuminate\Http\Request;
 
 class FoodController extends BaseController
@@ -18,6 +19,7 @@ class FoodController extends BaseController
     public function restaurants(Request $request)
     {
         $query = Restaurant::where('is_open', true)
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->with(['vendor:id,business_name,logo,cover_image'])
             ->withAvg('reviews as avg_rating', 'rating');
 
@@ -68,6 +70,7 @@ class FoodController extends BaseController
     public function restaurantDetail(Request $request, $id)
     {
         $restaurant = Restaurant::with(['vendor:id,business_name,logo,cover_image'])
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->withAvg('reviews as avg_rating', 'rating')
             ->withCount('reviews as review_count')
             ->find($id);
@@ -89,7 +92,7 @@ class FoodController extends BaseController
 
     public function menu($id)
     {
-        $restaurant = Restaurant::find($id);
+        $restaurant = Restaurant::whereHas('vendor', OrderRulesService::approvedVendor())->find($id);
 
         if (! $restaurant) {
             return $this->error('Restaurant not found', null, 404);
@@ -129,6 +132,7 @@ class FoodController extends BaseController
     public function cuisines()
     {
         $cuisines = Restaurant::where('is_open', true)
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->whereNotNull('cuisine_type')
             ->distinct()
             ->pluck('cuisine_type');

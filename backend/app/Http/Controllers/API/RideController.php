@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\RideActionException;
 use App\Models\Driver;
 use App\Models\Review;
 use App\Models\Ride;
-use App\Models\RideStatusHistory;
 use App\Models\VehicleType;
 use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Ride\SosIncidentService;
@@ -217,48 +217,10 @@ class RideController extends BaseController
             $ride = $this->rideService->cancelRide($ride, $request->user(), $request->reason ?? null);
 
             return $this->success($this->customerRide($ride), 'Ride cancelled');
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->error($this->safeMessage($e), null, 400);
-        }
-    }
-
-    public function verifyOtp(Request $request, $id)
-    {
-        $validator = Validator::make($request->all(), [
-            'otp' => 'required|digits:6',
-        ]);
-
-        if ($validator->fails()) {
-            return $this->error('Validation failed', $validator->errors(), 422);
-        }
-
-        try {
-            $ride = Ride::where('user_id', $request->user()->id)->find($id);
-
-            if (! $ride) {
-                return $this->error('Ride not found', null, 404);
-            }
-
-            if ($ride->otp !== $request->otp) {
-                return $this->error('Invalid OTP', null, 400);
-            }
-
-            $ride->update([
-                'otp_verified' => true,
-                'otp_verified_at' => now(),
-                'status' => 'IN_PROGRESS',
-            ]);
-
-            RideStatusHistory::create([
-                'ride_id' => $ride->id,
-                'status' => 'IN_PROGRESS',
-                'notes' => 'OTP verified, trip started',
-                'changed_by' => $request->user()->id,
-            ]);
-
-            return $this->success($this->customerRide($ride->fresh('vehicleType')), 'OTP verified');
-        } catch (\Exception $e) {
-            return $this->serverError($e);
         }
     }
 

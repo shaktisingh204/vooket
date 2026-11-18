@@ -115,7 +115,7 @@ class ApiExceptionSafetyTest extends TestCase
         ]);
 
         $this->mock(OrderService::class, function (MockInterface $mock) {
-            $mock->shouldReceive('createOrder')->andThrow(self::validationException());
+            $mock->shouldReceive('rebuildCartFromOrder')->andThrow(self::validationException());
         });
 
         Sanctum::actingAs($customer, ['*']);

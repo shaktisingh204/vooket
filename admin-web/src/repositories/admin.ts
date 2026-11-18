@@ -323,11 +323,11 @@ export const settingsApi = {
   driver: (id: number) => apiClient.get<AdminDriverDetail>(`/admin/drivers/${id}`),
   updateDriver: (
     id: number,
-    body: { status?: PartnerReviewStatus; is_verified?: boolean; rejection_reason?: string | null }
+    body: { status?: PartnerReviewStatus; is_verified?: boolean; is_online?: boolean; rejection_reason?: string | null }
   ) => apiClient.put<AdminDriver>(`/admin/drivers/${id}`, body),
   deliveryPartners: (params: FilterParams = {}) => listEndpoint<AdminDeliveryPartner>('/admin/delivery-partners', params),
   deliveryPartner: (id: number) => apiClient.get<AdminDeliveryPartnerDetail>(`/admin/delivery-partners/${id}`),
-  updateDeliveryPartner: (id: number, body: { status?: PartnerReviewStatus; rejection_reason?: string | null }) =>
+  updateDeliveryPartner: (id: number, body: { status?: PartnerReviewStatus; is_online?: boolean; rejection_reason?: string | null }) =>
     apiClient.put<AdminDeliveryPartner>(`/admin/delivery-partners/${id}`, body),
 };
 

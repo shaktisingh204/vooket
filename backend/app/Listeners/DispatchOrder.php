@@ -18,7 +18,17 @@ class DispatchOrder
     public function handle(OrderReady $event): void
     {
         try {
-            app(OrderDispatchService::class)->dispatchForOrder($event->order);
+            $dispatch = app(OrderDispatchService::class);
+            $order = $event->order->fresh() ?? $event->order;
+
+            // Same eligibility gate as the requeue command: never offer an
+            // order that is unpaid, not yet vendor-accepted, already taken,
+            // or outside its scheduled slot.
+            if (! $dispatch->isDispatchable($order)) {
+                return;
+            }
+
+            $dispatch->dispatchForOrder($order);
         } catch (\Throwable $e) {
             report($e);
         }

@@ -25,6 +25,12 @@ interface RouteMapProps {
   stops?: RouteMapStop[] | null;
   showDriver?: boolean;
   labels?: { origin?: string; destination?: string };
+  /**
+   * Where the Navigate button should take the driver right now. Callers pass
+   * the pickup before pickup and the drop/customer after it. When omitted the
+   * button targets the origin (an offer that has not been picked up yet).
+   */
+  navigateTo?: RouteMapPoint | null;
   className?: string;
 }
 
@@ -65,7 +71,11 @@ function navigationUrl(
   destination: RouteMapPoint | null,
 ): string | null {
   const target = validPoint(origin) ? origin : validPoint(destination) ? destination : null;
-  if (!target) return null;
+  return directionsUrl(driver, target);
+}
+
+function directionsUrl(driver: RouteMapPoint | null, target: RouteMapPoint | null): string | null {
+  if (!validPoint(target)) return null;
   const from = driver ? `${driver.lat},${driver.lng}` : 'my location';
   return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(
     `${target.lat},${target.lng}`,
@@ -103,7 +113,16 @@ function resolveDriverLocation(): Promise<RouteMapPoint | null> {
   return locationFetch;
 }
 
-export function RouteMap({ apiKey, origin, destination, stops, showDriver = true, labels, className }: RouteMapProps) {
+export function RouteMap({
+  apiKey,
+  origin,
+  destination,
+  stops,
+  showDriver = true,
+  labels,
+  navigateTo,
+  className,
+}: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const markersRef = useRef<google.maps.Marker[]>([]);
@@ -275,9 +294,13 @@ export function RouteMap({ apiKey, origin, destination, stops, showDriver = true
 
   if (!apiKey || (!originPoint && !destinationPoint && tripStops.length === 0)) return null;
 
-  const navigateUrl = tripStops.length
-    ? tripNavigationUrl(showDriver ? driver : null, tripStops.map((s) => s.point))
-    : navigationUrl(showDriver ? driver : null, originPoint, destinationPoint);
+  const navigateFrom = showDriver ? driver : null;
+  const navigateUrl =
+    navigateTo !== undefined
+      ? directionsUrl(navigateFrom, navigateTo)
+      : tripStops.length
+        ? tripNavigationUrl(navigateFrom, tripStops.map((s) => s.point))
+        : navigationUrl(navigateFrom, originPoint, destinationPoint);
 
   return (
     <div className={cn('relative overflow-hidden bg-neutral-100', className)}>

@@ -46,6 +46,7 @@ import { useCartStore, DELIVERY_NOTE_MAX_LENGTH } from '@/features/cart/store/ca
 import { toast } from '@/shared/stores/toastStore';
 import { hasActiveOptionGroups, optionSignature } from '@/shared/utils/productOptions';
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
+import { useCheckoutAttemptKey } from '@/shared/hooks/useCheckoutAttemptKey';
 import { deliveryEtaText } from '@/shared/utils/deliveryEta';
 import { coordsKey, haversineKm, estimateDeliveryMinutes } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION, locationFromAddress } from '@/shared/utils/location';
@@ -376,16 +377,25 @@ function FoodPaymentBar({
     setSheetOpen(false);
   };
 
+  // C7: one Idempotency-Key per checkout attempt, so a retry never double-orders.
+  const attemptKey = useCheckoutAttemptKey();
+
   const placeOrder = useMutation({
     mutationFn: async () => {
-      const order = await repositories.orders.createOrder({
-        order_type: 'food',
-        address_id: cart.address_id ?? undefined,
-        payment_method: payMethod,
-        customer_note: foodDeliveryNote.trim() || undefined,
-        restaurant_note: foodRestaurantNote.trim() || undefined,
-        send_cutlery: !foodNoCutlery,
-      });
+      const order = await repositories.orders
+        .createOrder({
+          order_type: 'food',
+          address_id: cart.address_id ?? undefined,
+          payment_method: payMethod,
+          customer_note: foodDeliveryNote.trim() || undefined,
+          restaurant_note: foodRestaurantNote.trim() || undefined,
+          send_cutlery: !foodNoCutlery,
+          idempotency_key: attemptKey.current(),
+        })
+        .catch((err: unknown) => {
+          attemptKey.settle(err);
+          throw err;
+        });
       if (payMethod !== 'online') return { order };
       const checkout = await createUsableCheckout(
         (idempotencyKey) =>
@@ -400,6 +410,7 @@ function FoodPaymentBar({
       return { order, checkout };
     },
     onSuccess: async ({ order, checkout }) => {
+      attemptKey.settle();
       clearFoodInstructions();
       clearDeliveryNote('food');
 
@@ -982,17 +993,27 @@ function GroceryCartPage() {
     enabled: isAuthenticated && hasItems,
   });
 
+  // C7: one Idempotency-Key per checkout attempt, so a retry never double-orders.
+  const attemptKey = useCheckoutAttemptKey();
+
   const placeOrder = useMutation({
     mutationFn: async () => {
       if (!cart) throw new Error('Cart is empty');
       if (deliveryMode === 'scheduled' && !selectedSlot) throw new Error('Choose a delivery slot');
-      const order = await repositories.orders.createOrder({
-        order_type: 'grocery',
-        address_id: cart.address_id ?? undefined,
-        payment_method: payMethod,
-        customer_note: groceryDeliveryNote.trim() || undefined,
-        ...(deliveryMode === 'scheduled' && selectedSlot ? { delivery_slot_id: selectedSlot.id } : {}),
-      });
+      // Covers both instant and delivery-slot (scheduled) placement.
+      const order = await repositories.orders
+        .createOrder({
+          order_type: 'grocery',
+          address_id: cart.address_id ?? undefined,
+          payment_method: payMethod,
+          customer_note: groceryDeliveryNote.trim() || undefined,
+          ...(deliveryMode === 'scheduled' && selectedSlot ? { delivery_slot_id: selectedSlot.id } : {}),
+          idempotency_key: attemptKey.current(),
+        })
+        .catch((err: unknown) => {
+          attemptKey.settle(err);
+          throw err;
+        });
       if (payMethod !== 'online') return { order };
       const rzp = await createUsableCheckout(
         (idempotencyKey) =>
@@ -1007,6 +1028,7 @@ function GroceryCartPage() {
       return { order, checkout: rzp };
     },
     onSuccess: async ({ order, checkout }) => {
+      attemptKey.settle();
       clearDeliveryNote('grocery');
       resetGroceryDelivery();
 

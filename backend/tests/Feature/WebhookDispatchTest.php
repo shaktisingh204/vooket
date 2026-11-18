@@ -361,6 +361,8 @@ class WebhookDispatchTest extends TestCase
         ]);
 
         $order = $this->makeOrder($customer, $merchant, 'ORD_ASGN_1');
+        // Partners can only take an order the restaurant has accepted.
+        $order->update(['status' => 'READY']);
 
         $dispatchLog = DispatchLog::create([
             'dispatch_type' => 'delivery',

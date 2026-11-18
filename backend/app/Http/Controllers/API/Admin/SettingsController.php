@@ -6,11 +6,16 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\AppSetting;
 use App\Models\DeliveryFeeRule;
 use App\Models\DeliveryPartner;
+use App\Models\DeliveryPartnerEarning;
 use App\Models\Driver;
+use App\Models\DriverEarning;
 use App\Models\FeatureFlag;
+use App\Models\Order;
+use App\Models\Ride;
 use App\Models\VehicleDocument;
 use App\Models\VehicleType;
 use App\Models\Zone;
+use App\Services\AuditService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -315,8 +320,25 @@ class SettingsController extends BaseController
             return $this->error('Driver not found', null, 404);
         }
 
-        $documents = VehicleDocument::whereIn('vehicle_id', $driver->vehicles->pluck('id'))->get();
+        $documents = VehicleDocument::where('driver_id', $driver->id)
+            ->orWhereIn('vehicle_id', $driver->vehicles->pluck('id'))
+            ->get();
         $driver->setAttribute('documents', $documents);
+
+        $earnings = DriverEarning::where('driver_id', $driver->id);
+        $driver->setAttribute('recent_rides', Ride::where('driver_id', $driver->id)
+            ->latest()
+            ->limit(20)
+            ->get(['id', 'ride_number', 'status', 'pickup_address', 'destination_address', 'distance_km', 'final_fare', 'estimated_fare', 'created_at']));
+        $driver->setAttribute('earnings_summary', [
+            'total_earnings' => round((float) (clone $earnings)->sum('earning_amount'), 2),
+            'pending_earnings' => round((float) (clone $earnings)->where('status', 'pending')->sum('earning_amount'), 2),
+            'paid_earnings' => round((float) (clone $earnings)->where('status', 'paid')->sum('earning_amount'), 2),
+            'commission_paid' => round((float) (clone $earnings)->sum('commission_amount'), 2),
+            'last_7_days' => round((float) (clone $earnings)->where('created_at', '>=', now()->subDays(7))->sum('earning_amount'), 2),
+            'completed_rides' => Ride::where('driver_id', $driver->id)->where('status', 'TRIP_COMPLETED')->count(),
+            'cancelled_rides' => Ride::where('driver_id', $driver->id)->where('status', 'CANCELLED')->count(),
+        ]);
 
         return $this->success($driver->revealSensitive());
     }
@@ -324,8 +346,9 @@ class SettingsController extends BaseController
     public function updateDriver(Request $request, int $id)
     {
         $validator = Validator::make($request->all(), [
-            'status' => 'required|in:online,offline,on_trip,approved,pending,rejected,suspended',
+            'status' => 'required_without_all:is_verified,is_online|in:online,offline,on_trip,approved,pending,rejected,suspended',
             'is_verified' => 'sometimes|boolean',
+            'is_online' => 'sometimes|boolean',
             'rejection_reason' => 'required_if:status,rejected|nullable|string|max:500',
         ]);
 
@@ -338,20 +361,21 @@ class SettingsController extends BaseController
             return $this->error('Driver not found', null, 404);
         }
 
-        $data = $validator->validated();
-        $status = $data['status'];
+        $data = $this->normalisePartnerUpdate($validator->validated(), 'on_trip');
 
-        if (in_array($status, ['approved', 'online', 'offline', 'on_trip'])) {
+        if (($data['status'] ?? null) === 'approved') {
             $data['rejection_reason'] = null;
             $data['reviewed_at'] = now();
+            $data['is_verified'] = true;
         }
 
-        if ($status === 'approved') {
-            $data['is_verified'] = true;
+        if (($data['is_verified'] ?? false) === true) {
             $data['verified_at'] = $driver->verified_at ?? now();
         }
 
+        $old = $driver->only(array_keys($data));
         $driver->update($data);
+        $this->auditPartnerUpdate($driver, $old, $data);
 
         return $this->success($driver->fresh('user:id,name,email,phone'), 'Driver updated');
     }
@@ -366,7 +390,7 @@ class SettingsController extends BaseController
             $query->where('status', $status);
         }
         if ($service = $request->query('service_type')) {
-            $query->where('service_type', $service);
+            $query->servingService($service);
         }
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -393,14 +417,33 @@ class SettingsController extends BaseController
             return $this->error('Delivery partner not found', null, 404);
         }
 
+        $earnings = DeliveryPartnerEarning::where('delivery_partner_id', $partner->id);
+        $deliveries = Order::where('delivery_partner_id', $partner->id);
+
+        $partner->setAttribute('recent_deliveries', (clone $deliveries)
+            ->latest()
+            ->limit(20)
+            ->get(['id', 'order_number', 'order_type', 'status', 'total_amount', 'delivery_fee', 'created_at']));
+        $partner->setAttribute('earnings_summary', [
+            'total_earnings' => round((float) (clone $earnings)->sum('amount'), 2),
+            'pending_earnings' => round((float) (clone $earnings)->where('status', 'pending')->sum('amount'), 2),
+            'paid_earnings' => round((float) (clone $earnings)->where('status', 'paid')->sum('amount'), 2),
+            'last_7_days' => round((float) (clone $earnings)->where('created_at', '>=', now()->subDays(7))->sum('amount'), 2),
+            'delivered_orders' => (clone $deliveries)->whereIn('status', ['DELIVERED', 'delivered'])->count(),
+            'total_orders' => (clone $deliveries)->count(),
+        ]);
+
         return $this->success($partner->revealSensitive());
     }
 
     public function updateDeliveryPartner(Request $request, int $id)
     {
         $validator = Validator::make($request->all(), [
-            'status' => 'required|in:online,offline,on_delivery,approved,pending,rejected,suspended',
+            'status' => 'required_without_all:is_online,service_type,service_types|in:online,offline,on_delivery,approved,pending,rejected,suspended',
             'service_type' => 'sometimes|in:food,grocery',
+            'service_types' => 'sometimes|array|min:1',
+            'service_types.*' => 'in:food,grocery',
+            'is_online' => 'sometimes|boolean',
             'rejection_reason' => 'required_if:status,rejected|nullable|string|max:500',
         ]);
 
@@ -413,16 +456,68 @@ class SettingsController extends BaseController
             return $this->error('Delivery partner not found', null, 404);
         }
 
-        $data = $validator->validated();
-        $status = $data['status'];
+        $data = $this->normalisePartnerUpdate($validator->validated(), 'on_delivery');
 
-        if (in_array($status, ['approved', 'online', 'offline', 'on_delivery'])) {
+        if (($data['status'] ?? null) === 'approved') {
             $data['rejection_reason'] = null;
             $data['reviewed_at'] = now();
         }
 
+        $old = $partner->only(array_keys($data));
         $partner->update($data);
+        $this->auditPartnerUpdate($partner, $old, $data);
 
         return $this->success($partner->fresh('user:id,name,email,phone'), 'Delivery partner updated');
+    }
+
+    /**
+     * Keep approval (`status`) and availability (`is_online`) separate.
+     *
+     * Legacy clients still send availability values (online/offline/on_trip)
+     * in `status`; those only toggle `is_online` and never overwrite the
+     * approval state. Rejected / suspended / pending accounts go offline.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalisePartnerUpdate(array $data, string $busyStatus): array
+    {
+        $status = $data['status'] ?? null;
+
+        if (in_array($status, ['online', 'offline', $busyStatus], true)) {
+            $data['is_online'] = $status !== 'offline';
+            unset($data['status']);
+        }
+
+        if (in_array($data['status'] ?? null, ['rejected', 'suspended', 'pending'], true)) {
+            $data['is_online'] = false;
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $old
+     * @param  array<string, mixed>  $new
+     */
+    private function auditPartnerUpdate(Driver|DeliveryPartner $partner, array $old, array $new): void
+    {
+        $status = $new['status'] ?? null;
+        $action = match ($status) {
+            'approved' => 'partner_approved',
+            'rejected' => 'partner_rejected',
+            'suspended' => 'partner_suspended',
+            default => array_key_exists('is_verified', $new) ? 'partner_verified' : 'partner_updated',
+        };
+
+        app(AuditService::class)->log(
+            $action,
+            $partner::class,
+            $partner->id,
+            collect($old)->map(fn ($value) => $value instanceof \DateTimeInterface ? $value->format(DATE_ATOM) : $value)->all(),
+            collect($new)->except(['reviewed_at', 'verified_at'])->all(),
+            class_basename($partner).' '.str_replace('partner_', '', $action).' by admin',
+            in_array($status, ['rejected', 'suspended'], true) ? 'warning' : 'info',
+        );
     }
 }

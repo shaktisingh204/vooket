@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -13,6 +13,7 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Receipt,
   RefreshCw,
   Search,
   Star,
@@ -30,6 +31,7 @@ import { SupportRequestSheet } from '@/features/support/components/SupportReques
 import { Loader as Spinner, RatingStars } from '@/shared/components/ui/primitives';
 import { toast } from '@/shared/stores/toastStore';
 import { formatCurrency } from '@/shared/utils/utils';
+import { decodePolyline } from '@/shared/utils/polyline';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { Ride } from '@/shared/types/models';
 
@@ -81,6 +83,14 @@ export default function RideDetailScreen() {
   const mapsApiKey = appConfig?.maps?.enabled === true && appConfig?.maps?.public_key ? appConfig.maps.public_key : null;
 
   const ride = liveRide ?? initialQuery.data;
+  const liveTrackingStatuses = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS'];
+  const trackingQuery = useQuery({
+    queryKey: ['ride-tracking', rideId],
+    queryFn: () => repositories.rides.getTracking(rideId),
+    enabled: !!ride && liveTrackingStatuses.includes(ride.status),
+    refetchInterval: 15 * 1000,
+    retry: false,
+  });
 
   const cancel = useMutation({
     mutationFn: () => repositories.rides.cancel(rideId, 'Customer cancelled'),
@@ -161,6 +171,10 @@ export default function RideDetailScreen() {
   const pendingOnlinePayment = !rideFinished && ride.payment_method === 'online' && !paymentSatisfied;
 
   const focus = driverPoint ?? pickupPoint ?? destinationPoint;
+  const serverRoute = decodePolyline(trackingQuery.data?.route?.polyline);
+  const routeLine =
+    serverRoute.length > 1 ? serverRoute : pickupPoint && destinationPoint ? [pickupPoint, destinationPoint] : [];
+  const etaMin = trackingQuery.data?.eta ?? null;
 
   return (
     <Screen header={<AppHeader variant="dark" title="Ride" />}>
@@ -223,13 +237,24 @@ export default function RideDetailScreen() {
                 {pickupPoint && <Marker coordinate={pickupPoint} title="Pickup" pinColor="#10b981" />}
                 {destinationPoint && <Marker coordinate={destinationPoint} title="Destination" pinColor="#ea320c" />}
                 {driverPoint && <Marker coordinate={driverPoint} title={ride.driver?.name ?? ride.driver?.user?.name ?? 'Driver'} pinColor={colors.brand[700]} />}
+                {routeLine.length > 1 && (
+                  <Polyline
+                    coordinates={routeLine}
+                    strokeColor={colors.brand[600]}
+                    strokeWidth={serverRoute.length > 1 ? 4 : 3}
+                    lineDashPattern={serverRoute.length > 1 ? undefined : [8, 6]}
+                  />
+                )}
               </MapView>
             )}
             <View style={styles.trackingCaption}>
               <View style={styles.navigationIcon}>
                 <Navigation size={16} color={colors.brand[700]} />
               </View>
-              <Text style={styles.trackingCaptionText}>{trackingCaption}</Text>
+              <Text style={styles.trackingCaptionText}>
+                {trackingCaption}
+                {etaMin != null && etaMin > 0 ? ` ETA ${Math.round(etaMin)} min.` : ''}
+              </Text>
             </View>
           </View>
         )}
@@ -277,7 +302,16 @@ export default function RideDetailScreen() {
               )}
             </View>
             {ride.driver.phone && (
-              <Pressable style={styles.callBtn} hitSlop={6} onPress={() => {}}>
+              <Pressable
+                style={styles.callBtn}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Call driver"
+                onPress={() => {
+                  const tel = `tel:${String(ride.driver?.phone ?? '').replace(/[^\d+]/g, '')}`;
+                  Linking.openURL(tel).catch(() => toast("Couldn't start the call", 'error'));
+                }}
+              >
                 <Phone size={16} color="#fff" />
               </Pressable>
             )}
@@ -353,6 +387,12 @@ export default function RideDetailScreen() {
             <Pressable style={[styles.cancelBtn, cancel.isPending && { opacity: 0.6 }]} onPress={() => cancel.mutate()} disabled={cancel.isPending}>
               {cancel.isPending ? <Loader size={16} color={colors.danger} /> : <XCircle size={16} color={colors.danger} />}
               <Text style={styles.cancelBtnText}>{cancel.isPending ? 'Cancelling…' : 'Cancel ride'}</Text>
+            </Pressable>
+          )}
+          {canRate && (
+            <Pressable style={styles.helpBtn} onPress={() => router.push(`/ride/receipt/${ride.id}` as never)}>
+              <Receipt size={16} color={colors.ink[800]} />
+              <Text style={styles.helpBtnText}>Receipt</Text>
             </Pressable>
           )}
           {canRate && (

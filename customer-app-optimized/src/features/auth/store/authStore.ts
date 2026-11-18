@@ -5,6 +5,8 @@ import { onUnauthorized } from '@/shared/services/client';
 import { auth, user } from '@/shared/repositories';
 import { loadToken, persistToken } from '@/shared/services/token';
 import { resetQueryCache } from '@/shared/query/queryClient';
+import { unregisterPushNotifications } from '@/shared/services/push';
+import { disconnectReverb } from '@/shared/services/reverb';
 
 const MOCK_USER: User = {
   id: 1,
@@ -22,7 +24,7 @@ interface AuthState {
   isAuthenticated: boolean;
   initialized: boolean;
   otpToken: string | null;
-  sendOtp: (phone: string) => Promise<void>;
+  sendOtp: (phone: string, purpose?: 'login' | 'verify') => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   loginWithPhone: (phone: string, password: string) => Promise<void>;
   loginWithOtp: (phone: string, otp: string) => Promise<void>;
@@ -43,6 +45,8 @@ export interface RegisterPayload {
   password: string;
   password_confirmation: string;
   country_code?: string;
+  /** 6-digit code sent with sendOtp(phone, 'verify'); proves the phone. */
+  otp?: string;
 }
 
 export interface ResetPasswordPayload {
@@ -60,13 +64,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   initialized: false,
   otpToken: null,
 
-  sendOtp: async (phone) => {
+  sendOtp: async (phone, purpose = 'login') => {
     if (IS_MOCK) {
       await delay();
       set({ otpToken: 'mock-token' });
       return;
     }
-    const data = await auth.sendOtp(phone);
+    const data = await auth.sendOtp(phone, purpose);
     set({ otpToken: data.token });
   },
 
@@ -137,10 +141,14 @@ export const useAuthStore = create<AuthState>((set) => ({
       });
       return;
     }
-    const data = await auth.register(payload);
+    const otpToken = useAuthStore.getState().otpToken;
+    if (!otpToken || !payload.otp) {
+      throw new Error('Please verify your phone number with the OTP first.');
+    }
+    const data = await auth.register({ ...payload, otp_token: otpToken });
     await persistToken(data.token);
     resetQueryCache();
-    set({ user: data.user, isAuthenticated: true, initialized: true });
+    set({ user: data.user, isAuthenticated: true, initialized: true, otpToken: null });
   },
 
   forgotPassword: async (email) => {
@@ -161,7 +169,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    disconnectReverb();
     if (!IS_MOCK) {
+      // Revoke the push token while the session is still authorised.
+      await unregisterPushNotifications();
       try {
         await auth.logout();
       } catch {

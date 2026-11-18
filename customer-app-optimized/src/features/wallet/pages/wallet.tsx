@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Crypto from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Info, Loader2, Plus, Wallet as WalletIcon } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
@@ -11,8 +12,11 @@ import { AppHeader } from '@/shared/components/AppHeader';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors, shadows } from '@/shared/theme';
+import { completeWalletTopup } from '@/shared/utils/payments';
 
 const TOPUPS = [100, 500, 1000];
+const MIN_TOPUP = 10;
+const MAX_TOPUP = 50000;
 
 /** Brand gradient — `brand-600 → brand-700`, the same one customer-web's wallet hero paints. */
 const BALANCE_GRADIENT = [colors.brand[600], colors.brand[700]] as const;
@@ -26,21 +30,33 @@ export default function WalletScreen() {
   const queryClient = useQueryClient();
   const [topupOpen, setTopupOpen] = useState(false);
   const [amount, setAmount] = useState(500);
+  const [customAmount, setCustomAmount] = useState('');
   const [txDetail, setTxDetail] = useState<WalletTransaction | null>(null);
 
   const wallet = useQuery({ queryKey: ['wallet'], queryFn: () => repositories.wallet.getWallet() });
   const transactions = useQuery({ queryKey: ['wallet-transactions'], queryFn: () => repositories.wallet.getTransactions() });
 
   const topup = useMutation({
-    mutationFn: (amt: number) => repositories.wallet.topup(amt),
-    onSuccess: () => {
-      toast(`${formatPrice(amount)} added to wallet`);
-      setTopupOpen(false);
+    mutationFn: async (amt: number) => {
+      // One idempotency key per attempt so a double tap reuses the same Razorpay order.
+      const checkout = await repositories.wallet.topup(amt, `wallet-topup:${Crypto.randomUUID()}`);
+      return completeWalletTopup(checkout);
+    },
+    onSuccess: (result, amt) => {
       queryClient.invalidateQueries({ queryKey: ['wallet'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] });
+      if (result.status === 'cancelled') {
+        toast('Payment cancelled', 'error');
+        return;
+      }
+      toast(`${formatPrice(amt)} added to wallet`);
+      setTopupOpen(false);
+      setCustomAmount('');
     },
-    onError: () => toast('Could not add money', 'error'),
+    onError: (err: unknown) => toast(err instanceof Error && err.message ? err.message : 'Could not add money', 'error'),
   });
+
+  const amountValid = amount >= MIN_TOPUP && amount <= MAX_TOPUP;
 
   const txList = transactions.data ?? [];
 
@@ -165,23 +181,45 @@ export default function WalletScreen() {
             <Pressable
               key={t}
               style={[styles.topupOption, amount === t && styles.topupOptionActive]}
-              onPress={() => setAmount(t)}
+              onPress={() => {
+                setAmount(t);
+                setCustomAmount('');
+              }}
             >
               <Text style={[styles.topupOptionText, amount === t && styles.topupOptionTextActive]}>{formatPrice(t)}</Text>
             </Pressable>
           ))}
         </View>
+        <TextInput
+          style={styles.amountInput}
+          value={customAmount}
+          onChangeText={(text) => {
+            const digits = text.replace(/[^0-9]/g, '');
+            setCustomAmount(digits);
+            if (digits) setAmount(Number(digits));
+          }}
+          placeholder="Or enter an amount"
+          placeholderTextColor={colors.neutral[400]}
+          keyboardType="number-pad"
+          maxLength={5}
+          accessibilityLabel="Top-up amount"
+        />
+        {!amountValid && (
+          <Text style={styles.amountError}>
+            Enter an amount between {formatPrice(MIN_TOPUP)} and {formatPrice(MAX_TOPUP)}
+          </Text>
+        )}
         <Pressable
-          style={[styles.confirmBtn, (amount <= 0 || topup.isPending) && { opacity: 0.6 }]}
+          style={[styles.confirmBtn, (!amountValid || topup.isPending) && { opacity: 0.6 }]}
           onPress={() => topup.mutate(amount)}
-          disabled={amount <= 0 || topup.isPending}
+          disabled={!amountValid || topup.isPending}
         >
           {topup.isPending && <Loader2 size={16} color="#fff" />}
           <Text style={styles.confirmText}>
             Add {formatPrice(amount)} to wallet
           </Text>
         </Pressable>
-        <Text style={styles.topupNote}>Payment gateway integration coming soon.</Text>
+        <Text style={styles.topupNote}>Secure payment via Razorpay (UPI, cards, net banking).</Text>
       </BottomSheet>
 
       <BottomSheet title="Transaction details" visible={txDetail !== null} onClose={() => setTxDetail(null)}>
@@ -473,6 +511,22 @@ const styles = StyleSheet.create({
   },
   topupOptionTextActive: {
     color: colors.brand[700],
+  },
+  amountInput: {
+    marginTop: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.ink[900],
+  },
+  amountError: {
+    marginTop: 6,
+    fontSize: 12,
+    color: colors.danger,
   },
   confirmBtn: {
     flexDirection: 'row',

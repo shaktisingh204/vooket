@@ -58,6 +58,8 @@ return [
     'ai' => [
         'provider' => env('AI_PROVIDER', 'log'),
         'model' => env('AI_OPENAI_MODEL', 'gpt-4o-mini'),
+        // Default Claude model for the Anthropic provider (overridable per IntegrationSetting `model`).
+        'anthropic_model' => env('AI_MODEL', 'claude-opus-5-5'),
     ],
 
     'kyc' => [

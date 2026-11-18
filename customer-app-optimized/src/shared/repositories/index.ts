@@ -9,10 +9,13 @@ import type {
   Cart, Coupon, Order, OrderTracking, PaymentCheckoutPayload, PaymentVerifyResult,
   VehicleType, Ride, RideEstimate, RideRoute, NearbyDriver, AppConfig,
   SearchPlacesResponse, PlaceDetails, ReverseGeocode,
+  ReorderResult, RideTracking, RideReceipt, OutletReview, ReviewSummary,
 } from '@/shared/types/models';
 import type { DeliverySlot } from '@/shared/types/slots';
 import type { SupportFormOptions } from '@/shared/utils/support';
 import { fetchDiscoveryHome, mapFoodDiscovery, mapGroceryDiscovery } from './discovery';
+import { trackAiEvent } from '@/features/ai/tracker';
+import { aiApi, type AiItem } from '@/features/ai/api';
 
 const unwrapCart = (result: unknown): Cart | { cart: null; items: [] } => {
   if (Array.isArray(result)) return { cart: null, items: [] };
@@ -174,8 +177,9 @@ export const grocery = {
     const query = withCoordinates(location).toString();
     return apiClient.get(`/grocery/brands${query ? `?${query}` : ''}`);
   },
-  getMonthlySuggestions(): Promise<any[]> {
-    return apiClient.get(`/ai/grocery/monthly`);
+  /** "Running low" predictions, normalised; [] when the AI API is unavailable. */
+  async getMonthlySuggestions(): Promise<AiItem[]> {
+    return (await aiApi.replenishment()) ?? [];
   },
   getDeliverySlots(storeId: number, days?: number, location?: DeliveryLocation): Promise<DeliverySlot[]> {
     const qs = new URLSearchParams({ store_id: String(storeId) });
@@ -208,6 +212,10 @@ export const cart = {
     special_instructions?: string;
   }): Promise<Cart> {
     const result = await apiClient.post<unknown>(`/cart/items`, data);
+    trackAiEvent('add_to_cart', 'product', data.product_id, {
+      quantity: data.quantity,
+      ...(data.cart_type ? { vertical: data.cart_type } : {}),
+    });
     return unwrapNestedCart(result);
   },
   async updateItem(id: number, quantity: number): Promise<Cart> {
@@ -337,19 +345,31 @@ export const orders = {
     restaurant_note?: string;
     send_cutlery?: boolean;
   }): Promise<Order> {
-    return apiClient.post(`/orders`, {
-      ...data,
-      idempotency_key: data.idempotency_key ?? data.order_idempotency_key,
-    });
+    const idempotencyKey = data.idempotency_key ?? data.order_idempotency_key;
+    // C7: the same key on a retried placement returns the original order.
+    return apiClient.post(
+      `/orders`,
+      { ...data, idempotency_key: idempotencyKey },
+      idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    );
   },
   cancelOrder(id: number, reason?: string): Promise<Order> {
     return apiClient.post(`/orders/${id}/cancel`, { reason });
   },
-  reorder(id: number): Promise<Order> {
+  /** C6: `{cart, unavailable_items[]}`; older backends answered with an order. */
+  reorder(id: number): Promise<ReorderResult> {
     return apiClient.post(`/orders/${id}/reorder`);
   },
-  rateOrder(id: number, rating: number, comment?: string): Promise<void> {
-    return apiClient.post(`/orders/${id}/rate`, { rating, comment });
+  rateOrder(
+    id: number,
+    rating: number | null,
+    comment?: string,
+    partner?: { rating: number; comment?: string } | null,
+  ): Promise<void> {
+    return apiClient.post(`/orders/${id}/rate`, {
+      ...(rating != null ? { rating, comment } : {}),
+      ...(partner ? { partner_rating: partner.rating, partner_comment: partner.comment } : {}),
+    });
   },
   getOrderTracking(id: number): Promise<OrderTracking> {
     return apiClient.get(`/orders/${id}/tracking`);
@@ -421,6 +441,13 @@ export const rides = {
   rate(id: number, rating: number, comment?: string): Promise<void> {
     return apiClient.post(`/rides/${id}/rate`, { rating, comment });
   },
+  getTracking(id: number): Promise<RideTracking> {
+    return apiClient.get(`/rides/${id}/tracking`);
+  },
+  /** C5 ride receipt. */
+  getReceipt(id: number): Promise<RideReceipt> {
+    return apiClient.get(`/rides/${id}/receipt`);
+  },
   getSavedPlaces(): Promise<{ id: number; label: string; address: string; latitude?: string; longitude?: string }[]> {
     return apiClient.get(`/saved-places`);
   },
@@ -432,6 +459,20 @@ export const rides = {
   },
 };
 
+export const reviews = {
+  async forOutlet(
+    kind: 'restaurant' | 'store',
+    id: number,
+    page = 1,
+  ): Promise<{ page: Paginated<OutletReview>; summary: ReviewSummary | null }> {
+    const base = kind === 'restaurant' ? `/food/restaurants/${id}/reviews` : `/grocery/stores/${id}/reviews`;
+    const { data, meta } = await apiClient.getWithMeta<Paginated<OutletReview>, { summary?: ReviewSummary }>(
+      `${base}?page=${page}`
+    );
+    return { page: data, summary: meta?.summary ?? null };
+  },
+};
+
 export const wallet = {
   getWallet(): Promise<Wallet> {
     return apiClient.get(`/wallet`);
@@ -440,12 +481,33 @@ export const wallet = {
     const result = await apiClient.get<Paginated<WalletTransaction> | WalletTransaction[]>(`/wallet/transactions`);
     return unwrapArray(result);
   },
-  topup(amount: number): Promise<{ wallet?: Wallet; transaction?: WalletTransaction }> {
-    return apiClient.post(`/wallet/topup`, { amount });
+  /** C4: creates a Razorpay order for the top-up; the wallet is credited only after verify/webhook. */
+  topup(
+    amount: number,
+    idempotencyKey?: string
+  ): Promise<{
+    topup_id: string;
+    razorpay_order_id: string | null;
+    key_id: string | null;
+    amount: number;
+    amount_paise?: number;
+    currency: string;
+    mock?: boolean;
+  }> {
+    return apiClient.post(`/wallet/topup`, idempotencyKey ? { amount, idempotency_key: idempotencyKey } : { amount });
   },
-  async verifyTopup(payload: unknown): Promise<{ balance: string }> {
-    const result = await apiClient.post<{ wallet?: { balance?: string | number } }>(`/wallet/verify-payment`, payload);
-    return { balance: result.wallet?.balance != null ? String(result.wallet.balance) : '0' };
+  async verifyTopup(payload: {
+    topup_id: string;
+    razorpay_payment_id: string;
+    razorpay_order_id: string;
+    razorpay_signature: string;
+  }): Promise<{ balance: string }> {
+    const result = await apiClient.post<{ balance?: string | number; wallet?: { balance?: string | number } }>(
+      `/wallet/topup/verify`,
+      payload
+    );
+    const balance = result.balance ?? result.wallet?.balance;
+    return { balance: balance != null ? String(balance) : '0' };
   },
 };
 
@@ -456,7 +518,11 @@ export const payments = {
     payment_method: 'upi' | 'card' | 'net_banking' | 'wallet';
     idempotency_key?: string;
   }): Promise<PaymentCheckoutPayload> {
-    return apiClient.post(`/payments/initiate`, data);
+    return apiClient.post(
+      `/payments/initiate`,
+      data,
+      data.idempotency_key ? { 'Idempotency-Key': data.idempotency_key } : undefined,
+    );
   },
   verify(data: {
     payment_number: string;
@@ -474,8 +540,12 @@ export const user = {
   getProfile(): Promise<User> {
     return apiClient.get(`/profile`);
   },
-  updateProfile(data: Partial<User>): Promise<User> {
+  updateProfile(data: Partial<User>): Promise<User & { email_verification_required?: boolean; pending_email?: string | null }> {
     return apiClient.put(`/profile`, data);
+  },
+  /** Confirm a pending email change with the code emailed to the new address. */
+  verifyEmailChange(code: string): Promise<User> {
+    return apiClient.post(`/profile/email/verify`, { code });
   },
   getAddresses(): Promise<Address[]> {
     return apiClient.get(`/addresses`);
@@ -560,8 +630,8 @@ export const search = {
 };
 
 export const auth = {
-  sendOtp(phone: string): Promise<{ token: string }> {
-    return apiClient.post(`/auth/otp/send`, { phone, country_code: '+91', purpose: 'login' });
+  sendOtp(phone: string, purpose: 'login' | 'verify' = 'login'): Promise<{ token: string }> {
+    return apiClient.post(`/auth/otp/send`, { phone, country_code: '+91', purpose });
   },
   loginWithEmail(email: string, password: string): Promise<{ token: string; user: User }> {
     return apiClient.post(`/auth/login/email`, { email, password });
@@ -578,6 +648,8 @@ export const auth = {
   register(payload: {
     name: string; phone: string; email?: string; password: string;
     password_confirmation: string; country_code?: string;
+    /** OTP + token from sendOtp(phone, 'verify'); required by the backend. */
+    otp?: string; otp_token?: string;
   }): Promise<{ token: string; user: User }> {
     return apiClient.post(`/auth/register`, payload);
   },
@@ -594,4 +666,4 @@ export const auth = {
   },
 };
 
-export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support };
+export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews };

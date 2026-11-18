@@ -15,7 +15,7 @@
 function deriveOrigin(base: string | undefined): string {
   const candidate = base?.trim().replace(/\/+$/, '') || '';
   const match = /^(https?:\/\/[^/]+)/i.exec(candidate);
-  return match?.[1] ?? 'http://localhost:8000';
+  return match?.[1] ?? (__DEV__ ? 'http://localhost:8000' : '');
 }
 
 export const ASSET_ORIGIN = deriveOrigin(process.env.EXPO_PUBLIC_API_BASE_URL);

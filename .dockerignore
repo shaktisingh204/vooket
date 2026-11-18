@@ -1,0 +1,20 @@
+# Root build context is used by the web panel Dockerfiles. The backend image
+# builds from backend/ and uses backend/.dockerignore.
+.git
+**/node_modules
+**/dist
+**/dist-*
+**/.expo
+**/*.tsbuildinfo
+**/.env
+**/.env.local
+**/.env.*
+!**/.env.example
+*.sql
+**/*.sql
+backend
+customer-app-optimized
+customer-web-optimized
+audit-reports
+screenshots
+docs

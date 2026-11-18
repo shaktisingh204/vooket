@@ -307,7 +307,7 @@ class RideFinanceSettlementTest extends TestCase
         }
 
         if ($stage === 'in_progress') {
-            $this->postJson('/api/v1/rides/'.$rideId.'/verify-otp', ['otp' => $ride->otp], $this->headers($user))->assertOk();
+            $this->postJson('/api/v1/driver/rides/'.$rideId.'/verify-customer-otp', ['otp' => $ride->otp], $this->headers($driver['user']))->assertOk();
         }
 
         return [$user, $driver, (int) $rideId, Ride::find($rideId)];

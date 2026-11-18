@@ -274,7 +274,8 @@ class WalletService
         ?int $referenceId = null,
         ?string $description = null,
         ?string $idempotencyKey = null,
-        array $meta = []
+        array $meta = [],
+        int $overdraftPaise = 0
     ): WalletTransaction {
         $paise = Money::fromMajor($amount)->paise();
 
@@ -282,7 +283,7 @@ class WalletService
             throw new RuntimeException('Amount must be positive');
         }
 
-        return DB::transaction(function () use ($user, $walletType, $paise, $type, $referenceType, $referenceId, $description, $idempotencyKey, $meta) {
+        return DB::transaction(function () use ($user, $walletType, $paise, $type, $referenceType, $referenceId, $description, $idempotencyKey, $meta, $overdraftPaise) {
             if ($idempotencyKey) {
                 $existing = WalletTransaction::where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
@@ -297,7 +298,7 @@ class WalletService
             $pending = Money::fromMajor($wallet->pending_balance);
             $amount = Money::fromPaise($paise);
 
-            if ($balance->sub($pending)->compareTo($amount) < 0) {
+            if ($balance->sub($pending)->add(Money::fromPaise(max(0, $overdraftPaise)))->compareTo($amount) < 0) {
                 throw new RuntimeException('Insufficient wallet balance');
             }
 

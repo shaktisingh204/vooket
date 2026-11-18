@@ -9,6 +9,30 @@ export interface Coordinates {
   longitude: number;
 }
 
+/** Optional fix metadata the location endpoints accept (all optional). */
+export interface LocationExtras {
+  heading?: number;
+  /** km/h */
+  speed?: number;
+  /** metres */
+  accuracy?: number;
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/**
+ * Turn a browser fix into the API's optional fields, dropping anything the
+ * device did not report (the API rejects explicit nulls) and converting
+ * speed from m/s to km/h.
+ */
+export function locationExtras(coords: GeolocationCoordinates): LocationExtras {
+  const extras: LocationExtras = {};
+  if (Number.isFinite(coords.accuracy)) extras.accuracy = clamp(Math.round(coords.accuracy), 0, 5000);
+  if (coords.heading != null && Number.isFinite(coords.heading)) extras.heading = clamp(coords.heading, 0, 360);
+  if (coords.speed != null && Number.isFinite(coords.speed)) extras.speed = clamp(coords.speed * 3.6, 0, 180);
+  return extras;
+}
+
 export function getCurrentPosition(): Promise<Coordinates> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {

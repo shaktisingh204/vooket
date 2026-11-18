@@ -7,13 +7,20 @@ use App\Models\Commission;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\Restaurant;
+use App\Models\Ride;
+use App\Models\SosIncident;
 use App\Models\Store;
+use App\Models\SupportTicket;
 use App\Models\User;
 use App\Models\Vendor;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends BaseController
 {
@@ -22,17 +29,23 @@ class DashboardController extends BaseController
         $days = min(max((int) $request->query('days', 7), 1), 30);
 
         $counts = [
-            'total_users' => User::count(),
-            'active_users' => User::where('is_active', true)->whereNull('banned_at')->count(),
+            // Customers only: vendors, drivers, partners and staff are counted separately.
+            'total_users' => User::where('user_type', 'customer')->count(),
+            'active_users' => User::where('user_type', 'customer')->where('is_active', true)->whereNull('banned_at')->count(),
             'total_vendors' => Vendor::count(),
             'pending_vendors' => Vendor::where('status', 'pending')->count(),
             'suspended_vendors' => Vendor::where('status', 'suspended')->count(),
             'total_restaurants' => Restaurant::count(),
             'total_stores' => Store::count(),
+            'total_dark_stores' => Vendor::where('is_dark_store', true)->count(),
+            'active_dark_stores' => Vendor::where('is_dark_store', true)->where('is_active', true)->count(),
             'total_products' => Product::count(),
             'total_orders' => Order::count(),
             'total_drivers' => Driver::count(),
             'total_delivery_partners' => DeliveryPartner::count(),
+            'total_dark_stores' => Schema::hasColumn('vendors', 'is_dark_store') ? Vendor::where('is_dark_store', true)->count() : 0,
+            'total_rides' => Ride::count(),
+            'today_rides' => Ride::whereDate('created_at', today())->count(),
             'today_orders' => Order::whereDate('created_at', today())->count(),
             // Gross order value is the money customers paid, NOT platform
             // revenue. Platform revenue is the commission the platform keeps.
@@ -43,14 +56,30 @@ class DashboardController extends BaseController
             'delivered_orders' => Order::whereIn('status', ['DELIVERED', 'delivered'])->count(),
         ];
 
+        // One grouped query per metric instead of 3 queries per day.
+        $since = today()->subDays($days - 1);
+        $ordersByDay = Order::query()
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as day, count(*) as orders')
+            ->selectRaw("SUM(CASE WHEN payment_status != 'failed' THEN total_amount ELSE 0 END) as gross")
+            ->groupBy('day')
+            ->get()
+            ->keyBy('day');
+        $commissionByDay = Commission::query()
+            ->where('status', '!=', 'reversed')
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as day, SUM(commission_amount) as total')
+            ->groupBy('day')
+            ->pluck('total', 'day');
+
         $series = [];
         for ($i = $days - 1; $i >= 0; $i--) {
-            $date = today()->subDays($i);
+            $date = today()->subDays($i)->toDateString();
             $series[] = [
-                'date' => $date->toDateString(),
-                'orders' => Order::whereDate('created_at', $date)->count(),
-                'gross_order_value' => (float) Order::whereDate('created_at', $date)->where('payment_status', '!=', 'failed')->sum('total_amount'),
-                'commission' => $this->platformRevenue($date),
+                'date' => $date,
+                'orders' => (int) ($ordersByDay[$date]->orders ?? 0),
+                'gross_order_value' => (float) ($ordersByDay[$date]->gross ?? 0),
+                'commission' => (float) ($commissionByDay[$date] ?? 0),
             ];
         }
 
@@ -69,18 +98,39 @@ class DashboardController extends BaseController
             ->withSum(['orders' => fn ($q) => $q->where('payment_status', '!=', 'failed')], 'total_amount')
             ->orderByDesc('orders_sum_total_amount')
             ->limit(5)
-            ->get()
-            ->map(fn ($v) => [
-                'id' => $v->id,
-                'business_name' => $v->business_name,
-                'vendor_type' => $v->vendor_type,
-                'status' => $v->status,
-                'orders_count' => (int) $v->orders_count,
-                'gross_order_value' => (float) $v->orders_sum_total_amount,
-                'commission' => (float) Commission::where('vendor_id', $v->id)
-                    ->where('status', '!=', 'reversed')
-                    ->sum('commission_amount'),
-            ]);
+            ->get();
+
+        $commissionByVendor = Commission::whereIn('vendor_id', $topVendors->pluck('id'))
+            ->where('status', '!=', 'reversed')
+            ->selectRaw('vendor_id, SUM(commission_amount) as total')
+            ->groupBy('vendor_id')
+            ->pluck('total', 'vendor_id');
+
+        $topVendors = $topVendors->map(fn ($v) => [
+            'id' => $v->id,
+            'business_name' => $v->business_name,
+            'vendor_type' => $v->vendor_type,
+            'status' => $v->status,
+            'orders_count' => (int) $v->orders_count,
+            'gross_order_value' => (float) $v->orders_sum_total_amount,
+            'commission' => (float) ($commissionByVendor[$v->id] ?? 0),
+        ]);
+
+        $serviceSplit = [
+            'food' => Order::where('order_type', 'food')->count(),
+            'grocery' => Order::where('order_type', 'grocery')->count(),
+            'ride' => Ride::count(),
+        ];
+
+        $pendingIssues = [
+            'pending_vendors' => $counts['pending_vendors'],
+            'pending_drivers' => Driver::where('status', 'pending')->count(),
+            'pending_delivery_partners' => DeliveryPartner::where('status', 'pending')->count(),
+            'open_sos' => SosIncident::whereIn('status', [SosIncident::STATUS_OPEN, SosIncident::STATUS_ACKNOWLEDGED])->count(),
+            'open_support_tickets' => SupportTicket::whereIn('status', ['open', 'pending', 'escalated'])->count(),
+            'pending_refunds' => Refund::whereIn('status', ['REQUESTED', 'APPROVED', 'PROCESSING'])->count(),
+            'failed_payments_today' => Payment::where('status', 'FAILED')->whereDate('created_at', today())->count(),
+        ];
 
         return $this->success([
             'counts' => $counts,
@@ -88,6 +138,67 @@ class DashboardController extends BaseController
             'order_status_distribution' => $statusDistribution,
             'recent_orders' => $recentOrders,
             'top_vendors' => $topVendors,
+            'service_split' => $serviceSplit,
+            'pending_issues' => $pendingIssues,
+        ]);
+    }
+
+    /** Order statuses that are finished and no longer on the live board. */
+    private const TERMINAL_ORDER_STATUSES = ['DELIVERED', 'CANCELLED', 'REFUNDED', 'FAILED', 'REJECTED', 'COMPLETED'];
+
+    /**
+     * Live operations snapshot polled by the admin dashboard when the
+     * realtime (Reverb) connection is unavailable.
+     */
+    public function live(): JsonResponse
+    {
+        $activeOrders = Order::query()->whereNotIn(DB::raw('UPPER(status)'), self::TERMINAL_ORDER_STATUSES);
+        $activeRides = Ride::query()->whereIn('status', RideManagementController::ACTIVE_STATUSES);
+
+        $orders = (clone $activeOrders)
+            ->with(['user:id,name,phone', 'vendor:id,business_name,vendor_type'])
+            ->latest('id')
+            ->limit(25)
+            ->get()
+            ->map(fn (Order $o) => [
+                'id' => $o->id,
+                'order_number' => $o->order_number,
+                'order_type' => $o->order_type,
+                'status' => strtoupper((string) $o->status),
+                'total_amount' => (float) $o->total_amount,
+                'created_at' => $o->created_at?->toISOString(),
+                'updated_at' => $o->updated_at?->toISOString(),
+                'user' => $o->user ? ['id' => $o->user->id, 'name' => $o->user->name] : null,
+                'vendor' => $o->vendor ? ['id' => $o->vendor->id, 'business_name' => $o->vendor->business_name] : null,
+            ]);
+
+        $rides = (clone $activeRides)
+            ->with(['user:id,name,phone', 'driver.user:id,name,phone', 'vehicleType:id,name'])
+            ->latest('id')
+            ->limit(25)
+            ->get()
+            ->map(fn (Ride $r) => [
+                'id' => $r->id,
+                'ride_number' => $r->ride_number,
+                'status' => $r->status,
+                'estimated_fare' => (float) $r->estimated_fare,
+                'pickup_address' => $r->pickup_address,
+                'destination_address' => $r->destination_address,
+                'vehicle_type' => $r->vehicleType?->name,
+                'created_at' => $r->created_at?->toISOString(),
+                'updated_at' => $r->updated_at?->toISOString(),
+                'user' => $r->user ? ['id' => $r->user->id, 'name' => $r->user->name] : null,
+                'driver' => $r->driver ? ['id' => $r->driver->id, 'name' => $r->driver->user?->name] : null,
+            ]);
+
+        return $this->success([
+            'active_orders' => (clone $activeOrders)->count(),
+            'active_rides' => (clone $activeRides)->count(),
+            'online_partners' => DeliveryPartner::where('is_online', true)->count(),
+            'online_drivers' => Driver::where('is_online', true)->count(),
+            'orders' => $orders,
+            'rides' => $rides,
+            'generated_at' => now()->toISOString(),
         ]);
     }
 

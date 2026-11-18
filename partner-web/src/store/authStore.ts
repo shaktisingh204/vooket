@@ -145,3 +145,10 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+// Keep the persisted session in step with a token rotated by the API client.
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:token-refreshed', (event) => {
+    const next = (event as CustomEvent<string>).detail;
+    if (next && useAuthStore.getState().token) useAuthStore.setState({ token: next });
+  });
+}

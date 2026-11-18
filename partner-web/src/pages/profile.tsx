@@ -12,6 +12,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import type { DeliveryPartner, Driver, JobProfile, PartnerRole } from '@/typings/models';
+import { FleetRolesCard } from '@/components/operations/FleetRolesCard';
 
 const DRIVER_DOC_TYPES = ['license', 'insurance', 'rc', 'profile_photo', 'aadhar'] as const;
 
@@ -43,6 +44,7 @@ export function ProfilePage() {
         <div className="space-y-6">
           <BankForm />
           <DocumentsSection />
+          <FleetRolesCard />
           <AccountCard />
         </div>
       </div>
@@ -292,7 +294,8 @@ function BankForm() {
   );
 }
 
-function DocumentsSection() {
+/** Upload card shared with the application-status page (pending/rejected users). */
+export function DocumentsSection() {
   const qc = useQueryClient();
   const role = useAuthStore((s) => s.role);
   const isDriver = role === 'driver';
@@ -301,7 +304,9 @@ function DocumentsSection() {
   const [docType, setDocType] = useState<string>('license');
 
   const existing = useMemo(() => {
-    const docs = (profile as { documents?: { type: string; status: string }[] })?.documents ?? [];
+    // Drivers' uploads live in vehicle_documents; delivery partners keep a documents list.
+    const source = profile as { documents?: { type: string }[]; vehicle_documents?: { type: string }[] } | null;
+    const docs = [...(source?.vehicle_documents ?? []), ...(source?.documents ?? [])];
     const seen = new Set<string>();
     docs.forEach((d) => seen.add(d.type));
     return [...seen];
@@ -316,6 +321,7 @@ function DocumentsSection() {
       toast('Document uploaded for verification');
       setFile(null);
       void qc.invalidateQueries({ queryKey: [`${isDriver ? 'driver' : 'partner'}-profile`] });
+      void useAuthStore.getState().refreshProfile().catch(() => undefined);
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Upload failed', 'error'),
   });

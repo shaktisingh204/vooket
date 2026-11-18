@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Support\Money;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -149,6 +150,35 @@ class JournalService
             ));
         }
 
+        try {
+            return $this->persistEntry($sourceType, $sourceId, $entryType, $normalized, $idempotencyKey, $transactionId, $description, $meta, $debitPaise);
+        } catch (UniqueConstraintViolationException $e) {
+            // A concurrent poster won the race for this idempotency key.
+            $existing = $idempotencyKey ? JournalEntry::where('idempotency_key', $idempotencyKey)->first() : null;
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            return $existing->load('lines');
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $normalized
+     * @param  array<string, mixed>  $meta
+     */
+    private function persistEntry(
+        string $sourceType,
+        int $sourceId,
+        string $entryType,
+        array $normalized,
+        ?string $idempotencyKey,
+        ?string $transactionId,
+        ?string $description,
+        array $meta,
+        int $debitPaise
+    ): JournalEntry {
         return DB::transaction(function () use ($sourceType, $sourceId, $entryType, $normalized, $idempotencyKey, $transactionId, $description, $meta, $debitPaise) {
             if ($idempotencyKey) {
                 $existing = JournalEntry::where('idempotency_key', $idempotencyKey)->first();
@@ -213,6 +243,35 @@ class JournalService
             $transactionId,
             $description,
             $meta + ['reversal_of' => $entryType]
+        );
+    }
+
+    /**
+     * Correct a posted entry with a reversing entry. Journal entries are
+     * immutable, so this is the only supported way to undo a posting.
+     * Idempotent: an entry is reversed at most once.
+     */
+    public function reverseEntry(JournalEntry $entry, ?string $reason = null): JournalEntry
+    {
+        $lines = $entry->lines()->get()->map(fn (JournalLine $line): array => [
+            'account' => $line->account,
+            'party_type' => $line->party_type,
+            'party_id' => $line->party_id,
+            'direction' => $line->direction,
+            'amount' => $line->amount,
+            'currency' => $line->currency,
+            'memo' => $line->memo,
+        ])->all();
+
+        return $this->reverse(
+            $entry->source_type,
+            (int) $entry->source_id,
+            $entry->entry_type,
+            $lines,
+            'journal:'.$entry->id,
+            $entry->transaction_id,
+            $reason ?? 'Reversal of '.$entry->entry_number,
+            ['reversed_entry_id' => $entry->id]
         );
     }
 

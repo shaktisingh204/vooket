@@ -12,7 +12,6 @@ use App\Models\DeliveryPartner;
 use App\Models\DeliveryPartnerEarning;
 use App\Models\DispatchLog;
 use App\Models\Order;
-use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\Payout;
 use App\Models\WalletTransaction;
@@ -20,7 +19,6 @@ use App\Services\DeliveryOtpService;
 use App\Services\DeliveryService;
 use App\Services\Dispatch\GroceryBatchService;
 use App\Services\Dispatch\OrderDispatchService;
-use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
@@ -28,9 +26,9 @@ use App\Services\PaymentService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
+use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class DeliveryPartnerController extends BaseController
@@ -239,28 +237,16 @@ class DeliveryPartnerController extends BaseController
             return $this->error('Delivery partner profile not found', null, 404);
         }
 
-        $dispatchService = app(OrderDispatchService::class);
-
-        $expiredLogs = DispatchLog::where('candidate_id', $partner->id)
-            ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
-            ->where('status', DispatchLog::STATUS_PENDING)
-            ->where('expires_at', '<', now())
-            ->get();
-
-        foreach ($expiredLogs as $log) {
-            $log->update(['status' => DispatchLog::STATUS_EXPIRED]);
-            $dispatchService->announceOfferExpired($log);
-            $order = $log->order;
-            if ($order) {
-                $dispatchService->promoteNext($order);
-            }
-        }
+        // Same expiry routine as the scheduled dispatch:requeue sweep: lapsed
+        // offers expire (and the chain moves on) and offers for orders that
+        // were cancelled or taken meanwhile are withdrawn.
+        app(OrderDispatchService::class)->expireStaleOffers($partner);
 
         $dispatchLogs = DispatchLog::where('candidate_id', $partner->id)
             ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
             ->where('status', DispatchLog::STATUS_PENDING)
             ->where('expires_at', '>', now())
-            ->whereHas('order', fn ($q) => $q->where('order_type', $partner->service_type))
+            ->whereHas('order', fn ($q) => $q->whereIn('order_type', $partner->serviceTypes()))
             ->with(['order' => fn ($q) => $q->with('items', 'vendor', 'address')])
             ->latest()
             ->get();
@@ -407,185 +393,49 @@ class DeliveryPartnerController extends BaseController
                 return $this->error('Delivery partner profile not found', null, 404);
             }
 
-            $dispatchService = app(OrderDispatchService::class);
-            $outcome = null;
-            $dispatchLog = null;
-            $assignedOrder = null;
-            $rejectedOfferIds = collect();
-            $serviceMismatchLabel = null;
-            $lockedPartner = null;
+            // Locked, state-machine-driven acceptance (order -> offer ->
+            // partner locks). Two partners racing for one order serialise on
+            // the order row and exactly one is assigned.
+            $result = app(DeliveryService::class)->acceptOffer((int) $dispatchLogId, $partner);
 
-            DB::transaction(function () use ($dispatchLogId, $partner, $dispatchService, &$outcome, &$dispatchLog, &$assignedOrder, &$rejectedOfferIds, &$serviceMismatchLabel, &$lockedPartner) {
-                // Two offers for the same partner can be accepted at the same
-                // moment. The trip capacity check below must be serialised, so
-                // take the partner row lock first.
-                $lockedPartner = DeliveryPartner::whereKey($partner->id)->lockForUpdate()->first();
+            $failure = match ($result['outcome']) {
+                'not_found' => ['Dispatch not found', 404],
+                'expired' => ['Dispatch offer has expired', 410],
+                'taken' => ['This delivery has already been accepted by another partner', 409],
+                'cancelled' => ['This order has been cancelled', 409],
+                'unavailable' => ['Order is no longer available for dispatch', 409],
+                'offline' => ['You must be online to accept deliveries', 409],
+                'busy' => ['You already have an active delivery', 409],
+                'ineligible' => ['You are no longer eligible to accept this delivery', 403],
+                'trip_full' => ['Your current trip is already full or cannot take this order', 409],
+                'service_mismatch' => [
+                    $result['service_label'].' requests cannot be accepted by a '.implode('/', $partner->serviceTypes()).' delivery partner.',
+                    403,
+                ],
+                default => null,
+            };
 
-                $dispatchLog = DispatchLog::where('id', $dispatchLogId)
-                    ->where('candidate_id', $partner->id)
-                    ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
-                    ->where('status', DispatchLog::STATUS_PENDING)
-                    ->lockForUpdate()
-                    ->first();
+            if ($failure !== null) {
+                return $this->error($failure[0], null, $failure[1]);
+            }
 
-                if (! $dispatchLog) {
-                    $outcome = 'not_found';
+            if ($result['outcome'] === 'assigned') {
+                $assignedOrder = $result['order'];
 
-                    return;
-                }
+                app(WebhookNotifier::class)->deliveryAssigned($assignedOrder);
 
-                $order = Order::whereKey($dispatchLog->order_id)->lockForUpdate()->first();
+                BroadcastOrderTracking::dispatch($assignedOrder->id, [
+                    ['type' => 'order_updated'],
+                    ['type' => 'vendor_order_updated'],
+                    ['type' => 'assignment_confirmed', 'partner_id' => $partner->id],
+                ]);
 
-                if (! $order) {
-                    $outcome = 'not_found';
+                foreach ($result['rejected_offer_ids'] as $offerId) {
+                    $offer = DispatchLog::find($offerId);
 
-                    return;
-                }
-
-                if ($dispatchService->isOfferExpired($dispatchLog)) {
-                    $dispatchLog->update(['status' => DispatchLog::STATUS_EXPIRED]);
-                    $dispatchService->promoteNext($order);
-                    $outcome = 'expired';
-
-                    return;
-                }
-
-                $assignableStatuses = ['PENDING', 'READY', 'PLACED', 'CONFIRMED', 'PREPARING', 'PACKED', 'ACCEPTED'];
-                if ($order->delivery_partner_id !== null || ! in_array($order->status, $assignableStatuses, true)) {
-                    $meta = (array) $dispatchLog->meta;
-                    $meta['expired_reason'] = 'order_no_longer_available';
-                    $dispatchLog->update(['status' => DispatchLog::STATUS_EXPIRED, 'meta' => $meta]);
-                    $dispatchService->promoteNext($order);
-                    $outcome = 'unavailable';
-
-                    return;
-                }
-
-                $serviceType = app(OrderServiceTypeResolver::class)->resolve($order);
-
-                if ((string) $partner->service_type !== $serviceType) {
-                    $outcome = 'service_mismatch';
-                    $serviceMismatchLabel = app(OrderServiceTypeResolver::class)->label($serviceType);
-
-                    return;
-                }
-
-                if (! $dispatchService->isEligiblePartner($lockedPartner, $order)) {
-                    $outcome = 'ineligible';
-
-                    return;
-                }
-
-                // A partner already on a grocery trip may still take a
-                // compatible order, but only while the trip has room and the
-                // merged route still fits the shared slot window. This runs
-                // before any assignment so a full trip leaves the offer
-                // pending for the next candidate instead of over-committing.
-                $batchService = app(GroceryBatchService::class);
-                $openBatch = $batchService->activeBatch($lockedPartner);
-
-                if ($openBatch && $batchService->isBatchableOrder($order)) {
-                    $verdict = $batchService->evaluateAdd($lockedPartner, $order, $openBatch);
-
-                    if (! $verdict['eligible']) {
-                        $meta = (array) $dispatchLog->meta;
-                        $meta['batch_declined_reason'] = $verdict['reasons'];
-                        $dispatchLog->update(['meta' => $meta]);
-                        $outcome = 'trip_full';
-
-                        return;
+                    if ($offer) {
+                        app(OrderDispatchService::class)->announceOfferRejected($offer);
                     }
-                }
-
-                $dispatchLog->update(['status' => DispatchLog::STATUS_ACCEPTED]);
-
-                $rejectedOfferIds = DispatchLog::where('order_id', $dispatchLog->order_id)
-                    ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
-                    ->where('id', '!=', $dispatchLog->id)
-                    ->pluck('id');
-
-                DispatchLog::where('order_id', $dispatchLog->order_id)
-                    ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
-                    ->where('id', '!=', $dispatchLog->id)
-                    ->update(['status' => DispatchLog::STATUS_REJECTED]);
-
-                $order->update([
-                    'delivery_partner_id' => $partner->id,
-                    'status' => 'PARTNER_ASSIGNED',
-                    'partner_assigned_at' => now(),
-                ]);
-
-                // Freeze the earning carried by the accepted offer, so the figure
-                // the partner agreed to is the figure credited on completion even
-                // if an Admin changes the per-km rate mid-delivery.
-                app(DeliveryService::class)->snapshotAcceptedOfferEarning($order);
-
-                OrderStatusHistory::create([
-                    'order_id' => $order->id,
-                    'status' => 'PARTNER_ASSIGNED',
-                    'notes' => 'Delivery partner accepted order',
-                    'changed_by' => $partner->user_id,
-                    'changed_by_type' => 'delivery_partner',
-                ]);
-
-                $lockedPartner->update(['is_busy' => true]);
-
-                // Grocery batching: fold the newly accepted order into this
-                // partner's trip, or open the trip if it is their first. Each
-                // order keeps its own status/payment/OTP; the batch only groups
-                // them and records the stop sequence. The partner row is locked
-                // for this transaction, so the trip cannot be over-filled.
-                $batchService->attach($lockedPartner, $order);
-
-                $assignedOrder = $order;
-                $outcome = 'assigned';
-            });
-
-            if ($outcome === 'not_found') {
-                return $this->error('Dispatch not found', null, 404);
-            }
-
-            if ($outcome === 'expired') {
-                app(OrderDispatchService::class)->announceOfferExpired($dispatchLog);
-
-                return $this->error('Dispatch offer has expired', null, 410);
-            }
-
-            if ($outcome === 'unavailable') {
-                app(OrderDispatchService::class)->announceOfferExpired($dispatchLog);
-
-                return $this->error('Order is no longer available for dispatch', null, 409);
-            }
-
-            if ($outcome === 'ineligible') {
-                return $this->error('You are no longer eligible to accept this delivery', null, 403);
-            }
-
-            if ($outcome === 'trip_full') {
-                return $this->error('Your current trip is already full or cannot take this order', null, 409);
-            }
-
-            if ($outcome === 'service_mismatch') {
-                return $this->error(
-                    $serviceMismatchLabel.' requests cannot be accepted by a '.$partner->service_type.' delivery partner.',
-                    null,
-                    403
-                );
-            }
-
-            app(WebhookNotifier::class)->deliveryAssigned($assignedOrder);
-
-            BroadcastOrderTracking::dispatch($assignedOrder->id, [
-                ['type' => 'order_updated'],
-                ['type' => 'vendor_order_updated'],
-                ['type' => 'assignment_confirmed', 'partner_id' => $partner->id],
-            ]);
-
-            foreach ($rejectedOfferIds as $offerId) {
-                $offer = DispatchLog::find($offerId);
-
-                if ($offer) {
-                    app(OrderDispatchService::class)->announceOfferRejected($offer);
                 }
             }
 
@@ -594,6 +444,8 @@ class DeliveryPartnerController extends BaseController
                 ->first();
 
             return $this->success($acceptance, 'Order accepted');
+        } catch (InvalidOrderTransitionException $e) {
+            return $this->error('Order is no longer available for dispatch', null, 409);
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -618,7 +470,17 @@ class DeliveryPartnerController extends BaseController
                 return $this->error('Dispatch not found', null, 404);
             }
 
-            $dispatchLog->update(['status' => DispatchLog::STATUS_REJECTED]);
+            // Conditional update: an accept or expiry that already moved this
+            // offer on wins, and the decline is then a no-op.
+            $declined = DispatchLog::whereKey($dispatchLog->id)
+                ->where('status', DispatchLog::STATUS_PENDING)
+                ->update(['status' => DispatchLog::STATUS_REJECTED]);
+
+            if ($declined === 0) {
+                return $this->error('Dispatch not found', null, 404);
+            }
+
+            $dispatchLog->status = DispatchLog::STATUS_REJECTED;
             $partner->increment('rejected_orders');
 
             app(OrderDispatchService::class)->announceOfferRejected($dispatchLog);
@@ -1030,6 +892,8 @@ class DeliveryPartnerController extends BaseController
         return [
             'wallet_balance' => (float) app(WalletService::class)->available($request->user(), $walletType)->major(),
             'minimum_wallet_balance' => (float) $withdrawalService->partnerMinimumWalletBalance()->major(),
+            'cash_payable' => CashFloatPolicy::payableFor(app(WalletService::class)->ensureWallet($request->user(), $walletType)->balance),
+            'cash_payable_limit' => (float) CashFloatPolicy::negativeBalanceLimit()->major(),
             'available_withdrawable_amount' => (float) $withdrawalService->partnerMaximumPayout($request->user(), $walletType)->major(),
         ];
     }
@@ -1092,6 +956,8 @@ class DeliveryPartnerController extends BaseController
             'pending_balance' => (float) $wallet->pending_balance,
             'available_balance' => (float) $walletService->available($request->user(), 'delivery_partner')->major(),
             'total_earned' => (float) $walletService->totalEarned($request->user(), 'delivery_partner')->major(),
+            'cash_payable' => CashFloatPolicy::payableFor($wallet->balance),
+            'cash_float_required' => CashFloatPolicy::floatRequired(),
             'total_credited' => (float) $wallet->total_credited,
             'total_debited' => (float) $wallet->total_debited,
             'status' => $wallet->status,

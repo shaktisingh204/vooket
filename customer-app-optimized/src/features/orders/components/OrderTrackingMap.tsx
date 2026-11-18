@@ -39,6 +39,9 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
       ? { latitude: tracking.location.lat, longitude: tracking.location.lng }
       : null;
   const routePoints = decodePolyline(tracking.route?.polyline);
+  // Without a server route (provider off / idle stage) draw the straight
+  // pickup -> drop leg so the customer still sees where the order travels.
+  const fallbackLeg = routePoints.length < 2 && pickup && drop ? [pickup, drop] : null;
   const focus = partnerLoc ?? pickup ?? drop;
 
   if (!mapsApiKey || !focus) {
@@ -64,6 +67,14 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
       {drop ? <Marker coordinate={drop} title="Drop-off" pinColor="#ea320c" /> : null}
       {partnerLoc ? <Marker coordinate={partnerLoc} title="Delivery partner" pinColor={accent} /> : null}
       {routePoints.length > 1 ? <Polyline coordinates={routePoints} strokeColor={accent} strokeWidth={4} /> : null}
+      {fallbackLeg ? (
+        <Polyline
+          coordinates={fallbackLeg.map((p) => ({ latitude: p.latitude, longitude: p.longitude }))}
+          strokeColor={accent}
+          strokeWidth={3}
+          lineDashPattern={[8, 6]}
+        />
+      ) : null}
     </MapView>
   );
 }

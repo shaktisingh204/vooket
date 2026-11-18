@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Models\Payment;
+use App\Models\Wallet;
 use App\Services\PaymentService;
 use App\Services\WalletService;
 use App\Support\Money;
@@ -49,7 +51,7 @@ class WalletController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|in:upi,card,net_banking,wallet',
+            'payment_method' => 'sometimes|in:upi,card,net_banking',
             'idempotency_key' => 'sometimes|string|max:120',
         ]);
 
@@ -65,21 +67,27 @@ class WalletController extends BaseController
             $payment = $this->paymentService->initiateWalletTopup(
                 $request->user(),
                 Money::fromMajor($request->input('amount')),
-                $request->input('payment_method'),
-                $request->input('idempotency_key')
+                $request->input('payment_method', 'upi'),
+                $request->input('idempotency_key') ?: $request->header('Idempotency-Key')
             );
 
             $gateway = $this->paymentService->gateway();
             $isMock = str_contains(get_class($gateway), 'MockPaymentProvider');
 
+            $keyId = $isMock ? 'mock' : (config('integrations.credentials.payments.key_id') ?: null);
+
             return $this->success([
+                // C4 contract
+                'topup_id' => $payment->payment_number,
+                'razorpay_order_id' => $payment->provider_order_id,
+                // Legacy fields kept for existing clients
                 'payment_number' => $payment->payment_number,
                 'provider_order_id' => $payment->provider_order_id,
                 'amount_paise' => (int) $payment->amount_paise,
                 'amount' => (float) $payment->amount,
                 'currency' => $payment->currency ?: 'INR',
                 'method' => $payment->method,
-                'key_id' => $isMock ? 'mock' : (config('integrations.credentials.payments.key_id') ?: null),
+                'key_id' => $keyId,
                 'mock' => $isMock,
             ], 'Payment intent created', 201);
         } catch (\Throwable $e) {
@@ -89,6 +97,15 @@ class WalletController extends BaseController
 
     public function verifyTopup(Request $request)
     {
+        // Accept both the C4 contract (topup_id, razorpay_*) and the legacy
+        // field names (payment_number, provider_*, signature).
+        $request->merge(array_filter([
+            'payment_number' => $request->input('payment_number') ?? $request->input('topup_id'),
+            'provider_payment_id' => $request->input('provider_payment_id') ?? $request->input('razorpay_payment_id'),
+            'provider_order_id' => $request->input('provider_order_id') ?? $request->input('razorpay_order_id'),
+            'signature' => $request->input('signature') ?? $request->input('razorpay_signature'),
+        ], fn ($value) => $value !== null));
+
         $validator = Validator::make($request->all(), [
             'payment_number' => 'required|string',
             'provider_payment_id' => 'required|string',
@@ -98,6 +115,15 @@ class WalletController extends BaseController
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $isTopup = Payment::where('payment_number', $request->input('payment_number'))
+            ->where('user_id', $request->user()->id)
+            ->where('payable_type', Wallet::class)
+            ->exists();
+
+        if (! $isTopup) {
+            return $this->error('Top-up not found', null, 404);
         }
 
         try {
@@ -111,9 +137,13 @@ class WalletController extends BaseController
                 $request->userAgent()
             );
 
+            $payment = $result['payment'];
+
             $wallet = $this->walletService->ensureWallet($request->user(), 'customer');
 
             return $this->success([
+                'balance' => (string) $wallet->fresh()->balance,
+                'topup_id' => $payment->payment_number,
                 'status' => $result['status'],
                 'already_processed' => $result['already_processed'] ?? false,
                 'wallet' => $wallet->fresh(),

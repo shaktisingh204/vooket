@@ -20,6 +20,7 @@ import {
 import type { Category, Product, Store } from '@/shared/types/catalog';
 import { discountPercent, formatCurrency } from '@/shared/utils/utils';
 import { carryProduct } from '@/shared/utils/routeState';
+import { productStockState } from '@/shared/utils/stock';
 import { resolveCategoryNav } from '@/modules/grocery/utils/groceryCategories';
 import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { AddToCartControl } from '@/shared/components/product/AddToCart';
@@ -695,9 +696,15 @@ function CategoryProductCard({ product, width }: { product: Product; width: numb
           <Text style={styles.pPrice}>{formatCurrency(price)}</Text>
           {hasCompare ? <Text style={styles.pCompare}>{formatCurrency(compare as number)}</Text> : null}
         </View>
-        <Text style={[styles.pStock, { color: product.is_available ? colors.success : colors.danger }]}>
-          {product.is_available ? 'In stock' : 'Out of stock'}
-        </Text>
+        {(() => {
+          const stock = productStockState(product);
+          const warn = stock.outOfStock || stock.lowStockLeft !== null;
+          return (
+            <Text style={[styles.pStock, { color: warn ? colors.danger : colors.success }]}>
+              {stock.outOfStock ? 'Out of stock' : stock.lowStockLeft !== null ? `Only ${stock.lowStockLeft} left` : 'In stock'}
+            </Text>
+          );
+        })()}
 
         <View style={styles.pAdd}>
           <AddToCartControl productId={product.id} type="grocery" size="icon" product={product} />

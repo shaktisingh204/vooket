@@ -17,12 +17,15 @@ import {
   Menu,
   X,
   TriangleAlert,
+  Clock,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { OrderSoundWatcher } from '@/components/live/OrderSoundWatcher';
+import { OrderCancellationWatcher } from '@/components/live/OrderCancellationWatcher';
 import { cn } from '@/lib/utils';
 import type { ImpersonationContext } from '@/repositories/vendor';
+import { StoreOpenToggle } from '@/components/operations/StoreOpenToggle';
 import type { VendorType } from '@/typings/models';
 
 function navFor(vendorType: VendorType) {
@@ -110,7 +113,12 @@ export function Shell() {
   };
   const OutletIcon = flow.outletIcon;
 
-  const navSections = [
+  // Dark store staff run orders and inventory only; money, coupons and the
+  // store profile stay with the owner/admin (the API enforces this too).
+  const isStaff = profile?.is_vendor_staff === true;
+  const ownerOnlyPaths = ['/earnings', '/coupons', '/profile'];
+
+  const allNavSections = [
     {
       label: 'Business',
       items: [
@@ -136,9 +144,18 @@ export function Shell() {
     },
     {
       label: 'Account',
-      items: [{ to: '/profile', label: 'Profile & settings', icon: Settings }],
+      items: [
+        { to: '/profile', label: 'Profile & settings', icon: Settings },
+        { to: '/store-settings', label: 'Hours & KYC', icon: Clock },
+      ],
     },
   ];
+
+  const navSections = isStaff
+    ? allNavSections
+        .map((section) => ({ ...section, items: section.items.filter((item) => !ownerOnlyPaths.includes(item.to)) }))
+        .filter((section) => section.items.length > 0)
+    : allNavSections;
 
   const handleLogout = async () => {
     setMenuOpen(false);
@@ -183,6 +200,8 @@ export function Shell() {
     <div className={cn('flex min-h-dvh flex-col bg-ink-50', flow.brandClass, impersonation && 'pt-12')}>
       {/* Plays /sounds/new_order.mp3 when a new order arrives for this vendor. */}
       <OrderSoundWatcher identity={profile?.id ? `v:${profile.id}` : ''} />
+      {/* Alerts when a customer or support cancels one of this vendor's orders. */}
+      <OrderCancellationWatcher identity={profile?.id ? `v:${profile.id}` : ''} />
       {impersonation && (
         <ImpersonationBanner impersonation={impersonation} onExit={handleExitImpersonation} exiting={exiting} />
       )}
@@ -276,7 +295,8 @@ export function Shell() {
             </span>
             Vendor Hub
           </Link>
-          <div className="ml-auto hidden items-center gap-2 text-xs text-neutral-400 sm:flex">
+          <div className="ml-auto">{!isStaff && <StoreOpenToggle />}</div>
+          <div className="hidden items-center gap-2 text-xs text-neutral-400 sm:flex">
             <span className={cn('h-2 w-2 rounded-full', vendor?.is_active ? 'bg-emerald-500' : 'bg-red-500')} />
             {vendor?.is_active ? 'Live' : 'Suspended'}
           </div>

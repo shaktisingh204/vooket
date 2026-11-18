@@ -8,6 +8,8 @@ use App\Models\DeliveryPartner;
 use App\Models\DispatchLog;
 use App\Models\Order;
 use App\Services\DeliverySlotService;
+use App\Services\Maps\RouteEstimator;
+use App\Services\OrderStateMachine;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use Illuminate\Support\Carbon;
@@ -15,8 +17,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Delivers "READY" orders to eligible delivery partners via DispatchLog
- * offers.
+ * Delivers vendor-accepted, paid (or cash-on-delivery) orders to eligible
+ * delivery partners via DispatchLog offers. `dispatchBlocker()` is the single
+ * eligibility gate.
  *
  * Offers are created sequentially:
  *   - the nearest eligible partner receives a "pending" (active) offer,
@@ -54,12 +57,66 @@ class OrderDispatchService
     {
         $order = $order->fresh() ?? $order;
 
+        $blocked = $this->dispatchBlocker($order);
+
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        // Expire a lapsed active offer first so a stale "pending" row can
+        // never hold the chain forever.
+        $this->expirePendingOffers($order);
+
+        $active = $this->activeOffer($order);
+        if ($active) {
+            return ['status' => 'already_offering', 'offer' => $active];
+        }
+
+        $promoted = $this->promoteNext($order);
+        if ($promoted) {
+            return ['status' => 'promoted', 'offer' => $promoted];
+        }
+
+        return $this->createOfferBatch($order);
+    }
+
+    /**
+     * Whether automatic dispatch may offer this order to partners right now.
+     */
+    public function isDispatchable(Order $order): bool
+    {
+        return $this->dispatchBlocker($order) === null;
+    }
+
+    /**
+     * The single dispatch-eligibility gate shared by the READY listener, the
+     * requeue command and area dispatch.
+     *
+     * An order is dispatchable only when:
+     *  - no partner holds it yet,
+     *  - the vendor has accepted it and it is not terminal (food: ACCEPTED /
+     *    CONFIRMED / PREPARING / READY; grocery also PICKING / PROCESSING /
+     *    PACKED) — a PENDING / PLACED order is never offered,
+     *  - it is not a scheduled grocery order left to vendor-manual dispatch,
+     *  - its booked slot (if any) has opened and it has been packed,
+     *  - it is paid, or settled at the door (cash on delivery).
+     *
+     * @return array{status: string, order_status?: string, payment_status?: string, dispatch_eligible_at?: string}|null
+     */
+    public function dispatchBlocker(Order $order): ?array
+    {
         if ($order->delivery_partner_id) {
             return ['status' => 'already_assigned'];
         }
 
-        if (in_array($order->status, ['PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'SCHEDULED'], true)) {
-            return ['status' => 'not_dispatcheable', 'order_status' => $order->status];
+        $status = strtoupper((string) $order->status);
+
+        if (in_array($status, ['PENDING', 'PLACED'], true)) {
+            return ['status' => 'awaiting_vendor_acceptance', 'order_status' => $status];
+        }
+
+        if (! OrderStateMachine::isDispatchableStatus($order)) {
+            return ['status' => 'not_dispatcheable', 'order_status' => $status];
         }
 
         // Scheduled Grocery orders are dispatched manually by their vendor, so
@@ -75,17 +132,11 @@ class OrderDispatchService
             return $scheduledGate;
         }
 
-        $active = $this->activeOffer($order);
-        if ($active) {
-            return ['status' => 'already_offering', 'offer' => $active];
+        if (! OrderStateMachine::isPaymentClearedForDispatch($order)) {
+            return ['status' => 'awaiting_payment', 'payment_status' => (string) $order->payment_status];
         }
 
-        $promoted = $this->promoteNext($order);
-        if ($promoted) {
-            return ['status' => 'promoted', 'offer' => $promoted];
-        }
-
-        return $this->createOfferBatch($order);
+        return null;
     }
 
     /**
@@ -191,10 +242,112 @@ class OrderDispatchService
      */
     public function expirePendingOffers(Order $order): int
     {
-        return DispatchLog::where('order_id', $order->id)
+        $lapsed = DispatchLog::where('order_id', $order->id)
             ->where('status', DispatchLog::STATUS_PENDING)
             ->where('expires_at', '<', now())
-            ->update(['status' => DispatchLog::STATUS_EXPIRED]);
+            ->get();
+
+        $expired = 0;
+
+        foreach ($lapsed as $offer) {
+            // Conditional update: a concurrent accept/decline that already
+            // moved the offer on wins, and the offer is announced only once.
+            $changed = DispatchLog::whereKey($offer->id)
+                ->where('status', DispatchLog::STATUS_PENDING)
+                ->update(['status' => DispatchLog::STATUS_EXPIRED]);
+
+            if ($changed > 0) {
+                $offer->status = DispatchLog::STATUS_EXPIRED;
+                $this->announceOfferExpired($offer);
+                $expired++;
+            }
+        }
+
+        return $expired;
+    }
+
+    /**
+     * Expire every lapsed or orphaned delivery offer and move each affected
+     * order's chain on to its next candidate.
+     *
+     * This is the single expiry routine used both on read (a partner polling
+     * their incoming offers) and by the scheduled `dispatch:requeue` command,
+     * so an offer never stays "pending" past its timeout just because nobody
+     * happened to poll. An offer is orphaned when its order can no longer be
+     * dispatched (cancelled, taken, ...); such offers are expired immediately
+     * whatever their timeout.
+     *
+     * Each order is handled under its row lock so two sweeps (cron + poll)
+     * can never promote two candidates for the same order.
+     *
+     * @return int number of offers expired
+     */
+    public function expireStaleOffers(?DeliveryPartner $partner = null): int
+    {
+        $orderIds = DispatchLog::query()
+            ->whereNotNull('order_id')
+            ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
+            ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
+            ->when($partner !== null, fn ($query) => $query->where('candidate_id', $partner->id))
+            ->where(function ($query) {
+                $query->where(fn ($q) => $q->where('status', DispatchLog::STATUS_PENDING)->where('expires_at', '<', now()))
+                    ->orWhereHas('order', fn ($q) => $q->where(function ($inner) {
+                        $inner->whereNotNull('delivery_partner_id')
+                            ->orWhereNotIn('status', OrderStateMachine::allDispatchableStatuses());
+                    }));
+            })
+            ->distinct()
+            ->pluck('order_id');
+
+        $expired = 0;
+
+        foreach ($orderIds as $orderId) {
+            $expired += DB::transaction(function () use ($orderId) {
+                $order = Order::whereKey($orderId)->lockForUpdate()->first();
+
+                if (! $order) {
+                    return 0;
+                }
+
+                if ($order->delivery_partner_id !== null || ! OrderStateMachine::isDispatchableStatus($order)) {
+                    return $this->expireLiveOffers($order, 'order_no_longer_available');
+                }
+
+                $count = $this->expirePendingOffers($order);
+
+                if ($count > 0 && ! $this->activeOffer($order)) {
+                    $this->promoteNext($order);
+                }
+
+                return $count;
+            });
+        }
+
+        return $expired;
+    }
+
+    /**
+     * Expire every live (pending or queued) offer of an order that can no
+     * longer be dispatched, recording why.
+     */
+    public function expireLiveOffers(Order $order, string $reason): int
+    {
+        $offers = DispatchLog::where('order_id', $order->id)
+            ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
+            ->get();
+
+        foreach ($offers as $offer) {
+            $wasActive = $offer->status === DispatchLog::STATUS_PENDING;
+            $meta = (array) $offer->meta;
+            $meta['expired_reason'] = $reason;
+            $offer->update(['status' => DispatchLog::STATUS_EXPIRED, 'meta' => $meta]);
+
+            if ($wasActive) {
+                $this->announceOfferExpired($offer);
+            }
+        }
+
+        return $offers->count();
     }
 
     /**
@@ -204,6 +357,18 @@ class OrderDispatchService
     public function promoteNext(Order $order): ?DispatchLog
     {
         $this->expirePendingOffers($order);
+
+        // Never promote a queued candidate onto an order that has since been
+        // cancelled, taken, or otherwise left the dispatchable window.
+        $fresh = $order->fresh() ?? $order;
+
+        if ($fresh->delivery_partner_id !== null
+            || ! OrderStateMachine::isDispatchableStatus($fresh)
+            || ! OrderStateMachine::isPaymentClearedForDispatch($fresh)) {
+            $this->expireLiveOffers($fresh, 'order_no_longer_available');
+
+            return null;
+        }
 
         while ($next = DispatchLog::where('order_id', $order->id)
             ->where('status', DispatchLog::STATUS_SENT)
@@ -295,14 +460,16 @@ class OrderDispatchService
         }
 
         $maxRadius = (float) config('dispatch.max_radius_km', 10);
-        $nearbyOrders = Order::where('order_type', $partner->service_type)
-            // PACKED is dispatchable per the scheduled gate, so it must be
-            // considered here too or it would never reach a nearby partner.
-            ->whereIn('status', ['PENDING', 'PACKED', 'READY', 'PLACED', 'CONFIRMED', 'PREPARING', 'ACCEPTED'])
+        $nearbyOrders = Order::whereIn('order_type', $partner->serviceTypes())
+            // Only vendor-accepted orders: a PENDING / PLACED order must never
+            // reach a partner before the vendor accepts it. Each order is then
+            // narrowed by the full dispatch gate (payment, slot, service).
+            ->whereIn('status', OrderStateMachine::allDispatchableStatuses())
             ->whereNull('delivery_partner_id')
             ->whereDoesntHave('dispatchLogs', fn ($query) => $query
                 ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT]))
             ->get()
+            ->filter(fn (Order $order) => $this->isDispatchable($order))
             ->filter(function (Order $order) use ($partner, $maxRadius) {
                 $pickup = $this->pickupCoordinates($order);
 
@@ -404,6 +571,11 @@ class OrderDispatchService
             ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT, DispatchLog::STATUS_ACCEPTED, DispatchLog::STATUS_ASSIGNED])
             ->pluck('candidate_id')
             ->all();
+        // A partner an admin took off this order is never offered it again.
+        $alreadyOffered = array_merge(
+            $alreadyOffered,
+            array_map('intval', (array) (($order->meta ?? [])['dispatch']['unassigned_partner_ids'] ?? []))
+        );
         $maxRadius = (float) config('dispatch.max_radius_km', 10);
         $maxCandidates = (int) config('dispatch.max_candidates', 8);
 
@@ -473,7 +645,7 @@ class OrderDispatchService
             'earning_breakdown' => $earning['breakdown'],
             'customer_delivery_fee' => $customerFee,
             'delivery_distance_km' => $deliveryDistance,
-            'estimated_pickup_eta_min' => max(5, (int) round($distanceKm / 25 * 60)),
+            'estimated_pickup_eta_min' => app(RouteEstimator::class)->minutesForKm($distanceKm * app(RouteEstimator::class)->roadFactor(), 5),
             'partner_latitude' => (float) $partner->latitude,
             'partner_longitude' => (float) $partner->longitude,
             'offered_at' => now()->toISOString(),

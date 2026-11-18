@@ -1,7 +1,7 @@
 import { forwardRef } from 'react';
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 
-interface TableProps extends HTMLAttributes<HTMLTableElement> {}
+type TableProps = HTMLAttributes<HTMLTableElement>;
 
 export const Table = forwardRef<HTMLTableElement, TableProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -14,7 +14,7 @@ export const Table = forwardRef<HTMLTableElement, TableProps>(
 );
 Table.displayName = 'Table';
 
-interface THeadProps extends HTMLAttributes<HTMLTableSectionElement> {}
+type THeadProps = HTMLAttributes<HTMLTableSectionElement>;
 
 export const THead = forwardRef<HTMLTableSectionElement, THeadProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -25,7 +25,7 @@ export const THead = forwardRef<HTMLTableSectionElement, THeadProps>(
 );
 THead.displayName = 'THead';
 
-interface THeadRowProps extends HTMLAttributes<HTMLTableRowElement> {}
+type THeadRowProps = HTMLAttributes<HTMLTableRowElement>;
 
 export const THeadRow = forwardRef<HTMLTableRowElement, THeadRowProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -36,7 +36,7 @@ export const THeadRow = forwardRef<HTMLTableRowElement, THeadRowProps>(
 );
 THeadRow.displayName = 'THeadRow';
 
-interface THeadCellProps extends ThHTMLAttributes<HTMLTableCellElement> {}
+type THeadCellProps = ThHTMLAttributes<HTMLTableCellElement>;
 
 export const THeadCell = forwardRef<HTMLTableCellElement, THeadCellProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -51,7 +51,7 @@ export const THeadCell = forwardRef<HTMLTableCellElement, THeadCellProps>(
 );
 THeadCell.displayName = 'THeadCell';
 
-interface TBodyProps extends HTMLAttributes<HTMLTableSectionElement> {}
+type TBodyProps = HTMLAttributes<HTMLTableSectionElement>;
 
 export const TBody = forwardRef<HTMLTableSectionElement, TBodyProps>(
   ({ className = '', children, ...props }, ref) => (
@@ -82,7 +82,7 @@ export const TRow = forwardRef<HTMLTableRowElement, TRowProps>(
 );
 TRow.displayName = 'TRow';
 
-interface TCellProps extends TdHTMLAttributes<HTMLTableCellElement> {}
+type TCellProps = TdHTMLAttributes<HTMLTableCellElement>;
 
 export const TCell = forwardRef<HTMLTableCellElement, TCellProps>(
   ({ className = '', children, ...props }, ref) => (

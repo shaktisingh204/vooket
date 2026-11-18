@@ -30,6 +30,16 @@ type CouponDraft = {
   expires_at: string;
   first_order_only: boolean;
   is_active: boolean;
+  vendor_id: string;
+  category_ids: string;
+  product_ids: string;
+  zone_ids: string;
+  city_ids: string;
+  user_eligibility: 'all' | 'new' | 'existing';
+  payment_methods: 'all' | 'wallet' | 'online' | 'cod';
+  day_of_week: string;
+  time_start: string;
+  time_end: string;
 };
 
 const emptyDraft: CouponDraft = {
@@ -47,7 +57,31 @@ const emptyDraft: CouponDraft = {
   expires_at: '',
   first_order_only: false,
   is_active: true,
+  vendor_id: '',
+  category_ids: '',
+  product_ids: '',
+  zone_ids: '',
+  city_ids: '',
+  user_eligibility: 'all',
+  payment_methods: 'all',
+  day_of_week: 'all',
+  time_start: '',
+  time_end: '',
 };
+
+/** Coupon id lists are stored as "1,2,3" strings; accept arrays too. */
+const idList = (v: string | number[] | null | undefined): string =>
+  Array.isArray(v) ? v.join(', ') : (v ?? '').split(',').map((x) => x.trim()).filter(Boolean).join(', ');
+
+const parseIds = (v: string): number[] | null => {
+  const ids = v
+    .split(/[\s,]+/)
+    .map((x) => Number(x))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  return ids.length ? ids : null;
+};
+
+const toTime = (v: string): string | undefined => (v ? (v.length === 5 ? `${v}:00` : v) : undefined);
 
 const toLocalInput = (iso?: string | null): string => (iso ? new Date(iso).toISOString().slice(0, 16) : '');
 
@@ -67,6 +101,16 @@ function draftFromCoupon(c: AdminCoupon): CouponDraft {
     expires_at: toLocalInput(c.expires_at),
     first_order_only: Boolean(c.first_order_only),
     is_active: Boolean(c.is_active),
+    vendor_id: c.vendor_id ? String(c.vendor_id) : '',
+    category_ids: idList(c.category_ids),
+    product_ids: idList(c.product_ids),
+    zone_ids: idList(c.zone_ids),
+    city_ids: idList(c.city_ids),
+    user_eligibility: c.user_eligibility ?? 'all',
+    payment_methods: c.payment_methods ?? 'all',
+    day_of_week: c.day_of_week ?? 'all',
+    time_start: (c.time_start ?? '').slice(0, 5),
+    time_end: (c.time_end ?? '').slice(0, 5),
   };
 }
 
@@ -121,6 +165,18 @@ function CouponFormModal({
       if (draft.expires_at) body.expires_at = draft.expires_at;
       body.first_order_only = draft.first_order_only;
     }
+
+    // Targeting (sent on create and edit).
+    body.vendor_id = draft.vendor_id ? Number(draft.vendor_id) : null;
+    body.category_ids = parseIds(draft.category_ids);
+    body.product_ids = parseIds(draft.product_ids);
+    body.zone_ids = parseIds(draft.zone_ids);
+    body.city_ids = parseIds(draft.city_ids);
+    body.user_eligibility = draft.user_eligibility;
+    body.payment_methods = draft.payment_methods;
+    body.day_of_week = draft.day_of_week;
+    if (draft.time_start) body.time_start = toTime(draft.time_start);
+    if (draft.time_end) body.time_end = toTime(draft.time_end);
 
     saveMutation.mutate(body);
   };
@@ -268,6 +324,69 @@ function CouponFormModal({
             />
           </div>
         </div>
+
+        <fieldset className="space-y-3 rounded-xl border border-ink-100 p-3">
+          <legend className="px-1 text-sm font-semibold text-neutral-800">Targeting</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Eligible users</label>
+              <Select value={draft.user_eligibility} onChange={(e) => set('user_eligibility', e.target.value as CouponDraft['user_eligibility'])}>
+                <option value="all">All users</option>
+                <option value="new">New users</option>
+                <option value="existing">Existing users</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Payment method</label>
+              <Select value={draft.payment_methods} onChange={(e) => set('payment_methods', e.target.value as CouponDraft['payment_methods'])}>
+                <option value="all">Any</option>
+                <option value="online">Online</option>
+                <option value="wallet">Wallet</option>
+                <option value="cod">Cash on delivery</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Vendor ID</label>
+              <Input type="number" min="1" placeholder="Any vendor" value={draft.vendor_id} onChange={(e) => set('vendor_id', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Day of week</label>
+              <Select value={draft.day_of_week} onChange={(e) => set('day_of_week', e.target.value)}>
+                <option value="all">Every day</option>
+                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => (
+                  <option key={d} value={String(i)}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Category IDs</label>
+              <Input placeholder="e.g. 3, 7" value={draft.category_ids} onChange={(e) => set('category_ids', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Product IDs</label>
+              <Input placeholder="e.g. 12, 40" value={draft.product_ids} onChange={(e) => set('product_ids', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Zone IDs</label>
+              <Input placeholder="All zones" value={draft.zone_ids} onChange={(e) => set('zone_ids', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">City IDs</label>
+              <Input placeholder="All cities" value={draft.city_ids} onChange={(e) => set('city_ids', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Valid from (time)</label>
+              <Input type="time" value={draft.time_start} onChange={(e) => set('time_start', e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-neutral-700">Valid until (time)</label>
+              <Input type="time" value={draft.time_end} onChange={(e) => set('time_end', e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-neutral-400">Leave a field blank to apply the coupon everywhere.</p>
+        </fieldset>
 
         <div className="flex flex-col gap-3 sm:flex-row">
           <label

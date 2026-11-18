@@ -22,6 +22,7 @@ class ProductVariant extends Model
         'weight',
         'image',
         'is_active',
+        'in_stock',
         'attributes',
     ];
 
@@ -32,6 +33,7 @@ class ProductVariant extends Model
             'compare_at_price' => 'decimal:2',
             'cost_price' => 'decimal:2',
             'is_active' => 'boolean',
+            'in_stock' => 'boolean',
             'attributes' => 'array',
         ];
     }

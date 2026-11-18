@@ -24,10 +24,19 @@ import {
   Truck,
   LogOut,
   ChevronDown,
+  Warehouse,
+  Percent,
   Menu,
   X,
+  Car,
+  CreditCard,
+  Undo2,
+  Siren,
+  ScrollText,
 } from 'lucide-react';
+import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
+import { canOpenRoute } from '@/lib/permissions';
 import { Button } from '@/components/ui/button';
 import { OrderSoundWatcher } from '@/components/live/OrderSoundWatcher';
 import { cn } from '@/lib/utils';
@@ -38,10 +47,13 @@ const navSections = [
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/orders', label: 'Orders', icon: ReceiptText },
+      { to: '/rides', label: 'Rides', icon: Car },
+      { to: '/sos-incidents', label: 'SOS incidents', icon: Siren },
       { to: '/support-tickets', label: 'Support', icon: ReceiptText },
       { to: '/dispatch-logs', label: 'Dispatch logs', icon: Route },
       { to: '/restaurants', label: 'Restaurants', icon: UtensilsCrossed },
       { to: '/stores', label: 'Grocery stores', icon: ShoppingBag },
+      { to: '/dark-stores', label: 'Dark stores', icon: Warehouse },
       { to: '/products', label: 'Products', icon: Package },
       { to: '/categories', label: 'Categories', icon: FolderTree },
       { to: '/zones', label: 'Service zones', icon: MapPinned },
@@ -67,6 +79,9 @@ const navSections = [
     label: 'Finance',
     items: [
       { to: '/payouts', label: 'Payouts', icon: CircleDollarSign },
+      { to: '/tax-rules', label: 'Tax rules', icon: Percent },
+      { to: '/payments', label: 'Payments', icon: CreditCard },
+      { to: '/refunds', label: 'Refunds', icon: Undo2 },
     ],
   },
   {
@@ -89,14 +104,21 @@ const navSections = [
     items: [
       { to: '/integrations', label: 'Integrations', icon: PlugZap },
       { to: '/webhooks', label: 'Webhooks', icon: RadioTower },
+      { to: '/audit-logs', label: 'Audit logs', icon: ScrollText },
     ],
   },
 ];
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
+  const profile = useAuthStore((s) => s.profile);
+  // Hide screens the signed-in admin has no `<module>.view` permission for.
+  const visibleSections = navSections
+    .map((section) => ({ ...section, items: section.items.filter((item) => canOpenRoute(profile, item.to)) }))
+    .filter((section) => section.items.length > 0);
+
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto py-5">
-      {navSections.map((section) => (
+      {visibleSections.map((section) => (
         <div key={section.label}>
           <p className="px-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             {section.label}
@@ -169,6 +191,20 @@ function UserMenu() {
   );
 }
 
+function RealtimeIndicator() {
+  const realtime = useRealtimeState();
+  const label =
+    realtime === 'connected' ? 'Live' : realtime === 'connecting' ? 'Connecting…' : 'Polling (realtime off)';
+  const dot =
+    realtime === 'connected' ? 'bg-emerald-500' : realtime === 'connecting' ? 'bg-amber-400' : 'bg-neutral-300';
+  return (
+    <div className="ml-auto hidden items-center gap-2 text-xs text-neutral-400 sm:flex" title={`Realtime: ${realtime}`}>
+      <span className={cn('h-2 w-2 rounded-full', dot)} />
+      {label}
+    </div>
+  );
+}
+
 export function Shell() {
   const { profile } = useAuthStore();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -233,10 +269,7 @@ export function Shell() {
             </span>
             Super Admin
           </Link>
-          <div className="ml-auto hidden items-center gap-2 text-xs text-neutral-400 sm:flex">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Connected
-          </div>
+          <RealtimeIndicator />
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
           <Outlet />

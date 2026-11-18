@@ -478,3 +478,66 @@ export interface OrderTracking {
   eta: number | null;
   tracking: OrderTrackingStatus;
 }
+/** C6 reorder response. Older backends answered with a placed order instead. */
+export interface ReorderUnavailableItem {
+  product_id?: number | null;
+  name?: string | null;
+  product_name?: string | null;
+  reason?: string | null;
+}
+
+export interface ReorderResult {
+  cart?: (Partial<Cart> & { cart_type?: 'food' | 'grocery' | string | null }) | null;
+  unavailable_items?: ReorderUnavailableItem[];
+  /** Legacy shape fields (an Order). */
+  order_type?: OrderType;
+  id?: number;
+}
+
+/** GET /rides/{id}/tracking snapshot. */
+export interface RideTracking {
+  ride?: {
+    id: number;
+    status: string;
+    pickup?: { latitude: number | null; longitude: number | null } | null;
+    destination?: { latitude: number | null; longitude: number | null } | null;
+  } | null;
+  location?: { lat: number | null; lng: number | null; heading?: number | null; is_stale?: boolean } | null;
+  route?: { polyline: string | null; distance_km: number | null; duration_min: number | null; status?: string } | null;
+  eta?: number | null;
+}
+
+/** C5 ride receipt. Amounts may arrive as strings or numbers. */
+export interface RideReceipt {
+  ride: Partial<Ride> & { id: number };
+  fare_breakdown: {
+    base: number | string | null;
+    distance: number | string | null;
+    time: number | string | null;
+    surge: number | string | null;
+    tax: number | string | null;
+    discount: number | string | null;
+    total: number | string | null;
+  };
+  payment?: { method?: string | null; status?: string | null; paid_at?: string | null; reference?: string | null } | null;
+  driver?: { name?: string | null; vehicle?: string | { number?: string | null; type?: string | null; model?: string | null } | null } | null;
+  pickup?: { address?: string | null } | string | null;
+  drop?: { address?: string | null } | string | null;
+  distance_km?: number | string | null;
+  duration_min?: number | string | null;
+}
+
+export interface OutletReview {
+  id: number;
+  rating: number;
+  comment: string | null;
+  images?: string[];
+  reviewer_name: string;
+  created_at: string | null;
+}
+
+export interface ReviewSummary {
+  average: number | null;
+  count: number;
+  distribution: Record<string, number>;
+}

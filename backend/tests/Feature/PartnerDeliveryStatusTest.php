@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\OtpCode;
@@ -18,6 +19,14 @@ use Tests\TestCase;
 class PartnerDeliveryStatusTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests cover the legacy pre-funded cash float mode.
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '1']);
+    }
 
     public function test_partner_advances_order_through_delivery_steps_and_earns_delivery_fee(): void
     {
@@ -212,6 +221,8 @@ class PartnerDeliveryStatusTest extends TestCase
             'vendor_id' => $vendor->id,
             'order_type' => 'food',
             'status' => 'PARTNER_ASSIGNED',
+            // The vendor has marked the order ready, so it can be picked up.
+            'ready_at' => now(),
             'payment_status' => 'pending',
             'payment_method' => 'cash_on_delivery',
             'subtotal' => 200,

@@ -1,9 +1,13 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\NotificationServiceProvider;
+use App\Providers\RealtimeServiceProvider;
 use App\Providers\SuperAppServiceProvider;
 
 return [
     AppServiceProvider::class,
+    NotificationServiceProvider::class,
     SuperAppServiceProvider::class,
+    RealtimeServiceProvider::class,
 ];

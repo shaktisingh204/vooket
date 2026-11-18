@@ -11,6 +11,8 @@ import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/compone
 import { StatusBadge } from '@/components/ui/status';
 import { Pagination } from '@/components/ui/pagination';
 import { toast } from '@/components/ui/toast';
+import type { AdminStore } from '@/typings/models';
+import { OutletFormModal } from '@/components/outlets/outlet-form-modal';
 import { formatCompactCurrency } from '@/lib/utils';
 
 export function StoresPage() {
@@ -18,6 +20,8 @@ export function StoresPage() {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<AdminStore | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-stores', page, search],
@@ -39,7 +43,13 @@ export function StoresPage() {
         title="Grocery Stores"
         description="Manage grocery store partners"
         actions={
-          <Button size="sm">
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
             <Plus className="h-4 w-4" /> Add store
           </Button>
         }
@@ -104,6 +114,17 @@ export function StoresPage() {
                       <StatusBadge status={s.is_open ? 'active' : 'inactive'} />
                     </TCell>
                     <TCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditing(s);
+                          setFormOpen(true);
+                        }}
+                      >
+                        Edit
+                      </Button>
                       <Button
                         size="sm"
                         variant={s.is_open ? 'outline' : 'success'}
@@ -112,6 +133,7 @@ export function StoresPage() {
                       >
                         {s.is_open ? 'Close' : 'Open'}
                       </Button>
+                      </div>
                     </TCell>
                   </TRow>
                 ))}
@@ -121,6 +143,14 @@ export function StoresPage() {
           </>
         )}
       </Card>
+
+      <OutletFormModal
+        kind="grocery"
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        outlet={editing}
+        onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-stores'] })}
+      />
     </>
   );
 }

@@ -40,59 +40,54 @@ class OrderManagementController extends BaseController
         $from = $request->query('from');
         $to = $request->query('to');
 
-        $records = collect();
+        // Rides have their own id space and their own admin page
+        // (/admin/rides); the orders list only mixes them in when the caller
+        // explicitly asks for service=ride. Both paths paginate in the DB.
+        if ($service === 'ride') {
+            $paginator = Ride::query()
+                ->with([
+                    'user:id,name,email,phone',
+                    'driver.user:id,name,phone',
+                    'driver.vehicleType:id,name',
+                    'vehicleType:id,name',
+                    'earning',
+                ])
+                ->when($status, fn ($q) => $q->where('status', $status))
+                ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
+                    $q->where('ride_number', 'like', "%{$search}%")
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
+                        ->orWhereHas('driver.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                }))
+                ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+                ->latest('id')
+                ->paginate($perPage, ['*'], 'page', $page);
 
-        if ($service === null || in_array($service, ['food', 'grocery'], true)) {
-            $records = $records->concat(
-                Order::query()
-                    ->with(['user:id,name,email,phone', 'vendor:id,business_name,vendor_type', 'items'])
-                    ->when($service !== null, fn ($q) => $q->where('order_type', $service))
-                    ->when($status, fn ($q) => $q->where('status', $status))
-                    ->when($vendorId, fn ($q) => $q->where('vendor_id', $vendorId))
-                    ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
-                        $q->where('order_number', 'like', "%{$search}%")
-                            ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
-                    }))
-                    ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
-                    ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
-                    ->latest('id')
-                    ->get()
-                    ->map(fn (Order $order) => $this->orderIndexItem($order))
-            );
+            $rows = collect($paginator->items())->map(fn (Ride $ride) => $this->rideIndexItem($ride));
+        } else {
+            $paginator = Order::query()
+                ->with(['user:id,name,email,phone', 'vendor:id,business_name,vendor_type', 'items'])
+                ->when($service !== null, fn ($q) => $q->where('order_type', $service))
+                ->when($status, fn ($q) => $q->where('status', $status))
+                ->when($vendorId, fn ($q) => $q->where('vendor_id', $vendorId))
+                ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
+                    $q->where('order_number', 'like', "%{$search}%")
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                }))
+                ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+                ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+                ->latest('id')
+                ->paginate($perPage, ['*'], 'page', $page);
+
+            $rows = collect($paginator->items())->map(fn (Order $order) => $this->orderIndexItem($order));
         }
 
-        if ($service === null || $service === 'ride') {
-            $records = $records->concat(
-                Ride::query()
-                    ->with([
-                        'user:id,name,email,phone',
-                        'driver.user:id,name,phone',
-                        'driver.vehicleType:id,name',
-                        'vehicleType:id,name',
-                        'earning',
-                    ])
-                    ->when($status, fn ($q) => $q->where('status', $status))
-                    ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
-                        $q->where('ride_number', 'like', "%{$search}%")
-                            ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
-                            ->orWhereHas('driver.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
-                    }))
-                    ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
-                    ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
-                    ->latest('id')
-                    ->get()
-                    ->map(fn (Ride $ride) => $this->rideIndexItem($ride))
-            );
-        }
-
-        $records = $records->sortByDesc(fn (array $item) => $item['created_at'])->values();
-
-        return $this->success($records->forPage($page, $perPage)->values(), 'Orders retrieved', 200, [
+        return $this->success($rows->values(), 'Orders retrieved', 200, [
             'pagination' => [
-                'current_page' => $page,
-                'last_page' => max((int) ceil($records->count() / $perPage), 1),
-                'per_page' => $perPage,
-                'total' => $records->count(),
+                'current_page' => $paginator->currentPage(),
+                'last_page' => max($paginator->lastPage(), 1),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
             ],
         ]);
     }
@@ -410,10 +405,13 @@ class OrderManagementController extends BaseController
 
         try {
             if ($status === 'CANCELLED') {
+                // Admin scope: also legal once a partner is assigned or has
+                // picked the order up (the partner is released).
                 $order = app(DeliveryService::class)->cancelOrder(
                     $order,
                     $request->user(),
-                    $request->input('note')
+                    $request->input('note'),
+                    OrderStateMachine::ACTOR_ADMIN
                 );
             } elseif ($status === 'DELIVERED' && $order->delivery_partner_id) {
                 $partner = $order->deliveryPartner;
@@ -429,7 +427,9 @@ class OrderManagementController extends BaseController
             } else {
                 OrderStateMachine::assertCanTransition($order, $status);
                 $oldStatus = (string) $order->status;
-                $order->update(['status' => $status] + $this->statusTimestamps($status));
+                // A preparation step on a partner-assigned order is stamped
+                // but keeps PARTNER_ASSIGNED, so the partner keeps the job.
+                $order->update(['status' => OrderStateMachine::resultingStatus($order, $status)] + $this->statusTimestamps($status));
                 $this->recordHistory($order, $status, $request->user(), 'admin', $request->input('note'), $oldStatus);
             }
         } catch (InvalidOrderTransitionException $e) {
@@ -492,6 +492,86 @@ class OrderManagementController extends BaseController
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 409);
         }
+    }
+
+    /**
+     * Take the assigned delivery partner off an order they have not picked up
+     * yet. The order returns to its vendor-side status (READY when the vendor
+     * marked it ready) and, unless `redispatch` is false, goes straight back
+     * into automatic dispatch without the removed partner.
+     */
+    public function unassignPartner(Request $request, int $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'note' => 'sometimes|nullable|string|max:255',
+            'redispatch' => 'sometimes|boolean',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $order = Order::find($id);
+        if (! $order) {
+            return $this->error('Order not found', null, 404);
+        }
+
+        try {
+            $order = app(DeliveryService::class)->unassignPartner(
+                $order,
+                $request->user(),
+                $request->input('note'),
+                $request->boolean('redispatch', true)
+            );
+        } catch (InvalidOrderTransitionException $e) {
+            return $this->error($this->safeMessage($e), null, 422);
+        } catch (\Throwable $e) {
+            return $this->serverError($e);
+        }
+
+        return $this->success($order->fresh(['statusHistory', 'dispatchLogs']), 'Delivery partner unassigned');
+    }
+
+    /**
+     * Move an order from its current (not yet picked up) partner directly to
+     * another eligible partner. Atomic: if the new partner cannot take the
+     * order, the original assignment is kept.
+     */
+    public function reassignPartner(Request $request, int $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'partner_id' => 'required|integer|exists:delivery_partners,id',
+            'note' => 'sometimes|nullable|string|max:255',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $order = Order::find($id);
+        if (! $order) {
+            return $this->error('Order not found', null, 404);
+        }
+
+        $partner = DeliveryPartner::find((int) $request->input('partner_id'));
+        if (! $partner) {
+            return $this->error('Delivery partner not found', null, 404);
+        }
+
+        try {
+            $order = app(DeliveryService::class)->reassignPartner(
+                $order,
+                $partner,
+                $request->user(),
+                $request->input('note')
+            );
+        } catch (InvalidOrderTransitionException $e) {
+            return $this->error($this->safeMessage($e), null, 422);
+        } catch (\Throwable $e) {
+            return $this->error($this->safeMessage($e), null, 409);
+        }
+
+        return $this->success($order->fresh('statusHistory'), 'Delivery partner reassigned');
     }
 
     /**
@@ -575,6 +655,7 @@ class OrderManagementController extends BaseController
             'CONFIRMED' => ['confirmed_at' => now()],
             'PREPARING' => ['preparing_at' => now()],
             'PICKING' => ['picking_at' => now()],
+            'PACKING' => ['packing_at' => now()],
             'PACKED' => ['packed_at' => now()],
             'READY' => ['ready_at' => now()],
             'OUT_FOR_DELIVERY' => ['out_for_delivery_at' => now()],

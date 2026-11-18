@@ -1,0 +1,113 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+/**
+ * SuperBasket Partner — one app for delivery partners and ride drivers.
+ * Identifiers and keys come from the build environment (`.env` locally,
+ * EAS environment variables on EAS Build). See `.env.example`.
+ */
+const bundleId = process.env.APP_BUNDLE_ID?.trim() || 'com.superbasket.partner';
+const appName = process.env.APP_NAME?.trim() || 'SuperBasket Partner';
+const easProjectId = process.env.EAS_PROJECT_ID?.trim();
+const easOwner = process.env.EAS_OWNER?.trim();
+const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
+
+const LOCATION_ALWAYS =
+  'SuperBasket Partner shares your location while you are online so nearby orders and rides can be offered to you and customers can track their delivery, even when the app is in the background.';
+const LOCATION_WHEN_IN_USE =
+  'SuperBasket Partner uses your location to offer you nearby orders and rides and to guide you to pickups and drops.';
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: appName,
+  slug: 'superbasket-partner',
+  version: '1.0.0',
+  orientation: 'portrait',
+  icon: './assets/images/icon.png',
+  scheme: 'superbasketpartner',
+  userInterfaceStyle: 'light',
+  newArchEnabled: true,
+  ios: {
+    supportsTablet: false,
+    bundleIdentifier: bundleId,
+    infoPlist: {
+      NSLocationWhenInUseUsageDescription: LOCATION_WHEN_IN_USE,
+      NSLocationAlwaysAndWhenInUseUsageDescription: LOCATION_ALWAYS,
+      NSLocationAlwaysUsageDescription: LOCATION_ALWAYS,
+      NSCameraUsageDescription: 'SuperBasket Partner uses the camera to capture your KYC documents and delivery proof.',
+      NSPhotoLibraryUsageDescription: 'SuperBasket Partner needs photo access to upload your KYC documents.',
+      UIBackgroundModes: ['location', 'fetch', 'remote-notification'],
+      LSApplicationQueriesSchemes: ['comgooglemaps', 'googlemaps', 'maps'],
+    },
+  },
+  android: {
+    package: bundleId,
+    adaptiveIcon: {
+      backgroundColor: '#E6F4FE',
+      foregroundImage: './assets/images/android-icon-foreground.png',
+      backgroundImage: './assets/images/android-icon-background.png',
+      monochromeImage: './assets/images/android-icon-monochrome.png',
+    },
+    edgeToEdgeEnabled: true,
+    predictiveBackGestureEnabled: false,
+    permissions: [
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.VIBRATE',
+      'android.permission.WAKE_LOCK',
+      'android.permission.CAMERA',
+    ],
+    ...(googleMapsAndroidApiKey ? { config: { googleMaps: { apiKey: googleMapsAndroidApiKey } } } : {}),
+  },
+  plugins: [
+    'expo-router',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/images/splash-icon.png',
+        imageWidth: 256,
+        resizeMode: 'contain',
+        backgroundColor: '#0F766E',
+      },
+    ],
+    'expo-secure-store',
+    [
+      'expo-location',
+      {
+        locationAlwaysAndWhenInUsePermission: LOCATION_ALWAYS,
+        locationAlwaysPermission: LOCATION_ALWAYS,
+        locationWhenInUsePermission: LOCATION_WHEN_IN_USE,
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
+    [
+      'expo-notifications',
+      {
+        color: '#0F766E',
+        sounds: ['./assets/sounds/offer.wav'],
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'SuperBasket Partner needs photo access to upload your KYC documents.',
+        cameraPermission: 'SuperBasket Partner uses the camera to capture your KYC documents and delivery proof.',
+      },
+    ],
+    'expo-document-picker',
+    'expo-audio',
+  ],
+  experiments: {
+    typedRoutes: false,
+  },
+  extra: {
+    router: {},
+    ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
+  },
+  ...(easOwner ? { owner: easOwner } : {}),
+});

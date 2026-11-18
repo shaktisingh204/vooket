@@ -20,8 +20,10 @@ use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -112,7 +114,12 @@ class DeliveryService
 
             $this->assertMutationAllowed($locked, 'PARTNER_ASSIGNED');
 
+            if (! OrderStateMachine::isPaymentClearedForDispatch($locked)) {
+                throw new RuntimeException('Order payment has not been completed yet');
+            }
+
             $oldStatus = (string) $locked->status;
+            $this->stampVendorReadiness($locked);
             $changedById = $partner->user_id;
             $changedByType = 'delivery_partner';
 
@@ -157,6 +164,319 @@ class DeliveryService
             });
 
             return $locked->fresh();
+        });
+    }
+
+    /**
+     * A partner accepts a delivery offer.
+     *
+     * Runs entirely under row locks taken in the same order as every other
+     * assignment path (order -> offer -> partner), so two partners racing for
+     * the same order serialise and exactly one wins; the loser sees the order
+     * already taken. The move to PARTNER_ASSIGNED goes through
+     * OrderStateMachine, so a partner can never be assigned before the vendor
+     * accepts the order, nor to an unpaid (non-COD), cancelled or delivered one.
+     *
+     * Outcomes: assigned | already_accepted | not_found | expired | taken |
+     * cancelled | unavailable | service_mismatch | offline | busy | ineligible
+     * | trip_full.
+     *
+     * @return array{outcome: string, offer: ?DispatchLog, order: ?Order, rejected_offer_ids: Collection<int, int>, service_label: ?string}
+     */
+    public function acceptOffer(int $dispatchLogId, DeliveryPartner $partner): array
+    {
+        $result = [
+            'outcome' => 'not_found',
+            'offer' => null,
+            'order' => null,
+            'rejected_offer_ids' => collect(),
+            'service_label' => null,
+        ];
+
+        $probe = DispatchLog::whereKey($dispatchLogId)
+            ->where('candidate_id', $partner->id)
+            ->where('candidate_type', DispatchLog::CANDIDATE_TYPE_DELIVERY_PARTNER)
+            ->whereNotNull('order_id')
+            ->first();
+
+        if (! $probe) {
+            return $result;
+        }
+
+        return DB::transaction(function () use ($probe, $partner, $result) {
+            $order = Order::whereKey($probe->order_id)->lockForUpdate()->first();
+            $offer = DispatchLog::whereKey($probe->id)->lockForUpdate()->first();
+            $lockedPartner = DeliveryPartner::whereKey($partner->id)->lockForUpdate()->first();
+
+            if (! $order || ! $offer || ! $lockedPartner) {
+                return $result;
+            }
+
+            $result['offer'] = $offer;
+            $result['order'] = $order;
+
+            if ($offer->status === DispatchLog::STATUS_ACCEPTED && (int) $order->delivery_partner_id === (int) $lockedPartner->id) {
+                $result['outcome'] = 'already_accepted';
+
+                return $result;
+            }
+
+            if ($offer->status !== DispatchLog::STATUS_PENDING) {
+                $result['outcome'] = match (true) {
+                    $offer->status === DispatchLog::STATUS_EXPIRED && $order->delivery_partner_id === null && $order->status !== 'CANCELLED' => 'expired',
+                    $order->status === 'CANCELLED' => 'cancelled',
+                    $order->delivery_partner_id !== null => 'taken',
+                    default => 'unavailable',
+                };
+
+                return $result;
+            }
+
+            if ($this->dispatchService->isOfferExpired($offer)) {
+                $this->dispatchService->expirePendingOffers($order);
+                $this->dispatchService->promoteNext($order);
+                $result['outcome'] = 'expired';
+
+                return $result;
+            }
+
+            $unavailable = match (true) {
+                $order->status === 'CANCELLED' => 'cancelled',
+                $order->delivery_partner_id !== null => 'taken',
+                ! OrderStateMachine::canTransition($order, 'PARTNER_ASSIGNED'),
+                ! OrderStateMachine::isPaymentClearedForDispatch($order) => 'unavailable',
+                default => null,
+            };
+
+            if ($unavailable !== null) {
+                $meta = (array) $offer->meta;
+                $meta['expired_reason'] = 'order_no_longer_available';
+                $offer->update(['status' => DispatchLog::STATUS_EXPIRED, 'meta' => $meta]);
+                $this->dispatchService->announceOfferExpired($offer);
+
+                if ($unavailable === 'unavailable') {
+                    $this->dispatchService->promoteNext($order);
+                }
+
+                $result['outcome'] = $unavailable;
+
+                return $result;
+            }
+
+            $serviceType = $this->serviceTypeResolver->resolve($order);
+
+            if (! $lockedPartner->servesService($serviceType)) {
+                $result['outcome'] = 'service_mismatch';
+                $result['service_label'] = $this->serviceTypeResolver->label($serviceType);
+
+                return $result;
+            }
+
+            if (! $lockedPartner->is_online) {
+                $result['outcome'] = 'offline';
+
+                return $result;
+            }
+
+            if ($lockedPartner->is_busy && ! $this->eligibility->allowsAdditionalOrders($order)) {
+                $result['outcome'] = 'busy';
+
+                return $result;
+            }
+
+            if (! $this->eligibility->isEligible($lockedPartner, $order)) {
+                $result['outcome'] = 'ineligible';
+
+                return $result;
+            }
+
+            // A partner already on a grocery trip may still take a compatible
+            // order, but only while the trip has room and the merged route
+            // still fits the shared slot window. This runs before any
+            // assignment so a full trip leaves the offer pending for the next
+            // candidate instead of over-committing.
+            $batchService = app(GroceryBatchService::class);
+            $openBatch = $batchService->activeBatch($lockedPartner);
+
+            if ($openBatch && $batchService->isBatchableOrder($order)) {
+                $verdict = $batchService->evaluateAdd($lockedPartner, $order, $openBatch);
+
+                if (! $verdict['eligible']) {
+                    $meta = (array) $offer->meta;
+                    $meta['batch_declined_reason'] = $verdict['reasons'];
+                    $offer->update(['meta' => $meta]);
+                    $result['outcome'] = 'trip_full';
+
+                    return $result;
+                }
+            }
+
+            $this->assertMutationAllowed($order, 'PARTNER_ASSIGNED');
+
+            $offer->update(['status' => DispatchLog::STATUS_ACCEPTED]);
+
+            $rejectedOfferIds = DispatchLog::where('order_id', $order->id)
+                ->whereIn('status', [DispatchLog::STATUS_PENDING, DispatchLog::STATUS_SENT])
+                ->where('id', '!=', $offer->id)
+                ->pluck('id');
+
+            DispatchLog::whereIn('id', $rejectedOfferIds)->update(['status' => DispatchLog::STATUS_REJECTED]);
+
+            $oldStatus = (string) $order->status;
+            $this->stampVendorReadiness($order);
+
+            $order->update([
+                'delivery_partner_id' => $lockedPartner->id,
+                'status' => 'PARTNER_ASSIGNED',
+                'partner_assigned_at' => now(),
+            ]);
+
+            // Freeze the earning carried by the accepted offer, so the figure
+            // the partner agreed to is the figure credited on completion even
+            // if an Admin changes the per-km rate mid-delivery.
+            $this->snapshotAcceptedOfferEarning($order);
+
+            $this->recordHistory($order, 'PARTNER_ASSIGNED', (int) $lockedPartner->user_id, 'delivery_partner', 'Delivery partner accepted order', $oldStatus);
+
+            $lockedPartner->update(['is_busy' => true]);
+
+            // Grocery batching: fold the newly accepted order into this
+            // partner's trip, or open the trip if it is their first. The
+            // partner row is locked for this transaction, so the trip cannot
+            // be over-filled.
+            $batchService->attach($lockedPartner, $order);
+
+            $result['outcome'] = 'assigned';
+            $result['order'] = $order->fresh();
+            $result['offer'] = $offer->fresh();
+            $result['rejected_offer_ids'] = $rejectedOfferIds;
+
+            return $result;
+        });
+    }
+
+    /**
+     * Admin recovery: take the assigned partner off an order they have not
+     * collected yet.
+     *
+     * The order returns to the vendor-side status its recorded preparation
+     * steps imply (READY when the vendor marked it ready, otherwise PACKED /
+     * PICKING / PREPARING / ACCEPTED), the partner's accepted offer is revoked,
+     * the order leaves their grocery trip and the partner is freed when they
+     * have no other live work. With `$redispatch` the order goes straight
+     * back into automatic dispatch, never re-offered to the removed partner.
+     *
+     * @throws InvalidOrderTransitionException
+     */
+    public function unassignPartner(Order $order, User $actor, ?string $note = null, bool $redispatch = true): Order
+    {
+        $updated = DB::transaction(function () use ($order, $actor, $note) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->first();
+
+            if (! $locked) {
+                throw new RuntimeException('Order not found');
+            }
+
+            if (! OrderStateMachine::canUnassignPartner($locked)) {
+                throw new InvalidOrderTransitionException(
+                    "Cannot unassign the delivery partner of order {$locked->order_number} in status {$locked->status}",
+                    (string) $locked->status,
+                    'UNASSIGNED',
+                    (int) $locked->id
+                );
+            }
+
+            $partnerId = (int) $locked->delivery_partner_id;
+            $oldStatus = (string) $locked->status;
+            $restored = OrderStateMachine::statusAfterUnassign($locked);
+
+            $batchService = app(GroceryBatchService::class);
+            $batch = $batchService->batchFor($locked);
+
+            if ($batch) {
+                $batchService->removeOrder($batch, $locked);
+            }
+
+            $revoked = DispatchLog::where('order_id', $locked->id)
+                ->where('candidate_id', $partnerId)
+                ->whereIn('status', [DispatchLog::STATUS_ACCEPTED, DispatchLog::STATUS_ASSIGNED])
+                ->get();
+
+            foreach ($revoked as $offer) {
+                $meta = (array) $offer->meta;
+                $meta['revoked_reason'] = 'admin_unassigned';
+                $meta['revoked_at'] = now()->toISOString();
+                $meta['revoked_by_user_id'] = $actor->id;
+                $offer->update(['status' => DispatchLog::STATUS_REJECTED, 'meta' => $meta]);
+            }
+
+            $meta = $locked->meta ?? [];
+            unset($meta['accepted_partner_earning']);
+            $meta['dispatch'] = array_merge($meta['dispatch'] ?? [], [
+                'status' => 'unassigned',
+                'unassigned_partner_ids' => array_values(array_unique(array_merge(
+                    (array) ($meta['dispatch']['unassigned_partner_ids'] ?? []),
+                    [$partnerId]
+                ))),
+                'updated_at' => now()->toISOString(),
+            ]);
+
+            $locked->update([
+                'status' => $restored,
+                'delivery_partner_id' => null,
+                'partner_assigned_at' => null,
+                'meta' => $meta,
+            ]);
+
+            OrderStatusHistory::create([
+                'order_id' => $locked->id,
+                'status' => $restored,
+                'old_status' => strtoupper($oldStatus),
+                'new_status' => $restored,
+                'changed_at' => now(),
+                'notes' => $note ?? 'Delivery partner unassigned by admin',
+                'changed_by' => $actor->id,
+                'changed_by_type' => 'admin',
+                'meta' => ['action' => 'unassign_partner', 'delivery_partner_id' => $partnerId],
+            ]);
+
+            $this->releasePartnerIfIdle(DeliveryPartner::whereKey($partnerId)->lockForUpdate()->first());
+
+            $this->webhookNotifier->orderUpdated($locked->fresh());
+            $this->broadcastOrder($locked->fresh());
+            $this->queueTrackingBroadcast($locked->id, [
+                ['type' => 'order_cancelled_for_partner', 'partner_id' => $partnerId],
+            ]);
+
+            return $locked->fresh();
+        });
+
+        if ($redispatch) {
+            try {
+                $this->dispatchService->dispatchForOrder($updated);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $updated->fresh();
+    }
+
+    /**
+     * Admin recovery: move an order from its current (uncollected) partner
+     * straight to `$partner`. Atomic: when the new partner cannot take the
+     * order the original assignment is left untouched.
+     */
+    public function reassignPartner(Order $order, DeliveryPartner $partner, User $actor, ?string $note = null): Order
+    {
+        if ((int) $order->delivery_partner_id === (int) $partner->id) {
+            throw new RuntimeException('The order is already assigned to this delivery partner');
+        }
+
+        return DB::transaction(function () use ($order, $partner, $actor, $note) {
+            $this->unassignPartner($order, $actor, $note ?? 'Delivery partner reassigned by admin', false);
+
+            return $this->claimOrder($order, $partner, $actor, $note ?? 'Reassigned by admin');
         });
     }
 
@@ -327,6 +647,12 @@ class DeliveryService
 
             $this->broadcastOrder($locked->fresh());
 
+            // No cash float required: book the collected cash as a payable on
+            // the partner wallet immediately so the delivery can complete.
+            if (! CashFloatPolicy::floatRequired() && ! $locked->delivery_payment_settled_at) {
+                return $this->settleCashCollection($locked, $partner);
+            }
+
             return [
                 'order' => $locked->refresh(),
                 'payment' => $this->paymentResultPayload($locked, $partner, $remaining),
@@ -397,7 +723,10 @@ class DeliveryService
             $wallet = $this->walletService->ensureWallet($partner->user, 'delivery_partner');
             $wallet = Wallet::whereKey($wallet->id)->lockForUpdate()->first() ?? $wallet;
 
-            $ownFunds = Money::fromMajor($wallet->balance);
+            // Without a required cash float the partner may go negative (the
+            // collected cash becomes a payable) down to the configured limit.
+            $overdraftPaise = CashFloatPolicy::overdraftPaise();
+            $ownFunds = Money::fromMajor($wallet->balance)->sub(Money::fromMajor($wallet->pending_balance ?? 0))->add(Money::fromPaise($overdraftPaise));
 
             if ($ownFunds->compareTo($amount) < 0) {
                 $available = (float) $ownFunds->major();
@@ -419,7 +748,8 @@ class DeliveryService
                 $locked->id,
                 "Cash settlement for order #{$locked->order_number}",
                 'delivery-cash-settlement:'.$locked->order_number,
-                ['service' => $this->serviceTypeResolver->resolve($locked), 'order_number' => $locked->order_number, 'method' => 'cash']
+                ['service' => $this->serviceTypeResolver->resolve($locked), 'order_number' => $locked->order_number, 'method' => 'cash'],
+                $overdraftPaise
             );
 
             $locked->update(['delivery_payment_settled_at' => now()]);
@@ -485,9 +815,9 @@ class DeliveryService
      * side effect exactly once (partner busy flag, inventory reservation,
      * wallet refund, gateway refund request).
      */
-    public function cancelOrder(Order $order, User $user, ?string $reason = null): Order
+    public function cancelOrder(Order $order, User $user, ?string $reason = null, ?string $actorScope = null): Order
     {
-        return DB::transaction(function () use ($order, $user, $reason) {
+        return DB::transaction(function () use ($order, $user, $reason, $actorScope) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->first();
 
             if (! $locked) {
@@ -498,7 +828,9 @@ class DeliveryService
                 return $locked->fresh();
             }
 
-            $this->assertMutationAllowed($locked, 'CANCELLED');
+            // Only an admin (explicit scope from the admin API) may cancel an
+            // order whose partner is assigned or has already picked it up.
+            OrderStateMachine::assertCanTransition($locked, 'CANCELLED', $actorScope);
 
             $oldStatus = (string) $locked->status;
 
@@ -656,6 +988,12 @@ class DeliveryService
 
             $this->assertMutationAllowed($locked, $status);
 
+            if ($status === 'PICKED_UP' && ! OrderStateMachine::isReadyForPickup($locked)) {
+                throw new DeliveryGateException($locked->order_type === 'grocery'
+                    ? 'The store has not finished packing this order yet'
+                    : 'The restaurant has not marked this order ready for pickup yet');
+            }
+
             $oldStatus = (string) $locked->status;
 
             $locked->update([
@@ -681,6 +1019,24 @@ class DeliveryService
 
             return $locked->fresh();
         });
+    }
+
+    /**
+     * When a partner takes an order the vendor already finished (READY, or
+     * PACKED for grocery) make sure that readiness is recorded, so the pickup
+     * gate still holds once the status becomes PARTNER_ASSIGNED.
+     */
+    private function stampVendorReadiness(Order $order): void
+    {
+        $status = strtoupper((string) $order->status);
+
+        if ($status === 'READY' && $order->ready_at === null) {
+            $order->forceFill(['ready_at' => now()])->save();
+        }
+
+        if ($status === 'PACKED' && $order->packed_at === null) {
+            $order->forceFill(['packed_at' => now()])->save();
+        }
     }
 
     /**

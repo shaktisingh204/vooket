@@ -252,6 +252,7 @@ class KycPrivacyTest extends TestCase
             'partner_assigned_at' => now(),
             'order_type' => 'food',
             'status' => 'PARTNER_ASSIGNED',
+            'ready_at' => now(),
             'payment_status' => 'pending',
             'payment_method' => 'cash_on_delivery',
             'subtotal' => 200,

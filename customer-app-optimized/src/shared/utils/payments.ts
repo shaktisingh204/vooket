@@ -214,3 +214,83 @@ function extractDescription(value: string): string | undefined {
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
+/* ------------------------------------------------------------------ wallet */
+
+export interface WalletTopupCheckout {
+  topup_id: string;
+  razorpay_order_id: string | null;
+  key_id: string | null;
+  amount: number;
+  amount_paise?: number;
+  currency: string;
+  mock?: boolean;
+}
+
+export interface WalletTopupResult {
+  status: 'paid' | 'cancelled';
+  balance?: string;
+}
+
+/**
+ * Wallet top-up through the same Razorpay Checkout used for order payments.
+ * The wallet is credited only by the server after it verifies the signed
+ * Checkout response (or the Razorpay webhook), exactly once.
+ */
+export async function completeWalletTopup(checkout: WalletTopupCheckout): Promise<WalletTopupResult> {
+  const orderId = checkout.razorpay_order_id ?? '';
+
+  if (!orderId) {
+    throw new Error('Could not start payment. Please try again.');
+  }
+
+  if (checkout.mock) {
+    const verified = await repositories.wallet.verifyTopup({
+      topup_id: checkout.topup_id,
+      razorpay_order_id: orderId,
+      razorpay_payment_id: await mockPaymentIdForOrder(orderId),
+      razorpay_signature: 'mock',
+    });
+    return { status: 'paid', balance: verified.balance };
+  }
+
+  if (!checkout.key_id) {
+    throw new Error('Payment is not configured. Please try again later.');
+  }
+
+  const RazorpayCheckout = loadRazorpayCheckout();
+  if (!RazorpayCheckout) {
+    throw new Error('Online payments need the app’s development build. Install the dev build to add money.');
+  }
+
+  let response: Record<string, unknown>;
+  try {
+    response = await RazorpayCheckout.open({
+      key: checkout.key_id,
+      amount: checkout.amount_paise ?? Math.round(checkout.amount * 100),
+      currency: checkout.currency,
+      name: getBranding().name,
+      description: 'Wallet top-up',
+      order_id: orderId,
+      theme: { color: '#1b66f5' },
+    });
+  } catch (err) {
+    if (isUserCancellation(err)) return { status: 'cancelled' };
+    throw new Error(paymentErrorMessage(err));
+  }
+
+  const paymentId = nonEmptyString(response.razorpay_payment_id);
+  const signature = nonEmptyString(response.razorpay_signature);
+
+  if (!paymentId || !signature) {
+    throw new Error('The payment did not return a verifiable response. Please try again.');
+  }
+
+  const verified = await repositories.wallet.verifyTopup({
+    topup_id: checkout.topup_id,
+    razorpay_order_id: nonEmptyString(response.razorpay_order_id) ?? orderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: signature,
+  });
+
+  return { status: 'paid', balance: verified.balance };
+}

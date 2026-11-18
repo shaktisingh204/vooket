@@ -5,7 +5,13 @@ namespace App\Http\Controllers\API;
 use App\Models\Order;
 use App\Models\Ride;
 use App\Models\SavedPlace;
+use App\Models\User;
+use App\Notifications\EmailChangeVerificationNotification;
+use App\Services\AccountDeletionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 
 class UserController extends BaseController
@@ -35,12 +41,100 @@ class UserController extends BaseController
 
         try {
             $user = $request->user();
-            $user->update($validator->validated());
+            $data = $validator->validated();
+            $emailVerificationRequired = false;
 
-            return $this->success($user->fresh(), 'Profile updated');
+            // A new email is never applied directly: it stays pending until the
+            // emailed code is confirmed, so an unproven address can never be
+            // used to link a Google identity or receive account email.
+            if (array_key_exists('email', $data)) {
+                $newEmail = strtolower(trim((string) $data['email']));
+                unset($data['email']);
+
+                if ($newEmail !== strtolower((string) $user->email)) {
+                    $this->startEmailChange($user, $newEmail);
+                    $emailVerificationRequired = true;
+                }
+            }
+
+            $user->update($data);
+
+            $fresh = $user->fresh();
+
+            return $this->success(
+                array_merge($fresh->toArray(), [
+                    'email_verification_required' => $emailVerificationRequired,
+                    'pending_email' => $fresh->pending_email,
+                ]),
+                $emailVerificationRequired
+                    ? 'Profile updated. Enter the code sent to your new email to confirm it.'
+                    : 'Profile updated'
+            );
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
+    }
+
+    private function startEmailChange(User $user, string $newEmail): void
+    {
+        $code = (string) random_int(100000, 999999);
+        $ttl = (int) config('auth.email_change.code_ttl_minutes', 30);
+
+        $user->forceFill([
+            'pending_email' => $newEmail,
+            'pending_email_code' => Hash::make($code),
+            'pending_email_expires_at' => now()->addMinutes($ttl),
+        ])->save();
+
+        Notification::route('mail', $newEmail)->notify(new EmailChangeVerificationNotification($code, $ttl));
+    }
+
+    /**
+     * Confirm a pending email change with the emailed code.
+     */
+    public function verifyEmailChange(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'code' => 'required|digits:6',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $user = $request->user();
+        $invalid = 'This code is invalid or has expired.';
+
+        if (! $user->pending_email
+            || ! $user->pending_email_code
+            || ! $user->pending_email_expires_at
+            || $user->pending_email_expires_at->isPast()
+            || ! Hash::check((string) $request->input('code'), $user->pending_email_code)) {
+            return $this->error($invalid, null, 422);
+        }
+
+        $taken = User::withTrashed()
+            ->where('email', $user->pending_email)
+            ->where('id', '!=', $user->id)
+            ->exists();
+
+        if ($taken) {
+            $user->forceFill(['pending_email' => null, 'pending_email_code' => null, 'pending_email_expires_at' => null])->save();
+
+            return $this->error('This email address is already in use.', null, 422);
+        }
+
+        DB::transaction(function () use ($user) {
+            $user->forceFill([
+                'email' => $user->pending_email,
+                'email_verified_at' => now(),
+                'pending_email' => null,
+                'pending_email_code' => null,
+                'pending_email_expires_at' => null,
+            ])->save();
+        });
+
+        return $this->success($user->fresh(), 'Email updated');
     }
 
     public function uploadAvatar(Request $request)
@@ -64,14 +158,24 @@ class UserController extends BaseController
         }
     }
 
-    public function destroy(Request $request)
+    /**
+     * C1: delete the account. Personal data is anonymised and every token is
+     * revoked; orders, rides, payments and wallet history are retained.
+     */
+    public function destroy(Request $request, AccountDeletionService $deletion)
     {
-        try {
-            $user = $request->user();
-            $user->update(['is_active' => false, 'banned_at' => now(), 'ban_reason' => 'Account deleted by user']);
-            $user->tokens()->delete();
+        $validator = Validator::make($request->all(), [
+            'reason' => 'sometimes|nullable|string|max:500',
+        ]);
 
-            return $this->success(null, 'Account deactivated');
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        try {
+            $deletion->delete($request->user(), $request->input('reason'));
+
+            return $this->success(null, 'Your account has been deleted');
         } catch (\Exception $e) {
             return $this->serverError($e);
         }

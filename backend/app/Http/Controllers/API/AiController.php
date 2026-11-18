@@ -2,14 +2,51 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Models\UserActivityEvent;
+use App\Services\Ai\ActivityTracker;
+use App\Services\Ai\AiAssistantService;
 use App\Services\AiRecommendationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class AiController extends BaseController
 {
-    public function __construct(private AiRecommendationService $aiService) {}
+    public function __construct(
+        private AiRecommendationService $aiService,
+        private AiAssistantService $assistantService,
+        private ActivityTracker $tracker,
+    ) {}
 
+    /**
+     * C12: GET /ai/recommendations?vertical=food|grocery -> {items, reason}.
+     */
+    public function recommend(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'vertical' => 'sometimes|in:food,grocery',
+            'limit' => 'sometimes|integer|min:1|max:30',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        try {
+            $result = $this->aiService->recommend(
+                $request->user(),
+                (string) $request->input('vertical', 'food'),
+                (int) $request->input('limit', 10),
+            );
+
+            return $this->success($result);
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
+    }
+
+    /**
+     * Legacy: GET /ai/recommendations/{service} -> list of items.
+     */
     public function recommendations(Request $request, $service)
     {
         try {
@@ -22,6 +59,18 @@ class AiController extends BaseController
             };
 
             return $this->success($recommendations);
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
+    }
+
+    /**
+     * C12: GET /ai/suggestions -> proactive cards.
+     */
+    public function suggestions(Request $request)
+    {
+        try {
+            return $this->success($this->aiService->getProactiveSuggestions($request->user()));
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -49,81 +98,78 @@ class AiController extends BaseController
         }
     }
 
-    public function assistant(Request $request)
+    /**
+     * C12: POST /ai/events {type, entity_type, entity_id, meta?}.
+     */
+    public function events(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'message' => 'required|string|max:1000',
-            'context' => 'sometimes|in:food,grocery,rides,general',
+            'type' => 'required|in:view,search,add_to_cart',
+            'entity_type' => 'required|in:product,restaurant,store,category,query',
+            'entity_id' => 'required_unless:entity_type,query|nullable|integer|min:1',
+            'vertical' => 'sometimes|nullable|in:food,grocery,rides',
+            'meta' => 'sometimes|nullable|array|max:10',
+            'meta.*' => 'nullable',
         ]);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
+        $meta = $request->input('meta');
+        if ($meta !== null && strlen((string) json_encode($meta)) > 2048) {
+            return $this->error('Validation failed', ['meta' => ['The meta payload is too large.']], 422);
+        }
+
+        $event = $this->tracker->record(
+            $request->user()->id,
+            (string) $request->input('type'),
+            (string) $request->input('entity_type'),
+            $request->filled('entity_id') ? (int) $request->input('entity_id') : null,
+            $request->input('vertical'),
+            $meta,
+        );
+
+        if (! $event instanceof UserActivityEvent) {
+            return $this->error('Could not record the event', null, 500);
+        }
+
+        return $this->success(['id' => $event->id], 'Event recorded', 201);
+    }
+
+    /**
+     * C12: POST /ai/assistant {message, context?} -> {reply, items, actions}.
+     */
+    public function assistant(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'message' => 'required|string|max:1000',
+            'context' => 'sometimes|nullable|in:food,grocery,rides,general',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if (! $this->aiService->isEnabled()) {
+            return $this->success([
+                'reply' => 'The assistant is currently unavailable.',
+                'response' => 'The assistant is currently unavailable.',
+                'items' => [],
+                'actions' => [],
+                'intent' => 'disabled',
+                'source' => 'disabled',
+            ]);
+        }
+
         try {
-            $user = $request->user();
-            $context = $request->context ?? 'general';
-
-            $response = match ($context) {
-                'food' => $this->getFoodAssistantResponse($user, $request->message),
-                'grocery' => $this->getGroceryAssistantResponse($user, $request->message),
-                'rides' => $this->getRideAssistantResponse($user, $request->message),
-                default => $this->getGeneralAssistantResponse($user, $request->message),
-            };
-
-            return $this->success(['response' => $response]);
+            return $this->success($this->assistantService->respond(
+                $request->user(),
+                (string) $request->input('message'),
+                $request->input('context'),
+            ));
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
-    }
-
-    private function getFoodAssistantResponse($user, string $message): string
-    {
-        $recentOrders = $user->orders()
-            ->where('order_type', 'food')
-            ->where('status', 'DELIVERED')
-            ->with('items.product')
-            ->latest()
-            ->limit(5)
-            ->get();
-
-        if ($recentOrders->isEmpty()) {
-            return 'Welcome! Based on your preferences, I recommend trying our featured restaurants. Would you like to see today\'s specials?';
-        }
-
-        $frequentItems = $recentOrders->flatMap->items->pluck('product_name')->countBy()->take(3)->keys();
-
-        return "Based on your recent orders, you seem to enjoy: {$frequentItems->implode(', ')}. Would you like to reorder or try something new from these cuisines?";
-    }
-
-    private function getGroceryAssistantResponse($user, string $message): string
-    {
-        $suggestions = $this->aiService->getReplenishmentSuggestions($user);
-
-        if (empty($suggestions)) {
-            return 'Your pantry looks well-stocked! Check out our fresh deals on seasonal produce.';
-        }
-
-        $items = collect($suggestions)->pluck('product.name')->implode(', ');
-
-        return "You might be running low on: {$items}. Would you like me to add these to your cart?";
-    }
-
-    private function getRideAssistantResponse($user, string $message): string
-    {
-        $savedPlaces = $user->savedPlaces()->get();
-
-        if ($savedPlaces->isEmpty()) {
-            return 'Where would you like to go? You can save your favorite places for quick access next time.';
-        }
-
-        $places = $savedPlaces->pluck('label')->implode(', ');
-
-        return "Your saved places: {$places}. Where would you like to ride today?";
-    }
-
-    private function getGeneralAssistantResponse($user, string $message): string
-    {
-        return "Hi {$user->name}! I can help you with food delivery, grocery orders, or ride-hailing. What would you like to do today?";
     }
 }

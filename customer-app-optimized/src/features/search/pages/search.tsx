@@ -19,6 +19,7 @@ import { GroceryServiceabilityNotice } from '@/shared/components/GroceryServicea
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { carryProduct } from '@/shared/utils/routeState';
+import { AiAssistantEntry, trackAiEvent } from '@/features/ai';
 import { colors } from '@/shared/theme';
 
 type Scope = 'all' | 'food' | 'grocery';
@@ -185,6 +186,12 @@ export default function SearchScreen() {
     setSortOpen(false);
   };
 
+  // AI activity tracking (C12): every submitted search, fire-and-forget.
+  useEffect(() => {
+    const q = submitted.trim();
+    if (q) trackAiEvent('search', 'search', null, { query: q, scope });
+  }, [submitted, scope]);
+
   const totalResults = results ? results.restaurants.length + results.stores.length + results.products.length : 0;
   const hasTyped = submitted.trim().length > 0;
 
@@ -301,6 +308,12 @@ export default function SearchScreen() {
             </View>
           </View>
         )}
+
+        <AiAssistantEntry
+          context={scope === 'grocery' ? 'grocery' : 'food'}
+          query={hasTyped ? submitted : undefined}
+          inset={false}
+        />
 
         {hasTyped && loading && <Loader label="Searching…" />}
 

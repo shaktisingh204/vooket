@@ -68,6 +68,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     'expo-secure-store',
     [
+      'expo-image-picker',
+      {
+        photosPermission: 'Allow access to your photos to set a profile picture and attach photos to support requests.',
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
+    [
       'expo-location',
       {
         locationWhenInUsePermission:
@@ -75,6 +83,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-video',
+    [
+      'expo-notifications',
+      {
+        color: '#D72022',
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

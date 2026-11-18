@@ -1,0 +1,95 @@
+# Edge nginx for docker-compose. Rendered by the official nginx image
+# (envsubst on /etc/nginx/templates/*.template). Domains come from .env:
+#   API_DOMAIN, ADMIN_DOMAIN, VENDOR_DOMAIN, PARTNER_DOMAIN
+# TLS is terminated in front of this container (host nginx/certbot, Caddy, a
+# load balancer or Cloudflare) — see docs/DEPLOYMENT.md.
+
+# Trust X-Forwarded-For only from private networks (the TLS terminator on the
+# host / docker network), so Laravel rate limits see the real client IP.
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# ---- API + Reverb websockets (default server) ------------------------------
+server {
+    listen 80 default_server;
+    server_name ${API_DOMAIN};
+
+    client_max_body_size 25m;
+    server_tokens off;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # Public uploads (php artisan storage:link equivalent). Shared volume.
+    location /storage/ {
+        alias /var/www/storage-app/public/;
+        access_log off;
+        expires 7d;
+        add_header Cache-Control "public";
+        try_files $uri =404;
+    }
+
+    # Laravel Reverb (pusher protocol): websocket + HTTP API.
+    location ~ ^/(app|apps)/ {
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_pass http://reverb:8080;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; return 204; }
+    location = /robots.txt  { access_log off; return 200 "User-agent: *\nDisallow: /\n"; }
+
+    # Everything else goes to Laravel's front controller.
+    location / {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/html/public;
+        fastcgi_param HTTPS $fwd_https;
+        fastcgi_read_timeout 60s;
+        fastcgi_buffers 16 16k;
+        fastcgi_buffer_size 32k;
+        fastcgi_pass app:9000;
+    }
+}
+
+# Honour X-Forwarded-Proto from the TLS terminator so Laravel builds https URLs.
+map $http_x_forwarded_proto $fwd_https {
+    default "";
+    https   on;
+}
+
+# ---- Static web panels -----------------------------------------------------
+server {
+    listen 80;
+    server_name ${ADMIN_DOMAIN};
+    server_tokens off;
+    location / { proxy_set_header Host $host; proxy_pass http://admin-web:80; }
+}
+
+server {
+    listen 80;
+    server_name ${VENDOR_DOMAIN};
+    server_tokens off;
+    location / { proxy_set_header Host $host; proxy_pass http://vendor-web:80; }
+}
+
+server {
+    listen 80;
+    server_name ${PARTNER_DOMAIN};
+    server_tokens off;
+    location / { proxy_set_header Host $host; proxy_pass http://partner-web:80; }
+}

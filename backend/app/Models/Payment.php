@@ -26,6 +26,7 @@ class Payment extends Model
         'status',
         'gateway_response',
         'idempotency_key',
+        'duplicate_of_payment_id',
         'paid_at',
         'verified_at',
         'failed_at',

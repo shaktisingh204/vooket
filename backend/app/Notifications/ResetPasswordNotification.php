@@ -6,12 +6,12 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Password reset link for the customer SPA.
+ * Password reset link for the customer app.
  *
  * Laravel's stock ResetPassword notification builds a URL for the `password.reset`
  * web route, which this API-only application does not serve. The link is
- * therefore built from the configured customer-web origin so the email always
- * opens the correct frontend in both local and production environments.
+ * therefore built from the configured PASSWORD_RESET_URL (the customer app deep
+ * link by default) so the email always opens the correct client.
  */
 class ResetPasswordNotification extends Notification
 {
@@ -49,16 +49,24 @@ class ResetPasswordNotification extends Notification
     }
 
     /**
-     * Build the customer-web reset URL from server-side configuration.
+     * Build the reset URL from server-side configuration.
      *
-     * The origin is never derived from the incoming request, which prevents an
-     * attacker from poisoning the link with their own host (no open redirect).
+     * The base comes from `frontend.password_reset_url` (PASSWORD_RESET_URL),
+     * which defaults to the customer app deep link. It is never derived from
+     * the incoming request, which prevents an attacker from poisoning the link
+     * with their own host (no open redirect).
      */
     protected function resetUrl(object $notifiable): string
     {
-        $base = rtrim((string) config('frontend.customer_web_url'), '/');
+        $base = trim((string) config('frontend.password_reset_url'));
 
-        return $base.'/auth/reset-password?'.http_build_query([
+        if ($base === '') {
+            $base = rtrim((string) config('frontend.customer_web_url'), '/').'/auth/reset-password';
+        }
+
+        $separator = str_contains($base, '?') ? '&' : '?';
+
+        return $base.$separator.http_build_query([
             'token' => $this->token,
             'email' => $notifiable->email,
         ]);

@@ -87,6 +87,9 @@ class CommissionService
                 $configured = true;
                 $rate = (float) ($rule->fixed_amount ?? 0);
                 $commission = Money::fromMajor($rule->fixed_amount ?? 0);
+                if ($commission->compareTo($base) > 0) {
+                    $commission = $base;
+                }
                 $effectiveGross = $base;
 
                 return $this->resolution($order, $service, $rate, $commission, $effectiveGross, $source, $type, $configured, $ruleId);
@@ -95,14 +98,20 @@ class CommissionService
             $type = 'percentage';
             $rate = (float) ($rule->percentage_rate ?? 0);
 
-            if ($rule->max_amount !== null && $base->compareTo(Money::fromMajor($rule->max_amount)) > 0) {
-                $base = Money::fromMajor($rule->max_amount);
-            }
             if ($rule->min_amount !== null && $gross->compareTo(Money::fromMajor($rule->min_amount)) < 0) {
                 return $this->resolution($order, $service, $rate, Money::zero(), $gross, $source, $type, true, $ruleId);
             }
 
             $configured = true;
+            $commission = $rate > 0 ? $gross->percent((string) $rate) : Money::zero();
+
+            // `max_amount` caps the platform's commission, never the order
+            // base: the vendor keeps everything above the cap.
+            if ($rule->max_amount !== null && $commission->compareTo(Money::fromMajor($rule->max_amount)) > 0) {
+                $commission = Money::fromMajor($rule->max_amount);
+            }
+
+            return $this->resolution($order, $service, $rate, $commission, $gross, $source, $type, $configured, $ruleId);
         } else {
             $vendor = $order->vendor;
             if ($vendor && $vendor->commission_rate !== null) {
@@ -294,18 +303,30 @@ class CommissionService
         $gross = 0.0;
         $commission = 0.0;
         $net = 0.0;
+        $refunds = 0.0;
 
         foreach ($settlement->settlementItems()->get() as $item) {
-            $meta = $item->meta;
+            $meta = $item->meta ?? [];
+
+            // Debit items (refund reversals, recoveries) reduce the payable
+            // and must survive every recompute.
+            if (strtolower((string) $item->direction) === 'debit') {
+                $refunds += (float) $item->amount;
+                $net -= (float) $item->amount;
+
+                continue;
+            }
+
             $gross += (float) ($meta['gross'] ?? 0);
             $commission += (float) ($meta['commission'] ?? 0);
             $net += (float) ($meta['net'] ?? $item->amount);
         }
 
         $settlement->update([
-            'gross_earnings' => $gross,
-            'total_commission' => $commission,
-            'net_payable' => $net,
+            'gross_earnings' => round($gross, 2),
+            'total_commission' => round($commission, 2),
+            'total_refunds' => round($refunds, 2),
+            'net_payable' => round($net, 2),
         ]);
     }
 

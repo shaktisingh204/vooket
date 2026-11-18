@@ -1,0 +1,93 @@
+import { api, apiClient, apiPayload } from '@/lib/api';
+import type { Paginated } from '@/typings/api';
+import type {
+  AdminAuditLog,
+  AdminLiveSnapshot,
+  AdminPayment,
+  AdminRefundRow,
+  AdminRide,
+  AdminRideDetail,
+  AdminSosIncident,
+} from '@/typings/ops';
+
+type Params = Record<string, string | number | null | undefined>;
+
+type PaginationMeta = { current_page: number; last_page: number; per_page: number; total: number };
+
+function qs(params: Params): string {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== null && v !== undefined && v !== '') query.set(k, String(v));
+  });
+  const s = query.toString();
+  return s ? `?${s}` : '';
+}
+
+/**
+ * Normalises both response shapes used by the backend: a plain array with
+ * meta.pagination, or a Laravel paginator object in `data`.
+ */
+async function list<T>(path: string, params: Params): Promise<Paginated<T>> {
+  const payload = await apiPayload<T[] | (PaginationMeta & { data: T[] })>(`${path}${qs(params)}`);
+  const raw = payload.data;
+  const paginator = !Array.isArray(raw) && raw && Array.isArray(raw.data) ? raw : null;
+  const items: T[] = paginator ? paginator.data : Array.isArray(raw) ? raw : [];
+  const meta = (payload.meta?.pagination ?? {}) as Partial<PaginationMeta>;
+  return {
+    data: items,
+    current_page: meta.current_page ?? paginator?.current_page ?? 1,
+    last_page: meta.last_page ?? paginator?.last_page ?? 1,
+    per_page: meta.per_page ?? paginator?.per_page ?? items.length,
+    total: meta.total ?? paginator?.total ?? items.length,
+    meta: payload.meta && typeof payload.meta === 'object' && !Array.isArray(payload.meta) ? payload.meta : undefined,
+  };
+}
+
+export const ridesAdminApi = {
+  list: (params: { page?: number; status?: string | null; search?: string | null; per_page?: number } = {}) =>
+    list<AdminRide>('/admin/rides', params),
+  get: (id: number) => api<AdminRideDetail>(`/admin/rides/${id}`),
+  cancel: (id: number, reason: string) => apiClient.post<AdminRideDetail>(`/admin/rides/${id}/cancel`, { reason }),
+};
+
+export const paymentsAdminApi = {
+  list: (params: { page?: number; status?: string | null; search?: string | null } = {}) =>
+    list<AdminPayment>('/admin/payments', params),
+};
+
+export const refundsQueueApi = {
+  list: (params: { page?: number; status?: string | null } = {}) => list<AdminRefundRow>('/admin/refunds', params),
+  approve: (id: number) => apiClient.post(`/admin/refunds/${id}/approve`),
+  process: (id: number) => apiClient.post(`/admin/refunds/${id}/process`),
+  reject: (id: number, reason?: string) => apiClient.post(`/admin/refunds/${id}/reject`, reason ? { reason } : {}),
+};
+
+export const sosAdminApi = {
+  list: (params: { page?: number; status?: string | null } = {}) => list<AdminSosIncident>('/admin/sos-incidents', params),
+  update: (id: number, status: 'acknowledged' | 'resolved', adminNotes?: string) =>
+    apiClient.put<AdminSosIncident>(`/admin/sos-incidents/${id}`, { status, admin_notes: adminNotes ?? null }),
+};
+
+export const auditLogsApi = {
+  list: (params: { page?: number; search?: string | null; level?: string | null } = {}) =>
+    list<AdminAuditLog>('/admin/audit-logs', params),
+};
+
+export const liveOpsApi = {
+  snapshot: () => api<AdminLiveSnapshot>('/admin/dashboard/live'),
+};
+
+/**
+ * Admin order interventions. Unassign / cancel are delivered by the Wave 2
+ * order-state work; until those routes exist the backend answers 404 and the
+ * UI shows a "not available" toast instead of failing silently.
+ */
+export const orderOpsApi = {
+  cancel: (id: number, reason: string) => apiClient.post(`/admin/orders/${id}/cancel`, { reason }),
+  unassign: (id: number, reason?: string) =>
+    apiClient.post(`/admin/orders/${id}/unassign`, reason ? { reason } : {}),
+  adjustItems: (
+    id: number,
+    body: { items: { order_item_id: number; quantity: number }[]; reason: string; notes?: string; destination?: 'wallet' | 'original_payment' }
+  ) => apiClient.post<{ refund_amount: number | string }>(`/admin/orders/${id}/adjust-items`, body),
+};

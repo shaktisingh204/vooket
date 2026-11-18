@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Exceptions\InsufficientStockException;
+use App\Exceptions\StaleInventoryException;
 use App\Models\Inventory;
 use App\Models\InventoryReservation;
 use App\Models\InventoryTransaction;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -21,6 +23,11 @@ use RuntimeException;
  * reserved once per inventory line, and state is advanced only through an
  * explicit lifecycle (reserved -> sold | released) that is validated under
  * the lock. All stock math is integer-based.
+ *
+ * After every mutation the owning product/variant `in_stock` flag is
+ * re-derived from sellable stock (quantity - reserved_quantity), so items
+ * drop out of ordering when they sell out and come back on restock.
+ * Vendor edits go through setStock(), which never touches reserved_quantity.
  */
 class InventoryService
 {
@@ -96,6 +103,8 @@ class InventoryService
                     'notes' => "Reserved for order #{$order->order_number}",
                     'created_by' => $userId,
                 ]);
+
+                $this->syncStockFlags($inventory);
             }
         });
     }
@@ -176,6 +185,8 @@ class InventoryService
                     'notes' => "Sale for order #{$order->order_number}",
                     'created_by' => $userId,
                 ]);
+
+                $this->syncStockFlags($inventory);
             }
         });
     }
@@ -238,6 +249,8 @@ class InventoryService
                     'notes' => "Released reservation for cancelled order #{$order->order_number}",
                     'created_by' => $userId,
                 ]);
+
+                $this->syncStockFlags($inventory);
             }
         });
     }
@@ -265,11 +278,10 @@ class InventoryService
                 'created_by' => $userId,
             ]);
 
-            if ($inventory->fresh()->quantity <= 0) {
-                Product::whereKey($productId)->update(['is_available' => false]);
-            }
+            $inventory = $inventory->fresh();
+            $this->syncStockFlags($inventory);
 
-            return $inventory->fresh();
+            return $inventory;
         });
     }
 
@@ -301,12 +313,140 @@ class InventoryService
                 'created_by' => $userId,
             ]);
 
-            if ($inventory->fresh()->quantity <= 0) {
-                Product::whereKey($productId)->update(['is_available' => false]);
+            $inventory = $inventory->fresh();
+            $this->syncStockFlags($inventory);
+
+            return $inventory;
+        });
+    }
+
+    /**
+     * Vendor/admin stock edit. Sets the on-hand quantity (and optionally the
+     * low-stock threshold and tracking flag) under a row lock, never touches
+     * reserved_quantity, refuses to go below what open orders have reserved,
+     * and records the delta as an `adjustment` transaction.
+     *
+     * Turning tracking off keeps the existing balances so in-flight
+     * reservations can still be sold or released.
+     *
+     * $expectedQuantity is optimistic concurrency for edit forms: the on-hand
+     * quantity the caller loaded. When it no longer matches the locked row
+     * (a sale or another edit landed meanwhile) nothing is written, so a
+     * stale absolute value can never resurrect sold stock.
+     *
+     * @throws \InvalidArgumentException when the new quantity is below the reserved stock
+     * @throws StaleInventoryException when $expectedQuantity is stale
+     */
+    public function setStock(
+        Product $product,
+        ?int $quantity,
+        ?int $lowStockThreshold = null,
+        bool $trackInventory = true,
+        ?int $userId = null,
+        ?int $productVariantId = null,
+        ?int $expectedQuantity = null,
+    ): ?Inventory {
+        return DB::transaction(function () use ($product, $quantity, $lowStockThreshold, $trackInventory, $userId, $productVariantId, $expectedQuantity) {
+            $inventory = Inventory::where('product_id', $product->id)
+                ->where('product_variant_id', $productVariantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $inventory && ! $trackInventory) {
+                $this->applyStockFlag($product->id, $productVariantId, true);
+
+                return null;
             }
 
-            return $inventory->fresh();
+            if (! $inventory) {
+                $created = Inventory::create([
+                    'vendor_id' => $product->vendor_id,
+                    'product_id' => $product->id,
+                    'product_variant_id' => $productVariantId,
+                    'quantity' => 0,
+                    'reserved_quantity' => 0,
+                    'low_stock_threshold' => $lowStockThreshold ?? 10,
+                    'track_inventory' => $trackInventory,
+                ]);
+
+                $inventory = Inventory::whereKey($created->id)->lockForUpdate()->firstOrFail();
+            }
+
+            $currentQuantity = (int) $inventory->quantity;
+            $reserved = (int) $inventory->reserved_quantity;
+
+            if ($expectedQuantity !== null && $quantity !== null && $expectedQuantity !== $currentQuantity) {
+                throw new StaleInventoryException($expectedQuantity, $currentQuantity, $reserved);
+            }
+            $newQuantity = $trackInventory && $quantity !== null ? $quantity : $currentQuantity;
+
+            if ($newQuantity < 0) {
+                throw new \InvalidArgumentException('Stock quantity cannot be negative.');
+            }
+
+            if ($trackInventory && $newQuantity < $reserved) {
+                throw new \InvalidArgumentException(
+                    "Stock cannot be set below the {$reserved} unit(s) reserved for open orders."
+                );
+            }
+
+            $inventory->update([
+                'quantity' => $newQuantity,
+                'low_stock_threshold' => $lowStockThreshold ?? $inventory->low_stock_threshold,
+                'track_inventory' => $trackInventory,
+            ]);
+
+            $delta = $newQuantity - $currentQuantity;
+
+            if ($delta !== 0) {
+                InventoryTransaction::create([
+                    'inventory_id' => $inventory->id,
+                    'product_id' => $product->id,
+                    'type' => 'adjustment',
+                    'quantity_change' => $delta,
+                    'quantity_after' => $newQuantity,
+                    'reference_type' => Product::class,
+                    'reference_id' => $product->id,
+                    'notes' => "Stock set from {$currentQuantity} to {$newQuantity}",
+                    'created_by' => $userId,
+                ]);
+            }
+
+            $inventory = $inventory->fresh();
+            $this->syncStockFlags($inventory);
+
+            return $inventory;
         });
+    }
+
+    /**
+     * Re-derive the product/variant in_stock flag from sellable stock.
+     * Untracked inventory is always in stock.
+     */
+    public function syncStockFlags(Inventory $inventory): void
+    {
+        $inStock = ! $inventory->track_inventory
+            || ((int) $inventory->quantity - (int) $inventory->reserved_quantity) > 0;
+
+        $this->applyStockFlag((int) $inventory->product_id, $inventory->product_variant_id, $inStock);
+    }
+
+    /**
+     * Writes go through the model (only when the flag actually flips) so the
+     * Product saving hook recomputes the effective is_available.
+     */
+    private function applyStockFlag(int $productId, mixed $productVariantId, bool $inStock): void
+    {
+        $owner = $productVariantId !== null
+            ? ProductVariant::find($productVariantId)
+            : Product::find($productId);
+
+        if (! $owner || (bool) $owner->in_stock === $inStock) {
+            return;
+        }
+
+        $owner->in_stock = $inStock;
+        $owner->save();
     }
 
     /**

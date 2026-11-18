@@ -5,6 +5,7 @@ namespace App\Services\Tracking;
 use App\Models\Driver;
 use App\Models\Ride;
 use App\Models\User;
+use App\Services\Maps\RouteEstimator;
 use App\Services\RideService;
 use Illuminate\Support\Facades\Cache;
 
@@ -250,15 +251,12 @@ class RideTrackingService
             return null;
         }
 
-        $speedKmh = (float) config('tracking.eta_average_speed_kmh', 25);
-        $km = $this->haversineKm(
+        return app(RouteEstimator::class)->quickEtaMinutes(
             (float) $driver->latitude,
             (float) $driver->longitude,
-            $destination['latitude'],
-            $destination['longitude']
+            (float) $destination['latitude'],
+            (float) $destination['longitude']
         );
-
-        return max(1, (int) round($km / max(1, $speedKmh) * 60));
     }
 
     public function realtimeConfigured(): bool

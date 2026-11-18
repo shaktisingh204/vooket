@@ -209,6 +209,7 @@ class GoogleAuthTest extends TestCase
             'auth_provider' => 'password',
             'user_type' => 'customer',
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
 
         $res = $this->postCredential($this->signJwt($this->claims()));
@@ -223,6 +224,26 @@ class GoogleAuthTest extends TestCase
         $this->assertNotNull($existing->password, 'The existing password must be left intact.');
     }
 
+    public function test_google_never_links_to_an_account_whose_email_is_unverified(): void
+    {
+        $this->enableGoogle();
+
+        $squatter = User::create([
+            'name' => 'Pre-registered Squatter',
+            'email' => 'customer@example.com',
+            'phone' => '9000000002',
+            'password' => Hash::make('secret123'),
+            'auth_provider' => 'password',
+            'user_type' => 'customer',
+            'is_active' => true,
+        ]);
+
+        $this->postCredential($this->signJwt($this->claims()))->assertStatus(401);
+
+        $this->assertNull($squatter->fresh()->google_sub);
+        $this->assertSame(0, $squatter->tokens()->count());
+    }
+
     public function test_a_google_linked_password_account_can_still_use_password_login(): void
     {
         $this->enableGoogle();
@@ -235,6 +256,7 @@ class GoogleAuthTest extends TestCase
             'auth_provider' => 'password',
             'user_type' => 'customer',
             'is_active' => true,
+            'email_verified_at' => now(),
         ]);
 
         $this->postCredential($this->signJwt($this->claims()))->assertOk();

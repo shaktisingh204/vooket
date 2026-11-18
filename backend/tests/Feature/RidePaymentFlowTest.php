@@ -31,6 +31,9 @@ class RidePaymentFlowTest extends TestCase
     {
         parent::setUp();
 
+        // These tests cover the legacy pre-funded cash float mode.
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '1']);
+
         Cache::flush();
 
         AppSetting::create([
@@ -410,7 +413,7 @@ class RidePaymentFlowTest extends TestCase
         }
 
         if ($stage === 'in_progress') {
-            $this->postJson('/api/v1/rides/'.$rideId.'/verify-otp', ['otp' => $ride->otp], $this->headers($user))->assertOk();
+            $this->postJson('/api/v1/driver/rides/'.$rideId.'/verify-customer-otp', ['otp' => $ride->otp], $this->headers($driver['user']))->assertOk();
         }
 
         return [$user, $driver, (int) $rideId, Ride::find($rideId)];
@@ -451,5 +454,50 @@ class RidePaymentFlowTest extends TestCase
             'provider_payment_id' => MockPaymentProvider::paymentIdForOrder($providerOrderId),
             'signature' => 'mock',
         ], $this->headers($user))->assertOk();
+    }
+
+    public function test_cash_ride_completes_without_prefunded_wallet_when_float_not_required(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+
+        [$user, $driver, $rideId, $ride] = $this->assignedRide('cash', 'in_progress');
+        $fare = (float) $ride->estimated_fare;
+
+        $this->postJson("/api/v1/driver/rides/{$rideId}/cash-collect", ['method' => 'cash'], $this->headers($driver['user']))
+            ->assertOk()
+            ->assertJsonPath('data.payment.settlement', 'settled');
+
+        $this->assertTrue(Ride::find($rideId)->cash_settled);
+        $this->assertSame(-$fare, (float) Wallet::where('user_id', $driver['user']->id)->where('wallet_type', 'driver')->value('balance'));
+
+        $this->getJson('/api/v1/driver/wallet', $this->headers($driver['user']))
+            ->assertOk()
+            ->assertJsonPath('data.cash_float_required', false);
+
+        $this->assertEquals($fare, $this->getJson('/api/v1/driver/wallet', $this->headers($driver['user']))->json('data.cash_payable'));
+
+        $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driver['user']))
+            ->assertOk();
+
+        $this->assertSame(Ride::STATUS_COMPLETED, Ride::find($rideId)->status);
+        $this->assertSame(1, WalletTransaction::where('user_id', $driver['user']->id)->where('type', 'SETTLEMENT')->count());
+    }
+
+    public function test_cash_payable_cannot_exceed_the_negative_balance_limit(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+        AppSetting::where('key', 'cash_negative_balance_limit')->update(['value' => '1']);
+
+        [$user, $driver, $rideId] = $this->assignedRide('cash', 'in_progress');
+
+        $this->postJson("/api/v1/driver/rides/{$rideId}/cash-collect", ['method' => 'cash'], $this->headers($driver['user']))
+            ->assertOk()
+            ->assertJsonPath('data.payment.settlement', 'pending');
+
+        $this->assertFalse(Ride::find($rideId)->cash_settled);
+        $this->assertSame(0, WalletTransaction::where('user_id', $driver['user']->id)->where('type', 'SETTLEMENT')->count());
+
+        $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driver['user']))
+            ->assertStatus(400);
     }
 }

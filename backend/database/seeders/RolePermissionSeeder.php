@@ -25,6 +25,7 @@ class RolePermissionSeeder extends Seeder
             ['name' => 'Driver', 'slug' => 'driver', 'is_system' => true],
             ['name' => 'Customer', 'slug' => 'customer', 'is_system' => true],
             ['name' => 'Customer Support', 'slug' => 'customer_support', 'is_system' => true],
+            ['name' => 'Dark Store Staff', 'slug' => 'dark_store_staff', 'is_system' => true],
         ];
 
         foreach ($roles as $role) {
@@ -92,6 +93,14 @@ class RolePermissionSeeder extends Seeder
         $vendorCatSlugs = Permission::where('module', 'vendor_categories')->pluck('slug')->toArray();
         if ($vendorRole) {
             $vendorRole->permissions()->syncWithoutDetaching(
+                Permission::whereIn('slug', array_merge(['categories.view', 'categories.update'], $vendorCatSlugs))->pluck('id')
+            );
+        }
+
+        // Dark store staff run the store's catalogue like a vendor would.
+        $darkStoreStaffRole = Role::where('slug', 'dark_store_staff')->first();
+        if ($darkStoreStaffRole) {
+            $darkStoreStaffRole->permissions()->syncWithoutDetaching(
                 Permission::whereIn('slug', array_merge(['categories.view', 'categories.update'], $vendorCatSlugs))->pluck('id')
             );
         }

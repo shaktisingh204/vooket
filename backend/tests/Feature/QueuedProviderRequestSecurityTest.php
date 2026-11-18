@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Jobs\SyncOtpRequest;
 use App\Models\IntegrationSetting;
+use App\Models\PushToken;
+use App\Models\User;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\IntegrationManager;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -88,7 +91,7 @@ class QueuedProviderRequestSecurityTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://control.msg91.com/api/v5/otp'
             && $request['authkey'] === self::ROTATED_AUTH_KEY
             && $request['otp'] === self::OTP
-            && $request['mobile'] === self::PHONE);
+            && $request['mobile'] === '91'.self::PHONE);
         $this->assertSame(0, DB::table('jobs')->count());
         $this->assertSame(0, DB::table('failed_jobs')->count());
     }
@@ -109,29 +112,49 @@ class QueuedProviderRequestSecurityTest extends TestCase
             && ! array_key_exists('authkey', $request->data()));
     }
 
-    public function test_push_job_payload_hides_the_server_key_and_injects_it_when_sent(): void
+    public function test_push_job_payload_hides_the_service_account_and_device_token(): void
     {
-        Http::fake(['fcm.googleapis.com/*' => Http::response(['success' => 1])]);
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.queued', 'expires_in' => 3600]),
+            'fcm.googleapis.com/*' => Http::response(['name' => 'projects/demo/messages/1']),
+        ]);
+
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $pem);
+        config(['notifications.fcm.service_account' => null]);
 
         IntegrationSetting::create([
             'service' => 'push',
             'provider' => 'firebase',
             'environment' => 'test',
             'is_enabled' => true,
-            'credentials' => ['api_key' => 'fcm-server-key'],
+            'credentials' => [
+                'project_id' => 'demo-project',
+                'client_email' => 'push@demo-project.iam.gserviceaccount.com',
+                'private_key' => $pem,
+            ],
         ]);
         app(IntegrationConfigResolver::class)->clear('push');
 
-        app(IntegrationManager::class)->notifications()->sendPush(['device-token-1'], 'Order update', 'Your order is ready');
+        $user = User::factory()->create();
+        PushToken::create([
+            'user_id' => $user->id, 'token' => 'device-token-1', 'platform' => 'android',
+            'provider' => 'fcm', 'app_id' => 'customer_app',
+        ]);
+
+        app(NotificationDispatcher::class)
+            ->notify($user->id, 'order.ready', ['order_number' => 'ORD_1']);
 
         $payload = (string) DB::table('jobs')->value('payload');
-        $this->assertStringNotContainsString('fcm-server-key', $payload);
+        $this->assertNotSame('', $payload);
+        $this->assertStringNotContainsString('PRIVATE KEY', $payload);
         $this->assertStringNotContainsString('device-token-1', $payload);
 
         $this->artisan('queue:work', ['--once' => true, '--stop-when-empty' => true])->assertSuccessful();
 
-        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'key=fcm-server-key')
-            && $request['registration_ids'] === ['device-token-1']);
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fcm.googleapis.com/v1/projects/demo-project/messages:send')
+            && $request->hasHeader('Authorization', 'Bearer ya29.queued')
+            && $request['message']['token'] === 'device-token-1');
     }
 
     private function rotateOtpAuthKey(): void

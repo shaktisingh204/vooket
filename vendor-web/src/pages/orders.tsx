@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   X,
-  MapPin,
   ChevronRight,
   CalendarClock,
   Truck,
@@ -11,8 +11,12 @@ import {
   RefreshCw,
   Wifi,
   StickyNote,
+  Phone,
+  AlertTriangle,
 } from 'lucide-react';
-import { ordersApi } from '@/repositories/vendor';
+import { GROCERY_FULFILMENT_STEPS, ordersApi } from '@/repositories/vendor';
+import type { GroceryFulfilmentStep } from '@/repositories/vendor';
+import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -229,57 +233,116 @@ function readItemPreparationInstructions(
     .filter((v): v is { orderItemId: number; note: string | null; selected: SelectedPreparationInstruction[] } => v !== null);
 }
 
-const flow: Record<string, string[]> = {
-  // A scheduled grocery order can be accepted and packed ahead of its slot.
-  // Partner dispatch is handled by the backend at its dispatch-lead time.
+/**
+ * Fallback next-step map, only used if an order payload predates the
+ * server-computed `vendor_actions` list. The backend state machine is the
+ * source of truth; there is no vendor self-delivery, so nothing past READY.
+ */
+const fallbackFlow: Record<string, string[]> = {
   SCHEDULED: ['accepted', 'cancelled'],
   PLACED: ['accepted', 'cancelled'],
   PENDING: ['accepted', 'cancelled'],
   ACCEPTED: ['preparing', 'cancelled'],
   CONFIRMED: ['preparing', 'cancelled'],
   PREPARING: ['ready', 'cancelled'],
-  READY: ['out_for_delivery'],
-  OUT_FOR_DELIVERY: [],
-  ARRIVED: [],
 };
 
 const foodActionLabels: Record<string, string> = {
   accepted: 'Accept order',
   preparing: 'Start preparing',
-  ready: 'Order prepared',
-  out_for_delivery: 'Out for delivery',
+  ready: 'Mark ready for pickup',
 };
 
 const groceryActionLabels: Record<string, string> = {
   accepted: 'Accept order',
-  preparing: 'Mark as packing your order',
-  ready: 'Mark as packed your order',
-  out_for_delivery: 'Out for delivery',
+  picking: 'Start picking items',
+  packing: 'Start packing',
+  packed: 'Mark as packed',
+  preparing: 'Start packing',
+  processing: 'Start picking items',
+  ready: 'Ready for pickup',
 };
 
 const actionLabel = (action: string, orderType: string) =>
   ((orderType === 'grocery' ? groceryActionLabels : foodActionLabels)[action] ??
     `Mark as ${action.replace(/_/g, ' ')}`);
 
-const stepsFor = (orderType: string): { label: string; keys: string[] }[] => [
-  { label: 'New order', keys: ['SCHEDULED', 'PLACED', 'PENDING'] },
-  { label: 'Accepted', keys: ['ACCEPTED'] },
-  { label: orderType === 'grocery' ? 'Packing your order' : 'Preparing', keys: ['PREPARING'] },
-  { label: orderType === 'grocery' ? 'Packed your order' : 'Order prepared', keys: ['READY'] },
-  { label: 'Out for delivery', keys: ['OUT_FOR_DELIVERY', 'PARTNER_ASSIGNED', 'PICKED_UP', 'ARRIVED'] },
-  { label: 'Delivered', keys: ['DELIVERED'] },
-];
-
-const statusTabs = ['active', 'delivered', 'cancelled'];
+const stepsFor = (orderType: string): { label: string; keys: string[] }[] =>
+  orderType === 'grocery'
+    ? [
+        { label: 'New order', keys: ['SCHEDULED', 'PLACED', 'PENDING'] },
+        { label: 'Accepted', keys: ['ACCEPTED', 'CONFIRMED'] },
+        { label: 'Picking', keys: ['PICKING', 'PROCESSING', 'PREPARING'] },
+        { label: 'Packing', keys: ['PACKING', 'PACKED'] },
+        { label: 'Ready', keys: ['READY'] },
+        { label: 'Out for delivery', keys: ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'] },
+        { label: 'Delivered', keys: ['DELIVERED'] },
+      ]
+    : [
+        { label: 'New order', keys: ['SCHEDULED', 'PLACED', 'PENDING'] },
+        { label: 'Accepted', keys: ['ACCEPTED', 'CONFIRMED'] },
+        { label: 'Preparing', keys: ['PREPARING'] },
+        { label: 'Ready', keys: ['READY'] },
+        { label: 'Out for delivery', keys: ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'] },
+        { label: 'Delivered', keys: ['DELIVERED'] },
+      ];
 
 /**
- * A scheduled grocery order is always delivered by a partner, so the vendor is
- * never offered the partner-owned statuses. The backend rejects them too.
+ * A partner can be assigned while the store is still preparing the order.
+ * The order then stays PARTNER_ASSIGNED and the store's progress lives on the
+ * stage timestamps, so the stepper reads the preparation stage from those.
  */
-const PARTNER_OWNED_ACTIONS = ['out_for_delivery'];
+const preparationStage = (order: VendorOrder): string => {
+  const status = order.status.toUpperCase();
+  if (status !== 'PARTNER_ASSIGNED') return status;
+  if (order.ready_at) return 'READY';
+  if (order.order_type === 'grocery') {
+    if (order.packed_at) return 'PACKED';
+    if (order.packing_at) return 'PACKING';
+    if (order.picking_at) return 'PICKING';
+  }
+  if (order.preparing_at) return 'PREPARING';
+  return 'ACCEPTED';
+};
 
-const isScheduledOrder = (order: VendorOrder): boolean =>
-  (order.meta?.delivery_schedule as { delivery_mode?: string } | undefined)?.delivery_mode === 'scheduled';
+const PARTNER_DELIVERY_STATUSES = ['PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED'];
+
+/** What the assigned partner is doing right now, in the store's words. */
+const partnerProgressLabel = (order: VendorOrder): string => {
+  switch (order.status.toUpperCase()) {
+    case 'PARTNER_ASSIGNED':
+      return order.ready_at || (order.order_type === 'grocery' && order.packed_at)
+        ? 'Coming to collect the order'
+        : 'Assigned — will collect once the order is ready';
+    case 'PICKED_UP':
+      return 'Picked up the order';
+    case 'OUT_FOR_DELIVERY':
+      return 'On the way to the customer';
+    case 'ARRIVED':
+      return 'Arrived at the customer';
+    case 'DELIVERED':
+      return 'Delivered';
+    default:
+      return 'Assigned';
+  }
+};
+
+const cancelledByLabel = (type?: string | null): string => {
+  switch (type) {
+    case 'customer':
+      return 'the customer';
+    case 'admin':
+      return 'support';
+    case 'vendor':
+      return 'your store';
+    case 'delivery_partner':
+      return 'the delivery partner';
+    default:
+      return 'someone else';
+  }
+};
+
+const statusTabs = ['active', 'delivered', 'cancelled'];
 
 /**
  * Manual-assignment states: while the order is packed/ready and a partner has
@@ -303,7 +366,7 @@ const serviceLabel = (orderType: string): string =>
  * earlier rejected or expired requests must not read as pending.
  */
 const pendingOffer = (order: VendorOrder): VendorDispatchLog | null =>
-  (order.dispatchLogs ?? []).find((log) => log.status?.toLowerCase() === 'pending') ?? null;
+  (order.dispatch_logs ?? []).find((log) => log.status?.toLowerCase() === 'pending') ?? null;
 
 function formatDistanceKm(km: number | null | undefined): string {
   if (km == null) return 'Location unavailable';
@@ -587,12 +650,23 @@ function AssignPartnerModal({
   );
 }
 
-const actionsFor = (order: VendorOrder): string[] =>
-  (flow[order.status.toUpperCase()] ?? []).filter(
-    (s) => !(isScheduledOrder(order) && PARTNER_OWNED_ACTIONS.includes(s)),
-  );
+const allActionsFor = (order: VendorOrder): string[] =>
+  order.vendor_actions ?? fallbackFlow[order.status.toUpperCase()] ?? [];
 
-const canCancel = (order: VendorOrder): boolean => (flow[order.status.toUpperCase()] ?? []).includes('cancelled');
+/** Forward steps only (the cancel action is rendered separately). */
+const actionsFor = (order: VendorOrder): string[] => allActionsFor(order).filter((s) => s !== 'cancelled');
+
+const canCancel = (order: VendorOrder): boolean => allActionsFor(order).includes('cancelled');
+
+/** The vendor has not accepted yet, so cancelling is a plain reject. */
+const isNewOrder = (order: VendorOrder): boolean =>
+  ['SCHEDULED', 'PLACED', 'PENDING'].includes(order.status.toUpperCase());
+
+const isPartnerHeld = (order: VendorOrder): boolean =>
+  order.status.toUpperCase() === 'PARTNER_ASSIGNED' && order.delivery_partner_id != null;
+
+/** 409: the order moved on since it was loaded. Refresh rather than guess. */
+const isStaleUpdate = (err: unknown): boolean => err instanceof ApiError && err.status === 409;
 
 function ScheduledSlotNotice({ order, className }: { order: VendorOrder; className?: string }) {
   const schedule = order.meta?.delivery_schedule as
@@ -628,9 +702,9 @@ function ScheduledSlotNotice({ order, className }: { order: VendorOrder; classNa
   );
 }
 
-function OrderStepper({ status, orderType }: { status: string; orderType: string }) {
-  const current = status.toUpperCase();
-  const steps = stepsFor(orderType);
+function OrderStepper({ order }: { order: VendorOrder }) {
+  const current = preparationStage(order);
+  const steps = stepsFor(order.order_type);
   const index = steps.findIndex((s) => s.keys.includes(current));
   return (
     <div className="flex items-center">
@@ -665,14 +739,32 @@ function OrderStepper({ status, orderType }: { status: string; orderType: string
   );
 }
 
-function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose: () => void; onAssign: () => void }) {
+type StatusVariables = { status: string; reason?: string };
+
+/**
+ * One status mutation for the drawer and the row quick action. It always
+ * sends the status the vendor was looking at, so a change made meanwhile by
+ * the customer, admin or partner comes back as 409 instead of being
+ * overwritten; on 409 the list and drawer are refreshed.
+ */
+/** Grocery picking/packing/packed go through their dedicated fulfilment endpoints. */
+const isGroceryFulfilmentStep = (order: VendorOrder, status: string): status is GroceryFulfilmentStep =>
+  order.order_type === 'grocery' && (GROCERY_FULFILMENT_STEPS as readonly string[]).includes(status);
+
+function useOrderStatusMutation(order: VendorOrder, onUpdated?: (updated: VendorOrder) => void, onStale?: () => void) {
   const qc = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: ({ status, note }: { status: string; note?: string }) => ordersApi.setStatus(order.id, status, note),
+  return useMutation({
+    mutationFn: ({ status, reason }: StatusVariables) =>
+      isGroceryFulfilmentStep(order, status)
+        ? ordersApi.fulfil(order.id, status, { expectedStatus: order.status.toUpperCase() })
+        : ordersApi.setStatus(order.id, status, { reason, expectedStatus: order.status.toUpperCase() }),
     onMutate: async ({ status }) => {
       await qc.cancelQueries({ queryKey: ['vendor-orders'] });
       const previousStatus = order.status;
-      patchOrderInListCaches(qc, order.id, { status: status.toUpperCase() });
+      // A partner-held order keeps PARTNER_ASSIGNED; only its stage moves.
+      if (!isPartnerHeld(order)) {
+        patchOrderInListCaches(qc, order.id, { status: status.toUpperCase() });
+      }
       return { previousStatus };
     },
     onError: (err, _variables, context) => {
@@ -680,21 +772,178 @@ function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose
         patchOrderInListCaches(qc, order.id, { status: context.previousStatus });
       }
       toast(err instanceof Error ? err.message : 'Update failed', 'error');
+      if (isStaleUpdate(err)) onStale?.();
     },
-    onSuccess: (updated) => {
-      toast('Order updated');
+    onSuccess: (updated, { status }) => {
+      toast(status === 'cancelled' ? 'Order cancelled. The customer will be refunded.' : 'Order updated');
       if (updated) {
         patchOrderInListCaches(qc, order.id, updated);
+        onUpdated?.(updated);
       }
-      onClose();
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['vendor-orders'] });
     },
   });
+}
 
-  const current = order.status.toUpperCase();
-  const next = flow[current] ?? [];
+const CANCEL_REASONS = [
+  'Items out of stock',
+  'Store is too busy to fulfil the order',
+  'Store is closing early',
+  'Cannot meet the special request',
+] as const;
+
+const OTHER_REASON = 'Other';
+
+/**
+ * Cancel (or reject) dialog. Rejecting a new order needs no reason; once the
+ * store has accepted, the customer must be told why, so a reason is required.
+ * The backend releases reserved stock and starts the customer's refund.
+ */
+function CancelOrderDialog({
+  order,
+  pending,
+  onConfirm,
+  onClose,
+}: {
+  order: VendorOrder;
+  pending: boolean;
+  onConfirm: (reason: string | undefined) => void;
+  onClose: () => void;
+}) {
+  const reject = isNewOrder(order);
+  const [choice, setChoice] = useState<string>('');
+  const [details, setDetails] = useState('');
+
+  const reason = (() => {
+    const extra = details.trim();
+    if (choice === OTHER_REASON) return extra;
+    if (!choice) return extra;
+    return extra ? `${choice}: ${extra}` : choice;
+  })();
+  const missingReason = !reject && reason.length === 0;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={pending ? undefined : onClose} />
+      <div role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="relative w-full max-w-md rounded-2xl bg-white p-5 shadow-float">
+        <p id="cancel-order-title" className="font-bold text-neutral-900">
+          {reject ? 'Reject this order?' : 'Cancel this order?'}
+        </p>
+        <p className="mt-1 text-sm text-neutral-500">
+          {order.order_number} · {formatCurrency(order.total_amount)}. Reserved stock is released and any payment is
+          refunded to the customer automatically.
+          {isPartnerHeld(order) && ' The assigned delivery partner is released and told not to collect it.'}
+        </p>
+
+        <fieldset className="mt-4 space-y-2">
+          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+            Reason{reject ? ' (optional)' : ''}
+          </legend>
+          {[...CANCEL_REASONS, OTHER_REASON].map((option) => (
+            <label key={option} className="flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
+              <input
+                type="radio"
+                name="cancel-reason"
+                value={option}
+                checked={choice === option}
+                onChange={() => setChoice(option)}
+              />
+              {option}
+            </label>
+          ))}
+        </fieldset>
+
+        <textarea
+          className="mt-3 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm"
+          rows={2}
+          maxLength={200}
+          placeholder={choice === OTHER_REASON ? 'Tell the customer why' : 'Details for the customer (optional), e.g. which item'}
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+        />
+
+        <div className="mt-4 flex gap-2">
+          <Button size="sm" variant="outline" className="flex-1" disabled={pending} onClick={onClose}>
+            Keep order
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            className="flex-1"
+            disabled={pending || missingReason}
+            title={missingReason ? 'Choose a reason first' : undefined}
+            onClick={() => onConfirm(reason || undefined)}
+          >
+            {pending ? 'Cancelling…' : reject ? 'Reject order' : 'Cancel order'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The assigned partner, and where they are in the delivery. */
+function PartnerPanel({ order }: { order: VendorOrder }) {
+  if (order.delivery_partner_id == null) return null;
+  const partner = order.delivery_partner;
+  const name = partner?.user?.name ?? 'Delivery partner';
+  const phone = partner?.user?.phone;
+  const status = order.status.toUpperCase();
+
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Delivery partner</p>
+      <div className="flex items-center gap-3 rounded-xl border border-ink-100 px-3 py-2.5">
+        <Avatar name={name} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-neutral-900">{name}</p>
+          <p className="text-xs text-neutral-500">{partnerProgressLabel(order)}</p>
+        </div>
+        <StatusBadge status={(PARTNER_DELIVERY_STATUSES.includes(status) ? status : 'PARTNER_ASSIGNED').toLowerCase()} />
+        {phone && (
+          <a
+            href={`tel:${phone}`}
+            className="rounded-lg p-2 text-brand-600 hover:bg-brand-50"
+            aria-label={`Call ${name}`}
+          >
+            <Phone className="h-4 w-4" />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OrderDrawer({
+  order,
+  onClose,
+  onAssign,
+  onRefresh,
+}: {
+  order: VendorOrder;
+  onClose: () => void;
+  onAssign: () => void;
+  onRefresh: () => void;
+}) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const mutation = useOrderStatusMutation(
+    order,
+    (updated) => {
+      setConfirmCancel(false);
+      // Stay open while the store still has steps to take (e.g. partner
+      // assigned but the order is still being prepared); close otherwise.
+      if ((updated.vendor_actions ?? []).filter((a) => a !== 'cancelled').length === 0) onClose();
+      else onRefresh();
+    },
+    () => {
+      setConfirmCancel(false);
+      onRefresh();
+    },
+  );
+
+  const next = actionsFor(order);
 
   // Food-only. Values come from the order response's stored snapshot, so
   // historical orders stay readable even if the wording changes later.
@@ -720,7 +969,7 @@ function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose
         </div>
 
         <div className="space-y-5 p-5">
-          <OrderStepper status={order.status} orderType={order.order_type} />
+          <OrderStepper order={order} />
 
           <div className="flex items-center justify-between">
             <StatusBadge status={order.status.toLowerCase()} />
@@ -839,13 +1088,9 @@ function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose
             <div className="mt-2 flex justify-between border-t border-ink-200 pt-2 text-sm font-bold text-neutral-900">
               <span>Total</span><span>{formatCurrency(order.total_amount)}</span>
             </div>
-            {order.delivery_partner_id && (
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-neutral-500">
-                <MapPin className="h-3.5 w-3.5" /> Delivery partner assigned
-                {order.deliveryPartner?.user?.name ? ` · ${order.deliveryPartner.user.name}` : ''}
-              </div>
-            )}
           </div>
+
+          <PartnerPanel order={order} />
 
           {isManualDispatchOrder(order) && (
             <div>
@@ -879,44 +1124,66 @@ function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose
                     Pick a nearby {order.order_type === 'grocery' ? 'grocery' : 'food'} partner to deliver this order.
                   </p>
                 )
-              ) : (
-                <p className="text-sm text-neutral-700">
-                  {order.deliveryPartner?.user?.name ?? 'Partner'} is delivering this order.
-                </p>
-              )}
+              ) : null}
+            </div>
+          )}
+
+          {order.status.toUpperCase() === 'CANCELLED' && (
+            <div className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p className="font-medium">Cancelled by {cancelledByLabel(order.cancelled_by_type)}</p>
+                {order.cancel_reason && <p className="text-xs text-red-700">{order.cancel_reason}</p>}
+                {order.refund_status && <p className="text-xs text-red-700">Refund {order.refund_status}</p>}
+              </div>
             </div>
           )}
 
           {(next.length > 0 || canCancel(order)) && (
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Update status</p>
+              {isPartnerHeld(order) && next.length > 0 && (
+                <p className="mb-2 text-xs text-neutral-500">
+                  The partner is assigned. Keep updating your progress so they know when to collect.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
-                {next
-                  .filter((s) => s !== 'cancelled')
-                  .map((s) => (
-                    <Button key={s} size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: s })}>
-                      {actionLabel(s, order.order_type)}
-                    </Button>
-                  ))}
+                {next.map((s) => (
+                  <Button key={s} size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: s })}>
+                    {actionLabel(s, order.order_type)}
+                  </Button>
+                ))}
                 {canCancel(order) && (
-                  <Button size="sm" variant="danger" disabled={mutation.isPending} onClick={() => mutation.mutate({ status: 'cancelled', note: 'Cancelled by vendor' })}>
-                    Cancel order
+                  <Button size="sm" variant="danger" disabled={mutation.isPending} onClick={() => setConfirmCancel(true)}>
+                    {isNewOrder(order) ? 'Reject order' : 'Cancel order'}
                   </Button>
                 )}
               </div>
             </div>
           )}
 
-          {!!order.statusHistory?.length && (
+          {confirmCancel && (
+            <CancelOrderDialog
+              order={order}
+              pending={mutation.isPending}
+              onClose={() => setConfirmCancel(false)}
+              onConfirm={(reason) => mutation.mutate({ status: 'cancelled', reason })}
+            />
+          )}
+
+          {!!order.status_history?.length && (
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">History</p>
               <div className="space-y-2">
-                {order.statusHistory.map((h) => (
+                {order.status_history.map((h) => (
                   <div key={h.id} className="flex items-start gap-2 text-sm">
                     <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-300" />
                     <div>
                       <p className="font-medium capitalize text-neutral-800">{h.status.toLowerCase().replace(/_/g, ' ')}</p>
-                      <p className="text-xs text-neutral-400">{formatDateTime(h.created_at)}{h.notes ? ` · ${h.notes}` : ''}</p>
+                      <p className="text-xs text-neutral-400">
+                        {formatDateTime(h.changed_at ?? h.created_at ?? order.created_at)}
+                        {h.notes ? ` · ${h.notes}` : ''}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -929,35 +1196,9 @@ function OrderDrawer({ order, onClose, onAssign }: { order: VendorOrder; onClose
   );
 }
 
-function QuickAction({ order }: { order: VendorOrder }) {
-  const qc = useQueryClient();
-  const next = actionsFor(order);
-  const action = next[0];
-
-  const mutation = useMutation({
-    mutationFn: (status: string) => ordersApi.setStatus(order.id, status),
-    onMutate: async (status) => {
-      await qc.cancelQueries({ queryKey: ['vendor-orders'] });
-      const previousStatus = order.status;
-      patchOrderInListCaches(qc, order.id, { status: status.toUpperCase() });
-      return { previousStatus };
-    },
-    onError: (err, _status, context) => {
-      if (context) {
-        patchOrderInListCaches(qc, order.id, { status: context.previousStatus });
-      }
-      toast(err instanceof Error ? err.message : 'Update failed', 'error');
-    },
-    onSuccess: (updated) => {
-      toast('Order updated');
-      if (updated) {
-        patchOrderInListCaches(qc, order.id, updated);
-      }
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['vendor-orders'] });
-    },
-  });
+function QuickAction({ order, onStale }: { order: VendorOrder; onStale: () => void }) {
+  const action = actionsFor(order)[0];
+  const mutation = useOrderStatusMutation(order, undefined, onStale);
 
   if (!action) return null;
 
@@ -968,7 +1209,7 @@ function QuickAction({ order }: { order: VendorOrder }) {
       disabled={mutation.isPending}
       onClick={(e) => {
         e.stopPropagation();
-        mutation.mutate(action);
+        mutation.mutate({ status: action });
       }}
     >
       {mutation.isPending ? 'Updating…' : actionLabel(action, order.order_type)}
@@ -1001,16 +1242,75 @@ export function OrdersPage() {
       .catch((err) => toast(err instanceof Error ? err.message : 'Failed to load order', 'error'));
   };
 
+  // List snapshot the open drawer was last re-fetched against, so an order
+  // missing from the list is looked up once per list refresh, not in a loop.
+  const drawerReconciledWith = useRef<unknown>(null);
+
   // Keep an open drawer in sync with the list cache so a status change made
   // elsewhere (partner/admin, or this session's optimistic patch) is reflected
   // without closing and reopening the drawer.
   useEffect(() => {
     if (!selected) return;
     const fresh = data?.data.find((o) => o.id === selected.id);
-    if (fresh && fresh.status !== selected.status) {
-      setSelected((prev) => (prev && prev.id === fresh.id ? { ...prev, status: fresh.status } : prev));
+    if (!fresh) {
+      // An order cancelled (or delivered) elsewhere drops out of the active
+      // list. Re-fetch it so the drawer shows the cancelled state and refund
+      // panel instead of stale preparation buttons.
+      const terminal = ['CANCELLED', 'DELIVERED'].includes(selected.status.toUpperCase());
+      if (data && tab === 'active' && !terminal && drawerReconciledWith.current !== data) {
+        drawerReconciledWith.current = data;
+        const openId = selected.id;
+        void ordersApi
+          .get(openId)
+          .then((order) => setSelected((prev) => (prev && prev.id === openId ? order : prev)))
+          .catch(() => undefined);
+      }
+      return;
     }
-  }, [data, selected]);
+    const changed =
+      fresh.status !== selected.status ||
+      fresh.ready_at !== selected.ready_at ||
+      fresh.delivery_partner_id !== selected.delivery_partner_id ||
+      (fresh.vendor_actions ?? []).join() !== (selected.vendor_actions ?? []).join();
+    if (changed) {
+      // The list rows carry a trimmed item payload, so keep the drawer's
+      // detailed relations and take the fresh state fields only.
+      setSelected((prev) =>
+        prev && prev.id === fresh.id
+          ? {
+              ...prev,
+              status: fresh.status,
+              vendor_actions: fresh.vendor_actions,
+              delivery_partner_id: fresh.delivery_partner_id,
+              delivery_partner: fresh.delivery_partner ?? prev.delivery_partner,
+              preparing_at: fresh.preparing_at,
+              picking_at: fresh.picking_at,
+              packing_at: fresh.packing_at,
+              packed_at: fresh.packed_at,
+              ready_at: fresh.ready_at,
+              cancel_reason: fresh.cancel_reason,
+              cancelled_by_type: fresh.cancelled_by_type,
+            }
+          : prev,
+      );
+    }
+  }, [data, selected, tab]);
+
+  // Deep link from the cancellation alert (`/orders?order=123`).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedOrderId = Number(searchParams.get('order'));
+  useEffect(() => {
+    if (!linkedOrderId) return;
+    viewOrder(linkedOrderId);
+    setSearchParams(
+      (params) => {
+        params.delete('order');
+        return params;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedOrderId]);
 
   const reloadSelected = () => {
     if (!selected) return;
@@ -1090,11 +1390,28 @@ export function OrdersPage() {
                     </TCell>
                     <TCell>
                       <StatusBadge status={o.status.toLowerCase()} />
+                      {o.delivery_partner_id != null && (
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-neutral-500">
+                          <Truck className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{o.delivery_partner?.user?.name ?? 'Partner assigned'}</span>
+                        </p>
+                      )}
+                      {isPartnerHeld(o) && preparationStage(o) !== 'READY' && (
+                        <p className="mt-0.5 text-[11px] text-amber-700">
+                          Still {preparationStage(o).toLowerCase().replace(/_/g, ' ')}
+                        </p>
+                      )}
+                      {o.status.toUpperCase() === 'CANCELLED' && (
+                        <p className="mt-1 max-w-[180px] truncate text-[11px] text-red-600" title={o.cancel_reason ?? undefined}>
+                          By {cancelledByLabel(o.cancelled_by_type)}
+                          {o.cancel_reason ? ` · ${o.cancel_reason}` : ''}
+                        </p>
+                      )}
                       <ScheduledSlotNotice order={o} className="mt-1" />
                     </TCell>
                     <TCell className="text-right font-medium">{formatCurrency(o.total_amount)}</TCell>
                     <TCell className="text-right">
-                      <QuickAction order={o} />
+                      <QuickAction order={o} onStale={() => void refetch()} />
                       {isManualDispatchOrder(o) && o.delivery_partner_id == null && (
                         <Button
                           size="sm"
@@ -1118,7 +1435,14 @@ export function OrdersPage() {
         )}
       </Card>
 
-      {selected && <OrderDrawer order={selected} onClose={() => setSelected(null)} onAssign={() => setAssignFor(selected)} />}
+      {selected && (
+        <OrderDrawer
+          order={selected}
+          onClose={() => setSelected(null)}
+          onAssign={() => setAssignFor(selected)}
+          onRefresh={reloadSelected}
+        />
+      )}
       {assignFor && (
         <AssignPartnerModal
           order={assignFor}

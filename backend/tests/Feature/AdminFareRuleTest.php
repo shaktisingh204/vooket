@@ -114,8 +114,9 @@ class AdminFareRuleTest extends TestCase
 
     private static function expectedFare(FareRule $rule): float
     {
-        $distance = 4.31;
-        $duration = max(1, round($distance / 30 * 60));
+        // Haversine 4.31 km x road factor at the unified average speed (config/routing.php).
+        $distance = round(4.31 * (float) config('routing.road_factor'), 2);
+        $duration = max(1, round($distance / (float) config('routing.average_speed_kmh') * 60));
 
         $subtotal = (float) $rule->base_fare + round($distance * (float) $rule->per_km, 2)
             + round($duration * (float) $rule->per_minute, 2)
@@ -427,7 +428,7 @@ class AdminFareRuleTest extends TestCase
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($driverUser))->assertOk();
         $ride = Ride::find($rideId);
-        $this->postJson("/api/v1/rides/{$rideId}/verify-otp", ['otp' => $ride->otp], $this->headers($user))->assertOk();
+        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $ride->otp], $this->headers($driverUser))->assertOk();
 
         $initiate = $this->postJson('/api/v1/payments/initiate', [
             'payable_type' => 'ride',
@@ -488,7 +489,7 @@ class AdminFareRuleTest extends TestCase
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($driverUser))->assertOk();
         $ride = Ride::find($rideId);
-        $this->postJson("/api/v1/rides/{$rideId}/verify-otp", ['otp' => $ride->otp], $this->headers($user))->assertOk();
+        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $ride->otp], $this->headers($driverUser))->assertOk();
 
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driverUser))->assertOk();
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($driverUser))->assertOk();

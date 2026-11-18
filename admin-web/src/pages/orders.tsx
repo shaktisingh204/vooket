@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, MapPin, Navigation, RefreshCw, Search, Star, Truck, Wifi } from 'lucide-react';
 import { ordersApi, refundsApi } from '@/repositories/admin';
+import { orderOpsApi } from '@/repositories/ops';
+import { ApiError } from '@/lib/api';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +33,30 @@ const flow: Record<string, string[]> = {
 };
 
 const ordinal = (s: string) => s.toLowerCase().replace(/_/g, ' ');
+
+/** Every status an admin can filter by (server-side). */
+const FILTER_STATUSES = [
+  'PENDING',
+  'PLACED',
+  'ACCEPTED',
+  'CONFIRMED',
+  'PREPARING',
+  'PICKING',
+  'PACKING',
+  'PACKED',
+  'READY',
+  'PARTNER_ASSIGNED',
+  'PICKED_UP',
+  'OUT_FOR_DELIVERY',
+  'ARRIVED',
+  'DELIVERED',
+  'CANCELLED',
+  'REFUNDED',
+];
+
+const TERMINAL_ORDER_STATUSES = ['DELIVERED', 'CANCELLED', 'CANCELED', 'REFUNDED', 'FAILED', 'REJECTED'];
+
+const isNotAvailable = (err: unknown) => err instanceof ApiError && (err.status === 404 || err.status === 405);
 const serviceOf = (o: AdminOrder) => o.service ?? o.order_type;
 
 /**
@@ -300,6 +327,7 @@ export function OrdersPage() {
   const [service, setService] = useState('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [assignFor, setAssignFor] = useState<AdminOrder | null>(null);
+  const [adjustFor, setAdjustFor] = useState<AdminOrder | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-orders', page, search, status, service],
@@ -360,6 +388,41 @@ export function OrdersPage() {
     },
   });
 
+  const refreshOrders = () => {
+    void qc.invalidateQueries({ queryKey: ['admin-orders'] });
+    void qc.invalidateQueries({ queryKey: ['admin-order-detail'] });
+    void qc.invalidateQueries({ queryKey: ['admin-dashboard'] });
+    void qc.invalidateQueries({ queryKey: ['admin-live'] });
+  };
+
+  const cancelMutation = useMutation({
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+      try {
+        return await orderOpsApi.cancel(id, reason);
+      } catch (err) {
+        // Older backends: fall back to the generic status endpoint.
+        if (isNotAvailable(err)) return ordersApi.setStatus(id, 'cancelled', reason);
+        throw err;
+      }
+    },
+    onSuccess: () => {
+      toast('Order cancelled');
+      refreshOrders();
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Cancel failed', 'error'),
+  });
+
+  const unassignMutation = useMutation({
+    mutationFn: ({ order }: { order: AdminOrder; reassign: boolean }) => orderOpsApi.unassign(order.id, 'Admin intervention'),
+    onSuccess: (_d, { order, reassign }) => {
+      toast('Delivery partner unassigned');
+      refreshOrders();
+      if (reassign) setAssignFor(order);
+    },
+    onError: (err) =>
+      toast(isNotAvailable(err) ? 'Unassign is not available on this server yet' : err instanceof Error ? err.message : 'Unassign failed', 'error'),
+  });
+
   const refundMutation = useMutation({
     mutationFn: ({ id, amount, reason }: { id: number; amount: number; reason?: string }) =>
       refundsApi.refundCancelledOrder(id, { amount, reason }),
@@ -374,7 +437,7 @@ export function OrdersPage() {
 
   return (
     <>
-      <PageHeader title="Orders" description="All food, grocery and ride orders" />
+      <PageHeader title="Orders" description="Food and grocery orders (rides are managed on the Rides page)" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative">
@@ -400,10 +463,9 @@ export function OrdersPage() {
             setPage(1);
           }}
         >
-          <option value="">All services</option>
+          <option value="">Food + grocery</option>
           <option value="food">Food</option>
           <option value="grocery">Grocery</option>
-          <option value="ride">Ride</option>
         </select>
         <select
           className="h-10 rounded-lg border border-ink-200 bg-white px-3 text-sm"
@@ -414,12 +476,15 @@ export function OrdersPage() {
           }}
         >
           <option value="">All statuses</option>
-          {Object.keys(flow).map((s) => (
+          {FILTER_STATUSES.map((s) => (
             <option key={s} value={s}>
               {ordinal(s)}
             </option>
           ))}
         </select>
+        <Link to="/rides" className="text-sm font-semibold text-brand-600 hover:underline">
+          Rides have their own page →
+        </Link>
       </div>
 
       <Card className="px-0 py-0">
@@ -524,6 +589,20 @@ export function OrdersPage() {
                                   ))}
                                 </select>
                               )}
+                              {!TERMINAL_ORDER_STATUSES.includes(key) && (
+                                <button
+                                  type="button"
+                                  disabled={cancelMutation.isPending}
+                                  onClick={() => {
+                                    const reason = window.prompt(`Cancel ${o.order_number}? Enter a reason:`);
+                                    if (!reason || reason.trim().length < 3) return;
+                                    cancelMutation.mutate({ id: o.id, reason: reason.trim() });
+                                  }}
+                                  className="ml-2 inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                               {['CANCELLED', 'CANCELED'].includes(o.status ?? '') &&
                                 ['wallet', 'card', 'upi', 'netbanking', 'net_banking', 'online', 'prepaid', 'internet_banking'].includes(
                                   (o.payment_method ?? '').toLowerCase(),
@@ -553,7 +632,15 @@ export function OrdersPage() {
                           </button>
                         </TCell>
                       </TRow>
-                      {expanded && (isRide ? <RideDetailRow order={o} /> : <ItemDetailRow order={o} detail={detailQuery.isFetching ? undefined : detailQuery.data} detailLoading={detailQuery.isFetching} onAssign={() => setAssignFor(o)} />)}
+                      {expanded && (isRide ? <RideDetailRow order={o} /> : <ItemDetailRow
+                            order={o}
+                            detail={detailQuery.isFetching ? undefined : detailQuery.data}
+                            detailLoading={detailQuery.isFetching}
+                            onAssign={() => setAssignFor(o)}
+                            onUnassign={(reassign) => unassignMutation.mutate({ order: o, reassign })}
+                            unassigning={unassignMutation.isPending}
+                            onAdjust={() => setAdjustFor(o)}
+                          />)}
                     </Fragment>
                   );
                 })}
@@ -566,6 +653,16 @@ export function OrdersPage() {
 
       {assignFor && (
         <AssignPartnerModal order={assignFor} onClose={() => setAssignFor(null)} onAssigned={() => void detailQuery.refetch()} />
+      )}
+      {adjustFor && (
+        <AdjustItemsModal
+          order={adjustFor}
+          onClose={() => setAdjustFor(null)}
+          onDone={() => {
+            setAdjustFor(null);
+            refreshOrders();
+          }}
+        />
       )}
     </>
   );
@@ -655,11 +752,17 @@ function ItemDetailRow({
   detail,
   detailLoading,
   onAssign,
+  onUnassign,
+  unassigning,
+  onAdjust,
 }: {
   order: AdminOrder;
   detail?: AdminOrder | null;
   detailLoading: boolean;
   onAssign: () => void;
+  onUnassign: (reassign: boolean) => void;
+  unassigning: boolean;
+  onAdjust: () => void;
 }) {
   const items = order.items ?? [];
   const financial = detail?.financial;
@@ -669,7 +772,14 @@ function ItemDetailRow({
   return (
     <TRow>
       <TCell colSpan={8} className="bg-neutral-50/70 px-6 py-4">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">Items</p>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Items</p>
+          {serviceOf(order) === 'grocery' && items.length > 0 && (
+            <Button size="sm" variant="outline" onClick={onAdjust}>
+              Adjust items / refund missing
+            </Button>
+          )}
+        </div>
         {items.length === 0 ? (
           <p className="text-sm text-neutral-500">No items found for this order.</p>
         ) : (
@@ -717,9 +827,21 @@ function ItemDetailRow({
               )}
             </div>
             {partner ? (
-              <p className="text-sm text-neutral-700">
-                <span className="font-semibold text-neutral-900">{partner.name ?? 'Partner'}</span> is delivering this order.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-neutral-700">
+                  <span className="font-semibold text-neutral-900">{partner.name ?? 'Partner'}</span> is delivering this order.
+                </p>
+                {!TERMINAL_ORDER_STATUSES.includes(order.status.toUpperCase()) && (
+                  <span className="flex gap-2">
+                    <Button size="sm" variant="outline" disabled={unassigning} onClick={() => onUnassign(false)}>
+                      Unassign
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={unassigning} onClick={() => onUnassign(true)}>
+                      <Truck className="h-3.5 w-3.5" /> Reassign
+                    </Button>
+                  </span>
+                )}
+              </div>
             ) : offer ? (
               <div className="flex items-start gap-2 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1101,5 +1223,78 @@ function Refunds({ financial }: { financial: AdminOrderFinancial }) {
         ))}
       </div>
     </FinancialSection>
+  );
+}
+function AdjustItemsModal({ order, onClose, onDone }: { order: AdminOrder; onClose: () => void; onDone: () => void }) {
+  const items = order.items ?? [];
+  const [quantities, setQuantities] = useState<Record<number, number>>({});
+  const [reason, setReason] = useState('Item unavailable / missing');
+
+  const selected = items
+    .map((item) => ({ order_item_id: item.id, quantity: quantities[item.id] ?? 0 }))
+    .filter((row) => row.quantity > 0);
+  const estimate = items.reduce((sum, item) => sum + (quantities[item.id] ?? 0) * Number(item.unit_price ?? 0), 0);
+
+  const mutation = useMutation({
+    mutationFn: () => orderOpsApi.adjustItems(order.id, { items: selected, reason: reason.trim(), destination: 'wallet' }),
+    onSuccess: (res) => {
+      toast(`Adjusted — ${formatCurrency(res?.refund_amount ?? estimate)} refunded`);
+      onDone();
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Adjustment failed', 'error'),
+  });
+
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Adjust items · ${order.order_number}`}
+      description="Refund units that were missing or substituted. The amount is computed by the server from line prices."
+      wide
+    >
+      <div className="space-y-2">
+        {items.map((item) => (
+          <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 p-2.5 text-sm">
+            <div className="min-w-0">
+              <p className="truncate font-medium text-neutral-900">{item.product_name}</p>
+              <p className="text-xs text-neutral-500">
+                Ordered {item.quantity} × {formatCurrency(item.unit_price)}
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-neutral-600">
+              Refund qty
+              <input
+                type="number"
+                min={0}
+                max={item.quantity}
+                value={quantities[item.id] ?? 0}
+                onChange={(e) => {
+                  const n = Math.max(0, Math.min(Number(item.quantity), Math.floor(Number(e.target.value) || 0)));
+                  setQuantities((q) => ({ ...q, [item.id]: n }));
+                }}
+                className="h-8 w-16 rounded-lg border border-ink-200 px-2 text-sm"
+              />
+            </label>
+          </div>
+        ))}
+      </div>
+      <label htmlFor="adjust-reason" className="mb-1 mt-4 block text-sm font-medium text-neutral-700">
+        Reason
+      </label>
+      <Input id="adjust-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <p className="text-sm text-neutral-600">
+          Estimated refund: <span className="font-semibold text-neutral-900">{formatCurrency(estimate)}</span>
+        </p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+          <Button disabled={selected.length === 0 || reason.trim().length < 3 || mutation.isPending} onClick={() => mutation.mutate()}>
+            {mutation.isPending ? 'Adjusting…' : 'Refund selected'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

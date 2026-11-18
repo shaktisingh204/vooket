@@ -14,6 +14,7 @@ import { CategoriesPage } from '@/pages/categories';
 import { CouponsPage } from '@/pages/coupons';
 import { EarningsPage } from '@/pages/earnings';
 import { ProfilePage } from '@/pages/profile';
+import { StoreSettingsPage } from '@/pages/store-settings';
 import { NotFoundPage } from '@/pages/not-found';
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="coupons" element={<CouponsPage />} />
             <Route path="earnings" element={<EarningsPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="store-settings" element={<StoreSettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

@@ -639,6 +639,9 @@ CONTENT=%s
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($a['user']))->assertOk();
 
+        // Past the free cancellation window that follows the driver accepting.
+        $this->travel((int) config('ride.cancellation_free_window_seconds') + 1)->seconds();
+
         $cancel = $this->postJson("/api/v1/rides/{$rideId}/cancel", ['reason' => 'Long wait'], $this->headers($user));
 
         $cancel->assertOk()->assertJsonPath('data.status', Ride::STATUS_CANCELLED);
@@ -699,10 +702,12 @@ CONTENT=%s
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($a['user']))->assertOk();
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'arriving'], $this->headers($a['user']))->assertOk();
+        // "arrived" is only accepted from a fresh fix near the pickup.
+        $a['driver']->forceFill(['latitude' => self::PICKUP['lat'], 'longitude' => self::PICKUP['lng'], 'last_location_at' => now()])->save();
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'arrived'], $this->headers($a['user']))->assertOk();
 
         $otp = $ride->otp;
-        $this->postJson("/api/v1/rides/{$rideId}/verify-otp", ['otp' => $otp], $this->headers($user))->assertOk();
+        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $otp], $this->headers($a['user']))->assertOk();
 
         // The customer pays the fare online through the Razorpay flow before
         // the driver may complete the trip — completion requires payment.
@@ -776,7 +781,7 @@ CONTENT=%s
 
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($a['user']))->assertOk();
-        $this->postJson("/api/v1/rides/{$rideId}/verify-otp", ['otp' => $ride->otp], $this->headers($user))->assertOk();
+        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $ride->otp], $this->headers($a['user']))->assertOk();
 
         $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($a['user']))->assertOk();
 
@@ -818,7 +823,7 @@ CONTENT=%s
 
         $active = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
         $this->postJson("/api/v1/driver/requests/{$active->id}/accept", [], $this->headers($a['user']))->assertOk();
-        $this->postJson("/api/v1/rides/{$rideId}/verify-otp", ['otp' => $ride->otp], $this->headers($user))->assertOk();
+        $this->postJson("/api/v1/driver/rides/{$rideId}/verify-customer-otp", ['otp' => $ride->otp], $this->headers($a['user']))->assertOk();
 
         $complete = $this->postJson("/api/v1/driver/trips/{$rideId}/status", ['status' => 'completed'], $this->headers($a['user']));
 
@@ -952,8 +957,9 @@ CONTENT=%s
     private static function expectedFare(VehicleType $vt): float
     {
         $rule = FareRule::where('vehicle_type_id', $vt->id)->firstOrFail();
-        $distance = 4.31; // haversine from default pickup to destination, float
-        $duration = max(1, round($distance / 30 * 60));
+        // Haversine 4.31 km x road factor at the unified average speed (config/routing.php).
+        $distance = round(4.31 * (float) config('routing.road_factor'), 2);
+        $duration = max(1, round($distance / (float) config('routing.average_speed_kmh') * 60));
 
         $subtotal = (float) $rule->base_fare + round($distance * (float) $rule->per_km, 2)
             + round($duration * (float) $rule->per_minute, 2)

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Infrastructure\Interfaces\SmsProviderInterface;
 use App\Infrastructure\Providers\Payments\MockPaymentProvider;
+use App\Models\AppSetting;
 use App\Models\DeliveryPartner;
 use App\Models\DeliveryPartnerEarning;
 use App\Models\Order;
@@ -29,6 +30,9 @@ class PartnerDeliveryOtpFlowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // These tests cover the legacy pre-funded cash float mode.
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '1']);
     }
 
     public function test_resend_while_a_live_otp_exists_returns_the_active_code_without_minting_another(): void
@@ -720,6 +724,8 @@ class PartnerDeliveryOtpFlowTest extends TestCase
             'vendor_id' => $vendor->id,
             'order_type' => $orderType,
             'status' => 'PARTNER_ASSIGNED',
+            // The vendor has marked the order ready, so it can be picked up.
+            'ready_at' => now(),
             'payment_status' => 'pending',
             'payment_method' => 'cash_on_delivery',
             'subtotal' => 200,
@@ -761,5 +767,43 @@ class PartnerDeliveryOtpFlowTest extends TestCase
         $order->update(['delivery_partner_id' => $partner->id, 'partner_assigned_at' => now()]);
 
         return $order;
+    }
+
+    public function test_cod_settles_as_a_payable_without_prefunded_wallet_when_float_not_required(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+
+        [$order, $partner] = $this->makeArrivedOrder();
+        $total = (float) $order->total_amount;
+
+        Sanctum::actingAs($partner->user, ['*']);
+
+        $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/confirm-payment", ['method' => 'cash'])
+            ->assertOk()
+            ->assertJsonPath('data.payment.settlement', 'settled');
+
+        $this->assertNotNull($order->fresh()->delivery_payment_settled_at);
+        $this->assertSame(-$total, (float) Wallet::where('user_id', $partner->user_id)->where('wallet_type', 'delivery_partner')->value('balance'));
+        $this->assertSame(1, WalletTransaction::where('user_id', $partner->user_id)->where('type', 'SETTLEMENT')->count());
+
+        $earnings = $this->getJson('/api/v1/delivery-partner/earnings')->assertOk();
+        $this->assertEquals($total, $earnings->json('data.payout.cash_payable'));
+    }
+
+    public function test_cod_settlement_pends_when_payable_would_exceed_the_limit(): void
+    {
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '0']);
+        AppSetting::where('key', 'cash_negative_balance_limit')->update(['value' => '1']);
+
+        [$order, $partner] = $this->makeArrivedOrder();
+
+        Sanctum::actingAs($partner->user, ['*']);
+
+        $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/confirm-payment", ['method' => 'cash'])
+            ->assertOk()
+            ->assertJsonPath('data.payment.settlement', 'pending');
+
+        $this->assertNull($order->fresh()->delivery_payment_settled_at);
+        $this->assertSame(0, WalletTransaction::where('user_id', $partner->user_id)->where('type', 'SETTLEMENT')->count());
     }
 }

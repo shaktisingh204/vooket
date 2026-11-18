@@ -18,15 +18,19 @@ class VendorController extends BaseController
 
     public function me(Request $request)
     {
-        $user = $request->user()->load(['roles', 'vendor']);
+        // loadMissing keeps the store bound by ResolveVendorContext for dark
+        // store staff (they have no vendor row of their own).
+        $user = $request->user()->load('roles')->loadMissing('vendor');
 
         $vendor = $user->vendor;
-        if ($vendor) {
+        $isOwner = $vendor && (int) $vendor->user_id === (int) $user->id;
+        if ($vendor && $isOwner) {
             // The vendor's own panel shows and edits its tax, bank and KYC details.
             $vendor->revealSensitive();
             $user->setAttribute('vendor', $vendor);
             $user->vendor->setAttribute('wallet', $user->wallet);
         }
+        $user->setAttribute('is_vendor_staff', $vendor !== null && ! $isOwner);
 
         return $this->success($user);
     }
@@ -42,6 +46,10 @@ class VendorController extends BaseController
         $validator = Validator::make($request->all(), array_merge([
             'business_name' => 'sometimes|string|max:255',
             'owner_name' => 'sometimes|string|max:255',
+            // Business contact details shown to admins/customers (the login
+            // email/phone on the user account is not changed here).
+            'email' => 'sometimes|email|max:255',
+            'phone' => 'sometimes|digits_between:7,15',
             'address' => 'sometimes|string|max:500',
             'latitude' => 'sometimes|nullable|numeric|between:-90,90',
             'longitude' => 'sometimes|nullable|numeric|between:-180,180',
@@ -85,6 +93,11 @@ class VendorController extends BaseController
         }
 
         $vendor->update($data);
+
+        if (array_key_exists('phone', $data)) {
+            $vendor->restaurants()->update(['phone' => $data['phone']]);
+            $vendor->stores()->update(['phone' => $data['phone']]);
+        }
 
         $this->syncOutletLocation($vendor, $data);
 

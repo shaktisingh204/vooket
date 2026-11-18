@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\AccountNotRegisteredException;
 use App\Exceptions\GoogleTokenException;
 use App\Exceptions\PasswordResetUnavailableException;
+use App\Exceptions\PhoneVerificationException;
+use App\Exceptions\TokenRefreshException;
 use App\Http\Requests\API\ForgotPasswordRequest;
 use App\Http\Requests\API\ResetPasswordRequest;
 use App\Services\AuthService;
@@ -28,6 +31,7 @@ class AuthController extends BaseController
             'phone' => 'required|digits_between:7,15',
             'country_code' => 'sometimes|string|max:5',
             'purpose' => 'sometimes|in:login,verify,password_reset,transaction',
+            'role' => 'sometimes|nullable|in:'.implode(',', array_keys(AuthService::OTP_LOGIN_ROLES)),
         ]);
 
         if ($validator->fails()) {
@@ -54,6 +58,7 @@ class AuthController extends BaseController
             'otp' => 'required|digits:6',
             'token' => 'required|string',
             'country_code' => 'sometimes|string|max:5',
+            'role' => 'sometimes|nullable|in:'.implode(',', array_keys(AuthService::OTP_LOGIN_ROLES)),
         ]);
 
         if ($validator->fails()) {
@@ -65,10 +70,13 @@ class AuthController extends BaseController
                 $request->phone,
                 $request->otp,
                 $request->token,
-                $request->country_code ?? '+91'
+                $request->country_code ?? '+91',
+                $request->input('role') ?: null,
             );
 
             return $this->success($result, 'Login successful');
+        } catch (AccountNotRegisteredException $e) {
+            return $this->error($this->safeMessage($e), null, 404);
         } catch (\Exception $e) {
             return $this->authFailure($e, 401);
         }
@@ -85,6 +93,8 @@ class AuthController extends BaseController
             'referral_code' => 'sometimes|string|max:20',
             'device_token' => 'sometimes|string',
             'device_type' => 'sometimes|string|in:android,ios,web',
+            'otp' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|digits:6',
+            'otp_token' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|string|max:128',
         ]);
 
         if ($validator->fails()) {
@@ -93,7 +103,7 @@ class AuthController extends BaseController
 
         try {
             $result = $this->authService->register($request->only([
-                'name', 'phone', 'email', 'password', 'country_code', 'referral_code',
+                'name', 'phone', 'email', 'password', 'country_code', 'referral_code', 'otp', 'otp_token',
             ]));
 
             if ($request->device_token) {
@@ -103,6 +113,8 @@ class AuthController extends BaseController
             }
 
             return $this->success($result, 'Registration successful', 201);
+        } catch (PhoneVerificationException $e) {
+            return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
         } catch (QueryException $e) {
             return $this->isUniqueViolation($e)
                 ? $this->error(AuthService::ACCOUNT_ALREADY_EXISTS_MESSAGE, null, 422)
@@ -188,6 +200,20 @@ class AuthController extends BaseController
                 : $this->authFailure($e, 400);
         } catch (\Exception $e) {
             return $this->authFailure($e, 500);
+        }
+    }
+
+    /**
+     * Rotate the bearer token. Accepts a token that has passed the Sanctum
+     * expiration but is still inside the refresh grace window, so clients can
+     * recover from a 401 once before signing the user out.
+     */
+    public function refresh(Request $request)
+    {
+        try {
+            return $this->success($this->authService->refreshToken($request->bearerToken()), 'Token refreshed');
+        } catch (TokenRefreshException $e) {
+            return $this->error($this->safeMessage($e), null, 401);
         }
     }
 

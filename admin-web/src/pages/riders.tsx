@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Search, Eye } from 'lucide-react';
 import { settingsApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
@@ -14,8 +15,10 @@ import { StatusBadge } from '@/components/ui/status';
 import { RejectModal } from '@/components/review/reject-modal';
 import { ReviewModal } from '@/components/review/review-modal';
 import { toast } from '@/components/ui/toast';
+import { Switch } from '@/components/ui/controls';
+import { approvalStatus } from '@/components/people/status';
 import { formatDate, formatNumber } from '@/lib/utils';
-import type { AdminDriver, PartnerReviewStatus } from '@/typings/models';
+import type { AdminDriver } from '@/typings/models';
 
 const STATUS_FILTERS = [
   ['', 'All statuses'],
@@ -23,9 +26,6 @@ const STATUS_FILTERS = [
   ['approved', 'Approved'],
   ['rejected', 'Rejected'],
   ['suspended', 'Suspended'],
-  ['online', 'Online'],
-  ['offline', 'Offline'],
-  ['on_trip', 'On trip'],
 ] as const;
 
 const BLOCKED = new Set(['pending', 'rejected', 'suspended']);
@@ -110,7 +110,8 @@ export function RidersPage() {
                 <THeadRow>
                   <THeadCell>Rider</THeadCell>
                   <THeadCell>Vehicle</THeadCell>
-                  <THeadCell>Status</THeadCell>
+                  <THeadCell>Approval</THeadCell>
+                  <THeadCell>Availability</THeadCell>
                   <THeadCell>Verified</THeadCell>
                   <THeadCell className="text-right">Rating</THeadCell>
                   <THeadCell className="text-right">Trips</THeadCell>
@@ -119,7 +120,8 @@ export function RidersPage() {
               </THead>
               <TBody>
                 {data.data.map((r: AdminDriver) => {
-                  const statusKey = (r.status ?? (r.is_online ? 'online' : 'offline')).toLowerCase().replace(/\s+/g, '_');
+                  // Approval (status) and availability (is_online) are separate columns.
+                  const statusKey = approvalStatus(r.status);
                   const blocked = BLOCKED.has(statusKey);
                   const canVerify = !r.is_verified && statusKey !== 'pending';
                   return (
@@ -128,7 +130,9 @@ export function RidersPage() {
                         <div className="flex items-center gap-3">
                           <Avatar name={r.user?.name ?? 'Rider'} src={null} />
                           <div>
-                            <p className="font-semibold text-neutral-900">{r.user?.name ?? '—'}</p>
+                            <Link to={`/riders/${r.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">
+                              {r.user?.name ?? '—'}
+                            </Link>
                             <p className="text-xs text-neutral-400">{r.user?.phone ?? r.license_number ?? `#${r.id}`}</p>
                           </div>
                         </div>
@@ -142,8 +146,16 @@ export function RidersPage() {
                         )}
                       </TCell>
                       <TCell>
-                        <StatusBadge status={statusKey === 'approved' ? 'approved' : statusKey} />
+                        <StatusBadge status={statusKey} />
                         {r.rejection_reason && <p className="mt-0.5 max-w-[16rem] text-[10px] text-red-500">{r.rejection_reason}</p>}
+                      </TCell>
+                      <TCell>
+                        <Switch
+                          checked={Boolean(r.is_online)}
+                          disabled={updateMutation.isPending || statusKey !== 'approved'}
+                          onChange={(next) => updateMutation.mutate({ id: r.id, is_online: next })}
+                          label={r.is_online ? (r.is_busy ? 'On trip' : 'Online') : 'Offline'}
+                        />
                       </TCell>
                       <TCell>
                         <StatusBadge status={r.is_verified ? 'verified' : 'unverified'} />
@@ -210,16 +222,9 @@ export function RidersPage() {
                             >
                               <Eye className="h-3.5 w-3.5" /> Review
                             </Button>
-                            <Select
-                              className="h-8 w-28 text-xs"
-                              value={statusKey === 'approved' ? 'offline' : statusKey}
-                              disabled={updateMutation.isPending}
-                              onChange={(e) => updateMutation.mutate({ id: r.id, status: e.target.value as PartnerReviewStatus })}
-                            >
-                              <option value="online">Online</option>
-                              <option value="offline">Offline</option>
-                              <option value="on_trip">On trip</option>
-                            </Select>
+                            <Button size="sm" variant="ghost" asChild>
+                              <Link to={`/riders/${r.id}`}>Details</Link>
+                            </Button>
                             {canVerify && (
                               <Button
                                 size="sm"

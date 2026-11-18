@@ -8,12 +8,11 @@ import {
   CircleUser,
   Crown,
   FileText,
-  Languages,
   Leaf,
   LifeBuoy,
-  Lock,
   LogOut,
   MapPin,
+  Settings,
   ShieldCheck,
   Ticket,
   Trash2,
@@ -33,6 +32,8 @@ import { formatCurrency } from '@/shared/utils/utils';
 import { activeService, colors, withAlpha } from '@/shared/theme';
 import { GroceryProfile, type ProfileVariantProps } from '@/features/profile/components/GroceryProfile';
 import { RidesProfile } from '@/features/profile/components/RidesProfile';
+import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountSheet';
+import { avatarSource } from '@/features/profile/services/accountApi';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -107,19 +108,19 @@ function FoodProfile({
   const setVegMode = useAppStore((s) => s.setVegMode);
 
   const moreMenu: MenuItem[] = [
-    { icon: LifeBuoy, label: 'Help & support', onClick: () => toast('Support tickets coming soon') },
+    { icon: LifeBuoy, label: 'Help & support', to: '/profile/help' },
+    { icon: Ticket, label: 'My support tickets', to: '/profile/tickets' },
     { icon: Bell, label: 'Notifications', onClick: onOpenNotifications },
-    { icon: Languages, label: 'Language', onClick: () => toast('Language settings coming soon') },
-    { icon: ShieldCheck, label: 'Privacy', onClick: () => toast('Privacy settings coming soon') },
-    { icon: Lock, label: 'Security', onClick: () => toast('Security settings coming soon') },
-    { icon: FileText, label: 'Terms & policies', onClick: () => toast('Terms will open soon') },
+    { icon: Settings, label: 'Settings', to: '/profile/settings' },
+    { icon: ShieldCheck, label: 'Privacy policy', to: '/profile/privacy' },
+    { icon: FileText, label: 'Terms & policies', to: '/profile/terms' },
   ];
 
   return (
     <>
         {/* Account card: avatar, identity, view activity. */}
         <View style={styles.accountCard}>
-          <Avatar name={user?.name ?? user?.email ?? 'User'} size="lg" />
+          <Avatar name={user?.name ?? user?.email ?? 'User'} size="lg" uri={avatarSource(user?.avatar)} />
           <View style={styles.accountInfo}>
             <Text style={styles.accountName} numberOfLines={1}>
               {user?.name ?? user?.email}
@@ -192,13 +193,13 @@ function FoodProfile({
         </SectionCard>
 
         <SectionCard title="More">
-          {moreMenu.slice(0, 3).map((item) => (
+          {moreMenu.slice(0, 4).map((item) => (
             <Row key={item.label} icon={item.icon} label={item.label} to={item.to} onClick={item.onClick} tone={item.tone} />
           ))}
         </SectionCard>
 
         <SectionCard title="Account">
-          {moreMenu.slice(3).map((item) => (
+          {moreMenu.slice(4).map((item) => (
             <Row key={item.label} icon={item.icon} label={item.label} to={item.to} onClick={item.onClick} tone={item.tone} />
           ))}
           <Row icon={LogOut} label="Log out" tone="danger" onClick={onLogout} />
@@ -335,17 +336,7 @@ export default function ProfileScreen() {
         </View>
       </BottomSheet>
 
-      <BottomSheet title="Delete account?" visible={deleteOpen} onClose={() => setDeleteOpen(false)}>
-        <Text style={styles.sheetDesc}>This will permanently delete your account and data. This action cannot be undone.</Text>
-        <View style={styles.sheetActions}>
-          <Pressable style={[styles.sheetBtn, styles.sheetCancel]} onPress={() => setDeleteOpen(false)}>
-            <Text style={styles.sheetCancelText}>Cancel</Text>
-          </Pressable>
-          <Pressable style={[styles.sheetBtn, styles.sheetDanger]} onPress={() => toast('Account deletion coming soon')}>
-            <Text style={styles.sheetDangerText}>Delete</Text>
-          </Pressable>
-        </View>
-      </BottomSheet>
+      <DeleteAccountSheet visible={deleteOpen} onClose={() => setDeleteOpen(false)} />
 
       <BottomSheet title="Notifications" visible={notifOpen} onClose={() => setNotifOpen(false)}>
         {notifications.isLoading && <Loader label="Loading…" />}

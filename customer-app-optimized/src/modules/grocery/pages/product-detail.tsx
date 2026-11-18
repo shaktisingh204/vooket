@@ -24,6 +24,7 @@ import { toast } from '@/shared/stores/toastStore';
 import { takeProduct, type CarriedProduct } from '@/shared/utils/routeState';
 import { discountPercent, formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/grocery/styles/theme';
+import { useTrackAiView } from '@/features/ai';
 
 const COLLAPSE_THRESHOLD = 3;
 
@@ -39,6 +40,7 @@ function selectionRule(group: OptionGroup): string {
 export default function ProductScreen() {
   const params = useLocalSearchParams<{ id: string; service?: string }>();
   const productId = Number(params.id);
+  useTrackAiView('product', productId, { vertical: params.service === 'food' ? 'food' : 'grocery' });
   const router = useRouter();
   const carriedRef = useRef<CarriedProduct | null | undefined>(null);
   if (carriedRef.current === null) carriedRef.current = takeProduct(productId);

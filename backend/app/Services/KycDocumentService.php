@@ -163,7 +163,11 @@ class KycDocumentService
             return true;
         }
 
-        return $user->hasRole('super_admin');
+        return $user->hasRole('super_admin')
+            || $user->hasPermission('kyc.view')
+            || ($owner instanceof Driver && $user->hasPermission('drivers.view'))
+            || ($owner instanceof DeliveryPartner && $user->hasPermission('delivery_partners.view'))
+            || ($owner instanceof Vendor && $user->hasPermission('vendors.view'));
     }
 
     /**
@@ -177,7 +181,9 @@ class KycDocumentService
     {
         if ($owner instanceof Driver) {
             $document = VehicleDocument::whereKey($documentKey)
-                ->whereHas('vehicle', fn ($query) => $query->where('driver_id', $owner->id))
+                ->where(fn ($query) => $query
+                    ->where('driver_id', $owner->id)
+                    ->orWhereHas('vehicle', fn ($vehicle) => $vehicle->where('driver_id', $owner->id)))
                 ->first();
 
             return $document ? ['disk' => null, 'path' => $document->file_path, 'filename' => $document->filename] : null;

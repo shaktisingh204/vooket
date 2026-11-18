@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\MediaUrlCast;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -36,6 +37,8 @@ class Product extends Model
         'is_featured',
         'is_active',
         'is_available',
+        'manual_available',
+        'in_stock',
         'min_order_qty',
         'max_order_qty',
         'nutrition_info',
@@ -55,16 +58,38 @@ class Product extends Model
             'cost_price' => 'decimal:2',
             'unit_value' => 'decimal:3',
             'images' => 'array',
+            'image' => MediaUrlCast::class,
             'is_veg' => 'boolean',
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'is_available' => 'boolean',
+            'manual_available' => 'boolean',
+            'in_stock' => 'boolean',
             'nutrition_info' => 'array',
             'ingredients' => 'array',
             'tax_rate' => 'decimal:2',
             'expiry_date' => 'date',
             'meta' => 'array',
         ];
+    }
+
+    /**
+     * is_available is the effective, customer-facing flag: the manual
+     * vendor/admin toggle (manual_available) AND the stock flag (in_stock,
+     * maintained by InventoryService). A direct write to is_available is
+     * treated as the manual toggle, so selling out never clobbers the
+     * vendor's own choice and restocking never overrides it either.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Product $product): void {
+            if ($product->isDirty('is_available') && ! $product->isDirty('manual_available')) {
+                $product->manual_available = (bool) $product->is_available;
+            }
+
+            $product->is_available = (bool) ($product->manual_available ?? true)
+                && (bool) ($product->in_stock ?? true);
+        });
     }
 
     public function vendor()
@@ -123,7 +148,7 @@ class Product extends Model
 
     public function inventory()
     {
-        return $this->hasOne(Inventory::class);
+        return $this->hasOne(Inventory::class)->whereNull('product_variant_id');
     }
 
     public function reviews()

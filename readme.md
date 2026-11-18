@@ -1,87 +1,102 @@
-# All-in-One Delivery & Ride Super App
+# SuperBasket (Vooket) — Delivery & Ride Super App
 
-A complete enterprise-grade multi-service super app combining **Food Delivery**, **Grocery Delivery**, **Ride Hailing**, **Wallets**, **Commissions**, **Settlements**, and much more.
+A multi-service platform for **food delivery**, **grocery delivery (including
+dark stores)** and **ride hailing**, with wallets, commissions, settlements,
+coupons, realtime tracking and AI recommendations. One Laravel API serves the
+customer, vendor, delivery-partner/driver and admin clients below.
 
-## Tech Stack
+## Apps in this repository
 
-| Layer | Technology |
-|-------|-----------|
-| **Backend** | Laravel 11+, PHP 8.3+, MySQL 8+ |
-| **Admin Panel** | React 18 + TypeScript + Vite + Tailwind CSS |
-| **Vendor Panel** | React 18 + TypeScript + Vite |
-| **Customer Web** | React 18 + TypeScript + Vite |
-| **Customer Mobile** | React Native + Expo SDK 54 |
-| **Delivery Partner Mobile** | React Native + Expo SDK 54 |
-| **Driver Mobile** | React Native + Expo SDK 54 |
-| **Caching/Queues** | Redis |
-| **Real-time** | Laravel Broadcasting + WebSockets |
-| **Payments** | Razorpay / Cashfree (abstraction) |
-| **Maps** | Google Maps / Mapbox (abstraction) |
+| Path | What it is | Stack |
+|------|------------|-------|
+| `backend/` | REST API (`/api/v1`), queues, scheduler, realtime broadcasting | Laravel 13, PHP 8.3, MySQL 8, Redis, Laravel Reverb, Sanctum |
+| `admin-web/` | Admin panel: users, vendors, partners, drivers, orders, rides, payments, refunds, settlements, dark stores, integrations | React 18 + TypeScript + Vite + Tailwind |
+| `vendor-web/` | Vendor / store panel: menu & inventory, orders, hours, earnings | React 18 + TypeScript + Vite |
+| `partner-web/` | Delivery partner and driver web panel | React 18 + TypeScript + Vite |
+| `customer-app-optimized/` | Customer mobile app (food, grocery, rides, wallet) | Expo SDK 54 + Expo Router |
+| `vendor-app/` | Vendor / store mobile app | Expo |
+| `delivery-app/` | Delivery partner & driver mobile app (background GPS, push) | Expo |
+| `customer-web-optimized/` | Customer web app (frozen; outside the current scope) | React 18 + Vite |
 
-## Repository Structure
+Supporting folders:
 
 ```
-/
-├── backend/          # Laravel API backend
-├── admin-web/        # Admin panel (React)
-├── vendor-web/       # Vendor dashboard (React)
-├── customer-web/     # Customer web app (React)
-├── customer-mobile/  # Customer mobile app (Expo)
-├── delivery-mobile/  # Delivery partner app (Expo)
-├── driver-mobile/    # Driver app (Expo)
-├── shared/           # Shared design system & utilities
-├── docs/             # Architecture documentation
-└── infrastructure/   # Docker, nginx, deployment configs
+docs/              Architecture notes, gap analysis, DEPLOYMENT.md runbook
+infrastructure/    nginx (Docker edge + VPS + SPA) and supervisor configs
+scripts/           One-off maintenance scripts
+docker-compose.yml Production-style stack (nginx, php-fpm, queue, scheduler, Reverb, MySQL, Redis, web panels)
+.github/workflows/ CI: backend tests + Pint, web typecheck/build, mobile typecheck
 ```
 
 ## Services
 
-- **Food Delivery** — Browse restaurants, order food, track delivery
-- **Grocery Delivery** — Shop groceries, stock management, scheduled delivery
-- **Ride Hailing** — Book bikes/autos/cabs, track drivers, fare estimation
-- **Wallet System** — Double-entry ledger for customers, drivers, partners, vendors
-- **Commission Engine** — Configurable commission rules per service/vendor/zone
-- **Settlement Engine** — Automated settlement processing for all parties
-- **Coupons & Promotions** — Enterprise coupon engine with abuse prevention
-- **AI Platform** — Personalized recommendations, grocery prediction, search
-- **Real-Time** — Live order/driver tracking via WebSockets
+- **Food delivery** — restaurants, menus with options, cart, checkout, live order tracking
+- **Grocery delivery** — stores and dark stores, inventory, delivery slots, picking/packing
+- **Ride hailing** — fare estimates, driver dispatch, live ride tracking, SOS, receipts
+- **Wallet & payments** — double-entry ledger, Razorpay top-up and checkout, refunds
+- **Commissions & settlements** — per vendor/service rules, payouts to vendors, partners and drivers
+- **Coupons & promotions**, banners, notifications (push, SMS, email)
+- **Realtime** — Laravel Reverb private channels for orders, rides, offers and notifications, with polling fallback
+- **AI** — recommendations, suggestions and an assistant
 
-## Getting Started
+## Local development
 
 ### Prerequisites
 
-- PHP 8.3+
-- Composer 2+
-- Node.js 18+
-- MySQL 8+
-- Redis
+PHP 8.3 + Composer 2, Node.js 22, MySQL 8, Redis 7. (Or run the whole stack
+with Docker — see below.)
 
-### Development Setup
+### Backend
 
 ```bash
-# 1. Backend
 cd backend
 cp .env.example .env
 composer install
 php artisan key:generate
-php artisan migrate --seed
-php artisan serve
-
-# 2. Customer Web App
-cd customer-web
-npm install
-npm run dev
-
-# 3. Admin Panel
-cd admin-web
-npm install
-npm run dev
+php artisan migrate --seed        # local only: includes demo data
+php artisan storage:link
+composer run dev                  # or: php artisan serve
+# in separate terminals when you need them:
+php artisan queue:work
+php artisan schedule:work
+php artisan reverb:start
 ```
 
-## Phase Status
+Tests: `php artisan test` (SQLite in memory). Code style: `vendor/bin/pint`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the current implementation status.
+### Web panels
 
-## Documentation
+```bash
+cd admin-web       # or vendor-web / partner-web
+cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8000/api/v1
+npm install
+npm run dev            # admin 5174, vendor 5175, partner 5177
+```
 
-See [docs/](docs/) for detailed architecture documentation.
+Typecheck: `npx tsc -b`. Production build: `npm run build` (set
+`VITE_API_BASE_URL`; the localhost default is only used by the dev server).
+
+### Mobile apps
+
+```bash
+cd customer-app-optimized   # or vendor-app / delivery-app
+cp .env.example .env        # EXPO_PUBLIC_API_BASE_URL=http://<your-LAN-IP>:8000/api/v1
+npm install
+npx expo start
+```
+
+Typecheck: `npx tsc --noEmit`. Store builds use EAS (`eas build --profile production`).
+
+### Docker
+
+```bash
+cp .env.docker.example .env
+cp backend/.env.example backend/.env   # set APP_KEY and providers
+docker compose up -d --build
+```
+
+## Deployment
+
+See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for server requirements,
+environment variables, first-deploy steps, Reverb/queue/scheduler, TLS, CORS,
+EAS mobile builds, the store submission checklist and credential rotation.

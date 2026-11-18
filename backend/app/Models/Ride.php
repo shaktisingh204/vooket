@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedOtp;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -137,6 +138,7 @@ class Ride extends Model
             'estimated_fare' => 'decimal:2',
             'final_fare' => 'decimal:2',
             'wallet_used' => 'decimal:2',
+            'otp' => EncryptedOtp::class,
             'otp_verified' => 'boolean',
             'otp_verified_at' => 'datetime',
             'is_scheduled' => 'boolean',

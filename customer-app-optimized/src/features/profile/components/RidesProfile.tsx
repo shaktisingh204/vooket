@@ -18,6 +18,7 @@ import {
   Wallet as WalletIcon,
 } from 'lucide-react-native';
 import { Avatar } from '@/shared/components/ui/Avatar';
+import { avatarSource } from '@/features/profile/services/accountApi';
 import { toast } from '@/shared/stores/toastStore';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
@@ -91,7 +92,7 @@ export function RidesProfile({
       {/* The flat white menu list. */}
       <View style={styles.list}>
         <Pressable style={styles.profileRow} onPress={() => router.push('/profile/edit' as never)}>
-          <Avatar name={identity} size="sm" />
+          <Avatar name={identity} size="sm" uri={avatarSource(user?.avatar)} />
           <View style={styles.rowText}>
             <Text style={styles.profileName} numberOfLines={1}>
               {identity}
@@ -103,7 +104,8 @@ export function RidesProfile({
           <ChevronRight size={16} color={colors.neutral[300]} />
         </Pressable>
 
-        <RRow icon={HelpCircle} label="Help" to="/support" />
+        <RRow icon={HelpCircle} label="Help" to="/profile/help" />
+        <RRow icon={Ticket} label="My support tickets" to="/profile/tickets" />
         <RRow icon={Package} label="Parcel - Send Items" onClick={() => toast('Parcel service coming soon')} />
         <RRow icon={WalletIcon} label="Payment" to="/profile/payments" />
         <RRow icon={CircleUser} label="My Rides" to="/orders" />
@@ -132,7 +134,7 @@ export function RidesProfile({
           to="/wallet"
         />
         <RRow icon={Bell} label="Notifications" onClick={onOpenNotifications} />
-        <RRow icon={Settings} label="Settings" to="/profile/edit" />
+        <RRow icon={Settings} label="Settings" to="/profile/settings" />
         <RRow icon={LogOut} label="Log out" tone="danger" onClick={onLogout} />
       </View>
 

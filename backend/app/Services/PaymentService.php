@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Infrastructure\Interfaces\PaymentGatewayInterface;
 use App\Infrastructure\Providers\Payments\MockPaymentProvider;
+use App\Jobs\BroadcastOrderTracking;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentTransaction;
@@ -17,6 +18,7 @@ use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -43,63 +45,122 @@ class PaymentService
         $this->validateMethod($method);
         $this->assertGatewayUsable();
 
-        if (property_exists($payable, 'user_id') && (int) $payable->user_id !== (int) $user->id) {
-            throw new RuntimeException('Payable does not belong to this account');
-        }
-
         if (! ($payable instanceof Order) && ! ($payable instanceof Ride)) {
             throw new RuntimeException('Unsupported payable type');
         }
 
-        if ($payable instanceof Order) {
-            // The order was priced authoritatively when it was placed and froze
-            // the delivery decision in meta.delivery_pricing. Payment must never
-            // charge a delivery amount that no longer matches that snapshot.
-            $this->assertOrderDeliveryPricingMatches($payable);
+        // Only the customer who owns the order/ride may pay for it.
+        if ((int) $payable->user_id !== (int) $user->id) {
+            throw new RuntimeException('Payable does not belong to this account');
         }
 
-        $totalPaise = Money::fromMajor($payable->total_amount ?? ($payable->final_fare ?? $payable->estimated_fare ?? null))->paise();
+        [$payment, $isNew] = DB::transaction(function () use ($user, $payable, $method, $idempotencyKey) {
+            // Lock the payable so concurrent initiations see one consistent
+            // paid/remaining amount and status.
+            $locked = $payable->newQuery()->whereKey($payable->getKey())->lockForUpdate()->first();
 
-        if ($totalPaise <= 0) {
-            throw new RuntimeException('Payable amount must be greater than zero');
-        }
-
-        $paidPaise = $this->paidAmountForPayable($payable)->paise();
-        $remainingPaise = $totalPaise - $paidPaise;
-
-        if ($remainingPaise <= 0) {
-            throw new RuntimeException('Payable is already fully paid');
-        }
-
-        if ($idempotencyKey) {
-            $existing = Payment::where('idempotency_key', $idempotencyKey)
-                ->where('user_id', $user->id)
-                ->first();
-
-            if ($existing) {
-                if ($existing->payable_type === get_class($payable)
-                    && (int) $existing->payable_id === (int) $payable->getKey()
-                    && (int) $existing->amount_paise === $remainingPaise) {
-                    return $existing;
-                }
-
-                throw new RuntimeException('Idempotency key already used with a different payload');
+            if (! $locked) {
+                throw new RuntimeException('Payable not found');
             }
+
+            if ($idempotencyKey) {
+                $existing = Payment::whereIn('idempotency_key', [$idempotencyKey, $this->scopedIdempotencyKey($user, $idempotencyKey)])
+                    ->where('user_id', $user->id)
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->payable_type === get_class($locked)
+                        && (int) $existing->payable_id === (int) $locked->getKey()) {
+                        return [$existing, false];
+                    }
+
+                    throw new RuntimeException('Idempotency key already used with a different payload');
+                }
+            }
+
+            $this->assertPayableAcceptsPayment($locked);
+
+            if ($locked instanceof Order) {
+                // The order was priced authoritatively when it was placed and froze
+                // the delivery decision in meta.delivery_pricing. Payment must never
+                // charge a delivery amount that no longer matches that snapshot.
+                $this->assertOrderDeliveryPricingMatches($locked);
+            }
+
+            $totalPaise = Money::fromMajor($locked->total_amount ?? ($locked->final_fare ?? $locked->estimated_fare ?? null))->paise();
+
+            if ($totalPaise <= 0) {
+                throw new RuntimeException('Payable amount must be greater than zero');
+            }
+
+            $paidPaise = $this->paidAmountForPayable($locked)->paise();
+            $remainingPaise = $totalPaise - $paidPaise;
+
+            if ($remainingPaise <= 0) {
+                throw new RuntimeException('Payable is already fully paid');
+            }
+
+            if ($locked instanceof Order && $locked->delivery_payment_collected_at) {
+                throw new RuntimeException('This order was already paid in cash to the delivery partner');
+            }
+
+            // Re-use a still-open checkout for the same amount instead of
+            // opening a second gateway order that could be captured twice.
+            if (! $idempotencyKey) {
+                $open = Payment::where('payable_type', get_class($locked))
+                    ->where('payable_id', $locked->getKey())
+                    ->where('user_id', $user->id)
+                    ->where('status', 'INITIATED')
+                    ->where('method', $method)
+                    ->where('amount_paise', $remainingPaise)
+                    ->whereNotNull('provider_order_id')
+                    ->where('created_at', '>=', now()->subMinutes(30))
+                    ->latest('id')
+                    ->first();
+
+                if ($open) {
+                    return [$open, false];
+                }
+            }
+
+            return [$this->createPaymentRow(
+                $user,
+                get_class($locked),
+                (int) $locked->getKey(),
+                $remainingPaise,
+                $method,
+                $idempotencyKey
+            ), true];
+        });
+
+        if (! $isNew) {
+            return $payment->fresh();
         }
 
-        if ($payable instanceof Order && $payable->delivery_payment_collected_at) {
-            throw new RuntimeException('This order was already paid in cash to the delivery partner');
-        }
-
-        return $this->createProviderOrder(
+        return $this->attachProviderOrder(
+            $payment,
             $user,
-            get_class($payable),
-            (int) $payable->getKey(),
-            $remainingPaise,
-            $method,
-            $idempotencyKey,
             'Payment for '.Str::snake(class_basename($payable)).' #'.$payable->getKey()
         );
+    }
+
+    /**
+     * Reject payment for orders/rides that can no longer be paid: cancelled,
+     * rejected, expired or failed ones, and ones already settled.
+     */
+    public function assertPayableAcceptsPayment(Model $payable): void
+    {
+        $status = strtoupper((string) $payable->status);
+
+        if (str_contains($status, 'CANCEL') || in_array($status, ['REJECTED', 'EXPIRED', 'FAILED', 'REFUNDED'], true)) {
+            throw new RuntimeException('This '.Str::snake(class_basename($payable)).' can no longer be paid');
+        }
+
+        $paymentStatus = strtolower((string) $payable->payment_status);
+
+        if (in_array($paymentStatus, ['paid', 'refunded', 'partially_refunded'], true)) {
+            throw new RuntimeException('Payable is already fully paid');
+        }
     }
 
     /**
@@ -119,7 +180,7 @@ class PaymentService
         }
 
         if ($idempotencyKey) {
-            $existing = Payment::where('idempotency_key', $idempotencyKey)
+            $existing = Payment::whereIn('idempotency_key', [$idempotencyKey, $this->scopedIdempotencyKey($user, $idempotencyKey)])
                 ->where('user_id', $user->id)
                 ->first();
 
@@ -160,7 +221,11 @@ class PaymentService
             $payment->update(['amount_paise' => Money::fromMajor($payment->amount)->paise()]);
         }
 
-        if (in_array($payment->status, self::TERMINAL_SUCCESS, true)) {
+        // A replay of the capture we already applied is a no-op. A different
+        // provider payment for the same checkout falls through so it can be
+        // detected as a double capture and refunded.
+        if (in_array($payment->status, self::TERMINAL_SUCCESS, true)
+            && (! $providerPaymentId || ! $payment->provider_payment_id || hash_equals((string) $payment->provider_payment_id, (string) $providerPaymentId))) {
             return ['payment' => $payment->fresh(), 'status' => $payment->status, 'already_processed' => true];
         }
 
@@ -170,16 +235,39 @@ class PaymentService
             throw new RuntimeException('Provider payment id is required');
         }
 
+        // Bind the verification to the gateway order created for THIS payment:
+        // a signature for another checkout (e.g. a cheaper order) must never
+        // settle this one.
+        $boundOrderId = $payment->provider_order_id ?: $providerOrderId;
+
+        if (! $boundOrderId) {
+            throw new RuntimeException('Payment checkout is not initialised');
+        }
+
+        if ($providerOrderId !== null && ! hash_equals((string) $boundOrderId, (string) $providerOrderId)) {
+            throw new RuntimeException('Payment does not match this checkout');
+        }
+
         $gateway = $this->gateway();
 
         if (! $this->isMock($gateway) && ! $gateway->verifyPaymentSignature(
-            ['provider_order_id' => $providerOrderId, 'provider_payment_id' => $providerPaymentId],
+            ['provider_order_id' => $boundOrderId, 'provider_payment_id' => $providerPaymentId],
             (string) $signature
         )) {
             throw new RuntimeException('Invalid payment signature');
         }
 
         $status = $gateway->verifyPayment($providerPaymentId);
+
+        $reportedOrderId = $status['order_id'] ?? null;
+
+        if ($reportedOrderId && ! hash_equals((string) $boundOrderId, (string) $reportedOrderId)) {
+            throw new RuntimeException('Payment does not match this checkout');
+        }
+
+        if (! $reportedOrderId && ($status['status'] ?? null) === 'captured') {
+            $status['order_id'] = $boundOrderId;
+        }
 
         return $this->applyProviderStatus($payment, $status, $ip, $agent);
     }
@@ -239,19 +327,31 @@ class PaymentService
             throw new RuntimeException('Provider currency mismatch');
         }
 
-        return DB::transaction(function () use ($payment, $amountPaise, $providerPaymentId, $providerOrderId, $status, $ip, $agent) {
-            $locked = Payment::whereKey($payment->id)
-                ->whereIn('status', ['INITIATED', 'PENDING', 'FAILED'])
-                ->lockForUpdate()
-                ->first();
+        $result = DB::transaction(function () use ($payment, $amountPaise, $providerPaymentId, $providerOrderId, $status, $ip, $agent) {
+            // Lock order: payable row first, then the payment row (same order
+            // as RefundService) so concurrent verify + webhook serialise.
+            $payable = $this->lockPayableFor($payment);
+
+            $locked = Payment::whereKey($payment->id)->lockForUpdate()->first();
 
             if (! $locked) {
-                $fresh = $payment->fresh();
+                throw new RuntimeException('Payment not found');
+            }
 
-                if ($fresh && in_array($fresh->status, self::TERMINAL_SUCCESS, true)) {
-                    return $fresh;
+            if (in_array($locked->status, self::TERMINAL_SUCCESS, true)) {
+                if ($providerPaymentId && $locked->provider_payment_id
+                    && ! hash_equals((string) $locked->provider_payment_id, (string) $providerPaymentId)) {
+                    // The same checkout was captured a second time with a
+                    // different provider payment: book it and refund it.
+                    $extra = $this->recordExtraCapture($locked, $amountPaise, $status, $ip, $agent);
+
+                    return ['payment' => $locked->fresh(), 'refund_id' => $extra?->id, 'restore' => true];
                 }
 
+                return ['payment' => $locked, 'refund_id' => null, 'restore' => false];
+            }
+
+            if (! in_array($locked->status, ['INITIATED', 'PENDING', 'FAILED'], true)) {
                 throw new RuntimeException('Payment state does not allow capture');
             }
 
@@ -261,26 +361,173 @@ class PaymentService
                 throw new RuntimeException('Amount mismatch: expected '.$expected.' paise, provider reported '.$amountPaise);
             }
 
+            // Money already arrived. Decide whether it is still wanted: a
+            // payable that another payment already covered (double capture)
+            // or that was cancelled meanwhile gets this payment refunded.
+            $duplicateOf = null;
+            $refundReason = null;
+
+            if ($payable) {
+                $totalPaise = Money::fromMajor($payable->total_amount ?? ($payable->final_fare ?? $payable->estimated_fare ?? null))->paise();
+
+                if ($totalPaise > 0 && $this->paidAmountForPayable($payable)->paise() >= $totalPaise) {
+                    $duplicateOf = Payment::where('payable_type', $locked->payable_type)
+                        ->where('payable_id', $locked->payable_id)
+                        ->where('id', '!=', $locked->id)
+                        ->whereIn('status', self::TERMINAL_SUCCESS)
+                        ->whereNull('duplicate_of_payment_id')
+                        ->orderBy('id')
+                        ->value('id');
+                    $refundReason = 'duplicate';
+                } else {
+                    try {
+                        $this->assertPayableAcceptsPayment($payable);
+                    } catch (RuntimeException) {
+                        $refundReason = 'closed';
+                    }
+                }
+            }
+
             $locked->update([
                 'status' => 'SUCCESS',
                 'provider_payment_id' => $providerPaymentId,
-                'provider_order_id' => $providerOrderId,
+                'provider_order_id' => $providerOrderId ?: $locked->provider_order_id,
                 'provider_reference' => $providerPaymentId,
                 'gateway_response' => $status['raw'] ?? $status,
                 'paid_at' => now(),
                 'verified_at' => now(),
+                'duplicate_of_payment_id' => $duplicateOf,
             ]);
 
             $this->recordTransition($locked, 'SUCCESS', $status, $ip, $agent);
 
-            $this->applySideEffect($locked);
+            if ($refundReason === null) {
+                $this->applySideEffect($locked);
+            } else {
+                $this->recordTransition($locked, 'AUTO_REFUND_PENDING', ['reason' => $refundReason], $ip, $agent);
+            }
 
             $this->postCaptureJournal($locked);
 
             $this->webhookNotifier?->paymentCaptured($locked->fresh());
 
-            return $locked->fresh();
+            return [
+                'payment' => $locked->fresh(),
+                'refund_id' => $refundReason ? $locked->id : null,
+                'restore' => $refundReason === 'duplicate',
+            ];
         });
+
+        if ($result['refund_id']) {
+            $this->autoRefund((int) $result['refund_id'], $result['restore']);
+        }
+
+        return $result['payment']->fresh() ?? $result['payment'];
+    }
+
+    /**
+     * Book a second provider capture against an already-settled checkout as
+     * its own payment row (so it can be refunded). Idempotent per provider
+     * payment id.
+     */
+    private function recordExtraCapture(Payment $original, int $amountPaise, array $status, ?string $ip, ?string $agent): ?Payment
+    {
+        $providerPaymentId = (string) ($status['payment_id'] ?? '');
+
+        if ($providerPaymentId === '' || Payment::where('provider_payment_id', $providerPaymentId)->exists()) {
+            return null;
+        }
+
+        $extra = Payment::create([
+            'payment_number' => 'PAY_'.date('YmdHis').'_'.strtoupper(Str::random(6)),
+            'user_id' => $original->user_id,
+            'payable_type' => $original->payable_type,
+            'payable_id' => $original->payable_id,
+            'amount' => Money::fromPaise($amountPaise)->major(),
+            'amount_paise' => $amountPaise,
+            'currency' => $original->currency ?: self::CURRENCY,
+            'method' => $original->method,
+            'gateway' => $original->gateway,
+            // provider_order_id is unique and stays on the original checkout row.
+            'provider_order_id' => null,
+            'provider_payment_id' => $providerPaymentId,
+            'provider_reference' => $providerPaymentId,
+            'status' => 'SUCCESS',
+            'gateway_response' => $status['raw'] ?? $status,
+            'idempotency_key' => 'DUP_'.$providerPaymentId,
+            'duplicate_of_payment_id' => $original->id,
+            'paid_at' => now(),
+            'verified_at' => now(),
+        ]);
+
+        $this->recordTransition($extra, 'SUCCESS', $status, $ip, $agent);
+        $this->recordTransition($extra, 'AUTO_REFUND_PENDING', ['reason' => 'duplicate', 'duplicate_of' => $original->payment_number], $ip, $agent);
+        $this->postCaptureJournal($extra);
+
+        return $extra;
+    }
+
+    /**
+     * Refund an unwanted capture (double capture, or payment for a payable
+     * that was cancelled meanwhile) through RefundService. Runs after the
+     * capture transaction committed so the gateway call is never rolled back.
+     * A failure leaves the refund queued (REQUESTED/FAILED) for admins.
+     */
+    private function autoRefund(int $paymentId, bool $restorePayable): void
+    {
+        $payment = Payment::find($paymentId);
+
+        if (! $payment || ! $payment->user) {
+            return;
+        }
+
+        $payableClass = $payment->payable_type;
+        $snapshot = null;
+
+        if ($restorePayable && in_array($payableClass, [Order::class, Ride::class], true)) {
+            $row = DB::table((new $payableClass)->getTable())->where('id', $payment->payable_id)->first();
+            $columns = $payableClass === Order::class
+                ? ['payment_status', 'refund_amount', 'refund_status', 'refunded_at']
+                : ['payment_status'];
+            $snapshot = $row ? array_intersect_key((array) $row, array_flip($columns)) : null;
+        }
+
+        try {
+            $refunds = app(RefundService::class);
+            $refund = $refunds->request(
+                $payment->user,
+                $payment,
+                Money::fromPaise((int) $payment->amount_paise),
+                $restorePayable ? 'Automatic refund: duplicate payment' : 'Automatic refund: payment received for a closed '.Str::snake(class_basename((string) $payableClass)),
+                'payment:'.$payment->payment_number,
+                'auto-refund:'.$payment->payment_number,
+                RefundService::DESTINATION_ORIGINAL
+            );
+            $refunds->process($refund);
+        } catch (\Throwable $e) {
+            Log::error('Automatic refund of unwanted capture failed', [
+                'payment_number' => $payment->payment_number,
+                'error' => $e->getMessage(),
+            ]);
+        } finally {
+            // Refunding a duplicate must not change the payable's own state:
+            // the original payment still fully pays for it.
+            if ($snapshot) {
+                DB::table((new $payableClass)->getTable())->where('id', $payment->payable_id)->update($snapshot);
+            }
+        }
+    }
+
+    /**
+     * Lock and return the Order/Ride a payment is for (null for top-ups).
+     */
+    private function lockPayableFor(Payment $payment): ?Model
+    {
+        if (! in_array($payment->payable_type, [Order::class, Ride::class], true)) {
+            return null;
+        }
+
+        return ($payment->payable_type)::whereKey($payment->payable_id)->lockForUpdate()->first();
     }
 
     public function markFailed(Payment $payment, string $reason, ?string $ip = null, ?string $agent = null): Payment
@@ -433,21 +680,27 @@ class PaymentService
 
     public function findPaymentForWebhook(WebhookEvent $webhookEvent, ?string $providerPaymentId, ?string $orderId): ?Payment
     {
-        $query = Payment::query();
-
-        $query->where(function ($q) use ($providerPaymentId, $orderId) {
-            if ($providerPaymentId) {
+        // Prefer the exact provider payment; fall back to the checkout
+        // (provider order) row, never to a refunded duplicate of it.
+        if ($providerPaymentId) {
+            $exact = Payment::where(function ($q) use ($providerPaymentId) {
                 $q->where('provider_payment_id', $providerPaymentId)
                     ->orWhere('provider_reference', $providerPaymentId);
-            }
+            })->latest('id')->first();
 
-            if ($orderId) {
-                $method = $providerPaymentId ? 'orWhere' : 'where';
-                $q->{$method}('provider_order_id', $orderId);
+            if ($exact) {
+                return $exact;
             }
-        });
+        }
 
-        return $query->latest('id')->first();
+        if (! $orderId) {
+            return null;
+        }
+
+        return Payment::where('provider_order_id', $orderId)
+            ->whereNull('duplicate_of_payment_id')
+            ->latest('id')
+            ->first();
     }
 
     public function paidForPayable(Model $payable): Money
@@ -468,6 +721,7 @@ class PaymentService
         $payments = Payment::where('payable_type', $type)
             ->where('payable_id', $id)
             ->whereIn('status', ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'])
+            ->whereNull('duplicate_of_payment_id')
             ->get();
 
         foreach ($payments as $payment) {
@@ -495,7 +749,14 @@ class PaymentService
 
     private function createProviderOrder(User $user, string $payableType, int $payableId, int $amountPaise, string $method, ?string $idempotencyKey, string $description): Payment
     {
-        $payment = Payment::create([
+        $payment = $this->createPaymentRow($user, $payableType, $payableId, $amountPaise, $method, $idempotencyKey);
+
+        return $this->attachProviderOrder($payment, $user, $description);
+    }
+
+    private function createPaymentRow(User $user, string $payableType, int $payableId, int $amountPaise, string $method, ?string $idempotencyKey): Payment
+    {
+        return Payment::create([
             'payment_number' => 'PAY_'.date('YmdHis').'_'.strtoupper(Str::random(6)),
             'user_id' => $user->id,
             'payable_type' => $payableType,
@@ -506,8 +767,24 @@ class PaymentService
             'method' => $method,
             'gateway' => $this->gatewayName(),
             'status' => 'INITIATED',
-            'idempotency_key' => $idempotencyKey ?: 'PAY_IDEM_'.Str::uuid()->toString(),
+            'idempotency_key' => $idempotencyKey ? $this->scopedIdempotencyKey($user, $idempotencyKey) : 'PAY_IDEM_'.Str::uuid()->toString(),
         ]);
+    }
+
+    /**
+     * Client idempotency keys are unique per user, but the column is unique
+     * globally, so the stored key is prefixed with the payer's id.
+     */
+    private function scopedIdempotencyKey(User $user, string $idempotencyKey): string
+    {
+        return 'u'.$user->id.':'.$idempotencyKey;
+    }
+
+    private function attachProviderOrder(Payment $payment, User $user, string $description): Payment
+    {
+        $amountPaise = (int) $payment->amount_paise;
+        $payableType = $payment->payable_type;
+        $payableId = (int) $payment->payable_id;
 
         $gateway = $this->gateway();
         $providerOrder = $gateway->createOrder([
@@ -616,6 +893,13 @@ class PaymentService
 
                 if ($fresh && $fresh->payment_status === 'paid') {
                     $this->webhookNotifier?->orderUpdated($fresh);
+
+                    // The order only now becomes visible to the vendor.
+                    $orderId = $fresh->id;
+                    DB::afterCommit(fn () => BroadcastOrderTracking::dispatch($orderId, [
+                        ['type' => 'order_updated'],
+                        ['type' => 'vendor_order_updated'],
+                    ]));
                 }
             }
 

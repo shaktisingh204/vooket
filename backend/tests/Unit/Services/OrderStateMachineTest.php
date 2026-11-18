@@ -118,6 +118,60 @@ class OrderStateMachineTest extends TestCase
         $this->assertFalse(OrderStateMachine::canTransition($order, 'CANCELLED'));
     }
 
+    #[DataProvider('notYetAcceptedStatuses')]
+    public function test_partner_cannot_be_assigned_before_the_vendor_accepts(string $status): void
+    {
+        $this->assertFalse(OrderStateMachine::canTransition($this->makeOrder('food', $status), 'PARTNER_ASSIGNED'));
+        $this->assertFalse(OrderStateMachine::canTransition($this->makeOrder('grocery', $status), 'PARTNER_ASSIGNED'));
+    }
+
+    public static function notYetAcceptedStatuses(): array
+    {
+        return [
+            'pending' => ['PENDING'],
+            'placed' => ['PLACED'],
+            'scheduled' => ['SCHEDULED'],
+        ];
+    }
+
+    public function test_partner_can_be_assigned_from_each_vendor_accepted_status(): void
+    {
+        foreach (['ACCEPTED', 'CONFIRMED', 'PREPARING', 'READY'] as $status) {
+            $this->assertTrue(OrderStateMachine::canTransition($this->makeOrder('food', $status), 'PARTNER_ASSIGNED'), $status);
+        }
+
+        foreach (['PICKING', 'PROCESSING', 'PACKED'] as $status) {
+            $this->assertTrue(OrderStateMachine::canTransition($this->makeOrder('grocery', $status), 'PARTNER_ASSIGNED'), $status);
+        }
+    }
+
+    #[DataProvider('dispatchStatuses')]
+    public function test_only_admin_may_cancel_after_dispatch_and_only_before_out_for_delivery(string $status): void
+    {
+        $order = $this->makeOrder('food', $status);
+
+        $this->assertSame(
+            in_array($status, ['PARTNER_ASSIGNED', 'PICKED_UP'], true),
+            OrderStateMachine::canTransition($order, 'CANCELLED', OrderStateMachine::ACTOR_ADMIN)
+        );
+    }
+
+    public function test_payment_clearance_for_dispatch(): void
+    {
+        $cod = $this->makeOrder('food', 'READY');
+        $unpaidOnline = $this->makeOrder('food', 'READY');
+        $unpaidOnline->forceFill(['payment_method' => 'online', 'payment_status' => 'pending']);
+        $paidOnline = $this->makeOrder('food', 'READY');
+        $paidOnline->forceFill(['payment_method' => 'online', 'payment_status' => 'paid']);
+        $walletCovered = $this->makeOrder('food', 'READY');
+        $walletCovered->forceFill(['payment_method' => 'wallet', 'payment_status' => 'partial_paid', 'wallet_used' => 120]);
+
+        $this->assertTrue(OrderStateMachine::isPaymentClearedForDispatch($cod));
+        $this->assertFalse(OrderStateMachine::isPaymentClearedForDispatch($unpaidOnline));
+        $this->assertTrue(OrderStateMachine::isPaymentClearedForDispatch($paidOnline));
+        $this->assertTrue(OrderStateMachine::isPaymentClearedForDispatch($walletCovered));
+    }
+
     public static function preDeliveryFoodStatuses(): array
     {
         return [

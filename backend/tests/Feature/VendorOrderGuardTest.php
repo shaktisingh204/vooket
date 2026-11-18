@@ -29,19 +29,23 @@ class VendorOrderGuardTest extends TestCase
         $this->assertSame('PARTNER_ASSIGNED', $order->fresh()->status);
     }
 
-    public function test_vendor_can_mark_out_for_delivery_once_no_partner_is_assigned(): void
+    public function test_vendor_cannot_self_deliver_an_unassigned_ready_order(): void
     {
+        // There is no vendor self-delivery mode: only the assigned delivery
+        // partner can move an order past READY, so the path is rejected.
         [$vendorUser, $vendor] = $this->makeVendor();
-        $order = $this->makeOrder($vendor, 'OUT_FOR_DELIVERY', withPartner: false);
-
-        $order->update(['status' => 'READY']);
+        $order = $this->makeOrder($vendor, 'READY', withPartner: false);
 
         Sanctum::actingAs($vendorUser, ['*']);
 
         $this->putJson("/api/v1/vendor/orders/{$order->id}/status", ['status' => 'out_for_delivery'])
-            ->assertOk();
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
 
-        $this->assertSame('OUT_FOR_DELIVERY', $order->fresh()->status);
+        $this->putJson("/api/v1/vendor/orders/{$order->id}/status", ['status' => 'delivered'])
+            ->assertStatus(422);
+
+        $this->assertSame('READY', $order->fresh()->status);
     }
 
     public function test_active_orders_default_list_includes_partner_assigned_and_picked_up(): void

@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Check, MapPin, Navigation, Pencil } from 'lucide-react-native';
+import { ArrowLeft, Banknote, Check, CreditCard, MapPin, Navigation, Pencil, Wallet as WalletIcon } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import type { MapPoint } from '@/modules/rides/components/RideMap';
 import { RideMap } from '@/modules/rides/components/RideMap';
@@ -22,6 +22,14 @@ function newIdempotencyKey(): string {
   }
   return `ride-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
+
+type RidePaymentMethod = 'cash' | 'wallet' | 'online';
+
+const PAYMENT_OPTIONS: { key: RidePaymentMethod; label: string; hint: string }[] = [
+  { key: 'cash', label: 'Cash', hint: 'Pay the driver at drop' },
+  { key: 'wallet', label: 'Wallet', hint: 'Deducted on completion' },
+  { key: 'online', label: 'Online', hint: 'UPI / card after the ride' },
+];
 
 function coordLabel(p: MapPoint | null): string {
   if (!p) return '';
@@ -43,6 +51,7 @@ export default function RideConfirmPickupScreen() {
   const [pickupDraft, setPickupDraft] = useState<MapPoint | null>(pickup);
   const [resolving, setResolving] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<RidePaymentMethod>('cash');
   const geocodeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idempotencyRef = useRef<string>(newIdempotencyKey());
 
@@ -81,6 +90,14 @@ export default function RideConfirmPickupScreen() {
     enabled: !!pickupDraft && !!drop,
     staleTime: 60 * 1000,
   });
+
+  const walletQuery = useQuery({
+    queryKey: ['wallet'],
+    queryFn: () => repositories.wallet.getWallet(),
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+  const walletBalance = Number(walletQuery.data?.balance ?? 0);
 
   const fare = useMemo(() => {
     const list = estimateQuery.data ?? [];
@@ -125,7 +142,7 @@ export default function RideConfirmPickupScreen() {
         vehicle_type_id: selectedVehicle.id,
         pickup_address: pickupDraft.label ?? coordLabel(pickupDraft),
         destination_address: drop.label ?? 'Destination',
-        payment_method: 'online',
+        payment_method: paymentMethod,
         idempotency_key: idempotencyRef.current,
       });
     },
@@ -144,6 +161,10 @@ export default function RideConfirmPickupScreen() {
     setConfirmError(null);
     if (!pickupDraft || !drop || !selectedVehicle) {
       setConfirmError('Please choose a pickup, destination and vehicle first.');
+      return;
+    }
+    if (paymentMethod === 'wallet' && fare && walletBalance < Number(fare.estimated_fare)) {
+      setConfirmError('Your wallet balance is lower than the estimated fare. Top up or pick another method.');
       return;
     }
     if (bookMutation.isPending) return;
@@ -242,6 +263,33 @@ export default function RideConfirmPickupScreen() {
               )}
             </View>
           )}
+
+          <View style={styles.card}>
+            <Text style={[styles.rowLabel, { marginBottom: 10 }]}>Payment method</Text>
+            <View style={styles.payRow}>
+              {PAYMENT_OPTIONS.map((opt) => {
+                const active = paymentMethod === opt.key;
+                const Icon = opt.key === 'cash' ? Banknote : opt.key === 'wallet' ? WalletIcon : CreditCard;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setPaymentMethod(opt.key)}
+                    style={[styles.payOption, active && styles.payOptionActive]}
+                  >
+                    <Icon size={18} color={active ? colors.brand[600] : colors.neutral[500]} />
+                    <Text style={[styles.payLabel, active && { color: colors.brand[600] }]}>{opt.label}</Text>
+                    <Text style={styles.payHint} numberOfLines={2}>
+                      {opt.key === 'wallet' && walletQuery.data
+                        ? `Balance ${formatCurrency(walletBalance)}`
+                        : opt.hint}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
 
           {confirmError && <Text style={styles.errorText}>{confirmError}</Text>}
         </ScrollView>
@@ -401,6 +449,34 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: colors.ink[900],
+  },
+  payRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  payOption: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+  },
+  payOptionActive: {
+    borderColor: colors.brand[600],
+    backgroundColor: withAlpha(colors.brand[600], 0.06),
+  },
+  payLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.ink[900],
+  },
+  payHint: {
+    fontSize: 10,
+    color: colors.neutral[500],
+    textAlign: 'center',
   },
   errorText: {
     fontSize: 12,

@@ -3,14 +3,20 @@
 namespace App\Services;
 
 use App\Exceptions\AccountAlreadyExistsException;
+use App\Exceptions\AccountNotRegisteredException;
 use App\Exceptions\GoogleTokenException;
 use App\Exceptions\OtpCooldownException;
+use App\Exceptions\PhoneVerificationException;
+use App\Exceptions\TokenRefreshException;
 use App\Infrastructure\Interfaces\SmsProviderInterface;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Models\UserDevice;
+use App\Support\PhoneNumber;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthService
 {
@@ -54,7 +60,7 @@ class AuthService
             'expires_at' => now()->addMinutes($ttlMinutes),
         ]);
 
-        $this->smsProvider->sendOtp($phone, $otp);
+        $this->smsProvider->sendOtp(PhoneNumber::toE164($phone, $countryCode), $otp);
 
         return [
             'token' => $token,
@@ -62,12 +68,25 @@ class AuthService
         ];
     }
 
-    public function verifyOtp(string $phone, string $otp, string $token, string $countryCode = '+91'): array
+    /**
+     * Roles that may sign in with a phone OTP besides customers. A role login
+     * only ever signs into an existing account holding that role.
+     *
+     * @var array<string, list<string>>
+     */
+    public const OTP_LOGIN_ROLES = [
+        'delivery_partner' => ['delivery_partner'],
+        'driver' => ['driver'],
+        'vendor' => ['vendor', 'dark_store_staff'],
+    ];
+
+    public function verifyOtp(string $phone, string $otp, string $token, string $countryCode = '+91', ?string $role = null): array
     {
         $maxAttempts = (int) config('auth.otp.max_attempts', 5);
         $failure = null;
+        $notRegistered = false;
 
-        $result = DB::transaction(function () use ($phone, $otp, $token, $countryCode, $maxAttempts, &$failure) {
+        $result = DB::transaction(function () use ($phone, $otp, $token, $countryCode, $maxAttempts, $role, &$failure, &$notRegistered) {
             $record = OtpCode::lockForUpdate()
                 ->where('phone', $phone)
                 ->where('token', $token)
@@ -106,7 +125,17 @@ class AuthService
             // even though verifyOtp reports the error to the caller, so the
             // increment and delete above run inside this committed transaction.
 
-            $user = User::withTrashed()->where('phone', $phone)->first();
+            if ($role !== null) {
+                $user = $this->findUserWithRole($phone, $role);
+
+                if (! $user) {
+                    $notRegistered = true;
+
+                    return null;
+                }
+            } else {
+                $user = User::withTrashed()->where('phone', $phone)->first();
+            }
 
             if ($user && ($user->trashed() || ! $user->isActive())) {
                 $failure = 'Account is not active';
@@ -131,6 +160,10 @@ class AuthService
             return $this->createSession($user);
         });
 
+        if ($notRegistered) {
+            throw new AccountNotRegisteredException('This phone number is not registered for this app. Please sign up first.');
+        }
+
         if ($failure) {
             throw new \Exception($failure);
         }
@@ -138,13 +171,102 @@ class AuthService
         return $result;
     }
 
-    public function register(array $data): array
+    /**
+     * Find the existing account with this phone that holds the requested role.
+     */
+    private function findUserWithRole(string $phone, string $role): ?User
     {
-        return DB::transaction(function () use ($data) {
-            if (empty($data['phone']) || empty($data['name'])) {
-                throw new \Exception('Phone and name are required');
+        $slugs = self::OTP_LOGIN_ROLES[$role] ?? [];
+
+        if ($slugs === []) {
+            return null;
+        }
+
+        return User::withTrashed()
+            ->where('phone', $phone)
+            ->where(function ($query) use ($slugs) {
+                $query->whereIn('user_type', $slugs)
+                    ->orWhereHas('roles', fn ($roles) => $roles->whereIn('slug', $slugs));
+            })
+            ->first();
+    }
+
+    /**
+     * Whether registrations must prove control of the phone with an OTP.
+     */
+    public static function registrationRequiresPhoneOtp(): bool
+    {
+        return (bool) config('auth.registration.require_phone_otp', true);
+    }
+
+    /**
+     * Consume an OTP proving the registrant controls the phone. Runs in its own
+     * transaction so failed attempts persist even when registration aborts.
+     * Accepts OTPs requested with the `verify` (registration) or `login` purpose.
+     *
+     * @throws PhoneVerificationException
+     */
+    public function assertPhoneVerified(string $phone, ?string $otp, ?string $token): void
+    {
+        if (! self::registrationRequiresPhoneOtp()) {
+            return;
+        }
+
+        if (! $otp || ! $token) {
+            throw new PhoneVerificationException('Please verify your phone number with the OTP we sent.');
+        }
+
+        $maxAttempts = (int) config('auth.otp.max_attempts', 5);
+        $failure = null;
+
+        DB::transaction(function () use ($phone, $otp, $token, $maxAttempts, &$failure) {
+            $record = OtpCode::lockForUpdate()
+                ->where('phone', $phone)
+                ->where('token', $token)
+                ->whereIn('purpose', ['verify', 'login'])
+                ->where('expires_at', '>', now())
+                ->whereNull('used_at')
+                ->first();
+
+            if (! $record || $record->attempts >= $maxAttempts) {
+                $record?->delete();
+                $failure = 'Invalid or expired OTP';
+
+                return;
             }
 
+            if (! password_verify($otp, $record->otp)) {
+                $record->increment('attempts');
+
+                if ($record->attempts >= $maxAttempts) {
+                    $record->delete();
+                }
+
+                $failure = 'Invalid OTP';
+
+                return;
+            }
+
+            $record->update(['attempts' => $record->attempts + 1, 'used_at' => now()]);
+        });
+
+        if ($failure) {
+            throw new PhoneVerificationException($failure);
+        }
+    }
+
+    public function register(array $data): array
+    {
+        if (empty($data['phone']) || empty($data['name'])) {
+            throw new \Exception('Phone and name are required');
+        }
+
+        $this->assertCredentialsAvailable($data['phone'], $data['email'] ?? null);
+
+        // Verified outside the account transaction so failed attempts persist.
+        $this->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null);
+
+        return DB::transaction(function () use ($data) {
             $this->assertCredentialsAvailable($data['phone'], $data['email'] ?? null);
 
             $user = User::create([
@@ -157,6 +279,8 @@ class AuthService
                 'referral_code' => $this->generateReferralCode(),
                 'user_type' => 'customer',
                 'is_active' => true,
+                'phone_verified_at' => self::registrationRequiresPhoneOtp() ? now() : null,
+                'is_verified' => self::registrationRequiresPhoneOtp(),
             ]);
 
             $this->walletService->ensureWallet($user, 'customer');
@@ -254,6 +378,15 @@ class AuthService
         if ($existing->user_type !== 'customer') {
             throw new GoogleTokenException(
                 'This email is already in use by a non-customer account. Google sign-in is only available for customer accounts.'
+            );
+        }
+
+        // The local address was never proven to belong to this account holder
+        // (e.g. typed at registration or an unconfirmed change), so a Google
+        // identity for it must not be attached to the account.
+        if (! $existing->email_verified_at) {
+            throw new GoogleTokenException(
+                'An account already exists with this email but the email is not verified. Please sign in with your phone or password to continue.'
             );
         }
 
@@ -375,7 +508,75 @@ class AuthService
         return [
             'user' => $user->load('roles'),
             'token' => $token,
+            'expires_at' => $this->tokenExpiresAt()?->toISOString(),
         ];
+    }
+
+    private function tokenExpiresAt(): ?Carbon
+    {
+        $expiration = config('sanctum.expiration');
+
+        return $expiration ? now()->addMinutes((int) $expiration) : null;
+    }
+
+    /**
+     * Rotate an access token. The presented token may already be past the
+     * Sanctum expiration, but only within the refresh grace window, and is
+     * revoked as the new one is issued (single use).
+     *
+     * @return array{user: User, token: string, expires_at: ?string}
+     *
+     * @throws TokenRefreshException
+     */
+    public function refreshToken(?string $plainTextToken): array
+    {
+        $invalid = 'Session expired. Please sign in again.';
+
+        if (! $plainTextToken) {
+            throw new TokenRefreshException($invalid);
+        }
+
+        return DB::transaction(function () use ($plainTextToken, $invalid) {
+            $found = PersonalAccessToken::findToken($plainTextToken);
+            $accessToken = $found ? PersonalAccessToken::lockForUpdate()->find($found->getKey()) : null;
+
+            if (! $accessToken) {
+                throw new TokenRefreshException($invalid);
+            }
+
+            $user = $accessToken->tokenable;
+
+            if (! $user instanceof User || $user->trashed() || ! $user->isActive()) {
+                $accessToken->delete();
+
+                throw new TokenRefreshException($invalid);
+            }
+
+            if ($accessToken->expires_at && $accessToken->expires_at->isPast()) {
+                throw new TokenRefreshException($invalid);
+            }
+
+            $expiration = config('sanctum.expiration');
+            $grace = (int) config('sanctum.refresh_grace_minutes', 0);
+
+            if ($expiration && $accessToken->created_at->lte(now()->subMinutes((int) $expiration + $grace))) {
+                throw new TokenRefreshException($invalid);
+            }
+
+            $newToken = $user->createToken(
+                $accessToken->name,
+                $accessToken->abilities ?? ['*'],
+                $accessToken->expires_at,
+            );
+
+            $accessToken->delete();
+
+            return [
+                'user' => $user->load('roles'),
+                'token' => $newToken->plainTextToken,
+                'expires_at' => ($accessToken->expires_at ?? $this->tokenExpiresAt())?->toISOString(),
+            ];
+        });
     }
 
     public function logout(User $user, ?string $deviceId = null): void

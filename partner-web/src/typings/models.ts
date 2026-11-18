@@ -79,6 +79,17 @@ export interface Driver {
   rejected_rides?: number;
   vehicle_type?: VehicleType | null;
   vehicles?: Vehicle[];
+  /** KYC/vehicle documents this driver has uploaded (metadata only). */
+  vehicle_documents?: DriverDocument[];
+}
+
+export interface DriverDocument {
+  id: number;
+  vehicle_id?: number | null;
+  type: string;
+  filename?: string | null;
+  status: string;
+  created_at?: string;
 }
 
 export interface PartnerDocument {
@@ -423,6 +434,10 @@ export interface PayoutOverview {
   minimum_wallet_balance: number;
   /** Exact ceiling the backend will accept: available less the floor. */
   available_withdrawable_amount: number;
+  /** Cash collected on COD orders / cash rides still owed to the platform (negative wallet balance). */
+  cash_payable?: number;
+  /** Maximum cash payable allowed before cash jobs stay pending. */
+  cash_payable_limit?: number;
 }
 
 export interface EarningsSummary {

@@ -35,11 +35,23 @@ return [
     'location_min_interval_seconds' => (int) env('PARTNER_LOCATION_MIN_INTERVAL_SECONDS', 3),
 
     /**
-     * Maximum plausible travel between two consecutive partner location
-     * pings (kilometres). Larger jumps are rejected as client errors to
-     * prevent garbage coordinates entering the live feed.
+     * Partner location plausibility guard. A ping is rejected when reaching
+     * it from the last accepted position would need a speed above
+     * max_plausible_speed_kmh over the time elapsed since that position
+     * (server clock), plus a fixed GPS-noise tolerance and the ping's own
+     * reported accuracy. Because the allowance grows with elapsed time, a
+     * partner who moved while offline is never locked out.
      */
-    'max_location_jump_km' => (float) env('TRACKING_MAX_LOCATION_JUMP_KM', 1.5),
+    'max_plausible_speed_kmh' => (float) env('TRACKING_MAX_PLAUSIBLE_SPEED_KMH', 150),
+
+    'location_jump_tolerance_km' => (float) env('TRACKING_LOCATION_JUMP_TOLERANCE_KM', 0.5),
+
+    /**
+     * After this many consecutive rejected pings that agree with each other
+     * (within the tolerance), the new position is accepted as the partner's
+     * real location (e.g. the previous fix was itself bad). 0 disables.
+     */
+    'location_reanchor_after_pings' => (int) env('TRACKING_LOCATION_REANCHOR_AFTER_PINGS', 3),
 
     /**
      * Minimum distance (metres) a partner must move for a tracking route /

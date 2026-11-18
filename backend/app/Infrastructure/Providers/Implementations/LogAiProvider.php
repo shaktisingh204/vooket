@@ -4,6 +4,7 @@ namespace App\Infrastructure\Providers\Implementations;
 
 use App\Infrastructure\Interfaces\AiProviderInterface;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class LogAiProvider implements AiProviderInterface
 {

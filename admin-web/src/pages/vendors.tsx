@@ -67,13 +67,33 @@ export function VendorsPage() {
       return vendorsApi.review(id, body);
     },
     onSuccess: (_d, vars) => {
-      toast(`Partner ${vars.action}d`);
+      toast(`Vendor ${vars.action === 'suspend' ? 'suspended' : `${vars.action}d`}`);
       setReviewId(null);
       void qc.invalidateQueries({ queryKey: ['admin-vendors'] });
       void qc.invalidateQueries({ queryKey: ['admin-dashboard'] });
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Action failed', 'error'),
   });
+
+  const commissionMutation = useMutation({
+    mutationFn: ({ id, rate }: { id: number; rate: number }) => vendorsApi.updateCommission(id, rate),
+    onSuccess: () => {
+      toast('Commission updated');
+      void qc.invalidateQueries({ queryKey: ['admin-vendors'] });
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Could not update commission', 'error'),
+  });
+
+  const editCommission = (id: number, current: string | number | null | undefined) => {
+    const input = window.prompt('Commission rate (%) for this vendor', current != null ? String(current) : '');
+    if (input === null) return;
+    const rate = Number(input);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      toast('Enter a commission between 0 and 100', 'error');
+      return;
+    }
+    commissionMutation.mutate({ id, rate });
+  };
 
   /**
    * Start a vendor impersonation session.
@@ -102,8 +122,8 @@ export function VendorsPage() {
   return (
     <>
       <PageHeader
-        title="Delivery Partners"
-        description="Driver onboarding, approvals and performance"
+        title="Vendors"
+        description="Restaurant and grocery vendor onboarding, approvals and commission"
         actions={
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
@@ -173,7 +193,18 @@ export function VendorsPage() {
                         {v.logo ? <img src={v.logo} alt={v.business_name} className="h-9 w-9 rounded-lg object-cover" /> : <Avatar name={v.business_name} />}
                         <div>
                           <p className="font-semibold text-neutral-900">{v.business_name}</p>
-                          <p className="text-xs text-neutral-400">#{v.id} · {v.commission_rate}% commission</p>
+                          <p className="text-xs text-neutral-400">
+                            #{v.id} ·{' '}
+                            <button
+                              type="button"
+                              className="underline decoration-dotted hover:text-brand-700"
+                              disabled={commissionMutation.isPending}
+                              onClick={() => editCommission(v.id, v.commission_rate)}
+                              title="Edit commission"
+                            >
+                              {v.commission_rate}% commission
+                            </button>
+                          </p>
                         </div>
                       </div>
                     </TCell>

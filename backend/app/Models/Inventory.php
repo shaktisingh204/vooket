@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,11 +21,27 @@ class Inventory extends Model
         'location',
     ];
 
+    /**
+     * @var list<string>
+     */
+    protected $appends = ['available_quantity'];
+
     protected function casts(): array
     {
         return [
+            'quantity' => 'integer',
+            'reserved_quantity' => 'integer',
+            'low_stock_threshold' => 'integer',
             'track_inventory' => 'boolean',
         ];
+    }
+
+    /**
+     * Sellable stock: on-hand quantity minus what open orders have reserved.
+     */
+    protected function availableQuantity(): Attribute
+    {
+        return Attribute::get(fn (): int => max(0, (int) $this->quantity - (int) $this->reserved_quantity));
     }
 
     public function vendor()

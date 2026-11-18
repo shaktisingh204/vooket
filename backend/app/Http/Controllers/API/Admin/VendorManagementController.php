@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Admin;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Commission;
 use App\Models\Vendor;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -128,7 +129,12 @@ class VendorManagementController extends BaseController
                     'rejection_reason' => null,
                     'approved_at' => now(),
                     'is_active' => true,
-                    'commission_rate' => (float) $request->input('commission_rate'),
+                    // No explicit rate for a store puts it on the configured
+                    // default (commission rules / app settings), resolved
+                    // when each order is settled instead of a frozen 0%.
+                    'commission_rate' => $request->filled('commission_rate')
+                        ? (float) $request->input('commission_rate')
+                        : ($vendor->vendor_type === 'restaurant' ? $vendor->commission_rate : null),
                 ],
                 'reject' => $updates = [
                     'status' => 'rejected',
@@ -156,7 +162,18 @@ class VendorManagementController extends BaseController
                 $updates['commission_rate'] = (float) $request->input('commission_rate');
             }
 
+            $oldValues = $vendor->only(['status', 'rejection_reason', 'is_active', 'commission_rate']);
             $vendor->update($updates);
+
+            app(AuditService::class)->log(
+                "vendor_{$action}",
+                Vendor::class,
+                $vendor->id,
+                $oldValues,
+                collect($updates)->except(['approved_at'])->all(),
+                "Vendor {$action} by admin",
+                in_array($action, ['reject', 'suspend'], true) ? 'warning' : 'info',
+            );
 
             if ($action === 'approve' || $action === 'reactivate') {
                 $vendor->user()?->update(['is_active' => true, 'banned_at' => null]);
@@ -182,7 +199,17 @@ class VendorManagementController extends BaseController
             return $this->error('Vendor not found', null, 404);
         }
 
+        $oldRate = $vendor->commission_rate;
         $vendor->update(['commission_rate' => $request->input('commission_rate')]);
+
+        app(AuditService::class)->log(
+            'vendor_commission_updated',
+            Vendor::class,
+            $vendor->id,
+            ['commission_rate' => $oldRate],
+            ['commission_rate' => (float) $request->input('commission_rate')],
+            'Vendor commission rate updated by admin',
+        );
 
         return $this->success($vendor->fresh(), 'Commission rate updated');
     }

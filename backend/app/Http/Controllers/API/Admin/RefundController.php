@@ -6,6 +6,7 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Services\AuditService;
 use App\Services\GroceryAdjustmentService;
 use App\Services\RefundService;
 use App\Support\Money;
@@ -73,6 +74,8 @@ class RefundController extends BaseController
                 $request->input('destination', RefundService::DESTINATION_ORIGINAL)
             );
 
+            $this->auditRefund('refund_requested', $refund);
+
             return $this->success($refund, 'Refund requested', 201);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
@@ -113,6 +116,8 @@ class RefundController extends BaseController
                 $request->input('notes'),
                 $request->input('destination', RefundService::DESTINATION_ORIGINAL),
             );
+
+            $this->auditRefund('order_refunded', $refund, ['order_id' => $order->id]);
 
             return $this->success($refund, 'Order refunded, revenue reversed', 201);
         } catch (\Throwable $e) {
@@ -167,6 +172,8 @@ class RefundController extends BaseController
         try {
             $refund = $this->refundService->approve($refund, $request->user());
 
+            $this->auditRefund('refund_approved', $refund);
+
             return $this->success($refund, 'Refund approved');
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
@@ -177,6 +184,8 @@ class RefundController extends BaseController
     {
         try {
             $refund = $this->refundService->process($refund);
+
+            $this->auditRefund('refund_processed', $refund);
 
             return $this->success($refund, 'Refund processed');
         } catch (\Throwable $e) {
@@ -197,9 +206,31 @@ class RefundController extends BaseController
         try {
             $refund = $this->refundService->reject($refund, $request->user(), $request->input('reason'));
 
+            $this->auditRefund('refund_rejected', $refund, ['reason' => $request->input('reason')]);
+
             return $this->success($refund, 'Refund rejected');
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function auditRefund(string $action, mixed $refund, array $meta = []): void
+    {
+        if (! $refund instanceof Refund) {
+            return;
+        }
+
+        app(AuditService::class)->log(
+            $action,
+            Refund::class,
+            $refund->id,
+            [],
+            ['status' => $refund->status, 'amount' => $refund->amount] + $meta,
+            str_replace('_', ' ', ucfirst($action)).' by admin',
+            'warning',
+        );
     }
 }

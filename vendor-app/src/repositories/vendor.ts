@@ -1,0 +1,128 @@
+/**
+ * Vendor API repository — a React Native port of vendor-web/src/repositories.
+ * Endpoints follow the shared contracts (C2, C8, C9, C10) under /api/v1.
+ */
+import { api, apiPayload, http, list, upload } from '@/lib/api';
+import type {
+  Category,
+  EarningRow,
+  EarningsOverview,
+  HoursRow,
+  SupportTicket,
+  VendorDashboard,
+  VendorOrder,
+  VendorProduct,
+  VendorUser,
+} from '@/lib/types';
+
+export type LoginResult = { token: string; user: VendorUser };
+
+export const authApi = {
+  loginEmail: (email: string, password: string) =>
+    api<LoginResult>('/auth/login/email', { method: 'POST', body: { email, password }, noRefresh: true }),
+  /** C9: customer OTP endpoints accept role:'vendor'. Returns the OTP session token. */
+  sendOtp: (phone: string, countryCode = '+91') =>
+    api<{ token: string; expires_at?: string }>('/auth/otp/send', {
+      method: 'POST',
+      body: { phone, country_code: countryCode, purpose: 'login', role: 'vendor' },
+      noRefresh: true,
+    }),
+  verifyOtp: (phone: string, otp: string, token: string, countryCode = '+91') =>
+    api<LoginResult>('/auth/otp/verify', {
+      method: 'POST',
+      body: { phone, otp, token, country_code: countryCode, role: 'vendor' },
+      noRefresh: true,
+    }),
+  me: () => api<VendorUser>('/vendor/me'),
+  logout: () => http.post('/auth/logout'),
+};
+
+export const dashboardApi = {
+  get: (days = 1) => api<VendorDashboard>(`/vendor/dashboard?days=${days}`),
+};
+
+export const storeApi = {
+  /** C8 */
+  setOpen: (isOpen: boolean) => http.patch<{ is_open: boolean }>('/vendor/status', { is_open: isOpen }),
+  getHours: async (): Promise<HoursRow[]> => {
+    const data = await api<{ hours?: HoursRow[] } | HoursRow[]>('/vendor/hours');
+    return Array.isArray(data) ? data : data?.hours ?? [];
+  },
+  saveHours: (hours: HoursRow[]) => http.put<{ hours: HoursRow[] }>('/vendor/hours', { hours }),
+};
+
+export type OrderListParams = { page?: number; per_page?: number; status?: string | null; search?: string | null };
+
+export const ordersApi = {
+  list: (params: OrderListParams = {}) => list<VendorOrder>('/vendor/orders', params),
+  get: (id: number) => api<VendorOrder>(`/vendor/orders/${id}`),
+  setStatus: (id: number, status: string, note?: string) =>
+    http.put<VendorOrder>(`/vendor/orders/${id}/status`, { status, note }),
+  accept: (id: number) => ordersApi.setStatus(id, 'accepted'),
+  /** Reject a new order, or cancel an accepted one (e.g. out of stock); the reason is shown to the customer. */
+  reject: (id: number, reason: string) =>
+    http.put<VendorOrder>(`/vendor/orders/${id}/status`, { status: 'cancelled', reason }),
+  /** C10 grocery/dark-store picking & packing. Falls back to the generic status endpoint if not deployed. */
+  picking: async (id: number) => {
+    try {
+      return await http.post<VendorOrder>(`/vendor/orders/${id}/picking`);
+    } catch (e) {
+      if ((e as { status?: number }).status === 404 || (e as { status?: number }).status === 405) {
+        return ordersApi.setStatus(id, 'preparing');
+      }
+      throw e;
+    }
+  },
+  packing: async (id: number) => {
+    try {
+      return await http.post<VendorOrder>(`/vendor/orders/${id}/packing`);
+    } catch (e) {
+      if ((e as { status?: number }).status === 404 || (e as { status?: number }).status === 405) {
+        return ordersApi.setStatus(id, 'preparing');
+      }
+      throw e;
+    }
+  },
+};
+
+export type ProductListParams = { page?: number; search?: string | null; per_page?: number };
+
+export const productsApi = {
+  list: (params: ProductListParams = {}) => list<VendorProduct>('/vendor/products', params),
+  get: (id: number) => api<VendorProduct>(`/vendor/products/${id}`),
+  create: (body: Record<string, unknown>) => http.post<VendorProduct>('/vendor/products', body),
+  update: (id: number, body: Record<string, unknown>) => http.put<VendorProduct>(`/vendor/products/${id}`, body),
+  toggle: (id: number) => http.post<VendorProduct>(`/vendor/products/${id}/toggle-availability`),
+  inventory: (id: number, body: { quantity: number; low_stock_threshold?: number; track_inventory?: boolean }) =>
+    http.put(`/vendor/products/${id}/inventory`, body),
+  categories: () => api<Category[]>('/vendor/products/categories'),
+  uploadImage: (uri: string, mimeType?: string | null, fileName?: string | null) => {
+    const form = new FormData();
+    const name = fileName || uri.split('/').pop() || 'product.jpg';
+    // React Native FormData accepts a {uri,name,type} file descriptor.
+    form.append('image', { uri, name, type: mimeType || 'image/jpeg' } as unknown as Blob);
+    return upload<{ image: string; url?: string }>('/vendor/products/upload-image', form);
+  },
+};
+
+export const earningsApi = {
+  overview: () => api<EarningsOverview>('/vendor/earnings'),
+  /** C8 per-order earnings rows. */
+  orders: (page = 1) => list<EarningRow>('/vendor/earnings/orders', { page }),
+};
+
+export const pushApi = {
+  /** C2: register this device's Expo push token. */
+  register: (token: string, platform: 'ios' | 'android' | 'web', appId: string) =>
+    http.post('/push-tokens', { token, platform, provider: 'expo', app_id: appId }),
+  revoke: (token: string) => http.delete('/push-tokens', { token }),
+};
+
+export const supportApi = {
+  list: (page = 1) => list<SupportTicket>('/support-tickets', { page }),
+  create: (body: { subject: string; description: string; ticket_type?: string; reference_type?: string; reference_id?: number }) =>
+    apiPayload<SupportTicket>('/support-tickets', {
+      method: 'POST',
+      body: { ticket_type: 'general', priority: 'medium', ...body },
+    }),
+};

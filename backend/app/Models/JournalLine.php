@@ -21,6 +21,22 @@ class JournalLine extends Model
         'meta',
     ];
 
+    /**
+     * Posted journal records are immutable: corrections are booked as
+     * reversing entries (JournalService::reverseEntry), never by editing or
+     * deleting history.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (): void {
+            throw new \LogicException('Journal line records are immutable; post a reversing entry instead.');
+        });
+
+        static::deleting(function (): void {
+            throw new \LogicException('Journal line records are immutable; post a reversing entry instead.');
+        });
+    }
+
     protected function casts(): array
     {
         return [

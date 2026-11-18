@@ -7,6 +7,7 @@ use App\Models\CouponUsage;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Money;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -234,6 +235,31 @@ class CouponService
         if ($userCount >= $perUserLimit) {
             throw new RuntimeException('You have reached the usage limit for this coupon');
         }
+    }
+
+    /**
+     * Give a coupon redemption back when its order is cancelled or fully
+     * refunded, so the customer (and the global usage limit) can use it
+     * again. Idempotent: released usages are skipped.
+     */
+    public function releaseForOrder(int $orderId): int
+    {
+        return DB::transaction(function () use ($orderId): int {
+            $usages = CouponUsage::where('order_id', $orderId)
+                ->whereIn('status', self::ACTIVE_REDEEMED_STATUSES)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($usages as $usage) {
+                $usage->update(['status' => 'reversed']);
+
+                Coupon::whereKey($usage->coupon_id)
+                    ->where('total_uses', '>', 0)
+                    ->decrement('total_uses');
+            }
+
+            return $usages->count();
+        });
     }
 
     public function redeemedCount(Coupon $coupon, ?int $userId): int

@@ -11,7 +11,10 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+// VITE_API_BASE_URL is required for production builds; the localhost default is
+// a dev-only convenience, and a build without it falls back to same-origin.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '/api/v1');
 
 function getToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -24,6 +27,38 @@ export function setToken(token: string | null): void {
   else window.localStorage.removeItem('pt-token');
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Rotate the bearer token once via POST /auth/refresh (the backend accepts a
+ * recently expired token). Concurrent 401s share a single attempt; a request
+ * that failed with a token already rotated by another request just retries.
+ */
+export function refreshSession(staleToken: string): Promise<boolean> {
+  const current = getToken();
+  if (current && current !== staleToken) return Promise.resolve(true);
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${staleToken}` },
+    })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const body = (await res.json()) as ApiResponse<{ token?: string }>;
+        const next = body?.data?.token;
+        if (!next) return false;
+        setToken(next);
+        window.dispatchEvent(new CustomEvent('auth:token-refreshed', { detail: next }));
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -31,7 +66,7 @@ interface RequestOptions {
   isForm?: boolean;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<ApiResponse<T>> {
   const { method = 'GET', body, headers, isForm } = options;
   const token = getToken();
 
@@ -61,6 +96,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
       (response.status === 401 ? 'Session expired. Please log in again.' : 'Something went wrong.');
     const status = response.status;
 
+    if (status === 401 && !retried && token && path !== '/auth/refresh' && (await refreshSession(token))) {
+      return request<T>(path, options, true);
+    }
+
     if (status === 401) {
       setToken(null);
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
@@ -89,3 +128,5 @@ export function queryString(params: Record<string, string | number | null | unde
   const str = search.toString();
   return str ? `?${str}` : '';
 }
+/** Full response envelope (data + meta, e.g. pagination). */
+export { request as apiPayload };

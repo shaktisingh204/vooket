@@ -53,6 +53,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'pending_email_code',
     ];
 
     protected function casts(): array
@@ -63,6 +64,8 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'banned_at' => 'datetime',
             'google_linked_at' => 'datetime',
+            'pending_email_expires_at' => 'datetime',
+            'anonymized_at' => 'datetime',
             'password' => 'hashed',
             'notification_preferences' => 'array',
             'privacy_settings' => 'array',
@@ -127,6 +130,25 @@ class User extends Authenticatable
     public function vendor()
     {
         return $this->hasOne(Vendor::class);
+    }
+
+    /**
+     * Vendors this user operates as staff (dark store staff), via vendor_users.
+     */
+    public function staffVendors()
+    {
+        return $this->belongsToMany(Vendor::class, 'vendor_users')
+            ->withPivot('role')
+            ->withTimestamps();
+    }
+
+    /**
+     * The vendor this user acts for: the one they own, otherwise the store
+     * they are assigned to as staff.
+     */
+    public function currentVendor(): ?Vendor
+    {
+        return $this->vendor ?? $this->staffVendors()->first();
     }
 
     public function referrals()

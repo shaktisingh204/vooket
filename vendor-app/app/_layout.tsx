@@ -1,0 +1,71 @@
+import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { Stack, router, useSegments } from 'expo-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { useAuthStore } from '@/store/authStore';
+import { colors } from '@/components/ui';
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (count, err) => {
+        const status = (err as { status?: number }).status ?? 0;
+        return status >= 500 || status === 0 ? count < 2 : false;
+      },
+      staleTime: 10_000,
+    },
+  },
+});
+
+const PUBLIC_ROUTES = ['login'];
+
+export default function RootLayout() {
+  const initialized = useAuthStore((s) => s.initialized);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const user = useAuthStore((s) => s.user);
+  const segments = useSegments();
+
+  useEffect(() => {
+    useAuthStore.getState().initialize();
+  }, []);
+
+  useEffect(() => {
+    if (initialized) SplashScreen.hideAsync().catch(() => undefined);
+  }, [initialized]);
+
+  // Route guard: unauthenticated → login; not yet approved → application status.
+  useEffect(() => {
+    if (!initialized) return;
+    const first = (segments[0] ?? '') as string;
+    if (!isAuthenticated) {
+      if (!PUBLIC_ROUTES.includes(first)) router.replace('/login');
+      queryClient.clear();
+      return;
+    }
+    const approved = user?.vendor?.status === 'approved';
+    if (!approved && first !== 'application-status') router.replace('/application-status');
+    else if (approved && (first === 'login' || first === 'application-status')) router.replace('/');
+  }, [initialized, isAuthenticated, user?.vendor?.status, segments]);
+
+  if (!initialized) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+      </SafeAreaProvider>
+    </QueryClientProvider>
+  );
+}

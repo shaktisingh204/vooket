@@ -87,7 +87,9 @@ class IntegrationConfigResolver
             ],
             'labels' => ['project_id' => 'Project ID', 'client_email' => 'Service account email', 'private_key' => 'Service account private key'],
             'public_keys' => ['messaging_sender_id', 'app_id', 'api_key'],
-            'required' => ['test' => ['api_key'], 'live' => ['api_key']],
+            // FCM HTTP v1 authenticates with a service account (the legacy
+            // server key / api_key is no longer used for sending).
+            'required' => ['test' => ['project_id', 'client_email', 'private_key'], 'live' => ['project_id', 'client_email', 'private_key']],
         ],
         'email' => [
             'label' => 'Transactional Email',
@@ -106,11 +108,11 @@ class IntegrationConfigResolver
             'required' => ['test' => ['api_key'], 'live' => ['api_key']],
         ],
         'ai' => [
-            'label' => 'Gemini AI',
+            'label' => 'AI (Gemini / Claude)',
             'env_provider' => 'AI_PROVIDER',
             'default_provider' => 'mock',
             'mock_provider' => 'mock',
-            'allowed_providers' => ['gemini', 'mock'],
+            'allowed_providers' => ['gemini', 'anthropic', 'mock'],
             'env_map' => ['api_key' => 'GEMINI_API_KEY'],
             'labels' => ['api_key' => 'API Key'],
             'public_keys' => [],

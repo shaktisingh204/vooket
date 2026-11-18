@@ -13,6 +13,8 @@ export interface VendorUser {
   is_verified: boolean;
   roles?: { id: number; name: string; slug: string }[];
   vendor: VendorProfile | null;
+  /** True for dark store staff: they operate the store but not its money/profile. */
+  is_vendor_staff?: boolean;
   wallet?: Wallet | null;
 }
 
@@ -241,6 +243,8 @@ export interface Inventory {
   id?: number;
   quantity: number;
   reserved_quantity?: number;
+  /** quantity - reserved_quantity (what customers can still order). */
+  available_quantity?: number;
   low_stock_threshold?: number;
   track_inventory?: boolean;
 }
@@ -310,7 +314,12 @@ export interface VendorProduct {
   is_veg?: boolean;
   is_featured?: boolean;
   is_active: boolean;
+  /** Effective, customer-facing flag: manual_available AND in_stock. */
   is_available: boolean;
+  /** The vendor's own available/unavailable switch. */
+  manual_available?: boolean;
+  /** False when tracked stock is used up (set automatically). */
+  in_stock?: boolean;
   unit_type?: string | null;
   unit_value?: string | null;
   unit_label?: string | null;
@@ -384,17 +393,52 @@ export interface VendorOrder {
   created_at: string;
   confirmed_at?: string | null;
   preparing_at?: string | null;
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
   ready_at?: string | null;
+  partner_assigned_at?: string | null;
+  picked_up_at?: string | null;
   out_for_delivery_at?: string | null;
+  arrived_at?: string | null;
   delivered_at?: string | null;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
+  /** Who cancelled the order: customer | vendor | admin | delivery_partner. */
+  cancelled_by_type?: string | null;
+  refund_status?: string | null;
+  refund_amount?: string | null;
+  /**
+   * Actions the API will accept right now, computed by the backend state
+   * machine: the next preparation step (if any) then `cancelled` when the
+   * store may still cancel.
+   */
+  vendor_actions?: string[];
   user?: { id: number; name: string; phone: string | null } | null;
   delivery_partner_id?: number | null;
-  deliveryPartner?: { id: number; user?: { id: number; name: string; phone: string | null } | null } | null;
+  // Laravel serialises eager-loaded relations in snake_case.
+  delivery_partner?: VendorOrderPartner | null;
   items?: VendorOrderItem[];
-  dispatchLogs?: VendorDispatchLog[];
-  statusHistory?: { id: number; status: string; notes?: string | null; changed_by_type?: string; created_at: string }[];
+  dispatch_logs?: VendorDispatchLog[];
+  status_history?: VendorOrderStatusHistory[];
+}
+
+export interface VendorOrderPartner {
+  id: number;
+  is_online?: boolean;
+  vehicle_type?: string | null;
+  user?: { id: number; name: string; phone: string | null } | null;
+}
+
+export interface VendorOrderStatusHistory {
+  id: number;
+  status: string;
+  old_status?: string | null;
+  new_status?: string | null;
+  notes?: string | null;
+  changed_by_type?: string;
+  changed_at?: string | null;
+  created_at?: string | null;
 }
 
 /** A delivery request targeting one delivery partner (DispatchLog). */

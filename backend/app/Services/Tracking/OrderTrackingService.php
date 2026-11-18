@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Dispatch\OrderDispatchService;
 use App\Services\KycDocumentService;
+use App\Services\Maps\RouteEstimator;
 use App\Services\RideService;
 use Illuminate\Support\Facades\Cache;
 
@@ -52,6 +53,7 @@ class OrderTrackingService
         'CONFIRMED' => 'Confirmed',
         'PREPARING' => 'Preparing',
         'PICKING' => 'Picking items',
+        'PACKING' => 'Packing items',
         'PROCESSING' => 'Processing',
         'PACKED' => 'Packed & ready',
         'READY' => 'Order ready',
@@ -318,15 +320,12 @@ class OrderTrackingService
             return null;
         }
 
-        $speedKmh = (float) config('tracking.eta_average_speed_kmh', 25);
-        $km = $this->haversineKm(
+        return app(RouteEstimator::class)->quickEtaMinutes(
             (float) $partner->latitude,
             (float) $partner->longitude,
-            $destination['point']['latitude'],
-            $destination['point']['longitude']
+            (float) $destination['point']['latitude'],
+            (float) $destination['point']['longitude']
         );
-
-        return max(1, (int) round($km / max(1, $speedKmh) * 60));
     }
 
     public function realtimeConfigured(): bool

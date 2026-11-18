@@ -180,7 +180,14 @@ class CatalogController extends BaseController
         }
 
         $field = $request->input('field');
-        $product->update([$field => ! (bool) $product->$field]);
+
+        // "Available" flips the manual switch; stock-driven availability is
+        // layered on top by the Product saving hook.
+        if ($field === 'is_available') {
+            $product->update(['manual_available' => ! $product->manual_available]);
+        } else {
+            $product->update([$field => ! (bool) $product->$field]);
+        }
 
         return $this->success($product->fresh(), 'Product updated');
     }

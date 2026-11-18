@@ -9,6 +9,7 @@ import {
   Eye,
   MapPin,
   MoreVertical,
+  Receipt,
   RefreshCw,
   Search,
   ShoppingBasket,
@@ -17,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
+import { applyReorderResult } from '@/features/orders/utils/reorder';
 import type { Order, Ride } from '@/shared/types/models';
 import type { Paginated } from '@/shared/types/api';
 import { Screen } from '@/shared/components/Screen';
@@ -110,10 +112,8 @@ export default function OrdersScreen() {
 
   const reorder = useMutation({
     mutationFn: (id: number) => repositories.orders.reorder(id),
-    onSuccess: (newOrder) => {
-      toast('Items added to cart');
-      queryClient.invalidateQueries({ queryKey: ['cart'] });
-      router.push((newOrder.order_type === 'grocery' ? '/cart?type=grocery' : '/cart') as never);
+    onSuccess: (result) => {
+      router.push(applyReorderResult(result, module, queryClient) as never);
     },
     onError: () => toast('Could not reorder', 'error'),
   });
@@ -277,7 +277,12 @@ export default function OrdersScreen() {
         {!loading && !isError && hasRides && (
           <View style={styles.list}>
             {filteredRides.map((r) => (
-              <RideCard key={r.id} ride={r} onClick={() => router.push(`/ride/${r.id}` as never)} />
+              <RideCard
+                key={r.id}
+                ride={r}
+                onClick={() => router.push(`/ride/${r.id}` as never)}
+                onReceipt={() => router.push(`/ride/receipt/${r.id}` as never)}
+              />
             ))}
           </View>
         )}
@@ -520,7 +525,8 @@ function OrderCard({
   );
 }
 
-function RideCard({ ride, onClick }: { ride: Ride; onClick: () => void }) {
+function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => void; onReceipt: () => void }) {
+  const completed = ride.status === 'COMPLETED' || ride.status === 'TRIP_COMPLETED';
   const driver = ride.driver?.name ?? ride.driver?.user?.name ?? null;
   const vehicle = ride.vehicle_type?.name ?? null;
   const fare = ride.final_fare ?? ride.estimated_fare;
@@ -560,6 +566,12 @@ function RideCard({ ride, onClick }: { ride: Ride; onClick: () => void }) {
           </View>
         </View>
         <View style={styles.totalRow}>
+          {completed && (
+            <Pressable onPress={onReceipt} hitSlop={8} style={styles.receiptLink} accessibilityLabel="View ride receipt">
+              <Receipt size={14} color={colors.brand[700]} />
+              <Text style={styles.receiptLinkText}>Receipt</Text>
+            </Pressable>
+          )}
           <Text style={styles.totalText}>{formatCurrency(fare)}</Text>
           <ChevronRight size={16} color={colors.neutral[300]} />
         </View>
@@ -872,6 +884,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.neutral[500],
+  },
+  receiptLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginRight: 8,
+  },
+  receiptLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.brand[700],
   },
   reorderBtn: {
     flexDirection: 'row',

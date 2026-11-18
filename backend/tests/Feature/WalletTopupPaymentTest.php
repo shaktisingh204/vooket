@@ -99,4 +99,104 @@ class WalletTopupPaymentTest extends TestCase
             'payment_method' => 'upi',
         ])->assertStatus(422);
     }
+
+    public function test_contract_topup_with_amount_only_returns_razorpay_fields_and_verify_credits_once(): void
+    {
+        $customer = $this->makeCustomer();
+
+        Sanctum::actingAs($customer, ['*']);
+
+        $data = $this->postJson('/api/v1/wallet/topup', ['amount' => 300])
+            ->assertStatus(201)
+            ->assertJsonPath('data.amount', 300)
+            ->assertJsonPath('data.currency', 'INR')
+            ->json('data');
+
+        $this->assertNotEmpty($data['topup_id']);
+        $this->assertNotEmpty($data['razorpay_order_id']);
+        $this->assertNotEmpty($data['key_id']);
+
+        $verifyPayload = [
+            'topup_id' => $data['topup_id'],
+            'razorpay_order_id' => $data['razorpay_order_id'],
+            'razorpay_payment_id' => MockPaymentProvider::paymentIdForOrder($data['razorpay_order_id']),
+            'razorpay_signature' => 'sig_test',
+        ];
+
+        $this->postJson('/api/v1/wallet/topup/verify', $verifyPayload)
+            ->assertOk()
+            ->assertJsonPath('data.balance', '300.00');
+
+        $this->postJson('/api/v1/wallet/topup/verify', $verifyPayload)
+            ->assertOk()
+            ->assertJsonPath('data.already_processed', true)
+            ->assertJsonPath('data.balance', '300.00');
+
+        $this->assertSame(1, WalletTransaction::where('user_id', $customer->id)->where('type', 'TOP_UP')->count());
+    }
+
+    public function test_webhook_credits_topup_and_later_verify_does_not_double_credit(): void
+    {
+        $customer = $this->makeCustomer();
+
+        Sanctum::actingAs($customer, ['*']);
+
+        $data = $this->postJson('/api/v1/wallet/topup', ['amount' => 120])->assertStatus(201)->json('data');
+        $paymentId = MockPaymentProvider::paymentIdForOrder($data['razorpay_order_id']);
+
+        $this->call('POST', '/api/v1/webhooks/razorpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_RAZORPAY_SIGNATURE' => 'sig_test',
+        ], json_encode([
+            'event' => 'payment.captured',
+            'created_at' => 1,
+            'payload' => ['payment' => ['entity' => [
+                'id' => $paymentId,
+                'order_id' => $data['razorpay_order_id'],
+                'amount' => 12000,
+                'currency' => 'INR',
+                'status' => 'captured',
+            ]]],
+        ]))->assertOk();
+
+        $this->assertSame('120.00', (string) Wallet::where('user_id', $customer->id)->value('balance'));
+
+        $this->postJson('/api/v1/wallet/topup/verify', [
+            'topup_id' => $data['topup_id'],
+            'razorpay_order_id' => $data['razorpay_order_id'],
+            'razorpay_payment_id' => $paymentId,
+            'razorpay_signature' => 'sig_test',
+        ])->assertOk()->assertJsonPath('data.balance', '120.00');
+
+        $this->assertSame(1, WalletTransaction::where('user_id', $customer->id)->where('type', 'TOP_UP')->count());
+    }
+
+    public function test_user_cannot_verify_another_users_topup(): void
+    {
+        $owner = $this->makeCustomer();
+        $attacker = $this->makeCustomer('9110000002');
+
+        Sanctum::actingAs($owner, ['*']);
+        $data = $this->postJson('/api/v1/wallet/topup', ['amount' => 100])->assertStatus(201)->json('data');
+
+        Sanctum::actingAs($attacker, ['*']);
+        $this->postJson('/api/v1/wallet/topup/verify', [
+            'topup_id' => $data['topup_id'],
+            'razorpay_order_id' => $data['razorpay_order_id'],
+            'razorpay_payment_id' => MockPaymentProvider::paymentIdForOrder($data['razorpay_order_id']),
+            'razorpay_signature' => 'sig_test',
+        ])->assertNotFound();
+
+        $this->assertSame(0, WalletTransaction::where('type', 'TOP_UP')->count());
+    }
+
+    public function test_topup_verify_requires_signature_fields(): void
+    {
+        Sanctum::actingAs($this->makeCustomer(), ['*']);
+
+        $data = $this->postJson('/api/v1/wallet/topup', ['amount' => 100])->assertStatus(201)->json('data');
+
+        $this->postJson('/api/v1/wallet/topup/verify', ['topup_id' => $data['topup_id']])->assertStatus(422);
+        $this->assertSame(0, WalletTransaction::where('type', 'TOP_UP')->count());
+    }
 }

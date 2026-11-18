@@ -5,12 +5,11 @@ namespace App\Infrastructure\Providers\Push;
 use App\Infrastructure\Interfaces\NotificationProviderInterface;
 use App\Infrastructure\Interfaces\TestableProvider;
 use App\Infrastructure\Providers\AbstractIntegrationProvider;
-use App\Jobs\AsyncFirebaseRequest;
 use App\Models\Notification;
-use Illuminate\Support\Facades\Bus;
+use App\Services\Notifications\FcmV1Sender;
 
 /**
- * Firebase Cloud Messaging provider (legacy HTTP API).
+ * Firebase Cloud Messaging provider (FCM HTTP v1, service-account OAuth).
  */
 class FirebasePushProvider extends AbstractIntegrationProvider implements NotificationProviderInterface, TestableProvider
 {
@@ -20,38 +19,12 @@ class FirebasePushProvider extends AbstractIntegrationProvider implements Notifi
             return true;
         }
 
-        $payload = [
-            'registration_ids' => $tokens,
-            'notification' => [
-                'title' => $title,
-                'body' => $body,
-                'sound' => 'default',
-            ],
-            'data' => $data ?: (object) [],
-            'content_available' => true,
-            'priority' => 'high',
-        ];
+        return $this->sender()->send($tokens, $title, $body, $data) > 0;
+    }
 
-        $job = new AsyncFirebaseRequest(
-            'firebase',
-            $tokens,
-            $data,
-            [
-                'url' => 'https://fcm.googleapis.com/fcm/send',
-                'method' => 'POST',
-                'headers' => [
-                    'Content-Type' => 'application/json',
-                ],
-                'json' => $payload,
-            ]
-        );
-        $job->withCredentialsFrom('push', [
-            'headers.Authorization' => ['credential' => 'api_key', 'prefix' => 'key='],
-        ]);
-
-        Bus::dispatch($job);
-
-        return true;
+    protected function sender(): FcmV1Sender
+    {
+        return new FcmV1Sender((array) ($this->config['credentials'] ?? []));
     }
 
     public function sendEmail(string $to, string $subject, string $content, array $attachments = []): bool
@@ -75,11 +48,13 @@ class FirebasePushProvider extends AbstractIntegrationProvider implements Notifi
 
     public function testConnection(): array
     {
-        $key = $this->cred('api_key');
+        $ok = $this->sender()->isConfigured();
 
         return [
-            'success' => (bool) $key,
-            'message' => $key ? 'Firebase credentials present.' : 'FIREBASE_API_KEY is missing.',
+            'success' => $ok,
+            'message' => $ok
+                ? 'Firebase service account present.'
+                : 'Firebase service account missing (FIREBASE_CREDENTIALS or FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY).',
         ];
     }
 }

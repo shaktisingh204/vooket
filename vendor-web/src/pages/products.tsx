@@ -142,7 +142,8 @@ function toForm(p: VendorProduct): ProductForm {
     image: p.image ?? '',
     is_veg: !!p.is_veg,
     is_featured: !!p.is_featured,
-    is_available: !!p.is_available,
+    // The form edits the vendor's own switch; sold-out is applied on top by the server.
+    is_available: p.manual_available ?? !!p.is_available,
     unit_type: p.unit_type ?? '',
     unit_value: p.unit_value ?? '',
     unit_label: p.unit_label ?? '',
@@ -544,7 +545,14 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
           </label>
           {form.track_inventory && (
             <div className="grid grid-cols-2 gap-3 sm:col-span-2">
-              <Field label="Quantity on hand">
+              <Field
+                label="Quantity on hand"
+                hint={
+                  product?.inventory?.reserved_quantity
+                    ? `${product.inventory.reserved_quantity} reserved for open orders — stock can't go below this.`
+                    : undefined
+                }
+              >
                 <Input type="number" min={0} value={form.quantity} onChange={(e) => set('quantity', e.target.value)} />
               </Field>
               <Field label="Low stock threshold">
@@ -654,7 +662,8 @@ export function ProductsPage() {
     mutationFn: (id: number) => productsApi.toggle(id),
     onSuccess: (_d, id) => {
       const was = data?.data.find((p) => p.id === id);
-      toast(`${was?.name} now ${was?.is_available ? 'unavailable' : 'available'}`);
+      const wasOn = was?.manual_available ?? was?.is_available;
+      toast(`${was?.name} now ${wasOn ? 'switched off' : 'switched on'}`);
       void qc.invalidateQueries({ queryKey: ['vendor-products'] });
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Update failed', 'error'),
@@ -768,23 +777,26 @@ export function ProductsPage() {
                       {p.inventory?.track_inventory ? (
                         <span className={Number(p.inventory.quantity) <= Number(p.inventory.low_stock_threshold ?? 0) ? 'text-amber-600' : 'text-neutral-700'}>
                           {p.inventory.quantity}
+                          {Number(p.inventory.reserved_quantity ?? 0) > 0 && (
+                            <span className="block text-xs text-neutral-400">{p.inventory.reserved_quantity} reserved</span>
+                          )}
                         </span>
                       ) : (
                         '—'
                       )}
                     </TCell>
                     <TCell>
-                      <StatusBadge status={p.is_available ? 'available' : 'unavailable'} />
+                      <StatusBadge status={p.is_available ? 'available' : p.in_stock === false ? 'sold_out' : 'unavailable'} />
                     </TCell>
                     <TCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           size="sm"
-                          variant={p.is_available ? 'outline' : 'success'}
+                          variant={(p.manual_available ?? p.is_available) ? 'outline' : 'success'}
                           disabled={toggleMutation.isPending}
                           onClick={() => toggleMutation.mutate(p.id)}
                         >
-                          {p.is_available ? 'Out' : 'Live'}
+                          {(p.manual_available ?? p.is_available) ? 'Out' : 'Live'}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setModal({ open: true, productId: p.id })}>
                           <Pencil className="h-4 w-4" />

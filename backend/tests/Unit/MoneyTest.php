@@ -64,4 +64,25 @@ class MoneyTest extends TestCase
         $this->assertTrue(Money::fromMajor('-2.00')->isNegative());
         $this->assertSame('2.00', Money::fromMajor('-2.00')->negate()->major());
     }
+
+    public function test_scientific_notation_floats_are_parsed_by_value(): void
+    {
+        $this->assertSame(0, Money::fromMajor(1.0E-5)->paise());
+        $this->assertSame(1, Money::fromMajor(0.009)->paise());
+        $this->assertSame(1, Money::fromMajor(5.0E-3)->paise());
+        $this->assertSame(150000000000000000, Money::fromMajor(1.5E15)->paise());
+        $this->assertSame(-1, Money::fromMajor(-6.0E-3)->paise());
+    }
+
+    public function test_scientific_notation_strings_are_parsed_by_value(): void
+    {
+        $this->assertSame(200000, Money::fromMajor('2e3')->paise());
+        $this->assertSame(1, Money::fromMajor('1.0E-2')->paise());
+    }
+
+    public function test_non_finite_floats_are_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Money::fromMajor(INF);
+    }
 }

@@ -400,6 +400,33 @@ class ProductOptionService
      *
      * @param  array<int, array{group_id: int, option_id: int}>  $selections
      */
+    /**
+     * Merge client `selected_addons` into the option selections.
+     *
+     * Add-ons are the product's own option values ({group_id, option_id});
+     * they are validated (required/min/max) and priced server-side together
+     * with `selected_options`. Anything else is rejected — free-form add-on
+     * JSON is never stored or priced from the client.
+     *
+     * @param  array<int, mixed>|null  $addons
+     * @param  array<int, array{group_id: int, option_id: int}>  $selections
+     * @return array<int, array{group_id: int, option_id: int}>
+     */
+    public function mergeAddons(?array $addons, array $selections): array
+    {
+        if ($addons === null || $addons === []) {
+            return $selections;
+        }
+
+        $normalized = $this->normalizeSelections(array_values($addons));
+
+        if (count($normalized) !== count($addons)) {
+            throw new \InvalidArgumentException('One or more selected add-ons are invalid.');
+        }
+
+        return array_merge($selections, $normalized);
+    }
+
     public function selectionSignature(array $selections): string
     {
         $canonical = array_map(

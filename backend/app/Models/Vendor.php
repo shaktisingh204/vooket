@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\MediaUrlCast;
 use App\Models\Concerns\HasSensitiveAttributes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -63,12 +64,15 @@ class Vendor extends Model
         'documents',
         'kyc_data',
         'is_active',
+        'is_dark_store',
     ];
 
     protected function casts(): array
     {
         return [
             'pan_number' => 'encrypted',
+            'logo' => MediaUrlCast::class,
+            'cover_image' => MediaUrlCast::class,
             'bank_account_number' => 'encrypted',
             'bank_ifsc' => 'encrypted',
             'latitude' => 'decimal:7',
@@ -78,6 +82,7 @@ class Vendor extends Model
             'documents' => 'array',
             'kyc_data' => 'array',
             'is_active' => 'boolean',
+            'is_dark_store' => 'boolean',
         ];
     }
 
@@ -114,6 +119,16 @@ class Vendor extends Model
     public function stores()
     {
         return $this->hasMany(Store::class);
+    }
+
+    /**
+     * Additional login accounts (e.g. dark store staff) operating this vendor.
+     */
+    public function staff()
+    {
+        return $this->belongsToMany(User::class, 'vendor_users')
+            ->withPivot('role')
+            ->withTimestamps();
     }
 
     public function ensureOutlet(): Restaurant|Store|null

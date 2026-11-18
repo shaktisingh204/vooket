@@ -1,7 +1,13 @@
 /**
- * Expo Router entry point.
+ * Legacy `/checkout` deep link.
  *
- * Business/UI implementation lives in `src/`; this file only binds the route
- * so the URL and deep-link contract stay identical.
+ * Checkout lives on the cart screen (food and grocery), so no in-app flow
+ * navigates here. The route is kept only so old links still land on the
+ * matching cart instead of an unmatched-route screen.
  */
-export { default } from '@/features/checkout/pages/checkout';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+
+export default function CheckoutRedirect() {
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  return <Redirect href={type === 'grocery' ? '/cart?type=grocery' : '/cart'} />;
+}

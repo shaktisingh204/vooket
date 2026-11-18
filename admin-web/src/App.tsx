@@ -26,6 +26,16 @@ import { ZoneDeliveryConfigurationsPage } from '@/pages/zone-delivery-configurat
 import { IntegrationsPage } from '@/pages/integrations';
 import { WebhooksPage } from '@/pages/webhooks';
 import { NotFoundPage } from '@/pages/not-found';
+import { UserDetailPage } from '@/pages/user-detail';
+import { DriverDetailPage } from '@/pages/driver-detail';
+import { DeliveryPartnerDetailPage } from '@/pages/delivery-partner-detail';
+import { DarkStoresPage } from '@/pages/dark-stores';
+import { TaxRulesPage } from '@/pages/tax-rules';
+import { RidesPage } from '@/pages/rides';
+import { PaymentsPage } from '@/pages/payments';
+import { RefundsPage } from '@/pages/refunds';
+import { SosIncidentsPage } from '@/pages/sos-incidents';
+import { AuditLogsPage } from '@/pages/audit-logs';
 
 export default function App() {
   return (
@@ -40,11 +50,16 @@ export default function App() {
       >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/users/:id" element={<UserDetailPage />} />
         <Route path="/vendors" element={<VendorsPage />} />
         <Route path="/riders" element={<RidersPage />} />
+        <Route path="/riders/:id" element={<DriverDetailPage />} />
         <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
+        <Route path="/delivery-partners/:id" element={<DeliveryPartnerDetailPage />} />
         <Route path="/restaurants" element={<RestaurantsPage />} />
         <Route path="/stores" element={<StoresPage />} />
+        <Route path="/dark-stores" element={<DarkStoresPage />} />
+        <Route path="/tax-rules" element={<TaxRulesPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/orders" element={<OrdersPage />} />
@@ -61,6 +76,11 @@ export default function App() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/webhooks" element={<WebhooksPage />} />
+        <Route path="/rides" element={<RidesPage />} />
+        <Route path="/payments" element={<PaymentsPage />} />
+        <Route path="/refunds" element={<RefundsPage />} />
+        <Route path="/sos-incidents" element={<SosIncidentsPage />} />
+        <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\DeliveryConfigurationException;
+use App\Exceptions\OrderRuleException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Services\CouponService;
 use App\Services\Maps\ZoneService;
+use App\Services\OrderRulesService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
@@ -27,6 +28,7 @@ class CartController extends BaseController
         private ProductOptionService $optionService,
         private ZoneService $zoneService,
         private ZoneDeliveryConfigService $zoneConfigs,
+        private OrderRulesService $orderRules,
     ) {}
 
     public function show(Request $request)
@@ -84,7 +86,24 @@ class CartController extends BaseController
                 return $this->error('Product is not available', null, 400);
             }
 
-            $normalized = $this->optionService->normalizeSelections($request->selected_options);
+            $cartType = $request->cart_type ?? 'food';
+
+            // Approved, open and inside operating hours. A grocery store that
+            // takes scheduled slots may be browsed into a cart while closed;
+            // instant checkout re-checks the hours at placement.
+            $this->orderRules->assertOutletAcceptingOrders(
+                $product,
+                $cartType === 'grocery' && $this->orderRules->supportsScheduledDelivery($product)
+            );
+
+            // The variant must belong to this product; its price is read from
+            // the database, never from the client.
+            $variant = $this->orderRules->resolveVariant($product, $request->input('product_variant_id'));
+
+            $normalized = $this->optionService->mergeAddons(
+                $request->selected_addons,
+                $this->optionService->normalizeSelections($request->selected_options)
+            );
             $hasOptionGroups = $product->variationOptions()->where('is_active', true)->exists();
 
             if ($hasOptionGroups) {
@@ -93,18 +112,15 @@ class CartController extends BaseController
                 $enrichedOptions = $this->optionService->enrichSelections($product, $selections);
                 $signature = $this->optionService->selectionSignature($selections);
             } else {
-                $unitPrice = (float) $product->price;
-                if ($request->product_variant_id) {
-                    $variant = ProductVariant::find($request->product_variant_id);
-                    if ($variant && $variant->is_active) {
-                        $unitPrice = (float) $variant->price;
-                    }
+                if ($normalized !== []) {
+                    throw new OrderRuleException('This product has no customisation options.', 'options_not_supported');
                 }
+
+                $unitPrice = $variant ? (float) $variant->price : (float) $product->price;
                 $enrichedOptions = null;
                 $signature = $this->optionService->selectionSignature([]);
             }
 
-            $cartType = $request->cart_type ?? 'food';
             $vendorId = $product->vendor_id;
 
             $cart = Cart::firstOrCreate(
@@ -134,7 +150,7 @@ class CartController extends BaseController
                 ]);
             }
 
-            $variantId = $request->product_variant_id ?? null;
+            $variantId = $variant?->id;
 
             $existingItem = CartItem::where('cart_id', $cart->id)
                 ->where('product_id', $request->product_id)
@@ -142,13 +158,24 @@ class CartController extends BaseController
                 ->get()
                 ->first(fn ($item) => $this->signatureForItem($item) === $signature);
 
+            // Stock is checked against everything of this product/variant the
+            // cart will hold, not only at checkout.
+            $alreadyInCart = (int) CartItem::where('cart_id', $cart->id)
+                ->where('product_id', $product->id)
+                ->where('product_variant_id', $variantId)
+                ->sum('quantity');
+            $this->orderRules->assertStockAvailable($product, $variantId, $alreadyInCart + (int) $request->quantity);
+
             if ($existingItem) {
+                $newQuantity = (int) $existingItem->quantity + (int) $request->quantity;
+
                 $existingItem->update([
-                    'quantity' => $existingItem->quantity + $request->quantity,
+                    'quantity' => $newQuantity,
                     'unit_price' => $unitPrice,
                     'selected_options' => $enrichedOptions,
+                    'selected_addons' => null,
                     'line_signature' => $signature,
-                    'line_total' => round((int) $existingItem->quantity * $unitPrice, 2),
+                    'line_total' => round($newQuantity * $unitPrice, 2),
                 ]);
             } else {
                 CartItem::create([
@@ -159,7 +186,8 @@ class CartController extends BaseController
                     'quantity' => $request->quantity,
                     'line_total' => round($unitPrice * $request->quantity, 2),
                     'selected_options' => $enrichedOptions,
-                    'selected_addons' => $request->selected_addons,
+                    // Add-ons are merged into the validated, priced selected_options.
+                    'selected_addons' => null,
                     'special_instructions' => $request->special_instructions,
                     'line_signature' => $signature,
                 ]);
@@ -168,6 +196,8 @@ class CartController extends BaseController
             $this->recalculateCart($cart);
 
             return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Item added to cart');
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
         } catch (\InvalidArgumentException $e) {
             return $this->error($this->safeMessage($e), null, 400);
         } catch (DeliveryConfigurationException $e) {
@@ -196,6 +226,15 @@ class CartController extends BaseController
                 return $this->error('Cart item not found', null, 404);
             }
 
+            if ((int) $request->quantity > (int) $item->quantity && $item->product) {
+                $otherLines = (int) CartItem::where('cart_id', $item->cart_id)
+                    ->where('product_id', $item->product_id)
+                    ->where('product_variant_id', $item->product_variant_id)
+                    ->where('id', '!=', $item->id)
+                    ->sum('quantity');
+                $this->orderRules->assertStockAvailable($item->product, $item->product_variant_id, $otherLines + (int) $request->quantity);
+            }
+
             $item->update([
                 'quantity' => $request->quantity,
                 'line_total' => round($item->unit_price * $request->quantity, 2),
@@ -204,6 +243,8 @@ class CartController extends BaseController
             $this->recalculateCart($item->cart);
 
             return $this->success($item->cart->fresh(['items.product']), 'Cart updated');
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
         } catch (DeliveryConfigurationException $e) {
             return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
@@ -423,7 +464,11 @@ class CartController extends BaseController
         );
     }
 
-    private function recalculateCart(Cart $cart): void
+    /**
+     * Re-price a cart and freeze its pricing quote. Public so the reorder
+     * flow can price a rebuilt cart exactly like the cart endpoints do.
+     */
+    public function recalculateCart(Cart $cart): void
     {
         $cart->load(['items.product.variationOptions.values']);
 

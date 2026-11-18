@@ -10,6 +10,7 @@ class VehicleDocument extends Model
     use HasFactory;
 
     protected $fillable = [
+        'driver_id',
         'vehicle_id',
         'type',
         'file_path',
@@ -28,5 +29,10 @@ class VehicleDocument extends Model
     public function vehicle()
     {
         return $this->belongsTo(Vehicle::class);
+    }
+
+    public function driver()
+    {
+        return $this->belongsTo(Driver::class);
     }
 }

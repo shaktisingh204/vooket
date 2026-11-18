@@ -133,7 +133,7 @@ class KycDocumentSecurityTest extends TestCase
         Storage::disk('public')->assertMissing($document->file_path);
     }
 
-    public function test_driver_without_a_vehicle_is_rejected_before_any_file_is_written(): void
+    public function test_driver_without_a_vehicle_can_upload_documents_attached_to_the_driver(): void
     {
         [$driver, $vehicle] = $this->makeDriverWithVehicle();
         $vehicle->delete();
@@ -141,11 +141,14 @@ class KycDocumentSecurityTest extends TestCase
 
         $this->postJson('/api/v1/driver/documents', [
             'documents' => [['type' => 'rc', 'file' => UploadedFile::fake()->create('rc.pdf', 100, 'application/pdf')]],
-        ])->assertStatus(422)->assertJsonValidationErrors('vehicle');
+        ])->assertCreated();
 
-        $this->assertSame(0, VehicleDocument::count());
-        $this->assertSame([], Storage::disk('local')->allFiles());
-        $this->assertSame([], Storage::disk('public')->allFiles());
+        $document = VehicleDocument::firstOrFail();
+        $this->assertSame($driver->id, $document->driver_id);
+        $this->assertNull($document->vehicle_id);
+        Storage::disk('local')->assertExists($document->file_path);
+
+        $this->get("/api/v1/kyc-documents/driver/{$driver->id}/{$document->id}")->assertOk();
     }
 
     public function test_owner_and_admin_can_download_a_partner_document_but_other_users_cannot(): void

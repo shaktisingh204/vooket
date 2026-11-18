@@ -131,11 +131,22 @@ return [
         'max_attempts' => (int) env('OTP_MAX_ATTEMPTS', 5),
         'max_resend_attempts' => (int) env('OTP_MAX_RESEND_ATTEMPTS', 3),
         'resend_cooldown_seconds' => (int) env('OTP_RESEND_COOLDOWN_SECONDS', 60),
+        // Country code used to build E.164 numbers for SMS providers.
+        'default_country_code' => env('OTP_DEFAULT_COUNTRY_CODE', '+91'),
         'throttle' => [
             'send' => [
                 // Sent per request; keys combine normalized phone + IP.
                 'max' => (int) env('OTP_SEND_THROTTLE_MAX', 5),
                 'decay_minutes' => (int) env('OTP_SEND_THROTTLE_DECAY_MINUTES', 1),
+            ],
+            // Extra caps that apply regardless of IP (per phone) and of phone (per IP).
+            'send_per_phone' => [
+                'max' => (int) env('OTP_SEND_PER_PHONE_THROTTLE_MAX', 10),
+                'decay_minutes' => (int) env('OTP_SEND_PER_PHONE_THROTTLE_DECAY_MINUTES', 60),
+            ],
+            'send_per_ip' => [
+                'max' => (int) env('OTP_SEND_PER_IP_THROTTLE_MAX', 30),
+                'decay_minutes' => (int) env('OTP_SEND_PER_IP_THROTTLE_DECAY_MINUTES', 60),
             ],
             'verify' => [
                 'max' => (int) env('OTP_VERIFY_THROTTLE_MAX', 10),
@@ -162,6 +173,20 @@ return [
     |
     */
 
+    /*
+    | Registration (customer, partner, driver, vendor) must carry an OTP
+    | (`otp` + `otp_token` from POST /auth/otp/send purpose=verify) proving
+    | control of the phone. Prevents pre-account hijacking.
+    */
+
+    'registration' => [
+        'require_phone_otp' => (bool) env('AUTH_REGISTRATION_REQUIRE_OTP', true),
+    ],
+
+    'email_change' => [
+        'code_ttl_minutes' => (int) env('EMAIL_CHANGE_CODE_TTL_MINUTES', 30),
+    ],
+
     'rate_limits' => [
         'register' => [
             'max' => (int) env('AUTH_REGISTER_THROTTLE_MAX', 5),
@@ -170,6 +195,23 @@ return [
         'login' => [
             'max' => (int) env('AUTH_LOGIN_THROTTLE_MAX', 10),
             'decay_minutes' => (int) env('AUTH_LOGIN_THROTTLE_DECAY_MINUTES', 1),
+        ],
+        // Per-account cap regardless of IP (distributed credential stuffing).
+        'login_per_account' => [
+            'max' => (int) env('AUTH_LOGIN_PER_ACCOUNT_THROTTLE_MAX', 30),
+            'decay_minutes' => (int) env('AUTH_LOGIN_PER_ACCOUNT_THROTTLE_DECAY_MINUTES', 60),
+        ],
+        'refresh' => [
+            'max' => (int) env('AUTH_REFRESH_THROTTLE_MAX', 30),
+            'decay_minutes' => (int) env('AUTH_REFRESH_THROTTLE_DECAY_MINUTES', 1),
+        ],
+        'geocode' => [
+            'max' => (int) env('GEOCODE_THROTTLE_MAX', 60),
+            'decay_minutes' => (int) env('GEOCODE_THROTTLE_DECAY_MINUTES', 1),
+        ],
+        'email_change_verify' => [
+            'max' => (int) env('EMAIL_CHANGE_VERIFY_THROTTLE_MAX', 10),
+            'decay_minutes' => (int) env('EMAIL_CHANGE_VERIFY_THROTTLE_DECAY_MINUTES', 15),
         ],
         'login_email' => [
             'max' => (int) env('AUTH_LOGIN_EMAIL_THROTTLE_MAX', 10),

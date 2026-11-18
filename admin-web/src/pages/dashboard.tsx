@@ -8,7 +8,14 @@ import {
   Wallet,
   PackageCheck,
   ArrowRight,
+  Bike,
+  CarTaxiFront,
+  UtensilsCrossed,
+  ShoppingBag,
+  Warehouse,
+  AlertTriangle,
 } from 'lucide-react';
+import { LiveBoards } from '@/components/live/LiveBoards';
 import { dashboardApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat';
@@ -35,6 +42,20 @@ export function DashboardPage() {
   }
 
   const { counts, revenue_series, order_status_distribution, recent_orders, top_vendors } = data;
+  const split = data.service_split;
+  const splitTotal = split ? Math.max(1, split.food + split.grocery + split.ride) : 1;
+  const issues = data.pending_issues;
+  const issueRows: { label: string; value: number; to: string }[] = issues
+    ? [
+        { label: 'Open SOS incidents', value: issues.open_sos, to: '/sos-incidents' },
+        { label: 'Vendors awaiting approval', value: issues.pending_vendors, to: '/vendors' },
+        { label: 'Drivers awaiting KYC', value: issues.pending_drivers, to: '/riders' },
+        { label: 'Delivery partners awaiting KYC', value: issues.pending_delivery_partners, to: '/delivery-partners' },
+        { label: 'Open support tickets', value: issues.open_support_tickets, to: '/support-tickets' },
+        { label: 'Refunds in queue', value: issues.pending_refunds, to: '/refunds' },
+        { label: 'Failed payments today', value: issues.failed_payments_today, to: '/payments' },
+      ]
+    : [];
   const maxRevenue = Math.max(1, ...revenue_series.map((p) => Number(p.gross_order_value)));
 
   return (
@@ -62,8 +83,79 @@ export function DashboardPage() {
           icon={Store}
           tone="violet"
         />
-        <StatCard label="Total Users" value={formatNumber(counts.total_users)} icon={Users} tone="slate" />
+        <StatCard label="Customers" value={formatNumber(counts.total_users)} sub={`${formatNumber(counts.active_users)} active`} icon={Users} tone="slate" />
         <StatCard label="Delivered" value={formatNumber(counts.delivered_orders)} icon={PackageCheck} tone="success" />
+        <StatCard label="Delivery partners" value={formatNumber(counts.total_delivery_partners)} icon={Bike} tone="brand" />
+        <StatCard label="Drivers" value={formatNumber(counts.total_drivers)} icon={CarTaxiFront} tone="violet" />
+        <StatCard label="Restaurants" value={formatNumber(counts.total_restaurants)} icon={UtensilsCrossed} tone="accent" />
+        <StatCard label="Grocery stores" value={formatNumber(counts.total_stores)} icon={ShoppingBag} tone="success" />
+        <StatCard label="Dark stores" value={formatNumber(counts.total_dark_stores ?? 0)} icon={Warehouse} tone="slate" />
+        <StatCard label="Rides today" value={formatNumber(counts.today_rides ?? 0)} sub={`${formatNumber(counts.total_rides ?? 0)} total`} icon={CarTaxiFront} tone="brand" />
+      </section>
+
+      <LiveBoards />
+
+      <section className="grid gap-6 xl:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Service split</CardTitle>
+          </CardHeader>
+          {split ? (
+            <div className="space-y-3">
+              {(
+                [
+                  ['Food', split.food, 'bg-brand-500'],
+                  ['Grocery', split.grocery, 'bg-amber-500'],
+                  ['Ride', split.ride, 'bg-violet-500'],
+                ] as const
+              ).map(([name, value, color]) => {
+                const pct = Math.round((value / splitTotal) * 100);
+                return (
+                  <div key={name}>
+                    <div className="mb-1 flex items-center justify-between text-xs">
+                      <span className="font-medium text-neutral-700">{name}</span>
+                      <span className="text-neutral-500">
+                        {formatNumber(value)} · {pct}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
+                      <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-neutral-400">Not available.</p>
+          )}
+        </Card>
+
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Pending issues</CardTitle>
+          </CardHeader>
+          {issueRows.length === 0 ? (
+            <p className="text-sm text-neutral-400">Not available.</p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {issueRows.map((row) => (
+                <Link
+                  key={row.label}
+                  to={row.to}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-sm transition-colors hover:bg-ink-50 ${
+                    row.value > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-ink-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-neutral-700">
+                    {row.value > 0 && <AlertTriangle className="h-4 w-4 text-amber-600" />}
+                    {row.label}
+                  </span>
+                  <span className="font-semibold text-neutral-900">{formatNumber(row.value)}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
       </section>
 
       <section className="grid gap-6 xl:grid-cols-3">

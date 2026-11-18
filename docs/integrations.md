@@ -76,6 +76,9 @@ and a `formatted_address` column. When latitude/longitude are missing and
 
 ## Frontend
 
+> The legacy `customer-web/` app described below was removed from the repo; the
+> same behaviour lives in `customer-web-optimized/` and `customer-app-optimized/`.
+
 - `customer-web/src/lib/location.ts` — default/popular locations and raw geolocation.
 - `customer-web/src/components/map/MapPicker.tsx` — map picker: server search
   (min 2 chars, 350 ms debounce, stale-response abort), draggable marker with debounced

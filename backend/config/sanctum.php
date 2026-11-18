@@ -50,7 +50,14 @@ return [
     |
     */
 
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 30) ?: null,
+
+    /*
+    | Minutes after expiration during which an expired token may still be
+    | exchanged once at POST /api/v1/auth/refresh for a new one.
+    */
+
+    'refresh_grace_minutes' => (int) env('SANCTUM_REFRESH_GRACE_MINUTES', 60 * 24 * 30),
 
     /*
     |--------------------------------------------------------------------------

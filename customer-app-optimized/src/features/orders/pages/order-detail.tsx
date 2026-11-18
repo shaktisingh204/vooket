@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
+import { applyReorderResult } from '@/features/orders/utils/reorder';
 import { useRealtimeOrder, useRealtimeTracking } from '@/shared/utils/realtime';
 import { OrderTrackingMap } from '@/features/orders/components/OrderTrackingMap';
 import { OrderTrackingPromo } from '@/features/orders/components/OrderTrackingPromo';
@@ -52,6 +53,8 @@ export default function OrderDetailScreen() {
   const [mapExpanded, setMapExpanded] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [partnerRating, setPartnerRating] = useState(0);
+  const [partnerComment, setPartnerComment] = useState('');
 
   const initialQuery = useQuery({
     queryKey: ['order', orderId],
@@ -102,21 +105,25 @@ export default function OrderDetailScreen() {
 
   const reorder = useMutation({
     mutationFn: () => repositories.orders.reorder(orderId),
-    onSuccess: (newOrder) => {
-      toast('Items added to cart');
-      queryClient.invalidateQueries({ queryKey: ['cart'] });
-      router.push((newOrder.order_type === 'grocery' ? '/cart?type=grocery' : '/cart') as never);
+    onSuccess: (result) => {
+      router.push(applyReorderResult(result, order?.order_type, queryClient) as never);
     },
     onError: () => toast('Could not reorder', 'error'),
   });
 
   const rate = useMutation({
-    mutationFn: () => repositories.orders.rateOrder(orderId, rating, comment || undefined),
+    mutationFn: () =>
+      repositories.orders.rateOrder(
+        orderId,
+        rating,
+        comment || undefined,
+        partnerRating > 0 ? { rating: partnerRating, comment: partnerComment || undefined } : null,
+      ),
     onSuccess: () => {
       toast('Thanks for your rating!');
       setRateOpen(false);
     },
-    onError: () => toast('Could not submit rating', 'error'),
+    onError: (err) => toast(err instanceof Error && err.message ? err.message : 'Could not submit rating', 'error'),
   });
 
   if (!order) {
@@ -386,6 +393,35 @@ export default function OrderDetailScreen() {
           multiline
           style={styles.rateInput}
         />
+        {Boolean(tracking?.partner || (order as { delivery_partner_id?: number | null }).delivery_partner_id) && (
+          <>
+            <Text style={styles.ratePartnerTitle}>
+              Rate your delivery partner{tracking?.partner?.name ? ` · ${tracking.partner.name}` : ''}
+            </Text>
+            <View style={styles.rateStars}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => setPartnerRating(n)}
+                  hitSlop={6}
+                  accessibilityLabel={`Rate delivery partner ${n} star${n > 1 ? 's' : ''}`}
+                >
+                  <Star size={30} color={n <= partnerRating ? '#f59e0b' : colors.neutral[200]} fill={n <= partnerRating ? '#f59e0b' : 'transparent'} />
+                </Pressable>
+              ))}
+            </View>
+            {partnerRating > 0 && (
+              <TextInput
+                value={partnerComment}
+                onChangeText={setPartnerComment}
+                placeholder="How was the delivery? (optional)"
+                placeholderTextColor={colors.neutral[400]}
+                multiline
+                style={styles.rateInput}
+              />
+            )}
+          </>
+        )}
         <Pressable style={[styles.submitBtn, rate.isPending && { opacity: 0.6 }]} onPress={() => rate.mutate()} disabled={rate.isPending}>
           <Text style={styles.submitText}>{rate.isPending ? 'Submitting…' : 'Submit'}</Text>
         </Pressable>
@@ -1069,6 +1105,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.danger,
+  },
+  ratePartnerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.ink[900],
+    marginTop: 16,
+    textAlign: 'center',
   },
   reorderBtn: {
     flexDirection: 'row',

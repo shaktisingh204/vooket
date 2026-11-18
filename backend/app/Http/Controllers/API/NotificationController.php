@@ -11,6 +11,7 @@ class NotificationController extends BaseController
     {
         $notifications = Notification::where('user_id', $request->user()->id)
             ->latest()
+            ->orderByDesc('id')
             ->paginate($request->get('per_page', 20));
 
         return $this->success($notifications);

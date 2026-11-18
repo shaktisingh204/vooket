@@ -4,6 +4,7 @@ namespace App\Services\Delivery;
 
 use App\Infrastructure\Interfaces\MapProviderInterface;
 use App\Services\Integration\IntegrationConfigResolver;
+use App\Services\Maps\RouteEstimator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -257,7 +258,10 @@ class FoodEtaRouteResolver
             return null;
         }
 
-        $speedKmh = max(1.0, (float) config('delivery_eta.approx_speed_kmh', 22));
+        // Unified fallback (config/routing.php): road factor + one average speed.
+        $estimator = app(RouteEstimator::class);
+        $distanceKm *= $estimator->roadFactor();
+        $speedKmh = $estimator->averageSpeedKmh();
 
         return [
             'minutes' => round(max(1.0, $distanceKm / $speedKmh * 60), 1),

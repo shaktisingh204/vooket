@@ -11,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\Store;
+use App\Services\Ai\ActivityTracker;
 use App\Services\AiRecommendationService;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
@@ -81,6 +82,7 @@ class DiscoveryController extends BaseController
         $buyAgain = collect();
         $monthlyEssentials = [];
         $recentlyViewed = [];
+        $groceryPicks = collect();
 
         if ($user) {
             $recentFoodIds = Order::where('user_id', $user->id)
@@ -119,15 +121,51 @@ class DiscoveryController extends BaseController
                         'product' => $product,
                         'recommendedQuantity' => max(1, $quantity),
                         'unitLabel' => $product->unit_label ?? '',
-                        'lastPurchased' => $product->updated_at?->toDateString() ?? now()->toDateString(),
-                        'suggestedReorderDate' => now()->addDays(7)->toDateString(),
-                        'isEssential' => false,
+                        'lastPurchased' => $s['last_purchased_at'],
+                        'suggestedReorderDate' => $s['next_due_date'],
+                        'averageIntervalDays' => $s['average_interval_days'],
+                        'isDue' => (bool) $s['is_due'],
+                        'isEssential' => (int) $s['purchase_count'] >= 3,
                     ];
                 })
                 ->filter()
                 ->filter(fn ($s) => $this->groceryServiceability->productIsServiceable($s['product'], $groceryResolved))
                 ->values()
                 ->all();
+
+            // Personalised food rail: restaurants behind the engine's top food
+            // picks (serviceable only), topped up with the popular rail.
+            $foodPickRestaurantIds = collect($this->ai->recommend($user, 'food', 20)['items'])
+                ->pluck('restaurant_id')
+                ->filter()
+                ->unique()
+                ->values();
+            $personalised = $foodPickRestaurantIds
+                ->map(fn ($id) => $restaurants->firstWhere('id', $id))
+                ->filter()
+                ->values();
+            $recommended = $personalised
+                ->concat($popular->whereNotIn('id', $personalised->pluck('id')))
+                ->take(8)
+                ->values();
+
+            $groceryPicks = collect($this->ai->recommend($user, 'grocery', 16)['items'])
+                ->filter(fn ($product) => $this->groceryServiceability->productIsServiceable($product, $groceryResolved))
+                ->take(8)
+                ->values();
+
+            $viewedIds = app(ActivityTracker::class)->recentlyViewedIds($user->id, 'product', 12)->all();
+            $recentlyViewed = $viewedIds
+                ? $this->ai->availableProducts()
+                    ->whereIn('id', $viewedIds)
+                    ->with(['brand', 'variationOptions.values'])
+                    ->get()
+                    ->filter(fn ($product) => $product->type !== 'grocery' || $this->groceryServiceability->productIsServiceable($product, $groceryResolved))
+                    ->sortBy(fn ($product) => array_search($product->id, $viewedIds, true))
+                    ->take(8)
+                    ->values()
+                    ->all()
+                : [];
         }
 
         $groceryDealsQuery = Product::where('is_active', true)
@@ -154,6 +192,13 @@ class DiscoveryController extends BaseController
         $groceryRecommended = $groceryRecommendedQuery->latest()
             ->limit(8)
             ->get();
+
+        if ($groceryPicks->isNotEmpty()) {
+            $groceryRecommended = $groceryPicks
+                ->concat($groceryRecommended->whereNotIn('id', $groceryPicks->pluck('id')))
+                ->take(8)
+                ->values();
+        }
 
         $groceryCategories = ($groceryResolved['serviceable'] ?? false)
             ? Category::where('is_active', true)
@@ -242,6 +287,10 @@ class DiscoveryController extends BaseController
 
         if ($query === '') {
             return $this->error('A search query is required', null, 422);
+        }
+
+        if ($searcher = $request->user('sanctum')) {
+            app(ActivityTracker::class)->record($searcher->id, 'search', 'query', null, in_array($type, ['food', 'grocery', 'rides'], true) ? $type : null, ['query' => mb_substr($query, 0, 100)]);
         }
 
         $results = $this->search->search($query, [

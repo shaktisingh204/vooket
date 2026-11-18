@@ -20,7 +20,7 @@ class AdminOrdersUnifiedTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_orders_index_returns_food_grocery_and_ride_records(): void
+    public function test_admin_orders_index_returns_only_food_and_grocery_records_by_default(): void
     {
         $admin = $this->makeAdmin();
         $customer = $this->makeCustomer();
@@ -36,7 +36,8 @@ class AdminOrdersUnifiedTest extends TestCase
             ->values()
             ->all();
 
-        $this->assertSame(['food', 'grocery', 'ride'], $services);
+        // Rides have their own id space and admin page; they no longer collide with order ids here.
+        $this->assertSame(['food', 'grocery'], $services);
     }
 
     public function test_admin_orders_index_requires_super_admin_authorization(): void
@@ -72,7 +73,7 @@ class AdminOrdersUnifiedTest extends TestCase
 
         Sanctum::actingAs($admin, ['*']);
 
-        $record = collect($this->getJson('/api/v1/admin/orders')->assertOk()->json('data'))
+        $record = collect($this->getJson('/api/v1/admin/orders?service=ride')->assertOk()->json('data'))
             ->firstWhere('service', 'ride');
 
         $this->assertNotNull($record);
@@ -133,14 +134,14 @@ class AdminOrdersUnifiedTest extends TestCase
         $byOrder = $this->getJson('/api/v1/admin/orders?search='.substr($order->order_number, 4, 6))->assertOk()->json('data');
         $this->assertSame([$order->order_number], collect($byOrder)->pluck('order_number')->values()->all());
 
-        $byRide = $this->getJson('/api/v1/admin/orders?search='.substr($ride->ride_number, 4, 6))->assertOk()->json('data');
+        $byRide = $this->getJson('/api/v1/admin/orders?service=ride&search='.substr($ride->ride_number, 4, 6))->assertOk()->json('data');
         $this->assertSame([$ride->ride_number], collect($byRide)->pluck('order_number')->values()->all());
 
         $byCustomer = $this->getJson('/api/v1/admin/orders?search='.$customer->name)->assertOk()->json('data');
-        $this->assertCount(2, $byCustomer);
+        $this->assertCount(1, $byCustomer);
     }
 
-    public function test_admin_orders_pagination_merges_and_counts_orders_and_rides(): void
+    public function test_admin_orders_pagination_counts_orders_in_the_database(): void
     {
         $admin = $this->makeAdmin();
         $customer = $this->makeCustomer();
@@ -158,15 +159,18 @@ class AdminOrdersUnifiedTest extends TestCase
         $first = $this->getJson('/api/v1/admin/orders?per_page=3&page=1')->assertOk();
         $firstIds = array_column($first->json('data'), 'id');
         $this->assertCount(3, $firstIds);
-        $this->assertSame(10, $first->json('meta.pagination.total'));
-        $this->assertSame(4, $first->json('meta.pagination.last_page'));
+        $this->assertSame(6, $first->json('meta.pagination.total'));
+        $this->assertSame(2, $first->json('meta.pagination.last_page'));
 
-        $last = $this->getJson('/api/v1/admin/orders?per_page=3&page=4')->assertOk();
+        $last = $this->getJson('/api/v1/admin/orders?per_page=5&page=2')->assertOk();
         $lastIds = array_column($last->json('data'), 'id');
         $this->assertCount(1, $lastIds);
 
         $allIds = array_unique(array_merge($firstIds, $lastIds));
         $this->assertCount(4, $allIds);
+
+        $rides = $this->getJson('/api/v1/admin/orders?service=ride&per_page=3')->assertOk();
+        $this->assertSame(4, $rides->json('meta.pagination.total'));
     }
 
     public function test_food_and_grocery_order_records_keep_their_fields_and_status_filter(): void

@@ -5,7 +5,7 @@ Optimized apps:
 - `customer-web-optimized/` — React 18 + Vite + Tailwind v4
 - `customer-app-optimized/` — Expo SDK 54 + Expo Router
 
-Source apps remain unchanged in `customer-web/` and `customer-app/`.
+The source apps `customer-web/` and `customer-app/` were obsolete duplicates and have been deleted from the repo (see git history).
 
 ## Documents
 

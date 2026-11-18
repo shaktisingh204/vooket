@@ -5,7 +5,11 @@
 import type { ApiResponse } from '@/shared/types';
 import { getCachedToken, persistToken } from './token';
 
-const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8000/api/v1').replace(/\/$/, '');
+// EXPO_PUBLIC_API_BASE_URL is set per EAS build profile (eas.json); the
+// localhost default only applies to local development builds.
+const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? (__DEV__ ? 'http://localhost:8000/api/v1' : '')
+).replace(/\/$/, '');
 
 export class ApiError extends Error {
   status: number;
@@ -42,7 +46,40 @@ function isFormData(body: unknown): body is FormData {
   return typeof FormData !== 'undefined' && body instanceof FormData;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T> | null> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Rotate the bearer token once via POST /auth/refresh (the backend accepts a
+ * recently expired token). Concurrent 401s share one attempt; a request whose
+ * token was already rotated by another request simply retries.
+ */
+async function refreshSession(staleToken: string): Promise<boolean> {
+  const current = getCachedToken();
+  if (current && current !== staleToken) return true;
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', Authorization: `Bearer ${staleToken}` },
+        });
+        if (!res.ok) return false;
+        const body = (await res.json()) as ApiResponse<{ token?: string }>;
+        const next = body?.data?.token;
+        if (!next) return false;
+        await persistToken(next);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<ApiResponse<T> | null> {
   const { method = 'GET', body, headers } = options;
   const token = getCachedToken();
   const multipart = isFormData(body);
@@ -77,6 +114,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
       (payload && payload.message) ||
       (response.status === 401 ? 'Session expired. Please log in again.' : 'Something went wrong.');
     const status = response.status;
+
+    if (status === 401 && !retried && token && path !== '/auth/refresh' && (await refreshSession(token))) {
+      return request<T>(path, options, true);
+    }
 
     if (status === 401) {
       await persistToken(null);

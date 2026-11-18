@@ -47,7 +47,7 @@ return [
      * a live routing provider (e.g. mock/development). Marked `approximate` on
      * the response; a real provider is never replaced by this.
      */
-    'approx_speed_kmh' => (float) env('DELIVERY_ETA_APPROX_SPEED_KMH', 22),
+    'approx_speed_kmh' => (float) env('DELIVERY_ETA_APPROX_SPEED_KMH', env('ROUTING_AVERAGE_SPEED_KMH', 25)), // legacy; fallback ETA now uses config/routing.php
 
     /**
      * TTL for a freshly measured restaurant→customer route. Cached separately

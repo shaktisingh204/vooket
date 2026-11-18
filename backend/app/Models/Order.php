@@ -53,6 +53,7 @@ class Order extends Model
         'confirmed_at',
         'preparing_at',
         'picking_at',
+        'packing_at',
         'packed_at',
         'ready_at',
         'partner_assigned_at',
@@ -110,6 +111,7 @@ class Order extends Model
             'confirmed_at' => 'datetime',
             'preparing_at' => 'datetime',
             'picking_at' => 'datetime',
+            'packing_at' => 'datetime',
             'packed_at' => 'datetime',
             'ready_at' => 'datetime',
             'partner_assigned_at' => 'datetime',
@@ -263,5 +265,39 @@ class Order extends Model
         $this->setAttribute('meta', $meta);
 
         return $this;
+    }
+
+    /**
+     * Payment methods that must be settled online before the order may reach
+     * the vendor or dispatch (a wallet order pays any shortfall online).
+     */
+    public const PREPAID_PAYMENT_METHODS = ['online', 'wallet'];
+
+    /**
+     * Payment states in which a prepaid order counts as paid.
+     */
+    public const SETTLED_PAYMENT_STATUSES = ['paid', 'PAID', 'refunded', 'REFUNDED', 'partially_refunded', 'PARTIALLY_REFUNDED'];
+
+    /**
+     * True while an online/wallet order still waits for its payment to succeed.
+     * Such orders must not be shown to the vendor nor dispatched.
+     */
+    public function isAwaitingOnlinePayment(): bool
+    {
+        return in_array(strtolower((string) $this->payment_method), self::PREPAID_PAYMENT_METHODS, true)
+            && ! in_array((string) $this->payment_status, self::SETTLED_PAYMENT_STATUSES, true);
+    }
+
+    /**
+     * Limit to orders a vendor may see: cash orders, and prepaid orders whose
+     * payment has succeeded.
+     */
+    public function scopeVisibleToVendor($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('payment_method')
+                ->orWhereNotIn('payment_method', self::PREPAID_PAYMENT_METHODS)
+                ->orWhereIn('payment_status', self::SETTLED_PAYMENT_STATUSES);
+        });
     }
 }

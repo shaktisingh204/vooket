@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Search, Eye } from 'lucide-react';
 import { settingsApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
@@ -14,8 +15,10 @@ import { StatusBadge } from '@/components/ui/status';
 import { RejectModal } from '@/components/review/reject-modal';
 import { ReviewModal } from '@/components/review/review-modal';
 import { toast } from '@/components/ui/toast';
+import { Switch } from '@/components/ui/controls';
+import { approvalStatus } from '@/components/people/status';
 import { formatNumber } from '@/lib/utils';
-import type { AdminDeliveryPartner, PartnerReviewStatus } from '@/typings/models';
+import type { AdminDeliveryPartner } from '@/typings/models';
 
 const STATUS_FILTERS = [
   ['', 'All statuses'],
@@ -23,9 +26,6 @@ const STATUS_FILTERS = [
   ['approved', 'Approved'],
   ['rejected', 'Rejected'],
   ['suspended', 'Suspended'],
-  ['online', 'Online'],
-  ['offline', 'Offline'],
-  ['on_delivery', 'On delivery'],
 ] as const;
 
 const SERVICE_FILTERS = [
@@ -135,7 +135,8 @@ export function DeliveryPartnersPage() {
                   <THeadCell>Partner</THeadCell>
                   <THeadCell>Vehicle</THeadCell>
                   <THeadCell>Service</THeadCell>
-                  <THeadCell>Status</THeadCell>
+                  <THeadCell>Approval</THeadCell>
+                  <THeadCell>Availability</THeadCell>
                   <THeadCell className="text-right">Rating</THeadCell>
                   <THeadCell className="text-right">Deliveries</THeadCell>
                   <THeadCell className="text-right">Actions</THeadCell>
@@ -143,14 +144,18 @@ export function DeliveryPartnersPage() {
               </THead>
               <TBody>
                 {data.data.map((p: AdminDeliveryPartner) => {
-                  const blocked = BLOCKED.has(p.status.toLowerCase().replace(/\s+/g, '_'));
+                  // Approval (status) and availability (is_online) are separate columns.
+                  const approval = approvalStatus(p.status);
+                  const blocked = BLOCKED.has(approval);
                   return (
                     <TRow key={p.id}>
                       <TCell>
                         <div className="flex items-center gap-3">
                           <Avatar name={p.user?.name ?? 'Partner'} src={null} />
                           <div>
-                            <p className="font-semibold text-neutral-900">{p.user?.name ?? '—'}</p>
+                            <Link to={`/delivery-partners/${p.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">
+                              {p.user?.name ?? '—'}
+                            </Link>
                             <p className="text-xs text-neutral-400">{p.user?.phone ?? p.license_number ?? `#${p.id}`}</p>
                           </div>
                         </div>
@@ -174,8 +179,16 @@ export function DeliveryPartnersPage() {
                         </span>
                       </TCell>
                       <TCell>
-                        <StatusBadge status={p.status} />
+                        <StatusBadge status={approval} />
                         {p.rejection_reason && <p className="mt-0.5 max-w-[16rem] text-[10px] text-red-500">{p.rejection_reason}</p>}
+                      </TCell>
+                      <TCell>
+                        <Switch
+                          checked={Boolean(p.is_online)}
+                          disabled={updateMutation.isPending || approval !== 'approved'}
+                          onChange={(next) => updateMutation.mutate({ id: p.id, is_online: next })}
+                          label={p.is_online ? (p.is_busy ? 'On delivery' : 'Online') : 'Offline'}
+                        />
                       </TCell>
                       <TCell className="text-right">
                         <div>
@@ -211,7 +224,7 @@ export function DeliveryPartnersPage() {
                             >
                               Reject
                             </Button>
-                            {p.status === 'approved' && (
+                            {approval === 'approved' && (
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -238,18 +251,9 @@ export function DeliveryPartnersPage() {
                             >
                               <Eye className="h-3.5 w-3.5" /> Review
                             </Button>
-                            <Select
-                              className="h-8 w-28 text-xs"
-                              value={p.status === 'approved' ? 'offline' : p.status.toLowerCase().replace(/\s+/g, '_')}
-                              disabled={updateMutation.isPending}
-                              onChange={(e) =>
-                                updateMutation.mutate({ id: p.id, status: e.target.value as PartnerReviewStatus })
-                              }
-                            >
-                              <option value="online">Online</option>
-                              <option value="offline">Offline</option>
-                              <option value="on_delivery">On delivery</option>
-                            </Select>
+                            <Button size="sm" variant="ghost" asChild>
+                              <Link to={`/delivery-partners/${p.id}`}>Details</Link>
+                            </Button>
                             <Button
                               size="sm"
                               variant="ghost"

@@ -31,6 +31,7 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState<VendorRegistrationPayload>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
 
   // Food restaurants only — kept separate from `form` so they are never sent
   // for grocery registrations.
@@ -65,8 +66,30 @@ export function RegisterPage() {
     return next;
   };
 
+  const requestOtp = async () => {
+    if (!form.phone.trim()) {
+      toast('Enter your phone number first.', 'error');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const { token } = await vendorAuthApi.sendOtp(form.phone.trim());
+      set('otp_token', token);
+      toast('OTP sent to +91 ' + form.phone.trim());
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Could not send OTP', 'error');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+
+    if (!form.otp_token || !form.otp || form.otp.length !== 6) {
+      toast('Verify your phone: send the OTP and enter the 6-digit code.', 'error');
+      return;
+    }
 
     const found = validateRestaurantDetails();
     setErrors(found);
@@ -228,6 +251,22 @@ export function RegisterPage() {
               </Field>
               <Field label="Phone" required>
                 <Input type="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="10-digit mobile number" required />
+              </Field>
+              <Field label="Phone OTP" required>
+                <div className="flex gap-2">
+                  <Input
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={form.otp ?? ''}
+                    onChange={(e) => set('otp', e.target.value.replace(/\D/g, ''))}
+                    placeholder="6-digit code"
+                    disabled={!form.otp_token}
+                    required
+                  />
+                  <Button type="button" variant="outline" onClick={requestOtp} disabled={otpSending || !form.phone.trim()}>
+                    {form.otp_token ? 'Resend' : 'Send OTP'}
+                  </Button>
+                </div>
               </Field>
               <Field label="Password" required className="sm:col-span-2">
                 <Input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} placeholder="Minimum 8 characters" minLength={8} required />

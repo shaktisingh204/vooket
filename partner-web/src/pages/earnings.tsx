@@ -15,6 +15,7 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { driverApi } from '@/repositories/driver';
 import { partnerApi } from '@/repositories/partner';
+import { RideEarningsTable } from '@/components/operations/RideEarningsTable';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -46,7 +47,7 @@ import type {
 } from '@/typings/models';
 import type { Paginated } from '@/typings/api';
 
-const TABS = ['overview', 'transactions', 'payouts'] as const;
+const TABS = ['overview', 'rides', 'transactions', 'payouts'] as const;
 type Tab = (typeof TABS)[number];
 
 const SERVICE_OPTIONS: { value: WalletService | ''; label: string }[] = [
@@ -135,7 +136,7 @@ export function EarningsPage() {
       description="Your earnings, wallet transactions and payouts"
       actions={
         <div className="flex rounded-xl border border-ink-100 bg-white p-1">
-          {TABS.map((t) => (
+          {TABS.filter((t) => !(isPartner && t === 'rides')).map((t) => (
             <button
               key={t}
               type="button"
@@ -165,6 +166,8 @@ export function EarningsPage() {
           onAddMoney={isPartner ? () => setAddMoneyOpen(true) : undefined}
         />
       )}
+
+      {tab === 'rides' && (isPartner ? <p className="py-10 text-center text-sm text-neutral-500">Per-ride earnings are available in driver mode.</p> : <RideEarningsTable />)}
 
       {tab === 'transactions' && (
         <TransactionsTab
@@ -313,6 +316,16 @@ function OverviewTab({
             value={formatMoney(payout.available_withdrawable_amount)}
             icon={ArrowDownLeft}
             tone="slate"
+          />
+        )}
+        {payout && (payout.cash_payable ?? 0) > 0 && (
+          <StatCard
+            dense
+            label="Cash payable"
+            value={formatMoney(payout.cash_payable ?? 0)}
+            icon={WalletIcon}
+            tone="violet"
+            sub={payout.cash_payable_limit ? `Limit ${formatMoney(payout.cash_payable_limit)}` : 'Owed to platform'}
           />
         )}
       </div>

@@ -18,6 +18,11 @@ return [
     'default' => env('BROADCAST_CONNECTION', 'null'),
 
     /*
+    | Minimum seconds between 'location' broadcasts for one partner/driver.
+    */
+    'location_throttle_seconds' => (int) env('REALTIME_LOCATION_THROTTLE_SECONDS', 3),
+
+    /*
     |--------------------------------------------------------------------------
     | Broadcast Connections
     |--------------------------------------------------------------------------

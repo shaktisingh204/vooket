@@ -8,6 +8,7 @@ use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Order;
 use App\Models\User;
+use App\Observers\OrderCouponReleaseObserver;
 use App\Services\Tracking\OrderTrackingService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Client\Factory as HttpFactory;
@@ -33,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(OrderReady::class, DispatchOrder::class);
+        Order::observe(OrderCouponReleaseObserver::class);
 
         $this->configureHttpClient();
 
@@ -101,10 +103,22 @@ class AppServiceProvider extends ServiceProvider
         $limits = config('auth.rate_limits');
         $otp = config('auth.otp.throttle');
 
-        RateLimiter::for('otp-send', fn (Request $request) => Limit::perMinutes(
-            (int) $otp['send']['decay_minutes'],
-            (int) $otp['send']['max']
-        )->by($this->phoneKey($request, 'otp-send')));
+        RateLimiter::for('otp-send', fn (Request $request) => [
+            Limit::perMinutes(
+                (int) $otp['send']['decay_minutes'],
+                (int) $otp['send']['max']
+            )->by($this->phoneKey($request, 'otp-send')),
+            // Per phone from any IP (SMS bombing via rotating IPs).
+            Limit::perMinutes(
+                (int) ($otp['send_per_phone']['decay_minutes'] ?? 60),
+                (int) ($otp['send_per_phone']['max'] ?? 10)
+            )->by('otp-send:phone-only:'.(preg_replace('/\D+/', '', (string) $request->input('phone', '')) ?: $request->ip())),
+            // Per IP across all phones (SMS pumping from one origin).
+            Limit::perMinutes(
+                (int) ($otp['send_per_ip']['decay_minutes'] ?? 60),
+                (int) ($otp['send_per_ip']['max'] ?? 30)
+            )->by('otp-send:ip-only:'.$request->ip()),
+        ]);
 
         RateLimiter::for('otp-verify', fn (Request $request) => Limit::perMinutes(
             (int) $otp['verify']['decay_minutes'],
@@ -116,10 +130,32 @@ class AppServiceProvider extends ServiceProvider
             (int) $limits['register']['max']
         )->by($this->mixedKey($request, 'register')));
 
-        RateLimiter::for('login', fn (Request $request) => Limit::perMinutes(
-            (int) $limits['login']['decay_minutes'],
-            (int) $limits['login']['max']
-        )->by($this->phoneKey($request, 'login')));
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinutes(
+                (int) $limits['login']['decay_minutes'],
+                (int) $limits['login']['max']
+            )->by($this->phoneKey($request, 'login')),
+            // Per account from any IP (distributed credential stuffing).
+            Limit::perMinutes(
+                (int) ($limits['login_per_account']['decay_minutes'] ?? 60),
+                (int) ($limits['login_per_account']['max'] ?? 30)
+            )->by('login:account:'.(preg_replace('/\D+/', '', (string) $request->input('phone', '')) ?: $request->ip())),
+        ]);
+
+        RateLimiter::for('token-refresh', fn (Request $request) => Limit::perMinutes(
+            (int) ($limits['refresh']['decay_minutes'] ?? 1),
+            (int) ($limits['refresh']['max'] ?? 30)
+        )->by('token-refresh:'.$request->ip()));
+
+        RateLimiter::for('geocode', fn (Request $request) => Limit::perMinutes(
+            (int) ($limits['geocode']['decay_minutes'] ?? 1),
+            (int) ($limits['geocode']['max'] ?? 60)
+        )->by('geocode:'.($request->user('sanctum')?->id ?: $request->ip())));
+
+        RateLimiter::for('email-change-verify', fn (Request $request) => Limit::perMinutes(
+            (int) ($limits['email_change_verify']['decay_minutes'] ?? 15),
+            (int) ($limits['email_change_verify']['max'] ?? 10)
+        )->by('email-change-verify:'.($request->user()?->id ?: $request->ip())));
 
         RateLimiter::for('login-email', fn (Request $request) => Limit::perMinutes(
             (int) $limits['login_email']['decay_minutes'],
@@ -161,6 +197,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('partner-location', fn (Request $request) => Limit::perMinute(
             (int) config('tracking.location_updates_per_minute', 30)
         )->by($request->user()?->id ?: $request->ip().':guest'));
+
+        RateLimiter::for('driver-location', fn (Request $request) => Limit::perMinute(
+            (int) config('tracking.location_updates_per_minute', 30)
+        )->by('driver-location:'.($request->user()?->id ?: $request->ip().':guest')));
 
         RateLimiter::for('tracking', fn (Request $request) => Limit::perMinute(
             60

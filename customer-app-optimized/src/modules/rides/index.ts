@@ -9,6 +9,7 @@ export { default as RidesScreen } from './pages/rides';
 export { default as RidesDestinationScreen } from './pages/rides-destination';
 export { default as RideConfirmPickupScreen } from './pages/ride-confirm-pickup';
 export { default as RideDetailScreen } from './pages/ride-detail';
+export { default as RideReceiptScreen } from './pages/ride-receipt';
 export { useMapDraftStore } from './store/mapDraftStore';
 export { useRidesDraftStore } from './store/ridesDraftStore';
 export { ridesTheme } from './styles/theme';

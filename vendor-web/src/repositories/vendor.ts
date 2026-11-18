@@ -99,9 +99,14 @@ export interface VendorRegistrationPayload {
   /** Restaurant-only local operating window, 24h "HH:MM" (overnight supported). */
   opens_at?: string;
   closes_at?: string;
+  /** Phone OTP (from vendorAuthApi.sendOtp) proving the applicant owns the number. */
+  otp?: string;
+  otp_token?: string;
 }
 
 export const vendorAuthApi = {
+  sendOtp: (phone: string, purpose: 'login' | 'verify' = 'verify') =>
+    apiClient.post<{ token: string }>('/auth/otp/send', { phone, country_code: '+91', purpose }),
   login: (email: string, password: string) =>
     apiClient.post<{ token: string; user: VendorUser }>('/auth/login/email', { email, password }),
   me: () => api<VendorUser>('/vendor/me'),
@@ -216,11 +221,35 @@ export const productsApi = {
   categories: (): Promise<Category[]> => api<Category[]>('/vendor/products/categories'),
 };
 
+export const GROCERY_FULFILMENT_STEPS = ['picking', 'packing', 'packed'] as const;
+export type GroceryFulfilmentStep = (typeof GROCERY_FULFILMENT_STEPS)[number];
+
 export const ordersApi = {
   list: (params: FilterParams = {}) => listEndpoint<VendorOrder>('/vendor/orders', params),
   get: (id: number) => api<VendorOrder>(`/vendor/orders/${id}`),
-  setStatus: (id: number, status: string, note?: string) =>
-    apiClient.put<VendorOrder>(`/vendor/orders/${id}/status`, { status, note }),
+  /**
+   * `expectedStatus` is the status the vendor was looking at; the API answers
+   * 409 when the order has moved on since (customer cancelled, partner
+   * claimed it, another tab already advanced it). `reason` is required when
+   * cancelling an order the store has already accepted.
+   */
+  setStatus: (
+    id: number,
+    status: string,
+    options: { note?: string; reason?: string; expectedStatus?: string } = {},
+  ) =>
+    apiClient.put<VendorOrder>(`/vendor/orders/${id}/status`, {
+      status,
+      note: options.note,
+      reason: options.reason,
+      expected_status: options.expectedStatus,
+    }),
+  /**
+   * Grocery fulfilment steps (picking -> packing -> packed). Each is recorded
+   * server-side with its own timestamp and status-history row.
+   */
+  fulfil: (id: number, step: GroceryFulfilmentStep, options: { expectedStatus?: string } = {}) =>
+    apiClient.post<VendorOrder>(`/vendor/orders/${id}/${step}`, { expected_status: options.expectedStatus }),
   eligibleDeliveryPartners: (id: number) =>
     api<VendorDeliveryPartnerCandidate[]>(`/vendor/orders/${id}/eligible-delivery-partners`),
   assignDeliveryPartner: (id: number, deliveryPartnerId: number, note?: string) =>

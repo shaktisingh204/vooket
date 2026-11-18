@@ -38,6 +38,7 @@ class DeliveryPartner extends Model
         'user_id',
         'status',
         'service_type',
+        'service_types',
         'vehicle_type',
         'vehicle_number',
         'vehicle_model',
@@ -88,11 +89,67 @@ class DeliveryPartner extends Model
             'is_busy' => 'boolean',
             'active_batch_order_count' => 'integer',
             'reviewed_at' => 'datetime',
+            'service_types' => 'array',
             'documents' => 'array',
             'kyc_data' => 'array',
             'rating' => 'decimal:2',
             'total_earnings' => 'decimal:2',
         ];
+    }
+
+    public const SERVICES = ['food', 'grocery'];
+
+    /**
+     * Keep the legacy single `service_type` (primary vertical) and the
+     * `service_types` set consistent whichever one a caller writes.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (DeliveryPartner $partner) {
+            if ($partner->isDirty('service_types') && ! empty($partner->service_types)) {
+                $types = array_values(array_unique(array_filter((array) $partner->service_types, fn ($t) => in_array($t, self::SERVICES, true))));
+                $types = $types ?: [$partner->service_type ?: 'food'];
+                $partner->service_types = $types;
+
+                if (! in_array($partner->service_type, $types, true)) {
+                    $partner->service_type = $types[0];
+                }
+
+                return;
+            }
+
+            if ($partner->isDirty('service_type') || empty($partner->service_types)) {
+                $partner->service_types = [$partner->service_type ?: 'food'];
+            }
+        });
+    }
+
+    /**
+     * All verticals this partner can be dispatched for.
+     *
+     * @return list<string>
+     */
+    public function serviceTypes(): array
+    {
+        $types = array_values(array_filter((array) ($this->service_types ?? [])));
+
+        return $types ?: [(string) ($this->service_type ?: 'food')];
+    }
+
+    public function servesService(?string $service): bool
+    {
+        return $service !== null && in_array($service, $this->serviceTypes(), true);
+    }
+
+    /**
+     * Partners able to serve the given vertical (primary or additional).
+     */
+    public function scopeServingService($query, string $service)
+    {
+        return $query->where(function ($q) use ($service) {
+            $q->where('service_type', $service)
+                ->orWhere('service_types', 'like', '%"'.$service.'"%');
+        });
     }
 
     public function user()

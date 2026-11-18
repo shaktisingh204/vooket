@@ -39,7 +39,11 @@ final class Money
         }
 
         if (is_float($amount)) {
-            return new self(self::parseString((string) $amount));
+            if (! is_finite($amount)) {
+                throw new InvalidArgumentException('Invalid money amount: '.var_export($amount, true));
+            }
+
+            return new self(self::parseString(self::floatToDecimalString($amount)));
         }
 
         if (is_string($amount) && trim($amount) !== '') {
@@ -147,6 +151,16 @@ final class Money
             throw new InvalidArgumentException('Invalid money amount: '.var_export($raw, true));
         }
 
+        // Scientific notation ("1.5E-5", "2e3") has no positional digits to
+        // split on, so expand it to a plain fixed-point decimal first.
+        if (str_contains($raw, 'e') || str_contains($raw, 'E')) {
+            $value = (float) $raw;
+            if (! is_finite($value)) {
+                throw new InvalidArgumentException('Invalid money amount: '.var_export($raw, true));
+            }
+            $raw = self::floatToDecimalString($value);
+        }
+
         $negative = str_starts_with($raw, '-');
         $raw = ltrim($raw, '+-');
 
@@ -165,6 +179,22 @@ final class Money
         }
 
         return $negative ? -$paise : $paise;
+    }
+
+    /**
+     * Render a float as a fixed-point decimal string (never scientific
+     * notation). The shortest round-trip representation is used when it is
+     * already positional so 1.09 stays "1.09" rather than 1.0899999...
+     */
+    private static function floatToDecimalString(float $amount): string
+    {
+        $shortest = (string) $amount;
+
+        if (! str_contains($shortest, 'E') && ! str_contains($shortest, 'e')) {
+            return $shortest;
+        }
+
+        return sprintf('%.6F', $amount);
     }
 
     /**

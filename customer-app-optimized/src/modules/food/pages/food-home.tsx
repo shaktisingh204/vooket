@@ -37,6 +37,7 @@ import { useDiscoveryHome } from '@/shared/hooks/useDiscoveryHome';
 import { useAppStore } from '@/shared/stores/appStore';
 import { haversineKm } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
+import { AiAssistantEntry, AiRecommendedRail, AiSuggestionCards } from '@/features/ai';
 import { colors } from '@/modules/food/styles/theme';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
 
@@ -308,6 +309,12 @@ export default function FoodHomeScreen() {
               onChange={applyQuickFilters}
               onOpenFilters={() => setSheetOpen(true)}
             />
+
+            {/* AI layer (C12): proactive suggestion cards + personalised rail.
+                Both render nothing for guests or when the AI API is off. */}
+            <AiSuggestionCards context="food" />
+            <AiRecommendedRail vertical="food" title="Picked for you" />
+            <AiAssistantEntry context="food" />
 
             <View style={styles.section}>
               <View style={styles.sectionPad}>

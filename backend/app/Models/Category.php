@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\MediaUrlCast;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,8 @@ class Category extends Model
     {
         return [
             'parent_id' => 'integer',
+            'image' => MediaUrlCast::class,
+            'navigation_icon' => MediaUrlCast::class,
             'sort_order' => 'integer',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',

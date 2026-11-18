@@ -33,6 +33,7 @@ import { estimateDeliveryMinutes, formatDistanceKm } from '@/shared/utils/geo';
 import { bannerRoute } from '@/shared/utils/banner';
 import { getBranding } from '@/shared/utils/branding';
 import { carryProduct } from '@/shared/utils/routeState';
+import { productStockState } from '@/shared/utils/stock';
 import { categoryTileColor } from '@/modules/grocery/utils/groceryCategories';
 import { imageUrl } from '@/shared/utils/images';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
@@ -671,14 +672,17 @@ export function GroceryProductRailCard({ product }: { product: Product }) {
             <Text style={styles.price}>{formatCurrency(price)}</Text>
             {hasDiscount ? <Text style={styles.compare}>{formatCurrency(compare as number)}</Text> : null}
           </View>
-          {product.is_available ? (
-            <View style={styles.stockRow}>
-              <Star size={10} color={colors.warning} fill={colors.warning} />
-              <Text style={styles.inStock}>In stock</Text>
-            </View>
-          ) : (
-            <Text style={styles.outStock}>Out of stock</Text>
-          )}
+          {(() => {
+            const stock = productStockState(product);
+            if (stock.outOfStock) return <Text style={styles.outStock}>Out of stock</Text>;
+            if (stock.lowStockLeft !== null) return <Text style={styles.outStock}>Only {stock.lowStockLeft} left</Text>;
+            return (
+              <View style={styles.stockRow}>
+                <Star size={10} color={colors.warning} fill={colors.warning} />
+                <Text style={styles.inStock}>In stock</Text>
+              </View>
+            );
+          })()}
         </View>
         <AddToCartControl productId={product.id} type="grocery" size="icon" product={product} />
       </View>

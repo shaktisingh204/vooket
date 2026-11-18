@@ -1,0 +1,446 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2, Users } from 'lucide-react';
+import { darkStoresApi } from '@/repositories/management';
+import type { DarkStore, DarkStorePayload } from '@/repositories/management';
+import { zonesApi } from '@/repositories/admin';
+import { PageHeader } from '@/components/ui/page-header';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Field, Input, Select } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { Switch } from '@/components/ui/controls';
+import { Skeleton, ErrorState } from '@/components/ui/state';
+import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/status';
+import { toast } from '@/components/ui/toast';
+import { ApiError } from '@/lib/api';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
+
+function errorText(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    if (err.status === 404) return 'Dark store service is not available yet.';
+    const first = err.errors ? Object.values(err.errors).flat()[0] : null;
+    return first ?? err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+type StoreForm = {
+  name: string;
+  manager_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  latitude: string;
+  longitude: string;
+  zone_id: string;
+  commission_rate: string;
+  opens_at: string;
+  closes_at: string;
+  is_open: boolean;
+  is_active: boolean;
+};
+
+const EMPTY_FORM: StoreForm = {
+  name: '',
+  manager_name: '',
+  phone: '',
+  email: '',
+  address: '',
+  latitude: '',
+  longitude: '',
+  zone_id: '',
+  commission_rate: '',
+  opens_at: '',
+  closes_at: '',
+  is_open: true,
+  is_active: true,
+};
+
+function DarkStoreFormModal({
+  open,
+  onOpenChange,
+  store,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  store: DarkStore | null;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<StoreForm>(EMPTY_FORM);
+  const { data: zones } = useQuery({
+    queryKey: ['admin-zones-options'],
+    queryFn: () => zonesApi.list({ per_page: 100 }),
+    enabled: open,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(
+      store
+        ? {
+            name: store.name ?? '',
+            manager_name: store.manager_name ?? '',
+            phone: store.phone ?? '',
+            email: store.email ?? '',
+            address: store.address ?? '',
+            latitude: store.latitude != null ? String(store.latitude) : '',
+            longitude: store.longitude != null ? String(store.longitude) : '',
+            zone_id: store.zone?.id ? String(store.zone.id) : '',
+            commission_rate: store.commission_rate != null ? String(store.commission_rate) : '',
+            opens_at: (store.store?.opens_at ?? '').slice(0, 5),
+            closes_at: (store.store?.closes_at ?? '').slice(0, 5),
+            is_open: store.store?.is_open ?? true,
+            is_active: store.is_active ?? true,
+          }
+        : EMPTY_FORM
+    );
+  }, [open, store]);
+
+  const save = useMutation({
+    mutationFn: () => {
+      const body: DarkStorePayload = {
+        name: form.name.trim(),
+        manager_name: form.manager_name.trim() || null,
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        address: form.address.trim(),
+        latitude: Number(form.latitude),
+        longitude: Number(form.longitude),
+        zone_id: form.zone_id ? Number(form.zone_id) : null,
+        opens_at: form.opens_at || null,
+        closes_at: form.closes_at || null,
+        is_open: form.is_open,
+        is_active: form.is_active,
+      };
+      if (form.commission_rate.trim() !== '') body.commission_rate = Number(form.commission_rate);
+      return store ? darkStoresApi.update(store.id, body) : darkStoresApi.create(body);
+    },
+    onSuccess: () => {
+      toast(store ? 'Dark store updated' : 'Dark store created');
+      onSaved();
+      onOpenChange(false);
+    },
+    onError: (err) => toast(errorText(err, 'Save failed'), 'error'),
+  });
+
+  const set = <K extends keyof StoreForm>(key: K, value: StoreForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate();
+  };
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} wide title={store ? 'Edit dark store' : 'Add dark store'}>
+      <form className="space-y-4" onSubmit={submit}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Store name" required className="sm:col-span-2">
+            <Input value={form.name} onChange={(e) => set('name', e.target.value)} required />
+          </Field>
+          <Field label="Manager name">
+            <Input value={form.manager_name} onChange={(e) => set('manager_name', e.target.value)} />
+          </Field>
+          <Field label="Phone" required>
+            <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
+          </Field>
+          <Field label="Email">
+            <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+          </Field>
+          <Field label="Zone">
+            <Select value={form.zone_id} onChange={(e) => set('zone_id', e.target.value)}>
+              <option value="">No zone</option>
+              {(zones?.data ?? []).map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Address" required className="sm:col-span-2">
+            <Input value={form.address} onChange={(e) => set('address', e.target.value)} required />
+          </Field>
+          <Field label="Latitude" required>
+            <Input type="number" step="any" value={form.latitude} onChange={(e) => set('latitude', e.target.value)} required />
+          </Field>
+          <Field label="Longitude" required>
+            <Input type="number" step="any" value={form.longitude} onChange={(e) => set('longitude', e.target.value)} required />
+          </Field>
+          <Field label="Opens at">
+            <Input type="time" value={form.opens_at} onChange={(e) => set('opens_at', e.target.value)} />
+          </Field>
+          <Field label="Closes at">
+            <Input type="time" value={form.closes_at} onChange={(e) => set('closes_at', e.target.value)} />
+          </Field>
+          <Field label="Commission %" hint="Blank keeps the platform default">
+            <Input type="number" min={0} max={100} step="0.01" value={form.commission_rate} onChange={(e) => set('commission_rate', e.target.value)} />
+          </Field>
+          <div className="flex items-end gap-6 pb-2">
+            <Switch checked={form.is_open} onChange={(v) => set('is_open', v)} label="Open" />
+            <Switch checked={form.is_active} onChange={(v) => set('is_active', v)} label="Active" />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : store ? 'Save changes' : 'Create dark store'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function StaffModal({ store, onOpenChange }: { store: DarkStore | null; onOpenChange: (open: boolean) => void }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '' });
+  const storeId = store?.id ?? 0;
+
+  const { data: staff, isLoading, isError, refetch } = useQuery({
+    queryKey: ['admin-dark-store-staff', storeId],
+    queryFn: () => darkStoresApi.staff(storeId),
+    enabled: Boolean(store),
+  });
+
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['admin-dark-store-staff', storeId] });
+    void qc.invalidateQueries({ queryKey: ['admin-dark-stores'] });
+  };
+
+  const add = useMutation({
+    mutationFn: () =>
+      darkStoresApi.addStaff(storeId, {
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        password: form.password || undefined,
+      }),
+    onSuccess: () => {
+      toast('Staff member added');
+      setForm({ name: '', phone: '', email: '', password: '' });
+      refresh();
+    },
+    onError: (err) => toast(errorText(err, 'Could not add staff'), 'error'),
+  });
+
+  const remove = useMutation({
+    mutationFn: (userId: number) => darkStoresApi.removeStaff(storeId, userId),
+    onSuccess: () => {
+      toast('Staff member removed');
+      refresh();
+    },
+    onError: (err) => toast(errorText(err, 'Could not remove staff'), 'error'),
+  });
+
+  return (
+    <Modal open={Boolean(store)} onOpenChange={onOpenChange} wide title={`Staff · ${store?.name ?? ''}`} description="Staff sign in to the vendor app and only see this store.">
+      <div className="space-y-4">
+        {isLoading ? (
+          <Skeleton rows={3} />
+        ) : isError ? (
+          <ErrorState onRetry={() => void refetch()} />
+        ) : (staff ?? []).length === 0 ? (
+          <p className="text-sm text-neutral-400">No staff yet.</p>
+        ) : (
+          <div className="divide-y divide-ink-100 rounded-xl border border-ink-100">
+            {(staff ?? []).map((m) => (
+              <div key={m.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-neutral-900">{m.name}</p>
+                  <p className="truncate text-xs text-neutral-400">{[m.phone, m.email].filter(Boolean).join(' · ')}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Remove ${m.name} from this store?`)) remove.mutate(m.id);
+                  }}
+                  aria-label={`Remove ${m.name}`}
+                >
+                  <Trash2 className="h-4 w-4 text-red-500" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form
+          className="grid grid-cols-1 gap-3 rounded-xl border border-ink-100 p-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate();
+          }}
+        >
+          <p className="text-sm font-semibold text-neutral-900 sm:col-span-2">Add staff member</p>
+          <Field label="Name" required>
+            <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required />
+          </Field>
+          <Field label="Phone" required>
+            <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} required />
+          </Field>
+          <Field label="Email" required>
+            <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} required />
+          </Field>
+          <Field label="Password" hint="Optional; staff can also sign in with OTP">
+            <Input type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+          </Field>
+          <div className="flex justify-end sm:col-span-2">
+            <Button type="submit" size="sm" disabled={add.isPending}>
+              {add.isPending ? 'Adding…' : 'Add staff'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Modal>
+  );
+}
+
+export function DarkStoresPage() {
+  const qc = useQueryClient();
+  const profile = useAuthStore((s) => s.profile);
+  const canEdit = hasPermission(profile, 'stores.update') || hasPermission(profile, 'stores.create');
+  const canDelete = hasPermission(profile, 'stores.delete');
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<DarkStore | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [staffFor, setStaffFor] = useState<DarkStore | null>(null);
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['admin-dark-stores', page],
+    queryFn: () => darkStoresApi.list(page),
+    retry: false,
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => darkStoresApi.remove(id),
+    onSuccess: () => {
+      toast('Dark store removed');
+      void qc.invalidateQueries({ queryKey: ['admin-dark-stores'] });
+    },
+    onError: (err) => toast(errorText(err, 'Delete failed'), 'error'),
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="Dark stores"
+        description="Platform-run grocery fulfilment centres and their staff"
+        actions={
+          canEdit ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" /> Add dark store
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <Card className="px-0 py-0">
+        {isLoading ? (
+          <Skeleton className="p-6" />
+        ) : isError || !data ? (
+          error instanceof ApiError && error.status === 404 ? (
+            <p className="p-6 text-sm text-neutral-500">Dark store management is not available on this server yet.</p>
+          ) : (
+            <ErrorState onRetry={() => void refetch()} />
+          )
+        ) : data.data.length === 0 ? (
+          <p className="p-6 text-sm text-neutral-500">No dark stores yet.</p>
+        ) : (
+          <>
+            <Table>
+              <THead>
+                <THeadRow>
+                  <THeadCell>Store</THeadCell>
+                  <THeadCell>Zone</THeadCell>
+                  <THeadCell>Status</THeadCell>
+                  <THeadCell>Open</THeadCell>
+                  <THeadCell className="text-right">Staff</THeadCell>
+                  <THeadCell className="text-right">Active orders</THeadCell>
+                  <THeadCell className="text-right">Actions</THeadCell>
+                </THeadRow>
+              </THead>
+              <TBody>
+                {data.data.map((s) => (
+                  <TRow key={s.id}>
+                    <TCell>
+                      <p className="font-semibold text-neutral-900">{s.name}</p>
+                      <p className="max-w-[18rem] truncate text-xs text-neutral-400">{s.address ?? '—'}</p>
+                    </TCell>
+                    <TCell className="text-sm">{s.zone?.name ?? '—'}</TCell>
+                    <TCell>
+                      <StatusBadge status={s.is_active === false ? 'inactive' : (s.status ?? 'active')} />
+                    </TCell>
+                    <TCell>
+                      <StatusBadge status={s.store?.is_open ? 'active' : 'inactive'} />
+                    </TCell>
+                    <TCell className="text-right">{s.staff_count ?? 0}</TCell>
+                    <TCell className="text-right">{s.active_orders_count ?? 0}</TCell>
+                    <TCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => setStaffFor(s)}>
+                          <Users className="h-3.5 w-3.5" /> Staff
+                        </Button>
+                        {canEdit && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditing(s);
+                              setFormOpen(true);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={remove.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Remove dark store "${s.name}"?`)) remove.mutate(s.id);
+                            }}
+                            aria-label={`Delete ${s.name}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        )}
+                      </div>
+                    </TCell>
+                  </TRow>
+                ))}
+              </TBody>
+            </Table>
+            <Pagination page={data.current_page} lastPage={data.last_page} total={data.total} onChange={setPage} />
+          </>
+        )}
+      </Card>
+
+      <DarkStoreFormModal
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        store={editing}
+        onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-dark-stores'] })}
+      />
+      <StaffModal
+        store={staffFor}
+        onOpenChange={(open) => {
+          if (!open) setStaffFor(null);
+        }}
+      />
+    </>
+  );
+}

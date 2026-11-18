@@ -151,8 +151,11 @@ function GoogleOAuthPanel({ data }: { data: AdminIntegrationDetail }) {
   // Google sign-in is rendered by the CUSTOMER app, not this admin app. The
   // authorized JavaScript origin must therefore be the customer-web origin.
   // window.location.origin here would be the admin origin and is wrong.
-  const customerOrigin = 'http://localhost:5173';
-  const adminOrigin = 'http://localhost:5174';
+  // Set VITE_CUSTOMER_WEB_URL for production builds; localhost is the dev default.
+  const customerOrigin =
+    (import.meta.env.VITE_CUSTOMER_WEB_URL as string | undefined)?.replace(/\/+$/, '') ||
+    (import.meta.env.DEV ? 'http://localhost:5173' : 'https://<customer-web-origin>');
+  const adminOrigin = window.location.origin;
 
   const status = !data.is_enabled
     ? { label: 'Disabled', tone: 'neutral' as const }

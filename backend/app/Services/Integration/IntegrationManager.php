@@ -16,6 +16,7 @@ use App\Infrastructure\Interfaces\SettlementProviderInterface;
 use App\Infrastructure\Interfaces\SmsProviderInterface;
 use App\Infrastructure\Interfaces\StorageProviderInterface;
 use App\Infrastructure\Interfaces\WebhookProviderInterface;
+use App\Infrastructure\Providers\Ai\AnthropicAiProvider;
 use App\Infrastructure\Providers\Ai\GeminiAiProvider;
 use App\Infrastructure\Providers\Ai\MockAiProvider;
 use App\Infrastructure\Providers\Analytics\NullAnalyticsProvider;
@@ -85,6 +86,7 @@ class IntegrationManager
         ],
         'ai' => [
             'gemini' => GeminiAiProvider::class,
+            'anthropic' => AnthropicAiProvider::class,
             'mock' => MockAiProvider::class,
         ],
         'media' => [

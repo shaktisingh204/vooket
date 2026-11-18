@@ -2,10 +2,20 @@
 
 namespace App\Services;
 
+use App\Models\FareRule;
+use App\Models\PeakPeriod;
+use App\Models\Zone;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+
 /**
  * Authoritative ride fare calculation. Both the customer estimate flow
  * (RideService) and the admin "Fare Preview" calculator run through this
  * single formula so pricing is never recomputed on a frontend client.
+ *
+ * Pipeline: zone fare rule (fallback to the global rule) -> base + distance +
+ * time -> peak-period surge (capped by the rule's surge_multiplier_max) ->
+ * night fare -> booking/platform fees -> discount -> tax -> minimum fare.
  */
 class FareCalculationService
 {
@@ -13,20 +23,34 @@ class FareCalculationService
      * Compute the fare breakdown for the given fare-rule attributes.
      *
      * @param  array<string, mixed>  $rule  fare rule attributes (schema column names)
-     * @return array{base_fare: float, distance_charge: float, time_charge: float, booking_fee: float, platform_fee: float, tax_amount: float, subtotal: float, estimated_fare: float}
+     * @return array{base_fare: float, distance_charge: float, time_charge: float, booking_fee: float, platform_fee: float, surge_multiplier: float, surge_amount: float, night_multiplier: float, night_charge: float, discount_amount: float, tax_amount: float, subtotal: float, estimated_fare: float, fare_breakdown: array{base: float, distance: float, time: float, surge: float, night: float, fees: float, tax: float, discount: float, total: float}}
      */
-    public function calculate(array $rule, float $distanceKm, int $durationMin): array
-    {
+    public function calculate(
+        array $rule,
+        float $distanceKm,
+        int $durationMin,
+        float $surgeMultiplier = 1.0,
+        float $nightMultiplier = 1.0,
+        float $discount = 0.0,
+    ): array {
         $baseFare = (float) ($rule['base_fare'] ?? 0);
         $distanceCharge = round($distanceKm * (float) ($rule['per_km'] ?? 0), 2);
         $timeCharge = round($durationMin * (float) ($rule['per_minute'] ?? 0), 2);
         $bookingFee = (float) ($rule['booking_fee'] ?? 0);
         $platformFee = (float) ($rule['platform_fee'] ?? 0);
 
-        $subtotal = $baseFare + $distanceCharge + $timeCharge + $bookingFee + $platformFee;
+        $surgeMultiplier = max(1.0, $surgeMultiplier);
+        $nightMultiplier = max(1.0, $nightMultiplier);
+        $tripCharge = $baseFare + $distanceCharge + $timeCharge;
+        $surgeAmount = round($tripCharge * ($surgeMultiplier - 1), 2);
+        $nightCharge = round($tripCharge * ($nightMultiplier - 1), 2);
+
+        $gross = $tripCharge + $surgeAmount + $nightCharge + $bookingFee + $platformFee;
+        $discount = round(min(max(0.0, $discount), $gross), 2);
+        $subtotal = $gross - $discount;
         $tax = round($subtotal * (float) ($rule['tax_rate'] ?? 0) / 100, 2);
         $estimatedFare = round($subtotal + $tax, 2);
-        $estimatedFare = max($estimatedFare, (float) ($rule['minimum_fare'] ?? 0));
+        $estimatedFare = round(max($estimatedFare, (float) ($rule['minimum_fare'] ?? 0)), 2);
 
         return [
             'base_fare' => $baseFare,
@@ -34,9 +58,165 @@ class FareCalculationService
             'time_charge' => $timeCharge,
             'booking_fee' => $bookingFee,
             'platform_fee' => $platformFee,
+            'surge_multiplier' => round($surgeMultiplier, 2),
+            'surge_amount' => $surgeAmount,
+            'night_multiplier' => round($nightMultiplier, 2),
+            'night_charge' => $nightCharge,
+            'discount_amount' => $discount,
             'tax_amount' => $tax,
             'subtotal' => round($subtotal, 2),
-            'estimated_fare' => round($estimatedFare, 2),
+            'estimated_fare' => $estimatedFare,
+            'fare_breakdown' => [
+                'base' => $baseFare,
+                'distance' => $distanceCharge,
+                'time' => $timeCharge,
+                'surge' => $surgeAmount,
+                'night' => $nightCharge,
+                'fees' => round($bookingFee + $platformFee, 2),
+                'tax' => $tax,
+                'discount' => $discount,
+                'total' => $estimatedFare,
+            ],
         ];
+    }
+
+    /**
+     * Full quote for a rule in a zone at a moment: surge and night fare applied.
+     *
+     * @return array<string, mixed>
+     */
+    public function quote(FareRule $rule, float $distanceKm, int $durationMin, ?Zone $zone = null, ?CarbonInterface $at = null, float $discount = 0.0): array
+    {
+        $at ??= Carbon::now();
+
+        return $this->calculate(
+            $rule->toArray(),
+            $distanceKm,
+            $durationMin,
+            $this->surgeMultiplier($rule, $zone, $at),
+            $this->nightMultiplier($rule, $at),
+            $discount,
+        );
+    }
+
+    /**
+     * Active fare rule for a vehicle type: the pickup zone's rule first,
+     * falling back to the global (zone-less) rule.
+     */
+    public function resolveRule(?int $vehicleTypeId, ?Zone $zone = null): ?FareRule
+    {
+        $base = FareRule::query()->where('is_active', true)
+            ->when($vehicleTypeId, fn ($q) => $q->where('vehicle_type_id', $vehicleTypeId));
+
+        if ($zone !== null) {
+            $zoneRule = (clone $base)->whereIn('zone_id', $this->zoneKeys($zone))->orderByDesc('id')->first();
+
+            if ($zoneRule) {
+                return $zoneRule;
+            }
+        }
+
+        $global = (clone $base)->where(fn ($q) => $q->whereNull('zone_id')->orWhere('zone_id', ''))->orderByDesc('id')->first();
+
+        if ($global) {
+            return $global;
+        }
+
+        // Legacy data with only zone-tagged rules and no zones defined at all:
+        // keep booking working rather than refusing every ride.
+        return $zone === null && ! Zone::query()->exists() ? $base->orderByDesc('id')->first() : null;
+    }
+
+    /**
+     * Highest active peak-period multiplier for the zone (or global) at $at,
+     * capped by the rule's surge_multiplier_max.
+     */
+    public function surgeMultiplier(FareRule $rule, ?Zone $zone, CarbonInterface $at): float
+    {
+        $time = $at->format('H:i:s');
+        $day = (string) $at->dayOfWeek;
+
+        $periods = PeakPeriod::query()
+            ->where('is_active', true)
+            ->whereIn('day_of_week', ['all', $day])
+            ->where(function ($q) use ($zone) {
+                $q->whereNull('zone_id')->orWhere('zone_id', '');
+
+                if ($zone !== null) {
+                    $q->orWhereIn('zone_id', $this->zoneKeys($zone));
+                }
+            })
+            ->get();
+
+        $multiplier = 1.0;
+
+        foreach ($periods as $period) {
+            if ($this->timeInWindow($time, (string) $period->start_time, (string) $period->end_time)) {
+                $multiplier = max($multiplier, (float) $period->surge_multiplier);
+            }
+        }
+
+        $cap = (float) ($rule->surge_multiplier_max ?? 0);
+
+        if ($cap >= 1.0) {
+            $multiplier = min($multiplier, $cap);
+        }
+
+        return round(max(1.0, $multiplier), 2);
+    }
+
+    /**
+     * Night fare multiplier: rule meta (night_fare_multiplier, night_start,
+     * night_end) overrides config/fares.php. 1.0 means no night fare.
+     */
+    public function nightMultiplier(FareRule $rule, CarbonInterface $at): float
+    {
+        $meta = is_array($rule->meta) ? $rule->meta : [];
+        $multiplier = (float) ($meta['night_fare_multiplier'] ?? config('fares.night.multiplier', 1.0));
+
+        if ($multiplier <= 1.0) {
+            return 1.0;
+        }
+
+        $start = (string) ($meta['night_start'] ?? config('fares.night.start', '23:00'));
+        $end = (string) ($meta['night_end'] ?? config('fares.night.end', '05:00'));
+
+        return $this->timeInWindow($at->format('H:i:s'), $start, $end) ? round($multiplier, 2) : 1.0;
+    }
+
+    /**
+     * Platform commission % for a rule, or null when the global admin
+     * setting (app_settings ride_commission) applies. A zone-specific rule's
+     * driver_earn_percentage overrides the global commission for that zone.
+     */
+    public function commissionPercentForRule(?FareRule $rule): ?float
+    {
+        if (! $rule || blank($rule->zone_id)) {
+            return null;
+        }
+
+        return round(max(0.0, min(100.0, 100 - (float) $rule->driver_earn_percentage)), 2);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function zoneKeys(Zone $zone): array
+    {
+        return array_values(array_filter([(string) $zone->id, $zone->code ?? null], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    private function timeInWindow(string $time, string $start, string $end): bool
+    {
+        $norm = fn (string $t): string => strlen($t) === 5 ? $t.':00' : $t;
+        [$time, $start, $end] = [$norm($time), $norm($start), $norm($end)];
+
+        if ($start === $end) {
+            return false;
+        }
+
+        return $start < $end
+            ? $time >= $start && $time < $end
+            : $time >= $start || $time < $end;
     }
 }

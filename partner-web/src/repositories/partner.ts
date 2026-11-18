@@ -1,3 +1,4 @@
+import type { LocationExtras } from '@/lib/geo';
 import { api, uploadForm, queryString } from '@/lib/api';
 import type { Paginated } from '@/typings/api';
 import type {
@@ -31,8 +32,8 @@ export const partnerApi = {
     return uploadForm<unknown>('/delivery-partner/documents', form);
   },
   toggleAvailability: () => api<Availability>('/delivery-partner/availability', { method: 'POST' }),
-  updateLocation: (latitude: number, longitude: number) =>
-    api<null>('/delivery-partner/location', { method: 'POST', body: { latitude, longitude } }),
+  updateLocation: (latitude: number, longitude: number, extras: LocationExtras = {}) =>
+    api<null>('/delivery-partner/location', { method: 'POST', body: { latitude, longitude, ...extras } }),
   incomingOrders: () => api<DispatchLog[]>('/delivery-partner/incoming-orders'),
   activeJob: () => api<DeliveryOrder | ActiveBatchJob | null>('/delivery-partner/active-job'),
   acceptOrder: (dispatchLogId: number) => api<DispatchLog>(`/delivery-partner/orders/${dispatchLogId}/accept`, { method: 'POST' }),

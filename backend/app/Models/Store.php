@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -37,6 +38,7 @@ class Store extends Model
         'supports_scheduled_delivery',
         'substitution_policy',
         'meta',
+        'is_dark_store',
     ];
 
     protected function casts(): array
@@ -54,6 +56,7 @@ class Store extends Model
             'supports_instant_delivery' => 'boolean',
             'supports_scheduled_delivery' => 'boolean',
             'meta' => 'array',
+            'is_dark_store' => 'boolean',
         ];
     }
 
@@ -66,14 +69,14 @@ class Store extends Model
     {
         $value = $this->attributes['logo'] ?? null;
 
-        return $value ?: $this->vendor?->logo;
+        return MediaUrl::resolve($value ?: $this->vendor?->logo);
     }
 
     public function getCoverImageAttribute(): ?string
     {
         $value = $this->attributes['cover_image'] ?? null;
 
-        return $value ?: $this->attributes['logo'] ?? $this->vendor?->cover_image ?: $this->vendor?->logo;
+        return MediaUrl::resolve($value ?: $this->attributes['logo'] ?? $this->vendor?->cover_image ?: $this->vendor?->logo);
     }
 
     public function products()

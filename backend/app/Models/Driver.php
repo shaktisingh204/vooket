@@ -120,6 +120,15 @@ class Driver extends Model
         return $this->hasMany(Vehicle::class);
     }
 
+    /**
+     * KYC/vehicle documents uploaded by this driver (vehicle_id is set when
+     * the driver has a registered vehicle).
+     */
+    public function vehicleDocuments()
+    {
+        return $this->hasMany(VehicleDocument::class);
+    }
+
     public function reviews()
     {
         return $this->morphMany(Review::class, 'reviewable');

@@ -4,6 +4,8 @@ namespace App\Services\Tracking;
 
 use App\Models\DeliveryPartner;
 use App\Services\Maps\ZoneService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Authoritative partner position service. Persists heading/speed/accuracy
@@ -15,9 +17,12 @@ class PartnerLocationService
     public function __construct(protected ZoneService $zoneService) {}
 
     /**
-     * Apply a validated location update. Rejects any single ping that would
-     * require the partner to travel further than the configured maximum in a
-     * single heartbeat (guards against garbage coordinates entering the feed).
+     * Apply a validated location update. Rejects a ping only when reaching it
+     * from the last accepted position would need an implausible speed over
+     * the time elapsed since then (guards against garbage coordinates
+     * entering the feed). The allowance grows with time, and consistent
+     * repeated "implausible" pings re-anchor the partner, so nobody is ever
+     * permanently locked out.
      *
      * @param  array{latitude: float, longitude: float, heading: float|null, speed: float|null, accuracy: float|null}  $data
      *
@@ -30,20 +35,7 @@ class PartnerLocationService
 
         $this->assertWithinMinimumInterval($partner);
 
-        if ($partner->latitude !== null && $partner->longitude !== null) {
-            $jump = $this->haversineKm(
-                (float) $partner->latitude,
-                (float) $partner->longitude,
-                $latitude,
-                $longitude
-            );
-
-            if ($jump > (float) config('tracking.max_location_jump_km', 1.5)) {
-                throw new \InvalidArgumentException(
-                    sprintf('Location jump of %.2f km exceeds the maximum allowed', $jump)
-                );
-            }
-        }
+        $this->assertPlausibleMovement($partner, $latitude, $longitude, $data['accuracy'] ?? null);
 
         $partner->update([
             'latitude' => $latitude,
@@ -113,6 +105,81 @@ class PartnerLocationService
                 'Location update too frequent; wait before sending another update'
             );
         }
+    }
+
+    /**
+     * @throws \InvalidArgumentException when the movement is implausible
+     */
+    private function assertPlausibleMovement(DeliveryPartner $partner, float $latitude, float $longitude, mixed $accuracy): void
+    {
+        if ($partner->latitude === null || $partner->longitude === null || $partner->last_location_at === null) {
+            return;
+        }
+
+        $distanceKm = $this->haversineKm((float) $partner->latitude, (float) $partner->longitude, $latitude, $longitude);
+        $elapsedSeconds = max(1.0, (float) $partner->last_location_at->diffInSeconds(now(), true));
+        $toleranceKm = (float) config('tracking.location_jump_tolerance_km', 0.5)
+            + min(1.0, max(0.0, (float) ($accuracy ?? 0)) / 1000);
+        $allowedKm = (float) config('tracking.max_plausible_speed_kmh', 150) * $elapsedSeconds / 3600 + $toleranceKm;
+        $anomalyKey = 'partner-location-anomaly:'.$partner->id;
+
+        if ($distanceKm <= $allowedKm) {
+            Cache::forget($anomalyKey);
+
+            return;
+        }
+
+        $impliedSpeedKmh = $distanceKm / ($elapsedSeconds / 3600);
+        $context = [
+            'partner_id' => $partner->id,
+            'distance_km' => $distanceKm,
+            'elapsed_seconds' => $elapsedSeconds,
+            'implied_speed_kmh' => round($impliedSpeedKmh, 1),
+        ];
+
+        if ($this->confirmsPreviousAnomaly($anomalyKey, $latitude, $longitude, $toleranceKm)) {
+            Cache::forget($anomalyKey);
+            Log::warning('Partner location re-anchored after repeated consistent jumps', $context);
+
+            return;
+        }
+
+        Log::warning('Rejected implausible partner location jump', $context);
+
+        throw new \InvalidArgumentException(sprintf(
+            'Location jump of %.2f km in %d s is implausible; keep location on and try again',
+            $distanceKm,
+            (int) $elapsedSeconds
+        ));
+    }
+
+    /**
+     * Track consecutive rejected pings. Once enough of them agree with each
+     * other, the device really is there (the previous fix was the bad one).
+     */
+    private function confirmsPreviousAnomaly(string $key, float $latitude, float $longitude, float $toleranceKm): bool
+    {
+        $required = (int) config('tracking.location_reanchor_after_pings', 3);
+
+        if ($required <= 0) {
+            return false;
+        }
+
+        $previous = Cache::get($key);
+        $count = 1;
+
+        if (is_array($previous)
+            && $this->haversineKm((float) $previous['lat'], (float) $previous['lng'], $latitude, $longitude) <= $toleranceKm) {
+            $count = (int) $previous['count'] + 1;
+        }
+
+        if ($count >= $required) {
+            return true;
+        }
+
+        Cache::put($key, ['lat' => $latitude, 'lng' => $longitude, 'count' => $count], now()->addMinutes(30));
+
+        return false;
     }
 
     private function haversineKm(float $lat1, float $lng1, float $lat2, float $lng2): float

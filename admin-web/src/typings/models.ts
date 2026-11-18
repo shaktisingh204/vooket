@@ -25,6 +25,9 @@ export interface AdminUser {
   rides_count?: number;
   wallet?: { id: number; balance: string; wallet_type?: string } | null;
   vendor?: { id: number; user_id: number; business_name: string; vendor_type: string; status: string } | null;
+  /** Present on GET /admin/me: flattened permission slugs (all of them for super_admin). */
+  permissions?: string[];
+  is_super_admin?: boolean;
 }
 
 export type VendorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
@@ -429,6 +432,16 @@ export interface AdminCoupon {
   total_uses?: number;
   coupon_usages_count?: number;
   created_at?: string;
+  vendor_id?: number | null;
+  category_ids?: string | number[] | null;
+  product_ids?: string | number[] | null;
+  city_ids?: string | number[] | null;
+  zone_ids?: string | number[] | null;
+  user_eligibility?: 'all' | 'new' | 'existing' | null;
+  payment_methods?: 'all' | 'wallet' | 'online' | 'cod' | null;
+  day_of_week?: string | null;
+  time_start?: string | null;
+  time_end?: string | null;
 }
 
 export interface AdminBanner {
@@ -679,6 +692,19 @@ export interface AdminDashboard {
     today_platform_revenue: number;
     total_platform_revenue: number;
     delivered_orders: number;
+    total_dark_stores?: number;
+    total_rides?: number;
+    today_rides?: number;
+  };
+  service_split?: { food: number; grocery: number; ride: number };
+  pending_issues?: {
+    pending_vendors: number;
+    pending_drivers: number;
+    pending_delivery_partners: number;
+    open_sos: number;
+    open_support_tickets: number;
+    pending_refunds: number;
+    failed_payments_today: number;
   };
   revenue_series: { date: string; gross_order_value: number; commission: number; orders: number }[];
   order_status_distribution: { status: string; total: number }[];

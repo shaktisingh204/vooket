@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Services\RestaurantOperatingHoursService;
+use App\Services\WeeklyOperatingHours;
+use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -83,6 +85,11 @@ class Restaurant extends Model
      */
     public function getIsOpenNowAttribute(): bool
     {
+        $weekly = $this->opening_hours;
+        if (is_array($weekly) && $weekly !== [] && isset($weekly[0]['day'])) {
+            return WeeklyOperatingHours::isOpenAt($weekly);
+        }
+
         return app(RestaurantOperatingHoursService::class)->isOpenNow($this->opens_at, $this->closes_at);
     }
 
@@ -90,14 +97,14 @@ class Restaurant extends Model
     {
         $value = $this->attributes['logo'] ?? null;
 
-        return $value ?: $this->vendor?->logo;
+        return MediaUrl::resolve($value ?: $this->vendor?->logo);
     }
 
     public function getCoverImageAttribute(): ?string
     {
         $value = $this->attributes['cover_image'] ?? null;
 
-        return $value ?: $this->attributes['logo'] ?? $this->vendor?->cover_image ?: $this->vendor?->logo;
+        return MediaUrl::resolve($value ?: $this->attributes['logo'] ?? $this->vendor?->cover_image ?: $this->vendor?->logo);
     }
 
     public function products()

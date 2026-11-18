@@ -3,17 +3,19 @@
 namespace App\Services;
 
 use App\Exceptions\DeliveryConfigurationException;
+use App\Exceptions\OrderRuleException;
 use App\Jobs\BroadcastOrderTracking;
 use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
+use App\Services\Ai\ActivityTracker;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneService;
 use App\Services\Pricing\DeliveryFeeService;
@@ -39,6 +41,7 @@ class OrderService
         private ZoneDeliveryConfigService $zoneConfigs,
         private ProductOptionService $optionService,
         private DeliverySlotService $deliverySlotService,
+        private OrderRulesService $orderRules,
     ) {}
 
     public function createOrder(User $user, array $data): Order
@@ -76,11 +79,23 @@ class OrderService
             $subtotal = 0;
             $taxAmount = 0.0;
             $orderItems = [];
+            $outletChecked = false;
             foreach ($cart->items as $cartItem) {
                 $product = Product::lockForUpdate()->find($cartItem->product_id);
 
                 if (! $product || ! $product->is_active || ! $product->is_available) {
-                    throw new \Exception("Product \"{$product->name}\" is no longer available");
+                    $productName = $product?->name ?? 'An item in your cart';
+
+                    throw new \Exception("Product \"{$productName}\" is no longer available");
+                }
+
+                if ($outletChecked === false) {
+                    // Every cart line belongs to one vendor/outlet: check once.
+                    $this->orderRules->assertOutletAcceptingOrders(
+                        $product,
+                        ($data['order_type'] ?? 'food') === 'grocery' && ! empty($data['delivery_slot_id'])
+                    );
+                    $outletChecked = true;
                 }
 
                 if ($product->restaurant_id && ! $restaurantId) {
@@ -90,23 +105,30 @@ class OrderService
                     $storeId = $product->store_id;
                 }
 
-                $unitPrice = (float) $product->price;
-
-                if ($cartItem->product_variant_id) {
-                    $variant = ProductVariant::lockForUpdate()->find($cartItem->product_variant_id);
-                    if ($variant && $variant->is_active) {
-                        $unitPrice = (float) $variant->price;
-                    }
-                }
+                // The variant must belong to this product and be active; its
+                // price comes from the database, never the cart row.
+                $variant = $this->orderRules->resolveVariant($product, $cartItem->product_variant_id);
+                $unitPrice = $variant ? (float) $variant->price : (float) $product->price;
 
                 $optionsSnapshot = $cartItem->selected_options;
 
-                $selections = $this->optionService->normalizeSelections($cartItem->selected_options);
+                try {
+                    $selections = $this->optionService->mergeAddons(
+                        is_array($cartItem->selected_addons) ? $cartItem->selected_addons : null,
+                        $this->optionService->normalizeSelections($cartItem->selected_options)
+                    );
+                    $hasOptionGroups = $product->variationOptions()->where('is_active', true)->exists();
 
-                if ($selections !== []) {
-                    $validated = $this->optionService->validateSelections($product, $selections);
-                    $unitPrice = $this->optionService->resolveUnitPrice($product, $validated);
-                    $optionsSnapshot = $this->optionService->enrichSelections($product, $validated);
+                    if ($hasOptionGroups) {
+                        // Always validated, so a required group can never be skipped.
+                        $validated = $this->optionService->validateSelections($product, $selections);
+                        $unitPrice = $this->optionService->resolveUnitPrice($product, $validated);
+                        $optionsSnapshot = $this->optionService->enrichSelections($product, $validated);
+                    } elseif ($selections !== []) {
+                        throw new \InvalidArgumentException('One or more selected options are no longer available.');
+                    }
+                } catch (\InvalidArgumentException $e) {
+                    throw new OrderRuleException("\"{$product->name}\": {$e->getMessage()} Please update your cart.", 'invalid_options');
                 }
 
                 $quantity = (int) $cartItem->quantity;
@@ -128,7 +150,7 @@ class OrderService
                     'quantity' => $quantity,
                     'line_total' => $lineTotal,
                     'selected_options' => $optionsSnapshot,
-                    'selected_addons' => $cartItem->selected_addons,
+                    'selected_addons' => null,
                     'special_instructions' => $cartItem->special_instructions,
                     'status' => 'pending',
                 ];
@@ -293,10 +315,10 @@ class OrderService
                 'store_id' => $orderType === 'grocery' ? $storeId : null,
                 'order_type' => $orderType,
                 'status' => $deliverySlot ? 'SCHEDULED' : 'PENDING',
-                'payment_status' => $walletUsed > 0 ? 'partial_paid' : 'pending',
+                'payment_status' => $walletUsed > 0 ? ($totalAmount <= 0.005 ? 'paid' : 'partial_paid') : 'pending',
                 'payment_method' => $data['payment_method'] ?? 'cash_on_delivery',
-            'address_id' => $addressId,
-            'pickup_zone_id' => $pickupZone?->id,
+                'address_id' => $addressId,
+                'pickup_zone_id' => $pickupZone?->id,
                 'drop_zone_id' => $dropZone?->id,
                 'delivery_address_snapshot' => $addressSnapshot,
                 'subtotal' => $subtotal,
@@ -314,7 +336,7 @@ class OrderService
                 'coupon_code' => $couponCode,
                 'tip_amount' => $tipAmount,
                 'customer_note' => $data['customer_note'] ?? null,
-                'substitution_preference' => $data['substitution_preference'] ?? 'contact',
+                'substitution_preference' => self::normalizeSubstitutionPreference($data['substitution_preference'] ?? null),
                 'scheduled_at' => $scheduledAt,
                 'delivery_slot_id' => $deliverySlotId,
                 'timing_type' => $scheduledAt ? 'scheduled' : 'instant',
@@ -386,9 +408,141 @@ class OrderService
                     ['type' => 'order_updated'],
                     ['type' => 'vendor_order_updated'],
                 ]);
+
+                // AI activity stream: server-side record of the placed order.
+                app(ActivityTracker::class)->recordOrder($order);
             });
 
             return $order->load('items');
+        });
+    }
+
+    /**
+     * Customer-facing substitution choices, canonicalised to the stored values
+     * (contact|auto|none). Older clients send allow/contact_me/do_not_substitute.
+     */
+    public const SUBSTITUTION_PREFERENCES = ['contact', 'auto', 'none', 'allow', 'contact_me', 'do_not_substitute'];
+
+    public static function normalizeSubstitutionPreference(?string $preference): string
+    {
+        return match ($preference) {
+            'auto', 'allow' => 'auto',
+            'none', 'do_not_substitute' => 'none',
+            default => 'contact',
+        };
+    }
+
+    /**
+     * Rebuild the customer's cart for the order's vertical from the order's
+     * still-available items (C6). The existing cart of that vertical is
+     * replaced. Prices, variants, options and stock are re-resolved from the
+     * catalogue; anything no longer orderable is reported, never added.
+     *
+     * @return array{cart: Cart, unavailable_items: array<int, array<string, mixed>>}
+     */
+    public function rebuildCartFromOrder(User $user, Order $order): array
+    {
+        return DB::transaction(function () use ($user, $order) {
+            $order->loadMissing('items');
+            $cartType = $order->order_type === 'grocery' ? 'grocery' : 'food';
+
+            $firstProduct = Product::whereIn('id', $order->items->pluck('product_id')->filter())->first();
+
+            if ($firstProduct) {
+                $this->orderRules->assertOutletAcceptingOrders(
+                    $firstProduct,
+                    $cartType === 'grocery' && $this->orderRules->supportsScheduledDelivery($firstProduct)
+                );
+            }
+
+            Cart::where('user_id', $user->id)->where('cart_type', $cartType)->each(function (Cart $cart) {
+                $cart->items()->delete();
+                $cart->delete();
+            });
+
+            $addressId = $order->address_id && $user->addresses()->whereKey($order->address_id)->exists()
+                ? $order->address_id
+                : null;
+
+            $cart = Cart::create([
+                'user_id' => $user->id,
+                'cart_type' => $cartType,
+                'vendor_id' => $order->vendor_id,
+                'address_id' => $addressId,
+                'subtotal' => 0,
+                'discount' => 0,
+                'tax' => 0,
+                'delivery_fee' => 0,
+                'total' => 0,
+                'items_count' => 0,
+            ]);
+
+            $unavailable = [];
+            $quantities = [];
+
+            foreach ($order->items as $item) {
+                $reason = null;
+                $product = $item->product_id ? Product::find($item->product_id) : null;
+
+                try {
+                    if (! $product || ! $product->is_active || ! $product->is_available
+                        || (int) $product->vendor_id !== (int) $order->vendor_id) {
+                        throw new OrderRuleException('This item is no longer available.', 'unavailable');
+                    }
+
+                    $variant = $this->orderRules->resolveVariant($product, $item->product_variant_id);
+                    $unitPrice = $variant ? (float) $variant->price : (float) $product->price;
+                    $enriched = null;
+                    $selections = $this->optionService->normalizeSelections(
+                        is_array($item->selected_options) ? $item->selected_options : null
+                    );
+
+                    if ($product->variationOptions()->where('is_active', true)->exists()) {
+                        try {
+                            $selections = $this->optionService->validateSelections($product, $selections);
+                        } catch (\InvalidArgumentException $e) {
+                            throw new OrderRuleException($e->getMessage(), 'options_changed');
+                        }
+
+                        $unitPrice = $this->optionService->resolveUnitPrice($product, $selections);
+                        $enriched = $this->optionService->enrichSelections($product, $selections);
+                    } else {
+                        $selections = [];
+                    }
+
+                    $quantity = (int) $item->quantity;
+                    $key = $product->id.':'.($variant?->id ?? 'null');
+                    $this->orderRules->assertStockAvailable($product, $variant?->id, ($quantities[$key] ?? 0) + $quantity);
+                    $quantities[$key] = ($quantities[$key] ?? 0) + $quantity;
+
+                    CartItem::create([
+                        'cart_id' => $cart->id,
+                        'product_id' => $product->id,
+                        'product_variant_id' => $variant?->id,
+                        'unit_price' => $unitPrice,
+                        'quantity' => $quantity,
+                        'line_total' => round($unitPrice * $quantity, 2),
+                        'selected_options' => $enriched,
+                        'selected_addons' => null,
+                        'special_instructions' => $item->special_instructions,
+                        'line_signature' => $this->optionService->selectionSignature($selections),
+                    ]);
+                } catch (OrderRuleException $e) {
+                    $reason = $e->getMessage();
+                }
+
+                if ($reason !== null) {
+                    $unavailable[] = [
+                        'order_item_id' => $item->id,
+                        'product_id' => $item->product_id,
+                        'product_name' => $item->product_name,
+                        'quantity' => (int) $item->quantity,
+                        'reason' => $reason,
+                    ];
+                }
+            }
+
+            return ['cart' => $cart, 'unavailable_items' => $unavailable];
         });
     }
 

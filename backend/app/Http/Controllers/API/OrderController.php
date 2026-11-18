@@ -5,6 +5,8 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\DeliveryConfigurationException;
 use App\Exceptions\DeliveryGateException;
 use App\Exceptions\DeliverySlotException;
+use App\Exceptions\OrderRuleException;
+use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Refund;
@@ -20,6 +22,7 @@ use App\Services\RefundService;
 use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Tracking\OrderTrackingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -123,7 +126,7 @@ class OrderController extends BaseController
             'payment_method' => 'sometimes|in:cash_on_delivery,wallet,online',
             'tip_amount' => 'sometimes|numeric|min:0',
             'customer_note' => 'sometimes|string|max:500',
-            'substitution_preference' => 'sometimes|in:allow,contact_me,do_not_substitute',
+            'substitution_preference' => 'sometimes|nullable|in:'.implode(',', OrderService::SUBSTITUTION_PREFERENCES),
             'scheduled_at' => 'sometimes|date|after:now',
             'delivery_slot_id' => 'prohibited_unless:order_type,grocery|nullable|integer|exists:delivery_slots,id',
             // Food-only pre-order preparation instructions. Optional, and the
@@ -162,6 +165,8 @@ class OrderController extends BaseController
             $order = $this->orderService->createOrder($request->user(), $data);
 
             return $this->success($order->hideInternalPricingSnapshot(), 'Order placed successfully', 201);
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
         } catch (DeliverySlotException $e) {
             return $this->error($this->safeMessage($e), null, 422);
         } catch (DeliveryConfigurationException $e) {
@@ -385,15 +390,26 @@ class OrderController extends BaseController
                 return $this->error('Order not found', null, 404);
             }
 
-            $cartData = [
-                'order_type' => $originalOrder->order_type,
-                'address_id' => $originalOrder->address_id,
-                'payment_method' => $originalOrder->payment_method,
-            ];
+            // C6: rebuild the cart from the order's still-available items
+            // (replacing the cart of that vertical); the customer reviews it
+            // and checks out normally.
+            $result = $this->orderService->rebuildCartFromOrder($request->user(), $originalOrder);
+            $cart = $result['cart'];
 
-            $order = $this->orderService->createOrder($request->user(), $cartData);
+            if ($cart->items()->exists()) {
+                app(CartController::class)->recalculateCart($cart);
+            }
 
-            return $this->success($order->hideInternalPricingSnapshot(), 'Order placed', 201);
+            $message = $result['unavailable_items'] === []
+                ? 'Items added to your cart'
+                : 'Some items are no longer available and were not added';
+
+            return $this->success([
+                'cart' => $cart->fresh(['items.product', 'items.productVariant']),
+                'unavailable_items' => $result['unavailable_items'],
+            ], $message);
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
         } catch (ValidationException $e) {
             return $this->error('Validation failed', $e->errors(), 422);
         } catch (\Exception $e) {
@@ -404,8 +420,10 @@ class OrderController extends BaseController
     public function rate(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'rating' => 'required|numeric|min:1|max:5',
-            'comment' => 'sometimes|string|max:1000',
+            'rating' => 'required_without:partner_rating|numeric|min:1|max:5',
+            'comment' => 'sometimes|nullable|string|max:1000',
+            'partner_rating' => 'sometimes|numeric|min:1|max:5',
+            'partner_comment' => 'sometimes|nullable|string|max:1000',
         ]);
 
         if ($validator->fails()) {
@@ -423,28 +441,72 @@ class OrderController extends BaseController
                 return $this->error('Can only rate delivered orders', null, 400);
             }
 
-            $existingReview = Review::where('user_id', $request->user()->id)
-                ->where('order_id', $order->id)
-                ->first();
+            $ratesOutlet = $request->filled('rating');
+            $ratesPartner = $request->filled('partner_rating');
 
-            if ($existingReview) {
+            if ($ratesPartner && ! $order->delivery_partner_id) {
+                return $this->error('This order has no delivery partner to rate', null, 422);
+            }
+
+            $existingOutletReview = $ratesOutlet && Review::where('user_id', $request->user()->id)
+                ->where('order_id', $order->id)
+                ->where('reviewable_type', '!=', DeliveryPartner::class)
+                ->exists();
+
+            $existingPartnerReview = $ratesPartner && Review::where('user_id', $request->user()->id)
+                ->where('order_id', $order->id)
+                ->where('reviewable_type', DeliveryPartner::class)
+                ->exists();
+
+            if ($existingOutletReview || $existingPartnerReview) {
                 return $this->error('Already rated this order', null, 400);
             }
 
-            $reviewableType = $order->restaurant_id ? Restaurant::class : Store::class;
-            $reviewableId = $order->restaurant_id ?? $order->store_id;
+            [$review, $partnerReview] = DB::transaction(function () use ($request, $order, $ratesOutlet, $ratesPartner) {
+                $review = null;
+                $partnerReview = null;
 
-            $review = Review::create([
-                'user_id' => $request->user()->id,
-                'reviewable_type' => $reviewableType,
-                'reviewable_id' => $reviewableId,
-                'order_id' => $order->id,
-                'rating' => $request->rating,
-                'comment' => $request->comment,
-                'status' => 'approved',
+                if ($ratesOutlet) {
+                    $review = Review::create([
+                        'user_id' => $request->user()->id,
+                        'reviewable_type' => $order->restaurant_id ? Restaurant::class : Store::class,
+                        'reviewable_id' => $order->restaurant_id ?? $order->store_id,
+                        'order_id' => $order->id,
+                        'rating' => $request->rating,
+                        'comment' => $request->comment,
+                        'status' => 'approved',
+                    ]);
+                }
+
+                if ($ratesPartner) {
+                    $partnerReview = Review::create([
+                        'user_id' => $request->user()->id,
+                        'reviewable_type' => DeliveryPartner::class,
+                        'reviewable_id' => $order->delivery_partner_id,
+                        'order_id' => $order->id,
+                        'rating' => $request->partner_rating,
+                        'comment' => $request->partner_comment,
+                        'status' => 'approved',
+                    ]);
+
+                    $aggregate = Review::where('reviewable_type', DeliveryPartner::class)
+                        ->where('reviewable_id', $order->delivery_partner_id)
+                        ->whereIn('status', ['approved', 'published'])
+                        ->selectRaw('AVG(rating) as average, COUNT(*) as total')
+                        ->first();
+
+                    DeliveryPartner::whereKey($order->delivery_partner_id)->update([
+                        'rating' => round((float) $aggregate->average, 2),
+                        'rating_count' => (int) $aggregate->total,
+                    ]);
+                }
+
+                return [$review, $partnerReview];
+            });
+
+            return $this->success($review ?? $partnerReview, 'Rating submitted', 201, [
+                'partner_review' => $partnerReview,
             ]);
-
-            return $this->success($review, 'Rating submitted', 201);
         } catch (\Exception $e) {
             return $this->serverError($e);
         }

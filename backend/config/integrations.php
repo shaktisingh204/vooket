@@ -46,6 +46,11 @@ return [
             'min_amount' => (float) env('WALLET_TOPUP_MIN_AMOUNT', 10),
             'max_amount' => (float) env('WALLET_TOPUP_MAX_AMOUNT', 50000),
         ],
+        // Cash (COD / cash ride) handling. AppSetting rows override these.
+        'cash' => [
+            'float_required' => (bool) env('CASH_FLOAT_REQUIRED', false),
+            'negative_balance_limit' => (float) env('CASH_NEGATIVE_BALANCE_LIMIT', 5000),
+        ],
     ],
 
     'credentials' => [
@@ -82,7 +87,8 @@ return [
             'reply_to' => env('BREVO_REPLY_TO'),
         ],
         'ai' => [
-            'api_key' => env('GEMINI_API_KEY'),
+            // AI_API_KEY wins; otherwise the key matching AI_PROVIDER.
+            'api_key' => env('AI_API_KEY', env('AI_PROVIDER') === 'anthropic' ? env('ANTHROPIC_API_KEY') : env('GEMINI_API_KEY')),
         ],
         'media' => [
             'cloud_name' => env('CLOUDINARY_CLOUD_NAME'),

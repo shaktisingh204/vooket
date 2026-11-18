@@ -283,7 +283,7 @@ class FoodRestaurantEtaService
     private function availablePartners(): Collection
     {
         $query = DeliveryPartner::query()
-            ->where('service_type', 'food')
+            ->servingService('food')
             ->whereNotIn('status', self::RIDER_UNAVAILABLE_STATUSES)
             ->where('is_online', true)
             ->whereNotNull('latitude')

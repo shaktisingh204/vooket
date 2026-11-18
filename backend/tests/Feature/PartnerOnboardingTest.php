@@ -332,6 +332,8 @@ class PartnerOnboardingTest extends TestCase
             'order_number' => 'ORD-GRO-1',
             'user_id' => $customer->id,
             'order_type' => 'grocery',
+            'status' => 'READY',
+            'payment_method' => 'cash_on_delivery',
         ]);
         DispatchLog::create([
             'dispatch_type' => 'order',
@@ -346,6 +348,8 @@ class PartnerOnboardingTest extends TestCase
             'order_number' => 'ORD-FOO-1',
             'user_id' => $customer->id,
             'order_type' => 'food',
+            'status' => 'READY',
+            'payment_method' => 'cash_on_delivery',
         ]);
         DispatchLog::create([
             'dispatch_type' => 'order',

@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Services\Delivery\GroceryServiceabilityService;
 use App\Services\DeliverySlotService;
+use App\Services\OrderRulesService;
 use Illuminate\Http\Request;
 
 /**
@@ -31,6 +32,7 @@ class GroceryController extends BaseController
         $resolved = $this->serviceability->resolveFromRequest($request);
 
         $query = Store::where('is_open', true)
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->withAvg('reviews as avg_rating', 'rating');
 
         $this->serviceability->constrainStores($query, $resolved);
@@ -64,6 +66,7 @@ class GroceryController extends BaseController
     public function storeDetail(Request $request, $id)
     {
         $store = Store::withAvg('reviews as avg_rating', 'rating')
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->withCount('reviews as review_count')
             ->find($id);
 
@@ -87,7 +90,7 @@ class GroceryController extends BaseController
 
     public function products(Request $request, $id)
     {
-        $store = Store::find($id);
+        $store = Store::whereHas('vendor', OrderRulesService::approvedVendor())->find($id);
 
         if (! $store) {
             return $this->error('Store not found', null, 404);
@@ -139,6 +142,7 @@ class GroceryController extends BaseController
 
         $query = Product::where('is_active', true)
             ->where('is_available', true)
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->with(['category', 'brand'])
             ->with(['variationOptions' => fn ($opts) => $opts->with('values')]);
 

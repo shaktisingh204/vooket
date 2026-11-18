@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\PhoneVerificationException;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuthService;
+use App\Services\DriverVehicleService;
 use App\Services\WalletService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -27,10 +29,15 @@ class PartnerAuthController extends BaseController
             'phone' => 'required|digits_between:7,15',
             'password' => 'required|string|min:8',
             'country_code' => 'sometimes|string|max:5',
+            'otp' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|digits:6',
+            'otp_token' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|string|max:128',
             // Vehicle / licence / KYC
             'vehicle_type_id' => 'required_if:role,driver|exists:vehicle_types,id|nullable',
             'vehicle_type' => 'required_if:role,delivery_partner|in:car,bike,scooter,bicycle|nullable',
             'service_type' => 'required_if:role,delivery_partner|in:food,grocery|nullable',
+            // A delivery partner can serve several verticals (food AND grocery).
+            'service_types' => 'sometimes|nullable|array|min:1',
+            'service_types.*' => 'in:food,grocery',
             'zone_id' => 'required_if:role,delivery_partner|exists:zones,id|nullable',
             'vehicle_number' => 'required|string|max:20',
             'vehicle_model' => 'sometimes|nullable|string|max:100',
@@ -56,6 +63,9 @@ class PartnerAuthController extends BaseController
 
             // Never reuse or modify an existing account (by email OR phone).
             AuthService::assertCredentialsAvailable($data['phone'], $data['email']);
+
+            // Prove control of the phone before creating the account.
+            app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null);
 
             $user = DB::transaction(function () use ($data, $roleSlug) {
                 $user = User::create([
@@ -94,6 +104,8 @@ class PartnerAuthController extends BaseController
                 'Application submitted. We will review your profile shortly.',
                 201
             );
+        } catch (PhoneVerificationException $e) {
+            return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
         } catch (QueryException $e) {
             return $this->isUniqueViolation($e)
                 ? $this->error(AuthService::ACCOUNT_ALREADY_EXISTS_MESSAGE, null, 422)
@@ -109,6 +121,10 @@ class PartnerAuthController extends BaseController
             'vehicle_type_id' => 'sometimes|exists:vehicle_types,id',
             'vehicle_type' => 'sometimes|in:car,bike,scooter,bicycle',
             'service_type' => 'sometimes|in:food,grocery',
+            'service_types' => 'sometimes|array|min:1',
+            'service_types.*' => 'in:food,grocery',
+            // Which profile to resubmit when the account holds both fleet roles.
+            'role' => 'sometimes|in:driver,delivery_partner',
             'vehicle_number' => 'sometimes|string|max:20',
             'vehicle_model' => 'sometimes|nullable|string|max:100',
             'vehicle_color' => 'sometimes|nullable|string|max:50',
@@ -127,17 +143,46 @@ class PartnerAuthController extends BaseController
         }
 
         $user = $request->user();
-        $profile = $this->profileFor($user);
+        $profile = match ($request->input('role')) {
+            'driver' => Driver::where('user_id', $user->id)->first(),
+            'delivery_partner' => DeliveryPartner::where('user_id', $user->id)->first(),
+            default => $this->profileFor($user),
+        };
 
         if (! $profile) {
             return $this->error('No partner profile found for this account', null, 404);
         }
 
-        $profile->update(array_merge($validator->validated(), [
-            'status' => 'pending',
-            'rejection_reason' => null,
-            'reviewed_at' => null,
-        ]));
+        // Only an application still under review or one that was rejected can
+        // be (re)submitted; approved or suspended accounts must never be able
+        // to reset themselves to "pending".
+        if (! in_array($profile->status, ['pending', 'rejected'], true)) {
+            return $this->error('Your application cannot be resubmitted in its current state.', null, 422);
+        }
+
+        $data = $validator->validated();
+        unset($data['role']);
+        if ($profile instanceof Driver) {
+            unset($data['service_type'], $data['service_types']);
+        }
+        $vehicles = app(DriverVehicleService::class);
+
+        if ($profile instanceof Driver && array_key_exists('vehicle_number', $data)
+            && $vehicles->registrationTakenByAnotherDriver($profile, $data['vehicle_number'])) {
+            return $this->error('Validation failed', ['vehicle_number' => ['This vehicle number is already registered to another driver.']], 422);
+        }
+
+        DB::transaction(function () use ($profile, $data, $vehicles) {
+            $profile->update(array_merge($data, [
+                'status' => 'pending',
+                'rejection_reason' => null,
+                'reviewed_at' => null,
+            ]));
+
+            if ($profile instanceof Driver) {
+                $vehicles->syncFromDriver($profile);
+            }
+        });
 
         return $this->success($profile->fresh(), 'Application resubmitted for review');
     }
@@ -162,18 +207,21 @@ class PartnerAuthController extends BaseController
         ];
 
         if ($roleSlug === 'driver') {
-            Driver::create(
+            $driver = Driver::create(
                 array_merge($fields, [
                     'vehicle_type_id' => $data['vehicle_type_id'] ?? null,
                     'pan_number' => $data['pan_number'] ?? null,
                     'is_verified' => false,
                 ])
             );
+
+            app(DriverVehicleService::class)->syncFromDriver($driver);
         } else {
             DeliveryPartner::create(
                 array_merge($fields, [
                     'vehicle_type' => $data['vehicle_type'] ?? 'bike',
-                    'service_type' => $data['service_type'] ?? 'food',
+                    'service_type' => $data['service_types'][0] ?? $data['service_type'] ?? 'food',
+                    'service_types' => array_values(array_unique($data['service_types'] ?? [$data['service_type'] ?? 'food'])),
                     'current_zone_id' => $data['zone_id'] ?? null,
                 ])
             );

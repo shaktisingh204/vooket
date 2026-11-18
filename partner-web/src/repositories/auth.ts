@@ -23,9 +23,14 @@ export interface PartnerRegistrationPayload {
   bank_account_number?: string;
   bank_ifsc?: string;
   bank_name?: string;
+  /** Phone OTP (from sendOtp(phone, 'verify')) proving the applicant owns the number. */
+  otp?: string;
+  otp_token?: string;
 }
 
 export const authApi = {
+  sendOtp: async (phone: string, purpose: 'login' | 'verify' = 'verify'): Promise<{ token: string }> =>
+    api('/auth/otp/send', { method: 'POST', body: { phone, country_code: '+91', purpose } }),
   login: async (email: string, password: string): Promise<{ user: AuthUser; token: string }> =>
     api('/auth/login/email', { method: 'POST', body: { email, password } }),
   register: async (body: PartnerRegistrationPayload): Promise<{ user: AuthUser; profile: JobProfile }> =>

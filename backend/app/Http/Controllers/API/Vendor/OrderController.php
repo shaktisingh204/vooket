@@ -11,12 +11,14 @@ use App\Models\DeliveryPartner;
 use App\Models\DispatchLog;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Models\User;
 use App\Services\DeliveryService;
 use App\Services\Dispatch\ManualVendorDispatchService;
 use App\Services\Dispatch\OrderDispatchService;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\OrderStateMachine;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -29,9 +31,36 @@ class OrderController extends BaseController
      */
     private const SCHEDULED_PREPARATION_STATUSES = ['ACCEPTED', 'CONFIRMED'];
 
-    private const PARTNER_OWNED_STATUSES = [
-        'PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED',
+    /**
+     * Statuses a vendor may request. Partner-owned statuses (picked up, out
+     * for delivery, arrived, delivered) are deliberately absent: the platform
+     * has no vendor self-delivery mode, so only the assigned delivery partner
+     * moves an order past READY.
+     */
+    private const VENDOR_SETTABLE_STATUSES = [
+        'accepted', 'confirmed', 'preparing', 'picking', 'packing', 'processing', 'packed', 'ready', 'cancelled',
     ];
+
+    /** Statuses in which the vendor has not yet accepted the order. */
+    private const PRE_ACCEPT_STATUSES = ['PENDING', 'PLACED', 'SCHEDULED'];
+
+    /**
+     * Preparation progress per service. A delivery partner can claim an order
+     * while it is still being prepared (ASAP grocery dispatches on accept), so
+     * the vendor keeps progressing these steps after PARTNER_ASSIGNED.
+     */
+    private const FOOD_PREPARATION_RANK = [
+        'ACCEPTED' => 0, 'CONFIRMED' => 0, 'PREPARING' => 1, 'READY' => 2,
+    ];
+
+    private const GROCERY_PREPARATION_RANK = [
+        'ACCEPTED' => 0, 'CONFIRMED' => 0, 'PICKING' => 1, 'PROCESSING' => 1, 'PREPARING' => 1, 'PACKING' => 2, 'PACKED' => 3, 'READY' => 4,
+    ];
+
+    /** The vendor's forward path, in order, used to suggest the next action. */
+    private const FOOD_CHAIN = ['ACCEPTED', 'PREPARING', 'READY'];
+
+    private const GROCERY_CHAIN = ['ACCEPTED', 'PICKING', 'PACKING', 'PACKED', 'READY'];
 
     public function index(Request $request)
     {
@@ -50,7 +79,7 @@ class OrderController extends BaseController
         if ($status = $request->query('status')) {
             $query->where('status', strtoupper($status));
         } else {
-            $query->whereIn('status', ['SCHEDULED', 'PENDING', 'PLACED', 'ACCEPTED', 'CONFIRMED', 'PREPARING', 'PICKING', 'PACKED', 'READY', 'PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED']);
+            $query->whereIn('status', ['SCHEDULED', 'PENDING', 'PLACED', 'ACCEPTED', 'CONFIRMED', 'PREPARING', 'PICKING', 'PROCESSING', 'PACKING', 'PACKED', 'READY', 'PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED']);
         }
 
         if ($search = $request->query('search')) {
@@ -67,11 +96,21 @@ class OrderController extends BaseController
             $query->whereDate('created_at', '<=', $to);
         }
 
-        $orders = $query->where('vendor_id', $vendor->id)
-            ->latest()
-            ->paginate($request->integer('per_page', 20));
+        $query->where('vendor_id', $vendor->id)->visibleToVendor();
 
-        return $this->success($orders->items(), 'Orders retrieved', 200, [
+        // The cancelled tab (and the panel's cancellation alert) needs the
+        // most recently cancelled orders first, not the most recently placed.
+        if (strtoupper((string) $request->query('status')) === 'CANCELLED') {
+            $query->orderByDesc('cancelled_at')->orderByDesc('id');
+        } else {
+            $query->latest();
+        }
+
+        $orders = $query->paginate(min(max($request->integer('per_page', 20), 1), 100));
+
+        $items = array_map(fn (Order $order) => $this->withVendorActions($order), $orders->items());
+
+        return $this->success($items, 'Orders retrieved', 200, [
             'pagination' => [
                 'current_page' => $orders->currentPage(),
                 'last_page' => $orders->lastPage(),
@@ -84,6 +123,9 @@ class OrderController extends BaseController
     public function show(Request $request, int $id)
     {
         $vendor = $request->user()->vendor;
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
 
         $order = Order::with([
             'user:id,name,phone',
@@ -92,27 +134,42 @@ class OrderController extends BaseController
             'dispatchLogs',
             'items' => fn ($q) => $q->with('product:id,name,image'),
             'statusHistory',
-        ])->where('vendor_id', $vendor->id)->find($id);
+        ])->where('vendor_id', $vendor->id)->visibleToVendor()->find($id);
 
         if (! $order) {
             return $this->error('Order not found', null, 404);
         }
 
-        return $this->success($order);
+        return $this->success($this->withVendorActions($order));
     }
 
+    /**
+     * Vendor-driven order status change.
+     *
+     * The order row is locked for the whole decision so two concurrent
+     * actions (the vendor double-clicking, a customer cancelling while the
+     * vendor accepts, a partner claiming the order while the vendor marks it
+     * ready) can never both apply. A transition that is no longer legal for
+     * the order's current state is answered with 409 and the current status,
+     * so the client can refresh instead of guessing.
+     *
+     * Self-delivery is not a supported mode: every Food/Grocery order is
+     * delivered by a delivery partner (DeliveryService::markDelivered needs a
+     * partner, its earning and the partner OTP flow), so the vendor can never
+     * move an order into a partner-owned status.
+     */
     public function updateStatus(Request $request, int $id)
     {
         $vendor = $request->user()->vendor;
-
-        $order = Order::where('vendor_id', $vendor->id)->find($id);
-        if (! $order) {
-            return $this->error('Order not found', null, 404);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
         }
 
         $validator = Validator::make($request->all(), [
-            'status' => 'required|in:accepted,confirmed,preparing,picking,packed,processing,ready,out_for_delivery,cancelled',
-            'note' => 'sometimes|string|max:255',
+            'status' => 'required|in:'.implode(',', self::VENDOR_SETTABLE_STATUSES),
+            'expected_status' => 'sometimes|nullable|string|max:40',
+            'reason' => 'sometimes|nullable|string|max:255',
+            'note' => 'sometimes|nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -120,67 +177,106 @@ class OrderController extends BaseController
         }
 
         $status = strtoupper($request->input('status'));
+        $expected = $request->filled('expected_status') ? strtoupper((string) $request->input('expected_status')) : null;
+        $user = $request->user();
 
-        $isScheduled = $order->delivery_slot_id !== null;
-
-        if ($order->status === 'SCHEDULED'
-            && $status !== 'CANCELLED'
-            && ! in_array($status, self::SCHEDULED_PREPARATION_STATUSES, true)) {
-            return $this->error(
-                'This order is scheduled for a later delivery slot. It moves into your queue when the slot starts.',
-                null,
-                422
-            );
+        if (! Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereKey($id)->exists()) {
+            return $this->error('Order not found', null, 404);
         }
 
-        if ($isScheduled && in_array($status, self::PARTNER_OWNED_STATUSES, true)) {
-            return $this->error(
-                'This order is delivered by a delivery partner and cannot be moved by the vendor.',
-                null,
-                422
-            );
-        }
-
-        if ($status === 'OUT_FOR_DELIVERY' && $order->delivery_partner_id !== null) {
-            return $this->error('Out for delivery is managed by the assigned delivery partner', null, 422);
-        }
+        $outcome = null;
 
         try {
-            if ($status === 'CANCELLED') {
-                $order = app(DeliveryService::class)->cancelOrder(
-                    $order,
-                    $request->user(),
-                    $request->input('note') ?? 'Cancelled by vendor'
-                );
-            } else {
-                OrderStateMachine::assertCanTransition($order, $status);
+            $result = DB::transaction(function () use ($vendor, $id, $status, $expected, $user, $request, &$outcome) {
+                $order = Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereKey($id)->lockForUpdate()->first();
 
-                $oldStatus = (string) $order->status;
+                if (! $order) {
+                    return $this->error('Order not found', null, 404);
+                }
+
+                $current = strtoupper((string) $order->status);
+
+                if ($expected !== null && $expected !== $current) {
+                    return $this->staleTransition($order, $status,
+                        "This order changed to {$this->statusLabel($current)} before your update. Refresh to see its latest state.");
+                }
+
+                if ($current === 'SCHEDULED'
+                    && $status !== 'CANCELLED'
+                    && ! in_array($status, self::SCHEDULED_PREPARATION_STATUSES, true)) {
+                    return $this->error(
+                        'This order is scheduled for a later delivery slot. It moves into your queue when the slot starts.',
+                        null,
+                        422
+                    );
+                }
+
+                if ($status === 'CANCELLED') {
+                    $outcome = 'cancelled';
+
+                    return $this->cancelLocked($order, $user, $request);
+                }
+
+                // Repeating the step the order is already in (double click,
+                // retried request) is a no-op: it must not re-run dispatch,
+                // re-fire OrderReady or write another history row.
+                if ($current === $status) {
+                    $outcome = 'noop';
+
+                    return $order;
+                }
+
+                if (! OrderStateMachine::canTransition($order, $status)) {
+                    return $this->staleTransition($order, $status);
+                }
+
+                if ($this->isPartnerHeld($order)) {
+                    return $this->recordPartnerHeldStage($order, $status, $user, $request->input('note'), $outcome);
+                }
 
                 $order->update(['status' => $status] + $this->statusTimestamps($status));
 
-                $this->recordHistory($order, $status, $request->user(), 'vendor', $request->input('note'), $oldStatus);
-            }
+                $this->recordHistory($order, $status, $user, 'vendor', $request->input('note'), $current);
+
+                $outcome = 'transitioned';
+
+                return $order;
+            });
         } catch (InvalidOrderTransitionException $e) {
-            return $this->error($this->safeMessage($e), null, 422);
+            $fresh = Order::find($id);
+
+            return $fresh
+                ? $this->staleTransition($fresh, $status, $this->safeMessage($e))
+                : $this->error('Order not found', null, 404);
         } catch (\Throwable $e) {
             return $this->serverError($e);
         }
 
-        $notifier = app(WebhookNotifier::class);
-        match ($status) {
-            'CANCELLED' => $notifier->orderCancelled($order->fresh()),
-            'OUT_FOR_DELIVERY' => $notifier->orderOutForDelivery($order->fresh()),
-            default => null,
-        };
-        $notifier->orderUpdated($order->fresh());
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
 
-        DB::afterCommit(function () use ($order, $status) {
-            BroadcastOrderTracking::dispatch($order->id, [
-                ['type' => 'order_updated'],
-                ['type' => 'vendor_order_updated'],
-            ]);
+        /** @var Order $order */
+        $order = $result;
 
+        if ($outcome === 'noop') {
+            return $this->success(
+                $this->withVendorActions($order->fresh(['statusHistory', 'deliveryPartner.user:id,name,phone'])),
+                'Order is already '.$this->statusLabel($status)
+            );
+        }
+
+        // DeliveryService::cancelOrder already sends the cancellation webhooks.
+        if ($status !== 'CANCELLED') {
+            app(WebhookNotifier::class)->orderUpdated($order->fresh());
+        }
+
+        BroadcastOrderTracking::dispatch($order->id, [
+            ['type' => 'order_updated'],
+            ['type' => 'vendor_order_updated'],
+        ]);
+
+        if ($outcome === 'transitioned') {
             // ASAP grocery dispatches on acceptance. A scheduled grocery order
             // is held back by the dispatch-eligibility gate inside
             // OrderDispatchService until its slot start minus the configured
@@ -194,13 +290,16 @@ class OrderController extends BaseController
                     report($e);
                 }
             }
-        });
 
-        if ($status === 'READY') {
-            OrderReady::dispatch($order);
+            if ($status === 'READY') {
+                OrderReady::dispatch($order->fresh());
+            }
         }
 
-        return $this->success($order->fresh('statusHistory'), 'Order status updated');
+        return $this->success(
+            $this->withVendorActions($order->fresh(['statusHistory', 'deliveryPartner.user:id,name,phone'])),
+            'Order status updated'
+        );
     }
 
     /**
@@ -296,15 +395,257 @@ class OrderController extends BaseController
         ], 'Delivery partner assigned');
     }
 
+    /**
+     * Cancel (reject) the already-locked order on behalf of the vendor.
+     *
+     * Before acceptance this is a plain reject. Once the vendor has accepted
+     * (e.g. an item turned out to be out of stock) a reason is mandatory, as
+     * the customer sees it. DeliveryService::cancelOrder releases inventory
+     * reservations and the delivery slot, frees the partner, credits wallet
+     * spend back and opens RefundService refunds for captured payments.
+     */
+    private function cancelLocked(Order $order, User $user, Request $request): Order|JsonResponse
+    {
+        $current = strtoupper((string) $order->status);
+
+        if ($current === 'CANCELLED') {
+            $by = $order->cancelled_by_type && $order->cancelled_by_type !== 'vendor'
+                ? ' by the '.str_replace('_', ' ', (string) $order->cancelled_by_type)
+                : '';
+
+            return $this->staleTransition($order, 'CANCELLED', "This order has already been cancelled{$by}.");
+        }
+
+        if (! $this->vendorCanCancel($order)) {
+            return $this->staleTransition(
+                $order,
+                'CANCELLED',
+                "This order is {$this->statusLabel($current)} and can no longer be cancelled by the store. Contact support if it cannot be fulfilled."
+            );
+        }
+
+        $reason = trim((string) ($request->input('reason') ?? $request->input('note') ?? ''));
+        $accepted = ! in_array($current, self::PRE_ACCEPT_STATUSES, true);
+
+        if ($accepted && $reason === '') {
+            return $this->error(
+                'A cancellation reason is required once the order has been accepted',
+                ['reason' => ['Tell the customer why the order is being cancelled.']],
+                422
+            );
+        }
+
+        return app(DeliveryService::class)->cancelOrder(
+            $order,
+            $user,
+            $reason !== '' ? $reason : 'Rejected by vendor',
+            $this->cancellationScope($order),
+        );
+    }
+
+    /**
+     * Whether the store may still cancel the order.
+     *
+     * The state machine's default (customer/vendor) rules stop at
+     * PARTNER_ASSIGNED, but ASAP grocery orders are dispatched the moment
+     * they are accepted and food orders can be claimed mid-preparation, so a
+     * store that discovers an item is out of stock usually already has a
+     * partner on the way. The store may therefore also cancel an order a
+     * partner holds as long as the partner has not picked it up: the goods
+     * are still in the store and DeliveryService::cancelOrder drops the order
+     * from the partner's trip, frees the partner and expires the offers.
+     * PICKED_UP and later stay admin-only.
+     */
+    private function vendorCanCancel(Order $order): bool
+    {
+        if (OrderStateMachine::canTransition($order, 'CANCELLED')) {
+            return true;
+        }
+
+        return $this->isCancellablePartnerHeldOrder($order);
+    }
+
+    private function isCancellablePartnerHeldOrder(Order $order): bool
+    {
+        return $this->isPartnerHeld($order) && $order->picked_up_at === null;
+    }
+
+    /**
+     * Actor scope handed to DeliveryService::cancelOrder. The state machine
+     * only exposes the admin scope for cancelling a dispatched order, so it
+     * is passed solely for a partner-held order that vendorCanCancel() has
+     * already narrowed to "assigned but not picked up"; every other cancel
+     * runs under the default rules.
+     */
+    private function cancellationScope(Order $order): ?string
+    {
+        if (OrderStateMachine::canTransition($order, 'CANCELLED')) {
+            return null;
+        }
+
+        return $this->isCancellablePartnerHeldOrder($order) ? OrderStateMachine::ACTOR_ADMIN : null;
+    }
+
+    /**
+     * A partner already holds the order while the vendor is still preparing
+     * it. The order keeps its PARTNER_ASSIGNED status — the partner app,
+     * grocery trip and partner busy state all key off it — and the vendor's
+     * progress is recorded on the stage timestamps and in the history.
+     */
+    private function isPartnerHeld(Order $order): bool
+    {
+        return $order->delivery_partner_id !== null
+            && strtoupper((string) $order->status) === 'PARTNER_ASSIGNED';
+    }
+
+    private function recordPartnerHeldStage(Order $order, string $stage, User $user, ?string $note, ?string &$outcome): Order|JsonResponse
+    {
+        $rank = $this->preparationRank($order, $stage);
+        $progress = $this->preparationProgress($order);
+
+        if ($rank === null || $rank <= $progress) {
+            return $this->staleTransition(
+                $order,
+                $stage,
+                "This order is already past {$this->statusLabel($stage)}. Refresh to see its latest state."
+            );
+        }
+
+        $order->update($this->statusTimestamps($stage));
+
+        OrderStatusHistory::create([
+            'order_id' => $order->id,
+            'status' => $stage,
+            'old_status' => 'PARTNER_ASSIGNED',
+            'new_status' => 'PARTNER_ASSIGNED',
+            'changed_at' => now(),
+            'notes' => $note ?? 'Vendor marked '.$this->statusLabel($stage).' (delivery partner assigned)',
+            'changed_by' => $user->id,
+            'changed_by_type' => 'vendor',
+            'meta' => ['vendor_stage' => $stage, 'partner_held' => true],
+        ]);
+
+        $outcome = 'stage';
+
+        return $order;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function preparationRanks(Order $order): array
+    {
+        return $order->order_type === 'grocery' ? self::GROCERY_PREPARATION_RANK : self::FOOD_PREPARATION_RANK;
+    }
+
+    private function preparationRank(Order $order, string $status): ?int
+    {
+        return $this->preparationRanks($order)[strtoupper($status)] ?? null;
+    }
+
+    /**
+     * How far the vendor has prepared the order. For an order a partner
+     * already holds, the stage timestamps are the record.
+     */
+    private function preparationProgress(Order $order): int
+    {
+        $ranks = $this->preparationRanks($order);
+        $current = strtoupper((string) $order->status);
+
+        if (! $this->isPartnerHeld($order)) {
+            if (in_array($current, self::PRE_ACCEPT_STATUSES, true)) {
+                return -1;
+            }
+
+            return $ranks[$current] ?? PHP_INT_MAX;
+        }
+
+        return match (true) {
+            $order->ready_at !== null => $ranks['READY'],
+            $order->order_type === 'grocery' && $order->packed_at !== null => $ranks['PACKED'],
+            $order->order_type === 'grocery' && $order->packing_at !== null => $ranks['PACKING'],
+            $order->picking_at !== null || $order->preparing_at !== null => 1,
+            default => 0,
+        };
+    }
+
+    /**
+     * Actions the vendor can take right now: the next preparation step (if
+     * any) followed by `cancelled` when the order may still be cancelled.
+     * Computed server-side from the state machine so the panel never offers
+     * a button the API would reject.
+     *
+     * @return list<string>
+     */
+    private function vendorActions(Order $order): array
+    {
+        $current = strtoupper((string) $order->status);
+
+        if (in_array($current, ['DELIVERED', 'CANCELLED'], true)) {
+            return [];
+        }
+
+        $actions = [];
+        $progress = $this->preparationProgress($order);
+        $chain = $order->order_type === 'grocery' ? self::GROCERY_CHAIN : self::FOOD_CHAIN;
+
+        foreach ($chain as $step) {
+            $rank = $this->preparationRank($order, $step);
+
+            if ($rank === null || $rank <= $progress) {
+                continue;
+            }
+
+            if ($current === 'SCHEDULED' && ! in_array($step, self::SCHEDULED_PREPARATION_STATUSES, true)) {
+                continue;
+            }
+
+            if (OrderStateMachine::canTransition($order, $step)) {
+                $actions[] = strtolower($step);
+                break;
+            }
+        }
+
+        if ($this->vendorCanCancel($order)) {
+            $actions[] = 'cancelled';
+        }
+
+        return $actions;
+    }
+
+    private function withVendorActions(Order $order): Order
+    {
+        return $order->setAttribute('vendor_actions', $this->vendorActions($order));
+    }
+
+    private function staleTransition(Order $order, string $target, ?string $message = null): JsonResponse
+    {
+        $current = strtoupper((string) $order->status);
+        $message ??= "This order is {$this->statusLabel($current)} and can't be moved to {$this->statusLabel($target)}. Refresh to see its latest state.";
+
+        return response()->json([
+            'success' => false,
+            'message' => $message,
+            'errors' => ['status' => [$message]],
+            'current_status' => $current,
+            'requested_status' => strtoupper($target),
+        ], 409);
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return strtolower(str_replace('_', ' ', $status));
+    }
+
     protected function statusTimestamps(string $status): array
     {
         return match ($status) {
             'ACCEPTED', 'CONFIRMED' => ['confirmed_at' => now()],
             'PREPARING' => ['preparing_at' => now()],
-            'PICKING' => ['picking_at' => now()],
+            'PICKING', 'PROCESSING' => ['picking_at' => now()],
+            'PACKING' => ['packing_at' => now()],
             'PACKED' => ['packed_at' => now()],
             'READY' => ['ready_at' => now()],
-            'OUT_FOR_DELIVERY' => ['out_for_delivery_at' => now()],
             default => [],
         };
     }

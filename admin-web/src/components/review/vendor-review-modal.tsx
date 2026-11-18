@@ -86,13 +86,15 @@ export function VendorReviewModal({ open, onOpenChange, id, onApprove, onReject,
   const isFood = detail?.vendor_type === 'restaurant';
   const commissionEditable = isFood && (statusKey === 'pending' || statusKey === 'rejected');
 
+  const detailId = detail?.id;
+  const detailCommission = detail?.commission_rate;
   useEffect(() => {
-    if (!detail || !isFood) return;
+    if (detailId == null || !isFood) return;
     const initial = statusKey === 'pending' || statusKey === 'rejected'
-      ? globalFoodCommission ?? String(detail.commission_rate ?? '')
-      : String(detail.commission_rate ?? '');
+      ? globalFoodCommission ?? String(detailCommission ?? '')
+      : String(detailCommission ?? '');
     setCommission(initial);
-  }, [detail?.id, statusKey, isFood, globalFoodCommission, detail?.commission_rate]);
+  }, [detailId, statusKey, isFood, globalFoodCommission, detailCommission]);
 
   return (
     <>

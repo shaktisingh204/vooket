@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Banknote, ArrowDownToLine, Clock4, ShieldCheck } from 'lucide-react';
 import { earningsApi } from '@/repositories/vendor';
+import { OrderEarningsTable } from '@/components/operations/OrderEarningsTable';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -17,7 +18,7 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import type { Paginated } from '@/typings/api';
 import type { Payout, Settlement } from '@/typings/models';
 
-const tabs = ['overview', 'settlements', 'payouts'] as const;
+const tabs = ['overview', 'orders', 'settlements', 'payouts'] as const;
 type Tab = (typeof tabs)[number];
 
 export function EarningsPage() {
@@ -58,6 +59,7 @@ export function EarningsPage() {
       }
     >
       {tab === 'overview' && <Overview />}
+      {tab === 'orders' && <OrderEarningsTable />}
       {tab === 'settlements' &&
         (settlementsQ.isLoading ? (
           <Skeleton className="py-10" />

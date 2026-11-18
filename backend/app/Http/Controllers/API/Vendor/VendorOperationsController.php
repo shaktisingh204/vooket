@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers\API\Vendor;
+
+use App\Http\Controllers\API\BaseController;
+use App\Models\Order;
+use App\Models\Restaurant;
+use App\Models\SettlementItem;
+use App\Models\Store;
+use App\Models\Vendor;
+use App\Models\VendorDocument;
+use App\Services\KycDocumentService;
+use App\Services\WeeklyOperatingHours;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+
+/**
+ * Day-to-day vendor operations shared by restaurants AND grocery / dark
+ * stores: open/close toggle, weekly operating hours, per-order earnings and
+ * KYC document uploads.
+ */
+class VendorOperationsController extends BaseController
+{
+    /**
+     * KYC document types a vendor can upload.
+     *
+     * @var list<string>
+     */
+    public const DOCUMENT_TYPES = ['gst_certificate', 'pan_card', 'fssai_license', 'trade_license', 'cancelled_cheque', 'id_proof', 'address_proof', 'other'];
+
+    public function __construct(private KycDocumentService $kyc) {}
+
+    private function vendorFor(Request $request): ?Vendor
+    {
+        $user = $request->user();
+
+        return method_exists($user, 'currentVendor') ? $user->currentVendor() : $user->vendor;
+    }
+
+    /**
+     * @return list<Restaurant|Store>
+     */
+    private function outlets(Vendor $vendor): array
+    {
+        $outlets = [...$vendor->restaurants()->get()->all(), ...$vendor->stores()->get()->all()];
+
+        if ($outlets === [] && ($outlet = $vendor->ensureOutlet())) {
+            $outlets = [$outlet];
+        }
+
+        return $outlets;
+    }
+
+    // ---------------------------------------------------------------- status
+
+    public function status(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $outlets = $this->outlets($vendor);
+
+        return $this->success([
+            'is_open' => collect($outlets)->contains(fn ($o) => (bool) $o->is_open),
+            'vendor_status' => $vendor->status,
+        ]);
+    }
+
+    public function updateStatus(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $validator = Validator::make($request->all(), ['is_open' => 'required|boolean']);
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if ($vendor->status !== 'approved' || ! $vendor->is_active) {
+            return $this->error('Your store cannot be opened until the account is approved and active.', null, 403);
+        }
+
+        $isOpen = (bool) $validator->validated()['is_open'];
+
+        foreach ($this->outlets($vendor) as $outlet) {
+            $outlet->update(['is_open' => $isOpen]);
+        }
+
+        return $this->success(['is_open' => $isOpen], $isOpen ? 'Store is now open' : 'Store is now closed');
+    }
+
+    // ----------------------------------------------------------------- hours
+
+    public function hours(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $outlet = $this->outlets($vendor)[0] ?? null;
+
+        return $this->success([
+            'vendor_type' => $vendor->vendor_type,
+            'hours' => WeeklyOperatingHours::forOutlet($outlet),
+        ]);
+    }
+
+    public function updateHours(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $validator = Validator::make($request->all(), WeeklyOperatingHours::rules());
+        WeeklyOperatingHours::afterValidation($validator);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $hours = WeeklyOperatingHours::normalizeList($validator->validated()['hours']);
+        $legacy = WeeklyOperatingHours::legacyWindow($hours);
+
+        DB::transaction(function () use ($vendor, $hours, $legacy) {
+            foreach ($this->outlets($vendor) as $outlet) {
+                $outlet->update(array_merge(['opening_hours' => $hours], $legacy));
+            }
+        });
+
+        return $this->success(['vendor_type' => $vendor->vendor_type, 'hours' => $hours], 'Operating hours updated');
+    }
+
+    // -------------------------------------------------------------- earnings
+
+    public function orderEarnings(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $rate = (float) ($vendor->commission_rate ?? 0);
+
+        $orders = Order::query()
+            ->where('vendor_id', $vendor->id)
+            ->where('status', 'DELIVERED')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(min(max($request->integer('per_page', 20), 1), 100));
+
+        $settlementStatuses = SettlementItem::query()
+            ->join('settlements', 'settlements.id', '=', 'settlement_items.settlement_id')
+            ->where('settlement_items.source_type', 'order')
+            ->whereIn('settlement_items.source_id', $orders->getCollection()->pluck('id'))
+            ->pluck('settlements.status', 'settlement_items.source_id');
+
+        $rows = $orders->getCollection()->map(function (Order $order) use ($rate, $settlementStatuses) {
+            $subtotal = round((float) $order->subtotal, 2);
+            $commission = $order->commission_fee !== null
+                ? round((float) $order->commission_fee, 2)
+                : round($subtotal * $rate / 100, 2);
+            $payout = $order->net_vendor_payout !== null
+                ? round((float) $order->net_vendor_payout, 2)
+                : round($subtotal - $commission, 2);
+
+            $settlement = $settlementStatuses[$order->id] ?? null;
+
+            return [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'created_at' => $order->created_at?->toIso8601String(),
+                'subtotal' => $subtotal,
+                'commission' => $commission,
+                'tax' => round((float) $order->tax_amount, 2),
+                'payout' => $payout,
+                'settlement_status' => strtolower((string) ($settlement ?? $order->vendor_payout_status ?? 'pending')),
+            ];
+        })->values();
+
+        return $this->success($rows, 'Order earnings retrieved', 200, [
+            'pagination' => [
+                'current_page' => $orders->currentPage(),
+                'last_page' => $orders->lastPage(),
+                'per_page' => $orders->perPage(),
+                'total' => $orders->total(),
+            ],
+        ]);
+    }
+
+    // ------------------------------------------------------------- documents
+
+    public function documents(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        return $this->success([
+            'types' => self::DOCUMENT_TYPES,
+            'documents' => $vendor->vendorDocuments()->latest('id')->get()->map(fn (VendorDocument $d) => $this->presentDocument($vendor, $d))->values(),
+        ]);
+    }
+
+    public function uploadDocuments(Request $request): JsonResponse
+    {
+        $vendor = $this->vendorFor($request);
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        // Staff of a dark store never manage the business KYC.
+        if ((int) $vendor->user_id !== (int) $request->user()->id) {
+            return $this->error('Only the vendor owner can upload KYC documents.', null, 403);
+        }
+
+        $validator = Validator::make($request->all(), $this->kyc->uploadRules(self::DOCUMENT_TYPES));
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $created = [];
+
+        foreach ($request->input('documents', []) as $index => $document) {
+            $file = $request->file("documents.{$index}.file");
+            $stored = $this->kyc->store($file, $document['type'], "vendor-documents/{$vendor->id}");
+
+            $created[] = $vendor->vendorDocuments()->create([
+                'type' => $document['type'],
+                'file_path' => $stored['path'],
+                'filename' => $file->getClientOriginalName(),
+                'status' => 'pending',
+                'meta' => ['disk' => $stored['disk'], 'size' => $file->getSize(), 'mime' => $file->getMimeType()],
+            ]);
+        }
+
+        return $this->success(
+            collect($created)->map(fn (VendorDocument $d) => $this->presentDocument($vendor, $d))->values(),
+            'Documents uploaded',
+            201
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentDocument(Vendor $vendor, VendorDocument $document): array
+    {
+        return [
+            'id' => $document->id,
+            'type' => $document->type,
+            'filename' => $document->filename,
+            'status' => $document->status,
+            'rejection_reason' => $document->rejection_reason,
+            'created_at' => $document->created_at?->toIso8601String(),
+            // Private file: only reachable through the authenticated download route.
+            'download_path' => "/kyc-documents/vendor/{$vendor->id}/{$document->id}",
+        ];
+    }
+}

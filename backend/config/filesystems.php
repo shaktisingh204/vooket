@@ -16,6 +16,15 @@ return [
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*
+    | Extra hosts (comma separated) whose `/storage/...` media URLs stored in
+    | the database are rewritten to the current public disk URL at read time.
+    | Development hosts and the APP_URL host are always rewritten. See
+    | App\Support\MediaUrl.
+    */
+
+    'media_rewrite_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('MEDIA_REWRITE_HOSTS', ''))))),
+
+    /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------

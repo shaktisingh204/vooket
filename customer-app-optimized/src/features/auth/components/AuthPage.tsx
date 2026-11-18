@@ -164,6 +164,10 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
         toast('Passwords do not match.', 'error');
         return;
       }
+      if (!otpSent || otp.length !== 6) {
+        toast('Verify your phone: send the OTP and enter the 6-digit code.', 'error');
+        return;
+      }
     }
 
     if (mode === 'otp' && otp.length !== 6) {
@@ -187,6 +191,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
           email: email || undefined,
           password,
           password_confirmation: passwordConfirm,
+          otp,
         });
       } else {
         await loginWithOtp(phone, otp);
@@ -206,7 +211,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
     }
     setPending(true);
     try {
-      await sendOtp(phone);
+      await sendOtp(phone, mode === 'register' ? 'verify' : 'login');
       setOtpSent(true);
       toast('OTP sent to +91 ' + phone);
     } catch (error) {
@@ -297,6 +302,11 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
               <TextInput value={name} onChangeText={updateName} placeholder="Aarav Sharma" placeholderTextColor={colors.neutral[400]} style={styles.input} />
               <Text style={styles.label}>Phone</Text>
               <TextInput value={phone} onChangeText={updatePhone} placeholder="9876543210" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="phone-pad" />
+              <Pressable style={[styles.secondary, (pending || !phone.trim()) && { opacity: 0.6 }]} onPress={requestOtp} disabled={pending || !phone.trim()}>
+                <Text style={styles.secondaryText}>{otpSent ? 'OTP sent — resend?' : 'Send OTP to verify phone'}</Text>
+              </Pressable>
+              <Text style={styles.label}>OTP</Text>
+              <TextInput value={otp} onChangeText={setOtp} placeholder="6-digit code" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="number-pad" maxLength={6} editable={otpSent} />
               <Text style={styles.label}>Email</Text>
               <TextInput value={email} onChangeText={updateEmail} placeholder="you@example.com (optional)" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
               <Text style={styles.label}>Password</Text>

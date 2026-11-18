@@ -9,6 +9,7 @@ import { RequestsPage } from '@/pages/requests';
 import { EarningsPage } from '@/pages/earnings';
 import { WalletPage } from '@/pages/wallet';
 import { ProfilePage } from '@/pages/profile';
+import { SupportPage } from '@/pages/support';
 import { NotFoundPage } from '@/pages/not-found';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="earnings" element={<EarningsPage />} />
             <Route path="wallet" element={<WalletPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="support" element={<SupportPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

@@ -9,6 +9,7 @@ import { hasActiveOptionGroups } from '@/shared/utils/productOptions';
 import { useCart } from '@/features/cart/hooks/useCart';
 import { AddToCartControl } from '@/shared/components/product/AddToCart';
 import { carryProduct } from '@/shared/utils/routeState';
+import { productStockState } from '@/shared/utils/stock';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { RatingStars, VegMark } from '@/shared/components/ui/primitives';
 import { NotchRestaurantCard } from '@/modules/food/components/restaurant/NotchRestaurantCard';
@@ -293,6 +294,12 @@ export function GroceryProductTile({
         {product.name}
       </Text>
       {unit ? <Text style={styles.groceryUnit} numberOfLines={1}>{unit}</Text> : null}
+      {(() => {
+        const stock = productStockState(product);
+        if (stock.outOfStock) return <Text style={gridStyles.outStock}>Out of stock</Text>;
+        if (stock.lowStockLeft !== null) return <Text style={gridStyles.outStock}>Only {stock.lowStockLeft} left</Text>;
+        return null;
+      })()}
       <View style={styles.groceryPriceRow}>
         <Text style={styles.groceryPrice}>{formatCurrency(price)}</Text>
         <View style={styles.groceryAddBox}>
@@ -1245,11 +1252,12 @@ export function ProductGridCard({ product, type = 'grocery' }: { product: Produc
           <Text style={gridStyles.price}>{formatCurrency(price)}</Text>
           {hasDiscount && <Text style={gridStyles.compare}>{formatCurrency(compare as number)}</Text>}
         </View>
-        {product.is_available ? (
-          <Text style={gridStyles.inStock}>In stock</Text>
-        ) : (
-          <Text style={gridStyles.outStock}>Out of stock</Text>
-        )}
+        {(() => {
+          const stock = productStockState(product);
+          if (stock.outOfStock) return <Text style={gridStyles.outStock}>Out of stock</Text>;
+          if (stock.lowStockLeft !== null) return <Text style={gridStyles.outStock}>Only {stock.lowStockLeft} left</Text>;
+          return <Text style={gridStyles.inStock}>In stock</Text>;
+        })()}
         <View style={gridStyles.addWrap}>
           <AddToCartControl productId={product.id} type="grocery" size="icon" product={product} />
         </View>

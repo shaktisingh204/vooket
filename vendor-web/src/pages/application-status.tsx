@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { KycDocuments } from '@/components/operations/KycDocuments';
 
 const STATUS_COPY: Record<string, { title: string; body: string }> = {
   pending: {
@@ -70,6 +71,10 @@ export function ApplicationStatusPage() {
             <p className="text-sm text-red-800">{vendor.rejection_reason}</p>
           </div>
         )}
+
+        <div className="mb-5">
+          <KycDocuments compact />
+        </div>
 
         <div className="flex flex-col gap-2">
           {isRejected && (

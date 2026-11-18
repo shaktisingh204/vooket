@@ -11,20 +11,22 @@ import {
   LifeBuoy,
   LogOut,
   MapPin,
+  Settings,
+  ShieldCheck,
   ShoppingBasket,
   Ticket,
   Trash2,
   Wallet as WalletIcon,
 } from 'lucide-react-native';
 import { Avatar } from '@/shared/components/ui/Avatar';
-import { toast } from '@/shared/stores/toastStore';
+import { avatarSource } from '@/features/profile/services/accountApi';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/shared/theme';
 
 /** Shared shape the profile screen hands every module variant. */
 export interface ProfileVariantProps {
   brand: string;
-  user: { name?: string | null; email?: string | null; phone?: string | null } | null;
+  user: { name?: string | null; email?: string | null; phone?: string | null; avatar?: string | null } | null;
   /** Profile completion percentage (0-100) from the account's real fields. */
   completion: number;
   walletBalance: number | null;
@@ -112,7 +114,7 @@ export function GroceryProfile({
 
         <View style={styles.headerIdentity}>
           <View style={styles.avatarRing}>
-            <Avatar name={identity} size="lg" />
+            <Avatar name={identity} size="lg" uri={avatarSource(user?.avatar)} />
           </View>
           <Text style={styles.headerTitle}>Your account</Text>
           <Text style={styles.headerSub}>{user?.phone ?? user?.email ?? ''}</Text>
@@ -135,7 +137,7 @@ export function GroceryProfile({
           <Text style={styles.quickLabel}>{brand} Money</Text>
           <Text style={styles.quickValue}>{walletBalance !== null ? formatCurrency(walletBalance) : '—'}</Text>
         </Pressable>
-        <Pressable style={styles.quickCard} onPress={() => toast('Support tickets coming soon')}>
+        <Pressable style={styles.quickCard} onPress={() => router.push('/profile/help' as never)}>
           <LifeBuoy size={26} color={colors.grocery[700]} />
           <Text style={styles.quickLabel}>Need help?</Text>
         </Pressable>
@@ -174,8 +176,11 @@ export function GroceryProfile({
 
       <Group title="Other">
         <GRow icon={Bell} label="Notifications" onClick={onOpenNotifications} />
-        <GRow icon={LifeBuoy} label="Help & support" onClick={() => toast('Support tickets coming soon')} />
-        <GRow icon={FileText} label="Terms & policies" onClick={() => toast('Terms will open soon')} />
+        <GRow icon={LifeBuoy} label="Help & support" to="/profile/help" />
+        <GRow icon={Ticket} label="My support tickets" to="/profile/tickets" />
+        <GRow icon={Settings} label="Settings" to="/profile/settings" />
+        <GRow icon={FileText} label="Terms & policies" to="/profile/terms" />
+        <GRow icon={ShieldCheck} label="Privacy policy" to="/profile/privacy" />
         <GRow icon={LogOut} label="Log out" tone="danger" onClick={onLogout} />
       </Group>
 

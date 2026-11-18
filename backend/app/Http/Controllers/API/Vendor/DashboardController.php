@@ -33,15 +33,15 @@ class DashboardController extends BaseController
             ],
             'total_orders' => Order::where('vendor_id', $vendor->id)->count(),
             'today_orders' => Order::where('vendor_id', $vendor->id)->whereDate('created_at', today())->count(),
-            'pending_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['PENDING', 'pending', 'PLACED', 'placed'])->count(),
-            'active_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['CONFIRMED', 'confirmed', 'PREPARING', 'preparing', 'READY', 'ready', 'OUT_FOR_DELIVERY', 'out_for_delivery'])->count(),
+            'pending_orders' => Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereIn('status', ['PENDING', 'pending', 'PLACED', 'placed'])->count(),
+            'active_orders' => Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereIn('status', ['CONFIRMED', 'confirmed', 'PREPARING', 'preparing', 'READY', 'ready', 'OUT_FOR_DELIVERY', 'out_for_delivery'])->count(),
             'delivered_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['DELIVERED', 'delivered'])->count(),
             'cancelled_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['CANCELLED', 'cancelled'])->count(),
             'today_revenue' => $this->netEarnings($vendor->id, today()),
             'total_revenue' => $this->netEarnings($vendor->id),
             'total_products' => Product::where('vendor_id', $vendor->id)->count(),
             'active_products' => Product::where('vendor_id', $vendor->id)->where('is_active', true)->count(),
-            'out_of_stock' => Product::where('vendor_id', $vendor->id)->where('is_active', true)->where('is_available', false)->count(),
+            'out_of_stock' => Product::where('vendor_id', $vendor->id)->where('is_active', true)->where('in_stock', false)->count(),
             'stores_count' => $vendor->stores()->count(),
             'restaurants_count' => $vendor->restaurants()->count(),
         ];
@@ -64,6 +64,7 @@ class DashboardController extends BaseController
 
         $recentOrders = Order::with(['user:id,name,phone'])
             ->where('vendor_id', $vendor->id)
+            ->visibleToVendor()
             ->latest()
             ->limit(8)
             ->get()

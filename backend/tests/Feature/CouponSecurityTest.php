@@ -402,7 +402,7 @@ class CouponSecurityTest extends TestCase
         $this->assertSame('383.60', $order->total_amount); // 400 + 20 + 3.60 GST - 40
     }
 
-    public function test_20_cancellation_keeps_coupon_consumed(): void
+    public function test_20_cancellation_releases_coupon_usage(): void
     {
         $coupon = $this->makeCoupon(['value' => '10', 'max_discount' => null]);
         $user = $this->makeUser('9100000020');
@@ -414,14 +414,16 @@ class CouponSecurityTest extends TestCase
 
         app(OrderService::class)->cancelOrder($order->fresh(), $user, 'changed my mind');
 
-        // Existing business semantics: coupon usage is NOT reversed on cancellation.
+        // A cancelled order gives its coupon redemption back (kept as an
+        // auditable `reversed` row) so the customer can use it again.
         $this->assertSame('CANCELLED', $order->fresh()->status);
         $this->assertDatabaseHas('coupon_usages', [
             'coupon_id' => $coupon->id,
             'order_id' => $order->id,
-            'status' => 'applied',
+            'status' => 'reversed',
         ]);
-        $this->assertSame(1, $coupon->fresh()->total_uses);
+        $this->assertSame(0, $coupon->fresh()->total_uses);
+        $this->assertSame(0, app(CouponService::class)->redeemedCount($coupon, $user->id));
         $this->assertSame(1, CouponUsage::where('coupon_id', $coupon->id)->count());
     }
 
@@ -441,8 +443,9 @@ class CouponSecurityTest extends TestCase
         $this->assertSame($order->id, $replayed->id);
         $this->assertSame('CANCELLED', $order->fresh()->status);
 
+        // Released exactly once: the replay never decrements again.
         $this->assertSame(1, CouponUsage::where('coupon_id', $coupon->id)->count());
-        $this->assertSame(1, $coupon->fresh()->total_uses);
+        $this->assertSame(0, $coupon->fresh()->total_uses);
     }
 
     public function test_22_coupon_management_is_admin_only(): void

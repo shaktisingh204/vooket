@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { usersApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
@@ -27,8 +28,8 @@ export function UsersPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: 'activate' | 'ban' }) =>
-      usersApi.setStatus(id, action),
+    mutationFn: ({ id, action, reason }: { id: number; action: 'activate' | 'ban'; reason?: string }) =>
+      usersApi.setStatus(id, action, action === 'ban' ? reason || undefined : undefined),
     onSuccess: (_d, vars) => {
       toast(vars.action === 'ban' ? 'User banned' : 'User activated');
       void qc.invalidateQueries({ queryKey: ['admin-users'] });
@@ -103,7 +104,9 @@ export function UsersPage() {
                         <div className="flex items-center gap-3">
                           <Avatar name={u.name} src={u.avatar ?? null} />
                           <div>
-                            <p className="font-semibold text-neutral-900">{u.name}</p>
+                            <Link to={`/users/${u.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">
+                              {u.name}
+                            </Link>
                             <p className="text-xs text-neutral-400">#{u.id}</p>
                           </div>
                         </div>
@@ -126,7 +129,11 @@ export function UsersPage() {
                       <TCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           {active ? (
-                            <Button size="sm" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: u.id, action: 'ban' })}>
+                            <Button size="sm" variant="outline" disabled={statusMutation.isPending} onClick={() => {
+                                const reason = window.prompt(`Ban ${u.name}? Optional reason:`);
+                                if (reason === null) return;
+                                statusMutation.mutate({ id: u.id, action: 'ban', reason: reason.trim() });
+                              }}>
                               Ban
                             </Button>
                           ) : (

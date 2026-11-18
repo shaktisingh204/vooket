@@ -3,16 +3,16 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\PartnerWalletBalanceException;
-use App\Models\DispatchLog;
+use App\Exceptions\RideActionException;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\Payment;
 use App\Models\Payout;
 use App\Models\Ride;
 use App\Models\RideRequest;
-use App\Models\RideStatusHistory;
 use App\Models\VehicleDocument;
 use App\Models\WalletTransaction;
+use App\Services\DriverVehicleService;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\KycDocumentService;
 use App\Services\Maps\ZoneService;
@@ -21,6 +21,7 @@ use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
+use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,11 @@ class DriverController extends BaseController
     public function profile(Request $request)
     {
         $driver = Driver::where('user_id', $request->user()->id)
-            ->with(['vehicleType', 'vehicles'])
+            ->with([
+                'vehicleType',
+                'vehicles',
+                'vehicleDocuments' => fn ($query) => $query->select('id', 'driver_id', 'vehicle_id', 'type', 'filename', 'status', 'created_at')->latest(),
+            ])
             ->first();
 
         if (! $driver) {
@@ -73,9 +78,19 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            $driver->update($validator->validated());
+            $vehicles = app(DriverVehicleService::class);
+            $data = $validator->validated();
 
-            return $this->success($driver->fresh('vehicleType')->revealSensitive(), 'Profile updated');
+            if (array_key_exists('vehicle_number', $data) && $vehicles->registrationTakenByAnotherDriver($driver, $data['vehicle_number'])) {
+                return $this->error('Validation failed', ['vehicle_number' => ['This vehicle number is already registered to another driver.']], 422);
+            }
+
+            DB::transaction(function () use ($driver, $data, $vehicles) {
+                $driver->update($data);
+                $vehicles->syncFromDriver($driver);
+            });
+
+            return $this->success($driver->fresh(['vehicleType', 'vehicles'])->revealSensitive(), 'Profile updated');
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -98,25 +113,25 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            // Documents hang off a vehicle row; resolve it before any KYC file is
-            // written so a failed insert can never leave orphaned files on disk.
-            $vehicle = $driver->vehicles()->first();
-
-            if (! $vehicle) {
-                return $this->error('Add your vehicle before uploading documents', ['vehicle' => ['No vehicle is registered for this driver.']], 422);
-            }
+            // Documents always belong to the driver and are linked to the
+            // driver's vehicle when one is registered (created from the
+            // profile's vehicle fields if it does not exist yet). Resolved
+            // before any KYC file is written so a failed insert never leaves
+            // orphaned files on disk.
+            $vehicle = app(DriverVehicleService::class)->syncFromDriver($driver);
 
             $storedFiles = [];
 
             try {
-                $uploadedDocs = DB::transaction(function () use ($request, $kycDocuments, $vehicle, &$storedFiles) {
+                $uploadedDocs = DB::transaction(function () use ($request, $kycDocuments, $driver, $vehicle, &$storedFiles) {
                     $records = [];
 
                     foreach ($request->documents as $doc) {
                         $stored = $kycDocuments->store($doc['file'], $doc['type'], 'driver-documents');
                         $storedFiles[] = $stored;
                         $records[] = VehicleDocument::create([
-                            'vehicle_id' => $vehicle->id,
+                            'driver_id' => $driver->id,
+                            'vehicle_id' => $vehicle?->id,
                             'type' => $doc['type'],
                             'file_path' => $stored['path'],
                             'filename' => $doc['file']->getClientOriginalName(),
@@ -187,13 +202,39 @@ class DriverController extends BaseController
                 );
             }
 
-            $driver->update([
-                'is_online' => ! $driver->is_online,
-            ]);
+            // Lock the driver row so the toggle serialises with acceptOffer
+            // (which locks the same row): a driver can never end up offline
+            // while assigned, and cannot go offline in the middle of a trip.
+            $goingOnline = DB::transaction(function () use ($driver): bool {
+                $locked = Driver::query()->lockForUpdate()->find($driver->id);
+                $goingOnline = ! $locked->is_online;
+
+                if (! $goingOnline) {
+                    $hasActiveRide = Ride::where('driver_id', $locked->id)
+                        ->whereIn('status', RideService::DRIVER_ACTIVE_STATUSES)
+                        ->exists();
+
+                    if ($hasActiveRide) {
+                        throw new RideActionException('Finish or release your current ride before going offline.', 409);
+                    }
+                }
+
+                $locked->update(['is_online' => $goingOnline]);
+
+                return $goingOnline;
+            });
+
+            // An offline driver must not keep holding offers: withdraw them so
+            // each ride is offered to the next candidate right away.
+            if (! $goingOnline) {
+                $this->dispatch->withdrawDriverOffers($driver);
+            }
 
             return $this->success([
                 'is_online' => $driver->fresh()->is_online,
             ], 'Availability updated');
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -220,21 +261,43 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            $driver->update([
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
-                'heading' => $request->filled('heading') ? (float) $request->heading : null,
-                'speed' => $request->filled('speed') ? (float) $request->speed : null,
-                'accuracy' => $request->filled('accuracy') ? (float) $request->accuracy : null,
-                'current_zone_id' => $this->zoneService->resolve(
-                    (float) $request->latitude,
-                    (float) $request->longitude,
-                    'ride'
-                )?->id,
-                'last_location_at' => now(),
-            ]);
+            // Server-side floor on the update rate: a fix arriving sooner than
+            // ride.location_min_interval_seconds after the last stored one is
+            // acknowledged but ignored. The conditional update keeps this
+            // correct when requests race.
+            $minInterval = max(0, (int) config('ride.location_min_interval_seconds', 3));
+            $now = now();
+            $threshold = $now->copy()->subSeconds($minInterval);
 
-            return $this->success(null, 'Location updated');
+            if ($driver->last_location_at !== null && $driver->last_location_at->gt($threshold)) {
+                return $this->success(['accepted' => false], 'Location update ignored: too frequent');
+            }
+
+            $accepted = Driver::whereKey($driver->id)
+                ->where(function ($query) use ($threshold) {
+                    $query->whereNull('last_location_at')
+                        ->orWhere('last_location_at', '<=', $threshold);
+                })
+                ->update([
+                    'latitude' => $request->latitude,
+                    'longitude' => $request->longitude,
+                    'heading' => $request->filled('heading') ? (float) $request->heading : null,
+                    'speed' => $request->filled('speed') ? (float) $request->speed : null,
+                    'accuracy' => $request->filled('accuracy') ? (float) $request->accuracy : null,
+                    'current_zone_id' => $this->zoneService->resolve(
+                        (float) $request->latitude,
+                        (float) $request->longitude,
+                        'ride'
+                    )?->id,
+                    'last_location_at' => $now,
+                    'updated_at' => $now,
+                ]) > 0;
+
+            if (! $accepted) {
+                return $this->success(['accepted' => false], 'Location update ignored: too frequent');
+            }
+
+            return $this->success(['accepted' => true], 'Location updated');
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -271,95 +334,11 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
-            $rideRequest = RideRequest::where('id', $rideRequestId)
-                ->where('driver_id', $driver->id)
-                ->where('status', RideRequest::STATUS_PENDING)
-                ->first();
+            $ride = $this->rideService->acceptOffer((int) $rideRequestId, $driver, $request->user()->id);
 
-            if (! $rideRequest) {
-                return $this->error('Request not found or expired', null, 404);
-            }
-
-            if ($this->dispatch->isOfferExpired($rideRequest)) {
-                $rideRequest->update([
-                    'status' => RideRequest::STATUS_EXPIRED,
-                    'responded_at' => now(),
-                ]);
-
-                return $this->error('Request expired', null, 410);
-            }
-
-            $ride = DB::transaction(function () use ($rideRequest, $driver, $request) {
-                $rideRequest = RideRequest::query()->lockForUpdate()->find($rideRequest->id);
-                $ride = Ride::query()->lockForUpdate()->find($rideRequest->ride_id);
-
-                if (! $rideRequest || $rideRequest->status !== RideRequest::STATUS_PENDING || ! $ride) {
-                    return null;
-                }
-
-                if ($this->dispatch->isOfferExpired($rideRequest)) {
-                    $rideRequest->update([
-                        'status' => RideRequest::STATUS_EXPIRED,
-                        'responded_at' => now(),
-                    ]);
-
-                    return null;
-                }
-
-                if ($ride->driver_id || ! in_array($ride->status, [Ride::STATUS_REQUESTING, Ride::STATUS_NO_DRIVER_FOUND], true)) {
-                    RideRequest::where('ride_id', $ride->id)
-                        ->where('id', '!=', $rideRequest->id)
-                        ->whereIn('status', [RideRequest::STATUS_PENDING, RideRequest::STATUS_SENT])
-                        ->update(['status' => RideRequest::STATUS_EXPIRED]);
-
-                    return null;
-                }
-
-                $rideRequest->update([
-                    'status' => RideRequest::STATUS_ACCEPTED,
-                    'responded_at' => now(),
-                ]);
-
-                RideRequest::where('ride_id', $ride->id)
-                    ->where('id', '!=', $rideRequest->id)
-                    ->whereIn('status', [RideRequest::STATUS_PENDING, RideRequest::STATUS_SENT])
-                    ->update(['status' => RideRequest::STATUS_EXPIRED]);
-
-                $ride->update([
-                    'driver_id' => $driver->id,
-                    'status' => Ride::STATUS_DRIVER_ASSIGNED,
-                    'driver_assigned_at' => now(),
-                ]);
-
-                RideStatusHistory::firstOrCreate(
-                    ['ride_id' => $ride->id, 'status' => Ride::STATUS_DRIVER_ASSIGNED],
-                    [
-                        'status' => Ride::STATUS_DRIVER_ASSIGNED,
-                        'notes' => 'Driver accepted request',
-                        'changed_by' => $request->user()->id,
-                    ]
-                );
-
-                DispatchLog::create([
-                    'dispatch_type' => 'ride',
-                    'ride_id' => $ride->id,
-                    'candidate_id' => $driver->id,
-                    'candidate_type' => 'driver',
-                    'distance_km' => $rideRequest->distance_km,
-                    'status' => 'assigned',
-                    'meta' => ['accepted_at' => now()->toISOString()],
-                ]);
-
-                $driver->update(['is_busy' => true]);
-
-                return $ride;
-            });
-
-            if (! $ride) {
-                return $this->error('Ride is no longer available. Another driver may have accepted it.', null, 409);
-            }
-
-            return $this->success($ride->fresh(['driver', 'vehicleType']), 'Request accepted');
+            return $this->success($ride, 'Request accepted');
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -450,44 +429,26 @@ class DriverController extends BaseController
             }
 
             if ($request->status === 'completed') {
-                $ride = $this->rideService->completeRide($ride);
+                $ride = $this->rideService->completeRide($ride, $driver);
 
                 return $this->success($ride->fresh('vehicleType'), 'Ride completed');
             }
 
-            $statusMap = [
-                'arriving' => [Ride::STATUS_DRIVER_ARRIVING, 'driver_arriving_at'],
-                'arrived' => [Ride::STATUS_DRIVER_ARRIVED, 'driver_arrived_at'],
-                'in_progress' => [Ride::STATUS_IN_PROGRESS, 'trip_started_at'],
-            ];
+            if ($request->status === 'in_progress') {
+                // The trip only starts through the customer's OTP
+                // (verify-customer-otp); a bare status change cannot start it.
+                if ($ride->status === Ride::STATUS_IN_PROGRESS) {
+                    return $this->success($ride->fresh('vehicleType'), 'Status updated');
+                }
 
-            [$status, $timestampField] = $statusMap[$request->status];
-
-            $allowed = ['arriving' => Ride::STATUS_DRIVER_ASSIGNED, 'arrived' => Ride::STATUS_DRIVER_ARRIVING, 'in_progress' => Ride::STATUS_DRIVER_ARRIVED];
-
-            if ($ride->status !== $allowed[$request->status]) {
-                return $this->error("Cannot move to {$request->status} from current status {$ride->status}", null, 422);
-            }
-
-            if ($request->status === 'in_progress' && ! $ride->otp_verified) {
                 return $this->error('Ride start OTP must be verified before starting the trip', null, 422);
             }
 
-            DB::transaction(function () use ($ride, $request, $status, $timestampField) {
-                $ride->update([
-                    'status' => $status,
-                    $timestampField => now(),
-                ]);
+            $ride = $this->rideService->advanceToPickup($ride, $driver, $request->status, $request->user()->id);
 
-                RideStatusHistory::create([
-                    'ride_id' => $ride->id,
-                    'status' => $status,
-                    'notes' => "Status updated to {$request->status}",
-                    'changed_by' => $request->user()->id,
-                ]);
-            });
-
-            return $this->success($ride->fresh('vehicleType'), 'Status updated');
+            return $this->success($ride, 'Status updated');
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->error($this->safeMessage($e), null, 400);
         }
@@ -518,9 +479,15 @@ class DriverController extends BaseController
                 return $this->error('Ride not found', null, 404);
             }
 
+            // Refuse before comparing codes: a cancelled, completed or
+            // already-started ride can never be (re)started with its OTP.
+            $this->rideService->assertTripStartable($ride);
+
             $failureKey = 'ride-otp-failures:'.$ride->id;
 
-            if (blank($ride->otp) || ! hash_equals((string) $ride->otp, (string) $request->otp)) {
+            $started = $this->rideService->startTripWithOtp($ride, $driver, (string) $request->otp, $request->user()->id);
+
+            if (! $started) {
                 RateLimiter::hit($failureKey, 3600);
 
                 // Too many wrong guesses: rotate the code so earlier guesses are
@@ -537,21 +504,9 @@ class DriverController extends BaseController
 
             RateLimiter::clear($failureKey);
 
-            $ride->update([
-                'otp_verified' => true,
-                'otp_verified_at' => now(),
-                'status' => 'IN_PROGRESS',
-                'trip_started_at' => now(),
-            ]);
-
-            RideStatusHistory::create([
-                'ride_id' => $ride->id,
-                'status' => 'IN_PROGRESS',
-                'notes' => 'Customer OTP verified',
-                'changed_by' => $request->user()->id,
-            ]);
-
-            return $this->success($ride->fresh(), 'OTP verified');
+            return $this->success($started, 'OTP verified');
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -608,6 +563,8 @@ class DriverController extends BaseController
         return [
             'wallet_balance' => (float) app(WalletService::class)->available($request->user(), $walletType)->major(),
             'minimum_wallet_balance' => (float) $withdrawalService->partnerMinimumWalletBalance()->major(),
+            'cash_payable' => CashFloatPolicy::payableFor(app(WalletService::class)->ensureWallet($request->user(), $walletType)->balance),
+            'cash_payable_limit' => (float) CashFloatPolicy::negativeBalanceLimit()->major(),
             'available_withdrawable_amount' => (float) $withdrawalService->partnerMaximumPayout($request->user(), $walletType)->major(),
         ];
     }
@@ -647,6 +604,8 @@ class DriverController extends BaseController
             'pending_balance' => (float) $wallet->pending_balance,
             'available_balance' => (float) $walletService->available($request->user(), 'driver')->major(),
             'total_earned' => (float) $walletService->totalEarned($request->user(), 'driver')->major(),
+            'cash_payable' => CashFloatPolicy::payableFor($wallet->balance),
+            'cash_float_required' => CashFloatPolicy::floatRequired(),
             'total_credited' => (float) $wallet->total_credited,
             'total_debited' => (float) $wallet->total_debited,
             'status' => $wallet->status,

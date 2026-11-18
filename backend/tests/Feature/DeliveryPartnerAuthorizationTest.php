@@ -78,7 +78,8 @@ class DeliveryPartnerAuthorizationTest extends TestCase
             'user_id' => $customer->id,
             'vendor_id' => $vendor->id,
             'order_type' => 'food',
-            'status' => 'PREPARING',
+            // Not yet accepted by the restaurant: never assignable.
+            'status' => 'PLACED',
             'payment_status' => 'paid',
             'payment_method' => 'cash_on_delivery',
             'subtotal' => 200,
@@ -92,7 +93,9 @@ class DeliveryPartnerAuthorizationTest extends TestCase
             ->putJson("/api/v1/admin/orders/{$order->id}/assign-partner", ['partner_id' => $partner->id])
             ->assertStatus(409);
 
-        $this->assertSame('PREPARING', $order->fresh()->status);
+        $this->assertSame('PLACED', $order->fresh()->status);
+        $this->assertNull($order->fresh()->delivery_partner_id);
+        $this->assertFalse((bool) $partner->fresh()->is_busy);
     }
 
     public function test_returns_403_when_vendor_tries_to_assign_a_partner(): void

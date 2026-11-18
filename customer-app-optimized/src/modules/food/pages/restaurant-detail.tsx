@@ -29,6 +29,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
+import { OutletReviews } from '@/shared/components/OutletReviews';
 import { MenuItemRow, ViewCartBar } from '@/shared/components/cards';
 import { Screen } from '@/shared/components/Screen';
 import { LocationSelector } from '@/shared/components/LocationSelector';
@@ -43,6 +44,7 @@ import { discountPercent, formatINR } from '@/shared/utils/utils';
 import { colors } from '@/modules/food/styles/theme';
 import type { Product } from '@/shared/types/catalog';
 import type { OrderItem } from '@/shared/types/models';
+import { useTrackAiView } from '@/features/ai';
 
 type VegFilter = 'veg' | 'nonveg';
 
@@ -130,6 +132,7 @@ const COMPACT_PAD_BOTTOM = 8;
 export default function RestaurantScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const restaurantId = Number(params.id);
+  useTrackAiView('restaurant', restaurantId, { vertical: 'food' });
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
@@ -736,6 +739,10 @@ export default function RestaurantScreen() {
                 <Text style={styles.noMatchText}>No items match your search or filters.</Text>
               </View>
             )}
+
+            <View style={styles.section}>
+              <OutletReviews kind="restaurant" outletId={restaurantId} accent={colors.food[600]} />
+            </View>
           </View>
         )}
       </ScrollView>

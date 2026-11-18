@@ -2,7 +2,7 @@
 
 Date: 2026-11-02
 Scope: `customer-web-optimized/` and `customer-app-optimized/`
-Source apps: `customer-web/` and `customer-app/` (left untouched by this refactor)
+Source apps: `customer-web/` and `customer-app/` (left untouched by this refactor; since deleted from the repo as obsolete duplicates)
 
 ## 1. Objectives and constraints
 

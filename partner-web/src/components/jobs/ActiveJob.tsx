@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { formatCurrency, formatMoney } from '@/lib/utils';
 import { formatAddress } from '@/lib/job-utils';
+import { getCurrentPosition } from '@/lib/geo';
 import { mapsRouteUrl, pointCoords, rideOrigin, rideDestination } from '@/lib/maps';
 import { useMapsKey } from '@/hooks/useMapsKey';
 import { RouteMap } from '@/components/jobs/RouteMap';
@@ -26,6 +27,38 @@ export function ActiveJobPanel() {
 
 const DRIVER_STEPS = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS', 'COMPLETED'];
 const ORDER_STEPS = ['PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED'];
+/** Order statuses after the partner has collected the parcel from the store. */
+const ORDER_PICKED_UP_STATUSES = ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'];
+const ORDER_FINISHED_STATUSES = ['DELIVERED', 'CANCELLED'];
+
+type NavPoint = { lat: number; lng: number } | null;
+
+/** A ride navigates to the pickup until the trip starts, then to the drop. */
+function rideNavigationTarget(ride: Parameters<typeof rideOrigin>[0], status: string): NavPoint {
+  return status === 'IN_PROGRESS' ? rideDestination(ride) : rideOrigin(ride);
+}
+
+/** A delivery navigates to the store until pickup, then to the customer. */
+function orderNavigationTarget(order: DeliveryOrder, status: string): NavPoint {
+  return ORDER_PICKED_UP_STATUSES.includes(status) ? pointCoords(order.address) : pointCoords(order.vendor);
+}
+
+/**
+ * A batch navigates to the store until the parcels are collected, then to the
+ * next stop that is not yet delivered.
+ */
+function batchNavigationTarget(batch: ActiveBatchJob): NavPoint {
+  const route = batch.route;
+  if (!route) return null;
+  const statusOf = (orderId: number, fallback: string) =>
+    (batch.stops.find((s) => s.order_id === orderId)?.status ?? fallback).toUpperCase();
+  const pickedUp = batch.stops.some((s) =>
+    [...ORDER_PICKED_UP_STATUSES, 'DELIVERED'].includes(s.status.toUpperCase()),
+  );
+  if (!pickedUp) return route.pickup ?? null;
+  const next = route.stops.find((s) => !ORDER_FINISHED_STATUSES.includes(statusOf(s.order_id, s.status)));
+  return next?.point ?? null;
+}
 
 function Stepper({ steps, current }: { steps: string[]; current: string }) {
   const currentIdx = steps.indexOf(current);
@@ -100,7 +133,20 @@ function DriverActiveJob() {
   }, [hydratedRide, setActiveRide]);
 
   const tripMutation = useMutation({
-    mutationFn: (status: string) => driverApi.updateTripStatus(ride!.id, status),
+    mutationFn: async (status: string) => {
+      // The server only accepts "arrived" from a fresh fix near the pickup,
+      // so report the current position first instead of waiting for the next
+      // background ping. Best-effort: the server check decides.
+      if (status === 'arrived') {
+        try {
+          const coords = await getCurrentPosition();
+          await driverApi.updateLocation(coords.latitude, coords.longitude);
+        } catch {
+          // Fall back to the last position LocationSync reported.
+        }
+      }
+      return driverApi.updateTripStatus(ride!.id, status);
+    },
     onSuccess: (updated) => {
       if (updated.status === 'COMPLETED') {
         toast('Trip completed');
@@ -189,6 +235,7 @@ function DriverActiveJob() {
         apiKey={mapsApiKey}
         origin={rideOrigin(ride)}
         destination={rideDestination(ride)}
+        navigateTo={rideNavigationTarget(ride, status)}
         showDriver
         className="mt-4 h-48 w-full overflow-hidden rounded-xl ring-1 ring-ink-100"
         labels={{ origin: 'Pickup', destination: 'Drop' }}
@@ -480,6 +527,7 @@ function BatchActiveJob({ batch }: { batch: ActiveBatchJob }) {
           legDistanceKm: stop.leg_distance_km,
           legDurationMin: stop.leg_duration_min,
         }))}
+        navigateTo={batchNavigationTarget(batch)}
         showDriver
         className="h-56 w-full overflow-hidden rounded-xl ring-1 ring-ink-100"
       />
@@ -719,6 +767,7 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
           apiKey={mapsApiKey}
           origin={pointCoords(order.vendor)}
           destination={pointCoords(order.address)}
+          navigateTo={orderNavigationTarget(order, status)}
           showDriver
           className="mt-4 h-48 w-full overflow-hidden rounded-xl ring-1 ring-ink-100"
           labels={{ origin: order.vendor?.business_name ?? 'Store', destination: 'Customer' }}

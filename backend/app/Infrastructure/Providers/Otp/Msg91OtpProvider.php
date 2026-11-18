@@ -5,6 +5,7 @@ namespace App\Infrastructure\Providers\Otp;
 use App\Infrastructure\Interfaces\SmsProviderInterface;
 use App\Infrastructure\Providers\AbstractIntegrationProvider;
 use App\Jobs\SyncOtpRequest;
+use App\Support\PhoneNumber;
 
 /**
  * MSG91 v5 OTP + SMS provider. Sends are queued through SyncOtpRequest which
@@ -30,7 +31,7 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                     'Accept' => 'application/json',
                 ],
                 'json' => [
-                    'mobile' => ltrim($phoneNumber, '+'),
+                    'mobile' => PhoneNumber::toProviderDigits($phoneNumber),
                     'otp' => $otp,
                     'template_id' => $this->cred('otp_template_id'),
                     'otp_expiry' => 10,
@@ -61,7 +62,7 @@ class Msg91OtpProvider extends AbstractIntegrationProvider implements SmsProvide
                 'json' => [
                     'flow_id' => $options['flow_id'] ?? null,
                     'sender' => $this->cred('sender_id'),
-                    'mobiles' => ltrim($phoneNumber, '+'),
+                    'mobiles' => PhoneNumber::toProviderDigits($phoneNumber),
                     'VAR1' => $message,
                 ],
             ]

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\CommissionRule;
@@ -34,6 +35,9 @@ class JournalWiringTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // These tests cover the legacy pre-funded cash float mode.
+        AppSetting::where('key', 'cash_float_required')->update(['value' => '1']);
 
         $this->journal = app(JournalService::class);
     }

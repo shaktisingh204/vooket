@@ -53,6 +53,28 @@ return [
         : null,
 
     /**
+     * Minimum gap between two stored driver location fixes. Updates arriving
+     * sooner are acknowledged but ignored (the route is also rate limited).
+     */
+    'location_min_interval_seconds' => (int) env('RIDE_LOCATION_MIN_INTERVAL_SECONDS', 3),
+
+    /**
+     * A driver may mark "arrived" only from a location fix no older than
+     * arrival_location_max_age_seconds and within arrival_radius_meters of
+     * the pickup point. Arrival ends the customer's free cancellation window.
+     */
+    'arrival_radius_meters' => (int) env('RIDE_ARRIVAL_RADIUS_METERS', 250),
+
+    'arrival_location_max_age_seconds' => (int) env('RIDE_ARRIVAL_LOCATION_MAX_AGE_SECONDS', 120),
+
+    /**
+     * Grace period after a driver accepts during which the customer may
+     * cancel for free. After it elapses, or once the driver has arrived at
+     * the pickup, the vehicle type's fare-rule cancellation_fee applies.
+     */
+    'cancellation_free_window_seconds' => (int) env('RIDE_CANCELLATION_FREE_WINDOW_SECONDS', 120),
+
+    /**
      * ISO-4217 code returned on fare estimates and previews.
      */
     'currency' => env('RIDE_CURRENCY', 'INR'),

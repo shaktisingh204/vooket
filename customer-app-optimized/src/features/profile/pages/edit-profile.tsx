@@ -2,13 +2,191 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { Camera } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { Avatar } from '@/shared/components/ui/Avatar';
+import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { colors } from '@/shared/theme';
+import {
+  avatarSource,
+  confirmPhoneChange,
+  sendPhoneChangeOtp,
+  uploadAvatar,
+  verifyEmailChange,
+} from '@/features/profile/services/accountApi';
+
+const AVATAR_SIZE = 512;
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** Change the mobile number: new number -> OTP to that number -> verify. */
+function ChangePhoneSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const setUser = useAuthStore((s) => s.setUser);
+  const [phone, setPhone] = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
+  const [otp, setOtp] = useState('');
+  const [token, setToken] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reset = () => {
+    setPhone('');
+    setOtp('');
+    setToken(null);
+    setError(null);
+    setPending(false);
+  };
+
+  const close = () => {
+    reset();
+    onClose();
+  };
+
+  const digits = phone.replace(/\D/g, '');
+
+  const send = async () => {
+    if (digits.length < 7 || digits.length > 15) {
+      setError('Enter a valid mobile number.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const result = await sendPhoneChangeOtp(digits, countryCode);
+      setToken(result.token);
+      toast('OTP sent');
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't send the OTP."));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const verify = async () => {
+    if (!token) return;
+    if (!/^\d{6}$/.test(otp)) {
+      setError('Enter the 6-digit OTP.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const updated = await confirmPhoneChange({ phone: digits, country_code: countryCode, otp, token });
+      if (updated && typeof updated === 'object' && 'id' in updated) setUser(updated);
+      toast('Mobile number updated');
+      close();
+    } catch (e) {
+      setPending(false);
+      setError(errorMessage(e, "Couldn't verify the OTP."));
+    }
+  };
+
+  return (
+    <BottomSheet title="Change mobile number" visible={visible} onClose={close}>
+      <Text style={styles.sheetDesc}>
+        {token ? `Enter the 6-digit code sent to ${countryCode} ${digits}.` : "We'll send a one-time code to your new number."}
+      </Text>
+      {!token ? (
+        <View style={[styles.phoneRow, { marginTop: 14 }]}>
+          <TextInput value={countryCode} onChangeText={setCountryCode} style={[styles.input, styles.codeInput]} keyboardType="phone-pad" />
+          <TextInput
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="New mobile number"
+            placeholderTextColor={colors.neutral[400]}
+            style={[styles.input, styles.phoneInput]}
+            keyboardType="phone-pad"
+            autoFocus
+          />
+        </View>
+      ) : (
+        <TextInput
+          value={otp}
+          onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
+          placeholder="••••••"
+          placeholderTextColor={colors.neutral[400]}
+          style={[styles.input, styles.otpInput]}
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="sms-otp"
+          maxLength={6}
+          autoFocus
+        />
+      )}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable style={[styles.saveBtn, pending && { opacity: 0.6 }]} onPress={token ? verify : send} disabled={pending}>
+        {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>{token ? 'Verify & update' : 'Send OTP'}</Text>}
+      </Pressable>
+      {token ? (
+        <Pressable onPress={() => { setToken(null); setOtp(''); setError(null); }} style={styles.linkBtn}>
+          <Text style={styles.linkText}>Use a different number</Text>
+        </Pressable>
+      ) : null}
+    </BottomSheet>
+  );
+}
+
+/** Confirms a pending email change with the 6-digit code emailed to it. */
+function VerifyEmailSheet({ email, visible, onClose, onDone }: {
+  email: string;
+  visible: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const setUser = useAuthStore((s) => s.setUser);
+  const [code, setCode] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const verify = async () => {
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the 6-digit code.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const updated = await verifyEmailChange(code);
+      if (updated && typeof updated === 'object' && 'id' in updated) setUser(updated);
+      toast('Email updated');
+      setCode('');
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't verify the code."));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <BottomSheet title="Confirm your new email" visible={visible} onClose={onClose}>
+      <Text style={styles.sheetDesc}>Enter the 6-digit code we sent to {email}.</Text>
+      <TextInput
+        value={code}
+        onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+        placeholder="••••••"
+        placeholderTextColor={colors.neutral[400]}
+        style={[styles.input, styles.otpInput]}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        maxLength={6}
+        autoFocus
+      />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Pressable style={[styles.saveBtn, pending && { opacity: 0.6 }]} onPress={verify} disabled={pending}>
+        {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>Confirm email</Text>}
+      </Pressable>
+    </BottomSheet>
+  );
+}
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -18,33 +196,85 @@ export default function EditProfileScreen() {
 
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
-  const [phone, setPhone] = useState(user?.phone ?? '');
-  const [countryCode, setCountryCode] = useState(user?.country_code ?? '91');
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [localAvatar, setLocalAvatar] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
   const update = useMutation({
+    // The profile endpoint only accepts name/email; the mobile number changes
+    // through the OTP-verified flow below.
     mutationFn: () =>
       repositories.user.updateProfile({
         name: name.trim() || undefined,
         email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-        country_code: countryCode,
       }),
     onSuccess: (updated) => {
+      const result = updated as typeof updated & { email_verification_required?: boolean; pending_email?: string | null };
       setUser(updated);
       queryClient.invalidateQueries({ queryKey: ['auth-profile'] });
+      // A changed email stays pending until the emailed code is confirmed.
+      if (result.email_verification_required) {
+        setPendingEmail(result.pending_email ?? email.trim());
+        toast('Enter the code sent to your new email');
+        return;
+      }
       toast('Profile updated');
       router.back();
     },
-    onError: () => toast("Couldn't update profile", 'error'),
+    onError: (error) => toast(errorMessage(error, "Couldn't update profile"), 'error'),
   });
+
+  const avatar = useMutation({
+    mutationFn: async () => {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 1,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return null;
+      const asset = picked.assets[0];
+      // Square-crop already applied by the picker; downscale + JPEG keeps the
+      // upload under the backend's 2 MB limit.
+      const context = ImageManipulator.manipulate(asset.uri);
+      if ((asset.width ?? 0) > AVATAR_SIZE) context.resize({ width: AVATAR_SIZE });
+      const rendered = await context.renderAsync();
+      const saved = await rendered.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+      setLocalAvatar(saved.uri);
+      return uploadAvatar({ uri: saved.uri, name: `avatar-${Date.now()}.jpg`, type: 'image/jpeg' });
+    },
+    onSuccess: (result) => {
+      if (!result) return;
+      if (user) setUser({ ...user, avatar: result.avatar ?? null });
+      queryClient.invalidateQueries({ queryKey: ['auth-profile'] });
+      toast('Profile photo updated');
+    },
+    onError: (error) => {
+      setLocalAvatar(null);
+      toast(errorMessage(error, "Couldn't upload photo"), 'error');
+    },
+  });
+
+  const shownAvatar = localAvatar ?? avatarSource(user?.avatar);
 
   return (
     <Screen header={<AppHeader variant="dark" title="Edit profile" />} bottomNav={false}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.avatarWrap}>
-          <Avatar name={name || 'User'} size="lg" />
-          <Text style={styles.avatarHint}>Profile photo coming soon</Text>
-        </View>
+        <Pressable
+          style={styles.avatarWrap}
+          onPress={() => avatar.mutate()}
+          disabled={avatar.isPending}
+          accessibilityRole="button"
+          accessibilityLabel="Change profile photo"
+        >
+          <View>
+            <Avatar name={name || 'User'} size="lg" uri={shownAvatar} />
+            <View style={styles.cameraBadge}>
+              {avatar.isPending ? <ActivityIndicator color="#fff" size="small" /> : <Camera size={12} color="#fff" />}
+            </View>
+          </View>
+          <Text style={styles.avatarHint}>{avatar.isPending ? 'Uploading…' : 'Change photo'}</Text>
+        </Pressable>
 
         <View style={styles.card}>
           <Text style={styles.label}>Full name</Text>
@@ -53,10 +283,16 @@ export default function EditProfileScreen() {
           <Text style={styles.label}>Email</Text>
           <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
 
-          <Text style={styles.label}>Phone</Text>
+          <Text style={styles.label}>Mobile number</Text>
           <View style={styles.phoneRow}>
-            <TextInput value={countryCode} onChangeText={setCountryCode} keyboardType="number-pad" style={[styles.input, styles.codeInput]} />
-            <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number" placeholderTextColor={colors.neutral[400]} style={[styles.input, styles.phoneInput]} keyboardType="phone-pad" />
+            <View style={[styles.input, styles.phoneInput, styles.readOnly]}>
+              <Text style={styles.readOnlyText}>
+                {user?.phone ? `${user.country_code ? `+${String(user.country_code).replace(/\D/g, '')} ` : ''}${user.phone}` : 'Not added'}
+              </Text>
+            </View>
+            <Pressable style={styles.changeBtn} onPress={() => setPhoneOpen(true)}>
+              <Text style={styles.changeText}>{user?.phone ? 'Change' : 'Add'}</Text>
+            </Pressable>
           </View>
 
           <Pressable style={[styles.saveBtn, update.isPending && { opacity: 0.6 }]} onPress={() => update.mutate()} disabled={update.isPending}>
@@ -68,8 +304,19 @@ export default function EditProfileScreen() {
           </Pressable>
         </View>
 
-        <Text style={styles.hint}>You&apos;ll need to re-verify your email or phone if you change them.</Text>
+        <Text style={styles.hint}>Your mobile number is verified with a one-time code before it changes.</Text>
       </ScrollView>
+
+      <ChangePhoneSheet visible={phoneOpen} onClose={() => setPhoneOpen(false)} />
+      <VerifyEmailSheet
+        email={pendingEmail ?? ''}
+        visible={pendingEmail !== null}
+        onClose={() => setPendingEmail(null)}
+        onDone={() => {
+          setPendingEmail(null);
+          router.back();
+        }}
+      />
     </Screen>
   );
 }
@@ -84,9 +331,23 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 18,
   },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#fff',
+    backgroundColor: colors.ink[900],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatarHint: {
     fontSize: 12,
-    color: colors.neutral[400],
+    fontWeight: '700',
+    color: colors.ink[800],
   },
   card: {
     backgroundColor: '#fff',
@@ -111,6 +372,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.ink[900],
   },
+  readOnly: {
+    justifyContent: 'center',
+    backgroundColor: colors.neutral[100],
+  },
+  readOnlyText: {
+    fontSize: 14,
+    color: colors.ink[800],
+  },
   phoneRow: {
     flexDirection: 'row',
     gap: 10,
@@ -120,6 +389,27 @@ const styles = StyleSheet.create({
   },
   phoneInput: {
     flex: 1,
+  },
+  otpInput: {
+    marginTop: 14,
+    textAlign: 'center',
+    letterSpacing: 8,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  changeBtn: {
+    height: 46,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.ink[900],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  changeText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.ink[900],
   },
   saveBtn: {
     marginTop: 18,
@@ -139,5 +429,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     color: colors.neutral[400],
+  },
+  sheetDesc: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.neutral[500],
+  },
+  error: {
+    marginTop: 10,
+    fontSize: 13,
+    color: colors.danger,
+  },
+  linkBtn: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  linkText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.ink[800],
   },
 });

@@ -16,6 +16,7 @@ import {
 } from '@expo-google-fonts/outfit';
 import { ToastProvider } from '@/shared/components/ui/ToastProvider';
 import { CartConflictDialog } from '@/features/cart/components/CartConflictDialog';
+import { PushNotificationsBridge } from '@/shared/components/PushNotificationsBridge';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { queryClient } from '@/shared/query/queryClient';
 
@@ -74,6 +75,7 @@ export default function RootLayout() {
           <Stack.Screen name="orders" />
           <Stack.Screen name="order/[id]" />
           <Stack.Screen name="ride/[id]" />
+          <Stack.Screen name="ride/receipt/[id]" />
           <Stack.Screen name="wallet" />
           <Stack.Screen name="profile/index" />
           <Stack.Screen name="profile/edit" />
@@ -90,6 +92,7 @@ export default function RootLayout() {
         </Stack>
         <ToastProvider />
         <CartConflictDialog />
+        <PushNotificationsBridge />
       </SafeAreaProvider>
     </QueryClientProvider>
   );

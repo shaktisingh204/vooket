@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\PhoneVerificationException;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
@@ -28,6 +29,8 @@ class VendorAuthController extends BaseController
             'phone' => 'required|digits_between:7,15',
             'password' => 'required|string|min:8',
             'country_code' => 'sometimes|string|max:5',
+            'otp' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|digits:6',
+            'otp_token' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|string|max:128',
             'address' => 'sometimes|nullable|string|max:500',
             'gst_number' => 'sometimes|nullable|string|max:50',
             'pan_number' => 'sometimes|nullable|string|max:50',
@@ -59,6 +62,9 @@ class VendorAuthController extends BaseController
 
             // Never reuse or modify an existing account (by email OR phone).
             AuthService::assertCredentialsAvailable($data['phone'], $data['email']);
+
+            // Prove control of the phone before creating the account.
+            app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null);
 
             $user = DB::transaction(function () use ($data) {
                 $user = User::create([
@@ -129,6 +135,8 @@ class VendorAuthController extends BaseController
                 'Application submitted. We will review your business shortly.',
                 201
             );
+        } catch (PhoneVerificationException $e) {
+            return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
         } catch (QueryException $e) {
             return $this->isUniqueViolation($e)
                 ? $this->error(AuthService::ACCOUNT_ALREADY_EXISTS_MESSAGE, null, 422)

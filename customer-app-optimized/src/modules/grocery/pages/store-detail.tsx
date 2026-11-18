@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { repositories } from '@/shared/repositories';
+import { OutletReviews } from '@/shared/components/OutletReviews';
 import { useAppStore } from '@/shared/stores/appStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { coordsKey } from '@/shared/utils/geo';
@@ -12,10 +13,12 @@ import { AppHeader } from '@/shared/components/AppHeader';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { colors } from '@/modules/grocery/styles/theme';
+import { useTrackAiView } from '@/features/ai';
 
 export default function StoreScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const storeId = Number(params.id);
+  useTrackAiView('store', storeId, { vertical: 'grocery' });
 
   // The store and its catalogue are resolved against the current delivery
   // address: the key includes the coordinates, so changing the address
@@ -100,6 +103,8 @@ export default function StoreScreen() {
                 </View>
               )}
             </View>
+
+            <OutletReviews kind="store" outletId={storeId} accent={colors.success} />
           </>
         )}
       </View>

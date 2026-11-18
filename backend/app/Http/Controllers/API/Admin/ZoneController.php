@@ -55,8 +55,8 @@ class ZoneController extends BaseController
 
         $restaurantCounts = $this->countsByZone(Vendor::query()->where('vendor_type', 'restaurant'), $zoneIds);
         $storeCounts = $this->countsByZone(Vendor::query()->where('vendor_type', 'grocery'), $zoneIds);
-        $onlineFoodPartners = $this->countsByZone(DeliveryPartner::query()->where('service_type', 'food')->where('is_online', true), $zoneIds, 'current_zone_id');
-        $onlineGroceryPartners = $this->countsByZone(DeliveryPartner::query()->where('service_type', 'grocery')->where('is_online', true), $zoneIds, 'current_zone_id');
+        $onlineFoodPartners = $this->countsByZone(DeliveryPartner::query()->servingService('food')->where('is_online', true), $zoneIds, 'current_zone_id');
+        $onlineGroceryPartners = $this->countsByZone(DeliveryPartner::query()->servingService('grocery')->where('is_online', true), $zoneIds, 'current_zone_id');
         $onlineDrivers = $this->countsByZone(Driver::query()->where('is_online', true), $zoneIds, 'current_zone_id');
 
         foreach ($zones as $zone) {
