@@ -83,9 +83,14 @@ export const liveOpsApi = {
  * UI shows a "not available" toast instead of failing silently.
  */
 export const orderOpsApi = {
-  cancel: (id: number, reason: string) => apiClient.post(`/admin/orders/${id}/cancel`, { reason }),
+  // Admin cancel goes through the status endpoint, which applies admin-only
+  // transitions (PARTNER_ASSIGNED / PICKED_UP) and releases the partner.
+  cancel: (id: number, reason: string) =>
+    apiClient.put(`/admin/orders/${id}/status`, { status: 'cancelled', note: reason.slice(0, 255) }),
   unassign: (id: number, reason?: string) =>
-    apiClient.post(`/admin/orders/${id}/unassign`, reason ? { reason } : {}),
+    apiClient.post(`/admin/orders/${id}/unassign-partner`, reason ? { note: reason.slice(0, 255) } : {}),
+  reassign: (id: number, partnerId: number, note?: string) =>
+    apiClient.post(`/admin/orders/${id}/reassign-partner`, { partner_id: partnerId, ...(note ? { note: note.slice(0, 255) } : {}) }),
   adjustItems: (
     id: number,
     body: { items: { order_item_id: number; quantity: number }[]; reason: string; notes?: string; destination?: 'wallet' | 'original_payment' }
