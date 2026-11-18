@@ -11,6 +11,19 @@ import { Badge, Button, Card, ErrorText, Field, KV, Label, Muted, Row, colors } 
 
 const POST_PICKUP = ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED', 'CANCELLED'];
 
+/**
+ * Whether the vendor has finished the order so it can be collected. Mirrors
+ * the backend pickup gate: trust its `ready_for_pickup` flag, otherwise fall
+ * back to the READY / PACKED stamps (a partner-held order stays
+ * PARTNER_ASSIGNED and only records ready_at / packed_at).
+ */
+function isReadyForPickup(order: DeliveryOrder): boolean {
+  if (typeof order.ready_for_pickup === 'boolean') return order.ready_for_pickup;
+  const status = (order.status ?? '').toUpperCase();
+  if (status === 'READY' || order.ready_at) return true;
+  return (order.order_type ?? '').toLowerCase() === 'grocery' && (status === 'PACKED' || Boolean(order.packed_at));
+}
+
 /** The stop the partner has to act on now: the batch's current stop, else the first open one. */
 function currentOrder(job: DeliveryOrder | ActiveBatchJob): DeliveryOrder | null {
   if (!isActiveBatchJob(job)) return job;
@@ -153,6 +166,10 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
   const vendor = current.vendor;
   const customerAddress = formatAddress(current.address);
   const toStore = !POST_PICKUP.includes(status);
+  // Partners are assigned while the vendor is still preparing; pickup only
+  // opens once the vendor marks the order ready (packed for grocery).
+  const awaitingVendor = toStore && !isReadyForPickup(current);
+  const vendorKind = (current.order_type ?? '').toLowerCase() === 'grocery' ? 'store' : 'restaurant';
 
   return (
     <Card style={{ borderColor: colors.brand, borderWidth: 2 }}>
@@ -203,7 +220,13 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
             onPress={() => openNavigation({ ...vendorCoords(current), address: vendor?.address ?? vendor?.business_name })}
           />
           {vendor?.phone ? <Button title="Call store" variant="ghost" onPress={() => callPhone(vendor.phone)} /> : null}
-          <Button title="Confirm pickup" loading={statusM.isPending} onPress={() => statusM.mutate('picked_up')} />
+          {awaitingVendor ? <Muted>Waiting for the {vendorKind} to mark the order ready.</Muted> : null}
+          <Button
+            title={awaitingVendor ? 'Waiting for order to be ready' : 'Confirm pickup'}
+            loading={statusM.isPending}
+            disabled={awaitingVendor}
+            onPress={() => statusM.mutate('picked_up')}
+          />
         </>
       ) : null}
 

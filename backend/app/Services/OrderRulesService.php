@@ -149,32 +149,20 @@ class OrderRulesService
     }
 
     /**
-     * Weekly hours ({day:0-6, open, close, closed}) win when configured;
-     * otherwise the single daily opens_at/closes_at window when both are set.
-     * An outlet without any configured hours is treated as always open.
+     * Weekly hours ({day:0-6, open, close, closed}, as written by
+     * PUT /vendor/hours and the admin dark-store form) win when configured,
+     * evaluated exactly like the customer-facing is_open_now flag (including
+     * yesterday's overnight window). Otherwise the single daily
+     * opens_at/closes_at window when both are set. An outlet without any
+     * configured hours is treated as always open.
      */
     public function isWithinOperatingHours(Model $outlet, ?CarbonInterface $now = null): bool
     {
         $now ??= now();
-        $weekly = $this->weeklyHours($outlet->opening_hours ?? null);
+        $weekly = WeeklyOperatingHours::extract($outlet->opening_hours ?? null);
 
         if ($weekly !== null) {
-            $local = $now->copy()->setTimezone($this->hours->timezone());
-            $today = $weekly[$local->dayOfWeek] ?? null;
-
-            if ($today === null) {
-                return true;
-            }
-
-            if ($today['closed']) {
-                return false;
-            }
-
-            if ($today['open'] === null || $today['close'] === null) {
-                return true;
-            }
-
-            return $this->hours->isOpenNow($today['open'], $today['close'], $now);
+            return WeeklyOperatingHours::isOpenAt($weekly, $now);
         }
 
         if (! $outlet->opens_at || ! $outlet->closes_at) {
@@ -182,41 +170,5 @@ class OrderRulesService
         }
 
         return $this->hours->isOpenNow($outlet->opens_at, $outlet->closes_at, $now);
-    }
-
-    /**
-     * @return array<int, array{open: ?string, close: ?string, closed: bool}>|null
-     */
-    private function weeklyHours(mixed $raw): ?array
-    {
-        if (is_array($raw) && isset($raw['hours']) && is_array($raw['hours'])) {
-            $raw = $raw['hours'];
-        }
-
-        if (! is_array($raw) || $raw === []) {
-            return null;
-        }
-
-        $days = [];
-
-        foreach ($raw as $entry) {
-            if (! is_array($entry) || ! isset($entry['day']) || ! is_numeric($entry['day'])) {
-                continue;
-            }
-
-            $day = (int) $entry['day'];
-
-            if ($day < 0 || $day > 6) {
-                continue;
-            }
-
-            $days[$day] = [
-                'open' => isset($entry['open']) ? (string) $entry['open'] : null,
-                'close' => isset($entry['close']) ? (string) $entry['close'] : null,
-                'closed' => (bool) ($entry['closed'] ?? false),
-            ];
-        }
-
-        return $days === [] ? null : $days;
     }
 }

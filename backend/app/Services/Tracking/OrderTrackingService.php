@@ -9,6 +9,7 @@ use App\Services\Dispatch\OrderDispatchService;
 use App\Services\KycDocumentService;
 use App\Services\Maps\RouteEstimator;
 use App\Services\RideService;
+use App\Support\Realtime\ChannelAccess;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -87,10 +88,9 @@ class OrderTrackingService
             return true;
         }
 
-        if ($user->user_type === 'vendor' && $order->vendor_id) {
-            $vendor = $order->loadMissing('vendor')->vendor;
-
-            return $vendor !== null && (int) $vendor->user_id === (int) $user->id;
+        // Vendor owners and the staff operating the store (dark store staff).
+        if ($order->vendor_id && in_array((int) $order->vendor_id, ChannelAccess::vendorIdsFor($user), true)) {
+            return true;
         }
 
         if ($user->user_type === 'delivery_partner' && $order->delivery_partner_id) {

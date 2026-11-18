@@ -295,6 +295,12 @@ export interface DeliveryOrder {
   delivery_payment_collected_via?: string | null;
   delivery_payment_settled_at?: string | null;
   delivery_otp_verified_at?: string | null;
+  /** Stamped when the vendor marks the order ready (kept while a partner holds it). */
+  ready_at?: string | null;
+  /** Grocery: stamped when picking and packing are done. */
+  packed_at?: string | null;
+  /** Server pickup gate: true once the vendor has finished the order. */
+  ready_for_pickup?: boolean | null;
   customer_note?: string | null;
   preparation_time_min?: number | null;
   delivery_address_snapshot?: unknown;

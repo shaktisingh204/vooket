@@ -7,7 +7,6 @@ use App\Models\DeliveryPartnerEarning;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\FinancialAdjustment;
-use App\Models\LedgerEntry;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
@@ -251,7 +250,6 @@ class WalletService
                 throw $e;
             }
 
-            $this->recordLedger($user, $wallet, Money::fromPaise($paise)->major(), 'debit', $referenceType, $referenceId, $transaction->transaction_id, $type, $meta);
             $this->postWalletJournal($wallet, $transaction, $type, 'credit', $referenceType, $referenceId, $meta);
 
             $this->webhookNotifier?->walletCredited($transaction);
@@ -345,7 +343,6 @@ class WalletService
                 throw $e;
             }
 
-            $this->recordLedger($user, $wallet, $amount->major(), 'credit', $referenceType, $referenceId, $transaction->transaction_id, $type, $meta);
             $this->postWalletJournal($wallet, $transaction, $type, 'debit', $referenceType, $referenceId, $meta);
 
             $this->webhookNotifier?->walletDebited($transaction);
@@ -686,43 +683,6 @@ class WalletService
                 'account_mapping' => $counterparty === 'platform_wallet' && ! in_array($type, ['CREDIT', 'DEBIT', 'PAYOUT'], true) ? 'default' : 'mapped',
             ]
         );
-    }
-
-    private function recordLedger(
-        User $user,
-        Wallet $wallet,
-        string $amount,
-        string $opposingAccount,
-        ?string $referenceType,
-        ?int $referenceId,
-        string $transactionId,
-        string $transactionType,
-        array $meta
-    ): void {
-        LedgerEntry::create([
-            'entry_id' => 'LE_'.Str::uuid(),
-            'transaction_id' => $transactionId,
-            'account_type' => $opposingAccount,
-            'account_name' => $this->getAccountName($wallet->wallet_type),
-            'wallet_id' => $wallet->id,
-            'reference_type' => $referenceType,
-            'reference_id' => $referenceId,
-            'amount' => $amount,
-            'currency' => $wallet->currency,
-            'meta' => array_merge(['transaction_type' => $transactionType], $meta),
-        ]);
-    }
-
-    private function getAccountName(string $walletType): string
-    {
-        return match ($walletType) {
-            'customer' => 'customer_wallet',
-            'driver' => 'driver_wallet',
-            'delivery_partner' => 'delivery_partner_wallet',
-            'vendor' => 'vendor_wallet',
-            'platform' => 'platform_wallet',
-            default => 'wallet',
-        };
     }
 
     private function generateTransactionId(): string

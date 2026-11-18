@@ -79,9 +79,9 @@ class WeeklyOperatingHours
      */
     public static function forOutlet(Restaurant|Store|null $outlet): array
     {
-        $saved = $outlet?->opening_hours;
+        $saved = self::extract($outlet?->opening_hours);
 
-        if (is_array($saved) && $saved !== [] && isset($saved[0]['day'])) {
+        if ($saved !== null) {
             return self::normalizeList($saved);
         }
 
@@ -107,6 +107,32 @@ class WeeklyOperatingHours
         }
 
         return [];
+    }
+
+    /**
+     * The saved weekly schedule rows, accepting both the stored list shape
+     * `[{day, open, close, closed}]` and a wrapped `{hours: [...]}` payload.
+     * Null when the outlet has no weekly schedule (legacy single window).
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public static function extract(mixed $raw): ?array
+    {
+        if (is_array($raw) && isset($raw['hours']) && is_array($raw['hours'])) {
+            $raw = $raw['hours'];
+        }
+
+        if (! is_array($raw) || $raw === []) {
+            return null;
+        }
+
+        $rows = array_values(array_filter(
+            $raw,
+            fn ($row) => is_array($row) && isset($row['day']) && is_numeric($row['day'])
+                && (int) $row['day'] >= 0 && (int) $row['day'] <= 6
+        ));
+
+        return $rows === [] ? null : $rows;
     }
 
     /**

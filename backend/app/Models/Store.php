@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\OrderRulesService;
 use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Store extends Model
 {
     use HasFactory, SoftDeletes;
+
+    /**
+     * @var list<string>
+     */
+    protected $appends = ['is_open_now'];
 
     protected $fillable = [
         'vendor_id',
@@ -58,6 +64,17 @@ class Store extends Model
             'meta' => 'array',
             'is_dark_store' => 'boolean',
         ];
+    }
+
+    /**
+     * Whether the store is inside its operating hours right now, using the
+     * same rule the cart and order placement enforce (weekly schedule from
+     * PUT /vendor/hours, else the opens_at/closes_at window, else always).
+     * The manual open/closed toggle is the separate `is_open` flag.
+     */
+    public function getIsOpenNowAttribute(): bool
+    {
+        return app(OrderRulesService::class)->isWithinOperatingHours($this);
     }
 
     public function vendor()

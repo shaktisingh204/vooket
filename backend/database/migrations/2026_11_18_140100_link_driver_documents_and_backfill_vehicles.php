@@ -29,9 +29,11 @@ return new class extends Migration
             $table->foreignId('driver_id')->nullable()->after('id')->constrained()->cascadeOnDelete();
         });
 
+        // Keyset (id-cursor) iteration: both filters stop matching rows as
+        // they are processed, which would make offset chunking skip rows.
         DB::table('vehicle_documents')
             ->whereNull('driver_id')
-            ->orderBy('id')
+            ->lazyById(500, 'id')
             ->each(function (object $document): void {
                 $driverId = DB::table('vehicles')->where('id', $document->vehicle_id)->value('driver_id');
 
@@ -45,7 +47,7 @@ return new class extends Migration
             ->whereNotNull('vehicle_number')
             ->where('vehicle_number', '!=', '')
             ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('vehicles')->whereColumn('vehicles.driver_id', 'drivers.id'))
-            ->orderBy('id')
+            ->lazyById(500, 'drivers.id', 'id')
             ->each(function (object $driver): void {
                 $registration = strtoupper((string) preg_replace('/[\s-]+/', '', (string) $driver->vehicle_number));
 

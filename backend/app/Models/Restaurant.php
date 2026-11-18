@@ -85,8 +85,8 @@ class Restaurant extends Model
      */
     public function getIsOpenNowAttribute(): bool
     {
-        $weekly = $this->opening_hours;
-        if (is_array($weekly) && $weekly !== [] && isset($weekly[0]['day'])) {
+        $weekly = WeeklyOperatingHours::extract($this->opening_hours);
+        if ($weekly !== null) {
             return WeeklyOperatingHours::isOpenAt($weekly);
         }
 

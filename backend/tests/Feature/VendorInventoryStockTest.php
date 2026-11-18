@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\OrderRuleException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Inventory;
@@ -153,6 +154,103 @@ class VendorInventoryStockTest extends TestCase
         $this->assertTrue($product->fresh()->is_available);
     }
 
+    public function test_product_form_unavailable_switch_on_a_sold_out_product_survives_restock(): void
+    {
+        [$vendor, $product] = $this->makeVendorProduct(stock: 0);
+        $this->assertFalse($product->is_available);
+        $this->assertTrue($product->manual_available);
+        Sanctum::actingAs($vendor->user, ['*']);
+
+        // The effective flag is already false (sold out); the vendor unticks
+        // "available" in the edit form anyway.
+        $this->putJson("/api/v1/vendor/products/{$product->id}", ['is_available' => false])
+            ->assertOk()
+            ->assertJsonPath('data.manual_available', false);
+
+        $this->putJson("/api/v1/vendor/products/{$product->id}/inventory", ['quantity' => 5])->assertOk();
+
+        $product->refresh();
+        $this->assertTrue($product->in_stock);
+        $this->assertFalse($product->manual_available);
+        $this->assertFalse($product->is_available, 'Restocking must not re-enable a product the vendor switched off in the form.');
+    }
+
+    public function test_stale_form_quantity_is_rejected_and_the_whole_save_rolls_back(): void
+    {
+        [$vendor, $product] = $this->makeVendorProduct(stock: 10);
+        $order = $this->placeOrder($vendor, $product, quantity: 3);
+
+        // The vendor opened the form at quantity 10; the order is then delivered.
+        app(InventoryService::class)->completeSale($order);
+        $this->assertSame(7, $this->inventoryFor($product)->quantity);
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $this->putJson("/api/v1/vendor/products/{$product->id}", [
+            'name' => 'Stale edit',
+            'track_inventory' => true,
+            'quantity' => 12,
+            'expected_quantity' => 10,
+        ])->assertStatus(409)->assertJsonValidationErrors('quantity');
+
+        $this->putJson("/api/v1/vendor/products/{$product->id}/inventory", ['quantity' => 10, 'expected_quantity' => 10])
+            ->assertStatus(409);
+
+        $this->assertSame(7, $this->inventoryFor($product)->quantity, 'Sold units must not be resurrected by a stale form.');
+        $this->assertNotSame('Stale edit', $product->fresh()->name);
+
+        // A form that reloaded the live value saves fine.
+        $this->putJson("/api/v1/vendor/products/{$product->id}", [
+            'name' => 'Fresh edit',
+            'track_inventory' => true,
+            'quantity' => 12,
+            'expected_quantity' => 7,
+        ])->assertOk()->assertJsonPath('data.inventory.quantity', 12);
+
+        // Saving without touching stock (no quantity sent) leaves it alone.
+        app(InventoryService::class)->deductStock($product->id, 2);
+        $this->putJson("/api/v1/vendor/products/{$product->id}", ['name' => 'Copy edit', 'track_inventory' => true])
+            ->assertOk()
+            ->assertJsonPath('data.inventory.quantity', 10);
+    }
+
+    public function test_fractional_stock_quantity_is_rejected(): void
+    {
+        [$vendor, $product] = $this->makeVendorProduct(stock: 5);
+        Sanctum::actingAs($vendor->user, ['*']);
+
+        $this->putJson("/api/v1/vendor/products/{$product->id}", ['track_inventory' => true, 'quantity' => 7.9])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('quantity');
+
+        $this->assertSame(5, $this->inventoryFor($product)->quantity);
+    }
+
+    public function test_vendor_sets_variant_stock_and_a_sold_out_variant_cannot_be_ordered(): void
+    {
+        [$vendor, $product] = $this->makeVendorProduct(stock: 5);
+        $variant = ProductVariant::create(['product_id' => $product->id, 'name' => 'Large', 'price' => 150, 'is_active' => true]);
+        [, $otherProduct] = $this->makeVendorProduct(stock: 5);
+        $foreignVariant = ProductVariant::create(['product_id' => $otherProduct->id, 'name' => 'Other', 'price' => 90, 'is_active' => true]);
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $this->putJson("/api/v1/vendor/products/{$product->id}/inventory", [
+            'quantity' => 0,
+            'product_variant_id' => $foreignVariant->id,
+        ])->assertStatus(422)->assertJsonValidationErrors('product_variant_id');
+
+        $this->putJson("/api/v1/vendor/products/{$product->id}/inventory", [
+            'quantity' => 0,
+            'product_variant_id' => $variant->id,
+        ])->assertOk()->assertJsonPath('data.product_variant_id', $variant->id);
+
+        $this->assertFalse($variant->fresh()->in_stock);
+        $this->assertTrue($product->fresh()->is_available);
+
+        $this->expectException(OrderRuleException::class);
+        $this->expectExceptionMessage('is no longer available');
+        $this->placeOrder($vendor, $product, quantity: 1, variantId: $variant->id);
+    }
+
     public function test_turning_tracking_off_keeps_reservations_and_restores_availability(): void
     {
         [$vendor, $product] = $this->makeVendorProduct(stock: 2);
@@ -243,7 +341,7 @@ class VendorInventoryStockTest extends TestCase
         return [$vendor, $product->fresh()];
     }
 
-    private function placeOrder(Vendor $vendor, Product $product, int $quantity): Order
+    private function placeOrder(Vendor $vendor, Product $product, int $quantity, ?int $variantId = null): Order
     {
         $user = User::factory()->create(['user_type' => 'customer', 'is_active' => true]);
         $cart = Cart::create([
@@ -261,6 +359,7 @@ class VendorInventoryStockTest extends TestCase
         CartItem::create([
             'cart_id' => $cart->id,
             'product_id' => $product->id,
+            'product_variant_id' => $variantId,
             'unit_price' => 100,
             'quantity' => $quantity,
             'line_total' => 100 * $quantity,

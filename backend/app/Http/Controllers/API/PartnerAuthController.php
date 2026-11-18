@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\PhoneVerificationException;
+use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Role;
@@ -172,17 +173,21 @@ class PartnerAuthController extends BaseController
             return $this->error('Validation failed', ['vehicle_number' => ['This vehicle number is already registered to another driver.']], 422);
         }
 
-        DB::transaction(function () use ($profile, $data, $vehicles) {
-            $profile->update(array_merge($data, [
-                'status' => 'pending',
-                'rejection_reason' => null,
-                'reviewed_at' => null,
-            ]));
+        try {
+            DB::transaction(function () use ($profile, $data, $vehicles) {
+                $profile->update(array_merge($data, [
+                    'status' => 'pending',
+                    'rejection_reason' => null,
+                    'reviewed_at' => null,
+                ]));
 
-            if ($profile instanceof Driver) {
-                $vehicles->syncFromDriver($profile);
-            }
-        });
+                if ($profile instanceof Driver) {
+                    $vehicles->syncFromDriver($profile, failOnConflict: true);
+                }
+            });
+        } catch (VehicleRegistrationConflictException $e) {
+            return $this->error('Validation failed', ['vehicle_number' => [$e->getMessage()]], 422);
+        }
 
         return $this->success($profile->fresh(), 'Application resubmitted for review');
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Role;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleType;
+use App\Services\DriverVehicleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -125,6 +127,66 @@ class DriverVehicleDocumentsTest extends TestCase
         $this->assertSame('RJ14YY1111', $driver->fresh()->vehicle_number);
         $this->assertSame(1, Vehicle::where('registration_number', 'RJ14ZZ9999')->count());
         $this->assertSame($owner->id, Vehicle::where('registration_number', 'RJ14ZZ9999')->value('driver_id'));
+    }
+
+    public function test_losing_the_registration_race_returns_422_instead_of_500(): void
+    {
+        $owner = $this->makeDriver(status: 'approved', vehicleNumber: 'RJ14RC0001');
+        Vehicle::create([
+            'driver_id' => $owner->id,
+            'vehicle_type_id' => $owner->vehicle_type_id,
+            'registration_number' => 'RJ14RC0001',
+        ]);
+        $driver = $this->makeDriver(status: 'approved', vehicleNumber: 'RJ14RC0002');
+        Vehicle::create([
+            'driver_id' => $driver->id,
+            'vehicle_type_id' => $driver->vehicle_type_id,
+            'registration_number' => 'RJ14RC0002',
+        ]);
+
+        // Simulate the concurrent save: the up-front check passes, then the
+        // vehicles.registration_number unique index rejects the write.
+        $this->app->instance(DriverVehicleService::class, new class extends DriverVehicleService
+        {
+            public function registrationTakenByAnotherDriver(Driver $driver, ?string $vehicleNumber): bool
+            {
+                return false;
+            }
+        });
+        Sanctum::actingAs($driver->user, ['*']);
+
+        $this->putJson('/api/v1/driver/profile', ['vehicle_number' => 'RJ14RC0001'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('vehicle_number');
+
+        $this->assertSame('RJ14RC0002', $driver->fresh()->vehicle_number, 'The profile change must roll back with the vehicle write.');
+        $this->assertSame('RJ14RC0002', $driver->vehicles()->value('registration_number'));
+        $this->assertSame($owner->id, Vehicle::where('registration_number', 'RJ14RC0001')->value('driver_id'));
+    }
+
+    public function test_lenient_sync_keeps_the_existing_vehicle_when_the_unique_index_rejects_it(): void
+    {
+        $owner = $this->makeDriver(status: 'approved', vehicleNumber: 'RJ14RC0003');
+        Vehicle::create([
+            'driver_id' => $owner->id,
+            'vehicle_type_id' => $owner->vehicle_type_id,
+            'registration_number' => 'RJ14RC0003',
+        ]);
+        $driver = $this->makeDriver(status: 'pending', vehicleNumber: 'RJ14RC0003');
+
+        $service = new class extends DriverVehicleService
+        {
+            public function registrationTakenByAnotherDriver(Driver $driver, ?string $vehicleNumber): bool
+            {
+                return false;
+            }
+        };
+
+        $this->assertNull($service->syncFromDriver($driver));
+        $this->assertSame(0, $driver->vehicles()->count());
+
+        $this->expectException(VehicleRegistrationConflictException::class);
+        $service->syncFromDriver($driver, failOnConflict: true);
     }
 
     public function test_rejected_driver_resubmits_with_details_and_vehicle_is_synced(): void

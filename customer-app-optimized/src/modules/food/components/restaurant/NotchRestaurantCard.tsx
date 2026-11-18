@@ -18,6 +18,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { VegMark } from '@/shared/components/ui/primitives';
 import { colors, notch } from '@/modules/food/styles/theme';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 /**
  * The compact restaurant card used by every restaurant grid and by the Food
@@ -176,7 +177,7 @@ export function NotchRestaurantCard({
             </View>
           ) : null}
 
-          {!restaurant.is_open && (
+          {!isOutletOpenNow(restaurant) && (
             <View style={styles.closed} pointerEvents="none">
               <Text style={styles.closedText}>Closed</Text>
             </View>

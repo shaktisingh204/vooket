@@ -67,6 +67,13 @@ export default function Wallet() {
         <KV k="Balance" v={money(wallet.data?.balance)} />
         <KV k="Pending" v={money(wallet.data?.pending_balance)} />
         <KV k="Total earned" v={money(wallet.data?.total_earned)} />
+        {(wallet.data?.cash_payable ?? payout?.cash_payable ?? 0) > 0 ? (
+          <KV
+            k={payout?.cash_payable_limit ? `Cash payable (limit ${money(payout.cash_payable_limit)})` : 'Cash payable'}
+            v={money(wallet.data?.cash_payable ?? payout?.cash_payable)}
+            strong
+          />
+        ) : null}
         {payout ? (
           <>
             <KV k="Min. balance to keep" v={money(payout.minimum_wallet_balance)} />

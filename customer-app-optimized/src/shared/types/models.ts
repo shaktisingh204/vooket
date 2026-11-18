@@ -509,17 +509,36 @@ export interface RideTracking {
 
 /** C5 ride receipt. Amounts may arrive as strings or numbers. */
 export interface RideReceipt {
-  ride: Partial<Ride> & { id: number };
+  /** Backend (C5) sends vehicle_type as a plain name and the trip times as requested_at / started_at / completed_at. */
+  ride: Omit<Partial<Ride>, 'vehicle_type'> & {
+    id: number;
+    vehicle_type?: string | { name?: string | null } | null;
+    requested_at?: string | null;
+    started_at?: string | null;
+    completed_at?: string | null;
+    currency?: string | null;
+  };
   fare_breakdown: {
     base: number | string | null;
     distance: number | string | null;
     time: number | string | null;
     surge: number | string | null;
+    night?: number | string | null;
+    fees?: number | string | null;
+    waiting?: number | string | null;
+    tip?: number | string | null;
     tax: number | string | null;
     discount: number | string | null;
     total: number | string | null;
   };
-  payment?: { method?: string | null; status?: string | null; paid_at?: string | null; reference?: string | null } | null;
+  payment?: {
+    method?: string | null;
+    status?: string | null;
+    paid_at?: string | null;
+    reference?: string | null;
+    payment_number?: string | null;
+    wallet_used?: number | string | null;
+  } | null;
   driver?: { name?: string | null; vehicle?: string | { number?: string | null; type?: string | null; model?: string | null } | null } | null;
   pickup?: { address?: string | null } | string | null;
   drop?: { address?: string | null } | string | null;

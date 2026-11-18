@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\Driver;
 use App\Models\Vehicle;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -30,10 +33,15 @@ class DriverVehicleService
      * Create or update the driver's primary vehicle from the profile fields.
      * Returns the vehicle, or null when the driver has not given a vehicle
      * number yet. A registration already owned by another driver is never
-     * stolen: the conflict is logged and the driver's existing vehicle (if
-     * any) is returned unchanged.
+     * stolen: by default the conflict is logged and the driver's existing
+     * vehicle (if any) is returned unchanged; with $failOnConflict a
+     * VehicleRegistrationConflictException is thrown instead so the caller
+     * can answer 422. Losing a race on the registration unique index is
+     * treated exactly like the up-front conflict check.
+     *
+     * @throws VehicleRegistrationConflictException
      */
-    public function syncFromDriver(Driver $driver): ?Vehicle
+    public function syncFromDriver(Driver $driver, bool $failOnConflict = false): ?Vehicle
     {
         $vehicle = $driver->vehicles()->orderBy('id')->first();
         $registration = self::normalizeRegistration($driver->vehicle_number);
@@ -43,12 +51,7 @@ class DriverVehicleService
         }
 
         if ($this->registrationTakenByAnotherDriver($driver, $registration)) {
-            Log::warning('Driver vehicle registration already belongs to another driver', [
-                'driver_id' => $driver->id,
-                'registration_number' => $registration,
-            ]);
-
-            return $vehicle;
+            return $this->conflict($driver, $registration, $vehicle, $failOnConflict);
         }
 
         $attributes = [
@@ -58,18 +61,43 @@ class DriverVehicleService
             'registration_number' => $registration,
         ];
 
-        if (! $vehicle) {
-            return $driver->vehicles()->create($attributes + [
-                'status' => $driver->status === 'approved' ? 'approved' : 'pending',
-                'is_active' => true,
-            ]);
-        }
+        try {
+            // Savepoint: a unique-index violation must not poison an outer
+            // transaction (Postgres aborts the whole transaction otherwise).
+            return DB::transaction(function () use ($driver, $vehicle, $attributes, $registration) {
+                if (! $vehicle) {
+                    return $driver->vehicles()->create($attributes + [
+                        'status' => $driver->status === 'approved' ? 'approved' : 'pending',
+                        'is_active' => true,
+                    ]);
+                }
 
-        if ($vehicle->registration_number !== $registration) {
-            $attributes['status'] = 'pending';
-        }
+                if ($vehicle->registration_number !== $registration) {
+                    $attributes['status'] = 'pending';
+                }
 
-        $vehicle->update($attributes);
+                $vehicle->update($attributes);
+
+                return $vehicle;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return $this->conflict($driver, $registration, $vehicle?->fresh(), $failOnConflict);
+        }
+    }
+
+    /**
+     * @throws VehicleRegistrationConflictException
+     */
+    private function conflict(Driver $driver, string $registration, ?Vehicle $vehicle, bool $failOnConflict): ?Vehicle
+    {
+        Log::warning('Driver vehicle registration already belongs to another driver', [
+            'driver_id' => $driver->id,
+            'registration_number' => $registration,
+        ]);
+
+        if ($failOnConflict) {
+            throw new VehicleRegistrationConflictException($registration);
+        }
 
         return $vehicle;
     }

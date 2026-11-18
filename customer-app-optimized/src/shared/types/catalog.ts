@@ -214,6 +214,8 @@ export interface Store {
   opens_at: string | null;
   closes_at: string | null;
   is_open: boolean;
+  /** Schedule-based availability from the store's weekly hours (backend-computed). */
+  is_open_now?: boolean;
   is_featured: boolean;
   rating: string;
   rating_count: number;

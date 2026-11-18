@@ -103,10 +103,21 @@ class AiController extends BaseController
      */
     public function events(Request $request)
     {
+        // The customer app sends searches as entity_type 'search' with
+        // entity_id null and meta.query, and the vertical inside meta.
+        if ($request->input('entity_type') === 'search') {
+            $request->merge(['entity_type' => 'query']);
+        }
+        if (! $request->filled('vertical') && is_array($request->input('meta'))
+            && in_array($request->input('meta.vertical'), ['food', 'grocery', 'rides'], true)) {
+            $request->merge(['vertical' => $request->input('meta.vertical')]);
+        }
+
         $validator = Validator::make($request->all(), [
             'type' => 'required|in:view,search,add_to_cart',
             'entity_type' => 'required|in:product,restaurant,store,category,query',
             'entity_id' => 'required_unless:entity_type,query|nullable|integer|min:1',
+            'meta.query' => 'sometimes|nullable|string|max:200',
             'vertical' => 'sometimes|nullable|in:food,grocery,rides',
             'meta' => 'sometimes|nullable|array|max:10',
             'meta.*' => 'nullable',

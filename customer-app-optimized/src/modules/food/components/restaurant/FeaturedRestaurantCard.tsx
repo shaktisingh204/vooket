@@ -21,6 +21,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { VegMark } from '@/shared/components/ui/primitives';
 import { colors, featured } from '@/modules/food/styles/theme';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 /** ₹ price in the Indian grouping, the way the reference prints it. */
 const dishPrice = (price: string | number) => `₹${Number(price).toLocaleString('en-IN')}`;
@@ -274,7 +275,7 @@ export function FeaturedRestaurantCard({
             </>
           )}
 
-          {!restaurant.is_open && (
+          {!isOutletOpenNow(restaurant) && (
             <View style={styles.closed} pointerEvents="none">
               <Text style={styles.closedText}>Closed</Text>
             </View>

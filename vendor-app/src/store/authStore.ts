@@ -98,7 +98,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 /** Role helpers shared by screens. */
 export const isDarkStoreStaff = (user: VendorUser | null): boolean =>
   !!user &&
-  (user.user_type === 'dark_store_staff' || (user.roles ?? []).some((r) => r.slug === 'dark_store_staff' || r.name === 'dark_store_staff'));
+  (user.is_vendor_staff === true ||
+    user.is_dark_store_staff === true ||
+    user.user_type === 'dark_store_staff' ||
+    (user.roles ?? []).some((r) => r.slug === 'dark_store_staff'));
 
 /** Grocery-style flow (picking → packing → ready) for grocery vendors, dark stores and their staff. */
 export const usesPickPackFlow = (user: VendorUser | null): boolean =>

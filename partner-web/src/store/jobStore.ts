@@ -30,6 +30,9 @@ export const ORDER_SYNC_FIELDS = [
   'delivery_payment_collected_via',
   'delivery_payment_settled_at',
   'delivery_otp_verified_at',
+  'ready_at',
+  'packed_at',
+  'ready_for_pickup',
 ] as const;
 
 export function activeOrderFieldsEqual(a: ActiveJob, b: ActiveJob): boolean {

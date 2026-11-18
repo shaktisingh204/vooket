@@ -124,8 +124,9 @@ class ChannelAccess
     }
 
     /**
-     * Vendor ids the user may act for: vendors they own plus, for
-     * dark_store_staff, the dark store they are assigned to.
+     * Vendor ids the user may act for: vendors they own plus the stores they
+     * operate as staff (dark store staff, linked through `vendor_users` — the
+     * same mapping ResolveVendorContext / User::currentVendor() use).
      *
      * @return list<int>
      */
@@ -133,48 +134,24 @@ class ChannelAccess
     {
         $ids = Vendor::query()->where('user_id', $user->id)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        if ($user->hasRole('dark_store_staff') || $user->user_type === 'dark_store_staff') {
-            $ids = array_merge($ids, self::darkStoreVendorIds($user));
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    /**
-     * Resolve the dark store assignment of a staff user. The staff linkage is
-     * owned by the dark-store module; support the shapes it may persist
-     * (a column on users, or a staff pivot table) without hard-coupling.
-     *
-     * @return list<int>
-     */
-    private static function darkStoreVendorIds(User $user): array
-    {
-        $ids = [];
-
         try {
-            foreach (['dark_store_vendor_id', 'dark_store_id', 'vendor_id'] as $column) {
-                if (self::hasColumn('users', $column) && $user->getAttribute($column)) {
-                    $ids[] = (int) $user->getAttribute($column);
-                }
-            }
-
-            foreach (['dark_store_staff', 'vendor_staff'] as $table) {
-                if (self::hasColumn($table, 'user_id') && self::hasColumn($table, 'vendor_id')) {
-                    $ids = array_merge($ids, DB::table($table)->where('user_id', $user->id)->pluck('vendor_id')->map(fn ($id) => (int) $id)->all());
-                }
+            if (self::hasTable('vendor_users')) {
+                $ids = array_merge($ids, DB::table('vendor_users')
+                    ->where('user_id', $user->id)
+                    ->pluck('vendor_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all());
             }
         } catch (\Throwable $e) {
             report($e);
         }
 
-        return $ids;
+        return array_values(array_unique($ids));
     }
 
-    private static function hasColumn(string $table, string $column): bool
+    private static function hasTable(string $table): bool
     {
-        $key = $table.'.'.$column;
-
-        return self::$schemaCache[$key] ??= Schema::hasColumn($table, $column);
+        return self::$schemaCache['table:'.$table] ??= Schema::hasTable($table);
     }
 
     /** Reset memoised schema lookups (tests / long-running workers after migrations). */

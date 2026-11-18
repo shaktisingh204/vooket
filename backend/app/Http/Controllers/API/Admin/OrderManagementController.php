@@ -22,6 +22,7 @@ use App\Services\Dispatch\ManualVendorDispatchService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\OrderStateMachine;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class OrderManagementController extends BaseController
@@ -402,6 +403,7 @@ class OrderManagementController extends BaseController
         }
 
         $status = strtoupper($request->input('status'));
+        $partnerHeld = false;
 
         try {
             if ($status === 'CANCELLED') {
@@ -413,24 +415,37 @@ class OrderManagementController extends BaseController
                     $request->input('note'),
                     OrderStateMachine::ACTOR_ADMIN
                 );
-            } elseif ($status === 'DELIVERED' && $order->delivery_partner_id) {
-                $partner = $order->deliveryPartner;
-
-                if ($partner) {
-                    $order = app(DeliveryService::class)->markDelivered($order, $partner, $request->input('note'), false);
-                } else {
-                    OrderStateMachine::assertCanTransition($order, $status);
-                    $oldStatus = (string) $order->status;
-                    $order->update(['status' => $status] + $this->statusTimestamps($status));
-                    $this->recordHistory($order, $status, $request->user(), 'admin', $request->input('note'), $oldStatus);
-                }
             } else {
-                OrderStateMachine::assertCanTransition($order, $status);
-                $oldStatus = (string) $order->status;
-                // A preparation step on a partner-assigned order is stamped
-                // but keeps PARTNER_ASSIGNED, so the partner keeps the job.
-                $order->update(['status' => OrderStateMachine::resultingStatus($order, $status)] + $this->statusTimestamps($status));
-                $this->recordHistory($order, $status, $request->user(), 'admin', $request->input('note'), $oldStatus);
+                // Decide and write on a locked row: a partner may accept the
+                // order between the admin loading it and saving the new
+                // status, and a stale model would overwrite PARTNER_ASSIGNED.
+                $order = DB::transaction(function () use ($id, $status, $request, &$partnerHeld) {
+                    $locked = Order::whereKey($id)->lockForUpdate()->firstOrFail();
+                    $note = $request->input('note');
+
+                    if ($status === 'DELIVERED' && $locked->delivery_partner_id && $locked->deliveryPartner) {
+                        return app(DeliveryService::class)->markDelivered($locked, $locked->deliveryPartner, $note, false);
+                    }
+
+                    OrderStateMachine::assertCanTransition($locked, $status);
+                    $oldStatus = (string) $locked->status;
+
+                    // A preparation step on a partner-assigned order is
+                    // stamped but keeps PARTNER_ASSIGNED, so the partner keeps
+                    // the job. The audit row mirrors the vendor path.
+                    if (OrderStateMachine::retainsPartnerAssignment($locked, $status)) {
+                        $partnerHeld = true;
+                        $locked->update($this->statusTimestamps($status));
+                        $this->recordPartnerHeldStage($locked, $status, $request->user(), $note);
+
+                        return $locked;
+                    }
+
+                    $locked->update(['status' => $status] + $this->statusTimestamps($status));
+                    $this->recordHistory($locked, $status, $request->user(), 'admin', $note, $oldStatus);
+
+                    return $locked;
+                });
             }
         } catch (InvalidOrderTransitionException $e) {
             return $this->error($this->safeMessage($e), null, 422);
@@ -452,7 +467,9 @@ class OrderManagementController extends BaseController
             ['type' => 'order_updated'],
         ]);
 
-        if ($status === 'READY') {
+        // A partner-held READY is only a stamp: the order is already
+        // dispatched, so there is nothing for the dispatch listener to do.
+        if ($status === 'READY' && ! $partnerHeld) {
             OrderReady::dispatch($order);
         }
 
@@ -663,6 +680,26 @@ class OrderManagementController extends BaseController
             'DELIVERED' => ['delivered_at' => now()],
             default => [],
         };
+    }
+
+    /**
+     * Audit a preparation step recorded on a partner-held order: the order
+     * stays PARTNER_ASSIGNED, so the row records no status change and carries
+     * the stage in its meta (same shape as the vendor path).
+     */
+    protected function recordPartnerHeldStage(Order $order, string $stage, $user, ?string $note): void
+    {
+        OrderStatusHistory::create([
+            'order_id' => $order->id,
+            'status' => $stage,
+            'old_status' => 'PARTNER_ASSIGNED',
+            'new_status' => 'PARTNER_ASSIGNED',
+            'changed_at' => now(),
+            'notes' => $note ?? 'Admin marked '.strtolower(str_replace('_', ' ', $stage)).' (delivery partner assigned)',
+            'changed_by' => $user->id,
+            'changed_by_type' => 'admin',
+            'meta' => ['vendor_stage' => $stage, 'partner_held' => true, 'actor' => 'admin'],
+        ]);
     }
 
     protected function recordHistory(Order $order, string $newStatus, $user, string $changedByType, ?string $note, ?string $oldStatus = null): void

@@ -14,6 +14,12 @@ export const ACTIVE_JOB_INTERVAL_MS = 10_000;
  * dispatch between two pings.
  */
 export const IDLE_ONLINE_INTERVAL_MS = 25_000;
+/**
+ * A fix older than this is never posted: re-sending a frozen position would
+ * refresh last_location_at server-side and make a partner whose GPS stopped
+ * (or whose permission was revoked) look live at the wrong place.
+ */
+export const MAX_FIX_AGE_MS = 60_000;
 
 export type LocationIssue = 'denied' | 'unsupported' | 'unavailable' | null;
 
@@ -53,6 +59,24 @@ export function useLocationSync(): { issue: LocationIssue; retry: () => void } {
     const send = async () => {
       const fix = latestFix.current;
       if (!fix || inFlight.current) return;
+
+      const age = Date.now() - fix.timestamp;
+      if (age > intervalMs && typeof navigator !== 'undefined' && navigator.geolocation) {
+        // A stationary device may not trigger watchPosition; ask for a fresh
+        // fix so the next tick has one.
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            latestFix.current = position;
+          },
+          () => undefined,
+          { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
+        );
+      }
+      if (age > MAX_FIX_AGE_MS) {
+        setIssue((current) => current ?? 'unavailable');
+        return;
+      }
+
       inFlight.current = true;
       try {
         await api.updateLocation(fix.coords.latitude, fix.coords.longitude, locationExtras(fix.coords));
@@ -96,6 +120,8 @@ export function useLocationSync(): { issue: LocationIssue; retry: () => void } {
       },
       (error) => {
         if (error.code === error.PERMISSION_DENIED) {
+          // Never keep re-posting the last known position once access is gone.
+          latestFix.current = null;
           setIssue('denied');
         } else if (!latestFix.current) {
           setIssue('unavailable');

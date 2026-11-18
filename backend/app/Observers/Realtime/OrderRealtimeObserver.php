@@ -5,6 +5,7 @@ namespace App\Observers\Realtime;
 use App\Events\Realtime\OrderStatusUpdated;
 use App\Events\Realtime\VendorOrderEvent;
 use App\Models\Order;
+use App\Support\Orders\VendorOrderVisibility;
 use App\Support\Realtime\RealtimePublisher;
 
 /**
@@ -13,15 +14,23 @@ use App\Support\Realtime\RealtimePublisher;
  */
 class OrderRealtimeObserver
 {
+    /**
+     * 'order.new' reaches the vendor only once the order is visible to them:
+     * at placement for cash orders, on payment success for online/wallet.
+     */
     public function created(Order $order): void
     {
-        if ($order->vendor_id) {
+        if (VendorOrderVisibility::visibleAtCreation($order)) {
             RealtimePublisher::publish(new VendorOrderEvent(VendorOrderEvent::NEW, (int) $order->vendor_id, $this->vendorPayload($order)));
         }
     }
 
     public function updated(Order $order): void
     {
+        if (VendorOrderVisibility::becameVisible($order)) {
+            RealtimePublisher::publish(new VendorOrderEvent(VendorOrderEvent::NEW, (int) $order->vendor_id, $this->vendorPayload($order)));
+        }
+
         if (! $order->wasChanged('status')) {
             return;
         }

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\DeliveryService;
 use App\Services\Dispatch\OrderDispatchService;
+use App\Services\Integration\WebhookNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -296,6 +297,40 @@ class DispatchStateIntegrityTest extends TestCase
         $this->assertNull($order->fresh()->delivery_partner_id);
     }
 
+    public function test_retrying_accept_after_an_admin_cancel_is_refused(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder('READY');
+        $offer = $this->makeOffer($order, $partner);
+        $admin = $this->makeAdmin();
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->postJson("/api/v1/delivery-partner/orders/{$offer->id}/accept")->assertOk();
+
+        $this->actingAs($admin)
+            ->putJson("/api/v1/admin/orders/{$order->id}/status", ['status' => 'cancelled'])
+            ->assertOk();
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->postJson("/api/v1/delivery-partner/orders/{$offer->id}/accept")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'This order has been cancelled');
+
+        $this->assertSame('CANCELLED', $order->fresh()->status);
+        $this->assertFalse((bool) $partner->fresh()->is_busy);
+    }
+
+    public function test_retrying_accept_on_a_delivered_order_is_refused(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder('READY');
+        $offer = $this->makeOffer($order, $partner);
+        app(DeliveryService::class)->acceptOffer($offer->id, $partner);
+        Order::whereKey($order->id)->update(['status' => 'DELIVERED', 'delivered_at' => now()]);
+
+        $this->assertSame('unavailable', app(DeliveryService::class)->acceptOffer($offer->id, $partner)['outcome']);
+    }
+
     public function test_accept_is_refused_for_an_offline_partner(): void
     {
         $partner = $this->makePartner(['is_online' => false]);
@@ -366,6 +401,81 @@ class DispatchStateIntegrityTest extends TestCase
         $this->postJson("/api/v1/delivery-partner/orders/{$order->id}/status", ['status' => 'picked_up'])
             ->assertOk();
         $this->assertSame('PICKED_UP', $order->fresh()->status);
+    }
+
+    public function test_admin_status_update_from_a_stale_read_cannot_overwrite_a_partner_assignment(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder('PREPARING', ['preparing_at' => now()]);
+        $offer = $this->makeOffer($order, $partner);
+        $admin = $this->makeAdmin();
+
+        // The partner's accept commits right after the admin request first
+        // loads the order (still PREPARING): the admin save must not act on
+        // that stale read.
+        $accepted = null;
+        Order::retrieved(function (Order $loaded) use ($order, $offer, $partner, &$accepted) {
+            if ($accepted === null && $loaded->id === $order->id && $loaded->status === 'PREPARING') {
+                $accepted = 'pending';
+                $accepted = app(DeliveryService::class)->acceptOffer($offer->id, $partner)['outcome'];
+            }
+        });
+
+        $this->actingAs($admin)
+            ->putJson("/api/v1/admin/orders/{$order->id}/status", ['status' => 'ready'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'PARTNER_ASSIGNED');
+
+        $this->assertSame('assigned', $accepted);
+        $fresh = $order->fresh();
+        $this->assertSame('PARTNER_ASSIGNED', $fresh->status);
+        $this->assertSame($partner->id, (int) $fresh->delivery_partner_id);
+        $this->assertNotNull($fresh->ready_at);
+        $this->assertTrue((bool) $partner->fresh()->is_busy);
+
+        // The audit row records the stage, not a transition that never happened.
+        $row = OrderStatusHistory::where('order_id', $order->id)->where('changed_by_type', 'admin')->sole();
+        $this->assertSame('READY', $row->status);
+        $this->assertSame('PARTNER_ASSIGNED', $row->old_status);
+        $this->assertSame('PARTNER_ASSIGNED', $row->new_status);
+        $this->assertSame($admin->id, (int) $row->changed_by);
+        $this->assertSame(['vendor_stage' => 'READY', 'partner_held' => true, 'actor' => 'admin'], (array) $row->meta);
+        $this->assertSame(0, OrderStatusHistory::where('order_id', $order->id)->where('new_status', 'READY')->count());
+    }
+
+    public function test_admin_status_update_still_rejects_an_illegal_jump_on_a_partner_held_order(): void
+    {
+        $partner = $this->makePartner(['is_busy' => true]);
+        $order = $this->makeOrder('PARTNER_ASSIGNED', ['delivery_partner_id' => $partner->id]);
+
+        $this->actingAs($this->makeAdmin())
+            ->putJson("/api/v1/admin/orders/{$order->id}/status", ['status' => 'out_for_delivery'])
+            ->assertStatus(422);
+
+        $this->assertSame('PARTNER_ASSIGNED', $order->fresh()->status);
+        $this->assertNull($order->fresh()->out_for_delivery_at);
+    }
+
+    public function test_active_job_tells_the_partner_when_the_order_is_ready_for_pickup(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder('PREPARING');
+        $offer = $this->makeOffer($order, $partner);
+        app(DeliveryService::class)->acceptOffer($offer->id, $partner);
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->getJson('/api/v1/delivery-partner/active-job')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'PARTNER_ASSIGNED')
+            ->assertJsonPath('data.ready_at', null)
+            ->assertJsonPath('data.ready_for_pickup', false);
+
+        Order::whereKey($order->id)->update(['ready_at' => now()]);
+
+        $this->getJson('/api/v1/delivery-partner/active-job')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'PARTNER_ASSIGNED')
+            ->assertJsonPath('data.ready_for_pickup', true);
     }
 
     public function test_grocery_order_taken_once_packed_can_be_picked_up(): void
@@ -536,6 +646,43 @@ class DispatchStateIntegrityTest extends TestCase
         $this->assertSame($first->id, (int) $fresh->delivery_partner_id);
         $this->assertSame('PARTNER_ASSIGNED', $fresh->status);
         $this->assertTrue((bool) $first->fresh()->is_busy);
+    }
+
+    public function test_a_rolled_back_reassign_never_announces_the_unassignment(): void
+    {
+        $first = $this->makePartner();
+        $offline = $this->makePartner(['is_online' => false]);
+        $order = $this->makeOrder('READY');
+        $offer = $this->makeOffer($order, $first);
+        app(DeliveryService::class)->acceptOffer($offer->id, $first);
+        $admin = $this->makeAdmin();
+
+        $notifier = $this->spy(WebhookNotifier::class);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/admin/orders/{$order->id}/reassign-partner", ['partner_id' => $offline->id])
+            ->assertStatus(409);
+
+        $notifier->shouldNotHaveReceived('orderUpdated');
+        $this->assertSame($first->id, (int) $order->fresh()->delivery_partner_id);
+    }
+
+    public function test_a_committed_unassign_still_sends_the_order_updated_webhook(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder('READY');
+        $offer = $this->makeOffer($order, $partner);
+        app(DeliveryService::class)->acceptOffer($offer->id, $partner);
+        $admin = $this->makeAdmin();
+
+        $notifier = $this->spy(WebhookNotifier::class);
+
+        $this->actingAs($admin)
+            ->postJson("/api/v1/admin/orders/{$order->id}/unassign-partner", ['redispatch' => false])
+            ->assertOk();
+
+        $notifier->shouldHaveReceived('orderUpdated')
+            ->withArgs(fn (Order $sent) => $sent->id === $order->id && $sent->delivery_partner_id === null);
     }
 
     public function test_non_admin_cannot_unassign_or_reassign(): void

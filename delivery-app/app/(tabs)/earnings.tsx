@@ -19,7 +19,21 @@ export default function Earnings() {
   );
 }
 
-function Summary({ today, week, month, total }: { today?: number; week?: number; month?: number; total?: number }) {
+function Summary({
+  today,
+  week,
+  month,
+  total,
+  cashPayable,
+  cashPayableLimit,
+}: {
+  today?: number;
+  week?: number;
+  month?: number;
+  total?: number;
+  cashPayable?: number;
+  cashPayableLimit?: number;
+}) {
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -29,6 +43,9 @@ function Summary({ today, week, month, total }: { today?: number; week?: number;
       <KV k="This week" v={money(week)} />
       <KV k="This month" v={money(month)} />
       <KV k="All time" v={money(total)} strong />
+      {(cashPayable ?? 0) > 0 ? (
+        <KV k={cashPayableLimit ? `Cash payable (limit ${money(cashPayableLimit)})` : 'Cash payable'} v={money(cashPayable)} strong />
+      ) : null}
     </Card>
   );
 }
@@ -45,7 +62,14 @@ function PartnerEarnings() {
 
   return (
     <View>
-      {q.data ? <Summary today={q.data.today} week={q.data.this_week} month={q.data.this_month} total={q.data.total} /> : null}
+      {q.data ? <Summary
+          today={q.data.today}
+          week={q.data.this_week}
+          month={q.data.this_month}
+          total={q.data.total}
+          cashPayable={q.data.payout?.cash_payable}
+          cashPayableLimit={q.data.payout?.cash_payable_limit}
+        /> : null}
       <Segmented
         value={period}
         onChange={(p) => {
@@ -89,7 +113,14 @@ function DriverEarnings() {
   return (
     <View>
       {summary.data ? (
-        <Summary today={summary.data.today} week={summary.data.this_week} month={summary.data.this_month} total={summary.data.total} />
+        <Summary
+          today={summary.data.today}
+          week={summary.data.this_week}
+          month={summary.data.this_month}
+          total={summary.data.total}
+          cashPayable={summary.data.payout?.cash_payable}
+          cashPayableLimit={summary.data.payout?.cash_payable_limit}
+        />
       ) : summary.isLoading ? (
         <Loading />
       ) : null}

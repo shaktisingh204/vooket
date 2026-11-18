@@ -56,8 +56,13 @@ function initialForm(profile: JobProfile | null): ResubmitForm {
 }
 
 /** Only send what the partner actually filled in; blanks would fail validation. */
-function buildPayload(form: ResubmitForm, isDriver: boolean): Partial<PartnerRegistrationPayload> {
-  const payload: Partial<PartnerRegistrationPayload> = {};
+function buildPayload(
+  form: ResubmitForm,
+  role: PartnerRegistrationPayload['role'],
+): Partial<PartnerRegistrationPayload> {
+  // `role` picks which profile to resubmit on an account holding both fleet roles.
+  const payload: Partial<PartnerRegistrationPayload> = { role };
+  const isDriver = role === 'driver';
   const text = (value: string) => value.trim();
 
   if (isDriver && form.vehicle_type_id) payload.vehicle_type_id = Number(form.vehicle_type_id);
@@ -101,7 +106,7 @@ export function ApplicationStatusPage() {
     setBusy(true);
     setFieldErrors({});
     try {
-      await authApi.reapply(buildPayload(form, isDriver));
+      await authApi.reapply(buildPayload(form, isDriver ? 'driver' : 'delivery_partner'));
       await useAuthStore.getState().refreshProfile();
       toast('Application resubmitted for review.');
     } catch (err) {

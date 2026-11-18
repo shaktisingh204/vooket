@@ -22,6 +22,7 @@ use App\Services\Dispatch\OrderDispatchService;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
+use App\Services\OrderStateMachine;
 use App\Services\PaymentService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
@@ -307,6 +308,15 @@ class DeliveryPartnerController extends BaseController
         if ($orders->isEmpty()) {
             return $this->success(null, 'No active order');
         }
+
+        // A partner is now assigned while the vendor is still preparing, so
+        // clients need the server's own pickup gate to know when to offer
+        // "picked up" (a preparation step keeps the order PARTNER_ASSIGNED
+        // and only stamps ready_at / packed_at).
+        $orders->each(fn (Order $order) => $order->setAttribute(
+            'ready_for_pickup',
+            OrderStateMachine::isReadyForPickup($order)
+        ));
 
         $batchService = app(GroceryBatchService::class);
         $batch = $batchService->activeBatch($partner);

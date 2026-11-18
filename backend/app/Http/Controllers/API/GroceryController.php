@@ -10,6 +10,7 @@ use App\Services\Delivery\GroceryServiceabilityService;
 use App\Services\DeliverySlotService;
 use App\Services\OrderRulesService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * Customer-facing grocery catalogue.
@@ -101,7 +102,7 @@ class GroceryController extends BaseController
         $query = Product::where('store_id', $id)
             ->where('is_active', true)
             ->where('is_available', true)
-            ->with(['category', 'brand'])
+            ->with(['category', 'brand', 'inventory'])
             ->with(['variationOptions' => fn ($opts) => $opts->with('values')]);
 
         // A store that cannot deliver to the requested location exposes no
@@ -130,6 +131,7 @@ class GroceryController extends BaseController
         }
 
         $products = $query->orderBy('name')->paginate($request->get('per_page', 20));
+        $this->attachStock($products->getCollection());
 
         return $this->success($products, '', 200, [
             'serviceability' => $this->serviceability->payload($resolved),
@@ -143,7 +145,7 @@ class GroceryController extends BaseController
         $query = Product::where('is_active', true)
             ->where('is_available', true)
             ->whereHas('vendor', OrderRulesService::approvedVendor())
-            ->with(['category', 'brand'])
+            ->with(['category', 'brand', 'inventory'])
             ->with(['variationOptions' => fn ($opts) => $opts->with('values')]);
 
         // Products are only reachable through the store that may deliver to the
@@ -177,6 +179,7 @@ class GroceryController extends BaseController
         }
 
         $products = $query->paginate($request->get('per_page', 20));
+        $this->attachStock($products->getCollection());
 
         return $this->success($products, '', 200, [
             'serviceability' => $this->serviceability->payload($resolved),
@@ -268,6 +271,28 @@ class GroceryController extends BaseController
      * Returns only slots a customer can still take right now: active, inside
      * the booking window, and with spare capacity past the lead time.
      */
+    /**
+     * Customer-facing stock fields read by the app's "Only N left" /
+     * out-of-stock badges: available_quantity = on-hand - reserved (null when
+     * the product's stock is not tracked), low_stock_threshold and in_stock.
+     * Raw on-hand/reserved counts stay hidden.
+     *
+     * @param  Collection<int, Product>  $products
+     */
+    private function attachStock($products): void
+    {
+        $products->each(function (Product $product): void {
+            $inventory = $product->relationLoaded('inventory') ? $product->inventory : null;
+            $tracked = $inventory !== null && $inventory->track_inventory;
+            $available = $tracked ? (int) $inventory->available_quantity : null;
+
+            $product->setAttribute('available_quantity', $available);
+            $product->setAttribute('low_stock_threshold', $tracked ? $inventory->low_stock_threshold : null);
+            $product->setAttribute('in_stock', (bool) ($product->in_stock ?? true) && ($available === null || $available > 0));
+            $product->makeHidden('inventory');
+        });
+    }
+
     public function deliverySlots(Request $request, ?int $store = null)
     {
         $request->validate([

@@ -16,6 +16,7 @@ import { NotchRestaurantCard } from '@/modules/food/components/restaurant/NotchR
 import { colors } from '@/shared/theme';
 import { toast } from '@/shared/stores/toastStore';
 import { getBranding } from '@/shared/utils/branding';
+import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 /* ------------------------------------------------------------------ */
 /* Saved-for-later products                                            */
@@ -100,7 +101,7 @@ export function StoreCard({ store, horizontal = false }: { store: Store; horizon
       <View style={styles.cover}>
         <ProductImage src={store.cover_image ?? store.logo} style={styles.coverImg} rounded={false} />
         <View style={styles.coverShade} />
-        {store.is_open ? (
+        {isOutletOpenNow(store) ? (
           <View style={[styles.offerBadge, { backgroundColor: colors.grocery[600] }]}>
             <BadgePercent size={13} color="#fff" />
             <Text style={styles.offerBadgeText}>

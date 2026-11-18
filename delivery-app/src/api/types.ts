@@ -150,6 +150,10 @@ export interface WalletSummary {
   pending_balance: number;
   available_balance: number;
   total_earned: number;
+  /** Cash owed to the platform (cash-float policy). */
+  cash_payable?: number;
+  /** Whether a positive float must be kept before taking cash jobs. */
+  cash_float_required?: boolean | number;
   total_credited: number;
   total_debited: number;
   status: string;
@@ -284,6 +288,12 @@ export interface DeliveryOrder {
   delivery_payment_collected_via?: string | null;
   delivery_payment_settled_at?: string | null;
   delivery_otp_verified_at?: string | null;
+  /** Stamped when the vendor marks the order ready (kept while a partner holds it). */
+  ready_at?: string | null;
+  /** Grocery: stamped when picking and packing are done. */
+  packed_at?: string | null;
+  /** Server pickup gate: true once the vendor has finished the order. */
+  ready_for_pickup?: boolean | null;
   customer_note?: string | null;
   preparation_time_min?: number | null;
   delivery_address_snapshot?: unknown;
@@ -422,6 +432,10 @@ export interface PayoutOverview {
   minimum_wallet_balance: number;
   /** Exact ceiling the backend will accept: available less the floor. */
   available_withdrawable_amount: number;
+  /** Cash collected on COD orders / cash rides still owed to the platform (negative wallet balance). */
+  cash_payable?: number;
+  /** Maximum cash payable allowed before new cash jobs are held back. */
+  cash_payable_limit?: number;
 }
 
 export interface EarningsSummary {

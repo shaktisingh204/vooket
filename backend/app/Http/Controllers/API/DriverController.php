@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Exceptions\PartnerWalletBalanceException;
 use App\Exceptions\RideActionException;
+use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\Payment;
@@ -87,10 +88,12 @@ class DriverController extends BaseController
 
             DB::transaction(function () use ($driver, $data, $vehicles) {
                 $driver->update($data);
-                $vehicles->syncFromDriver($driver);
+                $vehicles->syncFromDriver($driver, failOnConflict: true);
             });
 
             return $this->success($driver->fresh(['vehicleType', 'vehicles'])->revealSensitive(), 'Profile updated');
+        } catch (VehicleRegistrationConflictException $e) {
+            return $this->error('Validation failed', ['vehicle_number' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
             return $this->serverError($e);
         }

@@ -104,7 +104,8 @@ export default function RideReceiptScreen() {
   const pickup = addressOf(receipt.pickup) ?? ride.pickup_address ?? 'Pickup';
   const drop = addressOf(receipt.drop) ?? ride.destination_address ?? 'Drop';
   const total = num(fb.total);
-  const when = ride.trip_completed_at ?? ride.created_at;
+  const when = ride.completed_at ?? ride.trip_completed_at ?? ride.requested_at ?? ride.created_at;
+  const vehicleTypeName = typeof ride.vehicle_type === 'string' ? ride.vehicle_type : ride.vehicle_type?.name ?? null;
   const vehicle = receipt.driver ? vehicleOf(receipt.driver.vehicle) : null;
 
   const lines: { label: string; value: Amount; negative?: boolean }[] = [
@@ -112,6 +113,10 @@ export default function RideReceiptScreen() {
     { label: 'Distance charge', value: fb.distance },
     { label: 'Time charge', value: fb.time },
     { label: 'Surge', value: fb.surge },
+    { label: 'Night charge', value: fb.night ?? null },
+    { label: 'Waiting charge', value: fb.waiting ?? null },
+    { label: 'Booking & platform fee', value: fb.fees ?? null },
+    { label: 'Tip', value: fb.tip ?? null },
     { label: 'Taxes', value: fb.tax },
     { label: 'Discount', value: fb.discount, negative: true },
   ];
@@ -150,7 +155,7 @@ export default function RideReceiptScreen() {
           <View style={styles.metaRow}>
             {receipt.distance_km != null && <Text style={styles.chip}>{num(receipt.distance_km).toFixed(1)} km</Text>}
             {receipt.duration_min != null && <Text style={styles.chip}>{Math.round(num(receipt.duration_min))} min</Text>}
-            {ride.vehicle_type?.name && <Text style={styles.chip}>{ride.vehicle_type.name}</Text>}
+            {vehicleTypeName && <Text style={styles.chip}>{vehicleTypeName}</Text>}
           </View>
         </View>
 

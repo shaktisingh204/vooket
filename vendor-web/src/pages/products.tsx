@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, Plus, Pencil, Trash2, X, Package, ImagePlus, Settings2 } from 'lucide-react';
 import { productsApi } from '@/repositories/vendor';
+import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Input, Select, Field, Textarea } from '@/components/ui/input';
@@ -347,6 +348,10 @@ function ProductLoadingModal({ onClose }: { onClose: () => void }) {
 function ProductModal({ product, onClose }: { product: VendorProduct | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<ProductForm>(product ? toForm(product) : { ...emptyForm });
+  /** On-hand quantity the form's stock field is based on (sent as expected_quantity). */
+  const [stockBaseline, setStockBaseline] = useState<number | null>(
+    product?.inventory?.quantity != null ? Number(product.inventory.quantity) : null,
+  );
 
   const { data: categories } = useQuery({
     queryKey: ['vendor-product-categories'],
@@ -355,6 +360,15 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
 
   const mutation = useMutation({
     mutationFn: async () => {
+      // Stock is sent only when the vendor actually edited it, together with
+      // the quantity the form loaded (expected_quantity). If a sale landed
+      // while the form was open the server answers 409 instead of writing a
+      // stale absolute value that would resurrect sold units.
+      const loadedQuantity = stockBaseline;
+      const wasTracking = !!product?.inventory?.track_inventory;
+      const stockEdited =
+        !product || !wasTracking || loadedQuantity == null || Number(form.quantity) !== Number(loadedQuantity);
+      const sendQuantity = form.track_inventory && stockEdited;
       const body = {
         name: form.name,
         category_id: form.category_id,
@@ -372,7 +386,8 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
         max_order_qty: form.max_order_qty ? Number(form.max_order_qty) : undefined,
         preparation_time_min: form.preparation_time_min ? Number(form.preparation_time_min) : undefined,
         track_inventory: form.track_inventory,
-        quantity: form.track_inventory ? Number(form.quantity) : undefined,
+        quantity: sendQuantity ? Number(form.quantity) : undefined,
+        expected_quantity: sendQuantity && product && wasTracking && loadedQuantity != null ? Number(loadedQuantity) : undefined,
         low_stock_threshold: form.track_inventory ? Number(form.low_stock_threshold) : undefined,
         product_type: form.product_type,
         option_groups: form.product_type === 'variable' ? buildOptionGroupsPayload(form.option_groups) : undefined,
@@ -391,7 +406,22 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
       }
       onClose();
     },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Save failed', 'error'),
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Save failed', 'error');
+      if (product && err instanceof ApiError && err.status === 409) {
+        // Stock moved underneath the form: load the live quantity into the
+        // field so the vendor can review it and save again.
+        void qc.invalidateQueries({ queryKey: ['vendor-products'] });
+        void productsApi
+          .get(product.id)
+          .then((fresh) => {
+            const live = fresh.inventory?.quantity != null ? Number(fresh.inventory.quantity) : null;
+            setStockBaseline(live);
+            setForm((f) => ({ ...f, quantity: live != null ? String(live) : f.quantity }));
+          })
+          .catch(() => undefined);
+      }
+    },
   });
 
   const fileRef = useRef<HTMLInputElement>(null);

@@ -215,7 +215,12 @@ class DeliveryService
             $result['offer'] = $offer;
             $result['order'] = $order;
 
-            if ($offer->status === DispatchLog::STATUS_ACCEPTED && (int) $order->delivery_partner_id === (int) $lockedPartner->id) {
+            // A retried accept is idempotent only while the job is live: once
+            // the order is cancelled or delivered it falls through to the
+            // 'cancelled' / 'unavailable' outcomes below.
+            if ($offer->status === DispatchLog::STATUS_ACCEPTED
+                && (int) $order->delivery_partner_id === (int) $lockedPartner->id
+                && ! in_array($order->status, ['CANCELLED', 'DELIVERED'], true)) {
                 $result['outcome'] = 'already_accepted';
 
                 return $result;
@@ -225,6 +230,7 @@ class DeliveryService
                 $result['outcome'] = match (true) {
                     $offer->status === DispatchLog::STATUS_EXPIRED && $order->delivery_partner_id === null && $order->status !== 'CANCELLED' => 'expired',
                     $order->status === 'CANCELLED' => 'cancelled',
+                    $order->status === 'DELIVERED' => 'unavailable',
                     $order->delivery_partner_id !== null => 'taken',
                     default => 'unavailable',
                 };
@@ -442,7 +448,17 @@ class DeliveryService
 
             $this->releasePartnerIfIdle(DeliveryPartner::whereKey($partnerId)->lockForUpdate()->first());
 
-            $this->webhookNotifier->orderUpdated($locked->fresh());
+            // Deferred to commit: when this runs inside an admin reassign
+            // that rolls back, integrators must not hear of an unassignment
+            // that never happened.
+            $orderId = (int) $locked->id;
+            DB::afterCommit(function () use ($orderId) {
+                $committed = Order::find($orderId);
+
+                if ($committed) {
+                    $this->webhookNotifier->orderUpdated($committed);
+                }
+            });
             $this->broadcastOrder($locked->fresh());
             $this->queueTrackingBroadcast($locked->id, [
                 ['type' => 'order_cancelled_for_partner', 'partner_id' => $partnerId],

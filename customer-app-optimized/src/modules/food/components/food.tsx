@@ -47,6 +47,7 @@ import { NotchRestaurantCard } from '@/modules/food/components/restaurant/NotchR
 import { FeaturedRestaurantCard } from '@/modules/food/components/restaurant/FeaturedRestaurantCard';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
 import { useToastStore } from '@/shared/stores/toastStore';
+import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CONTENT_PAD = 16;
@@ -1275,7 +1276,7 @@ export function FoodRecommendedCard({
             style={styles.recImg}
             rounded={false}
           />
-          {!restaurant.is_open && (
+          {!isOutletOpenNow(restaurant) && (
             <View style={styles.recClosed}>
               <Text style={styles.recClosedText}>Closed</Text>
             </View>

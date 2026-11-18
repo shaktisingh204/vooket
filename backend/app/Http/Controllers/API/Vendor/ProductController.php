@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API\Vendor;
 
+use App\Exceptions\StaleInventoryException;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Category;
 use App\Models\Inventory;
@@ -10,6 +11,7 @@ use App\Models\VendorCategory;
 use App\Services\InventoryService;
 use App\Services\ProductOptionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -154,6 +156,7 @@ class ProductController extends BaseController
             $data['store_id'] = null;
         }
 
+        $data = $this->mapManualAvailability($data);
         $data['vendor_id'] = $vendor->id;
         $data['type'] = $type;
         $data['slug'] = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
@@ -254,7 +257,8 @@ class ProductController extends BaseController
             'max_order_qty' => 'sometimes|integer|min:1',
             'preparation_time_min' => 'sometimes|integer|min:1',
             'track_inventory' => 'sometimes|boolean',
-            'quantity' => 'sometimes|numeric|min:0',
+            'quantity' => 'sometimes|integer|min:0',
+            'expected_quantity' => 'sometimes|nullable|integer|min:0',
             'low_stock_threshold' => 'sometimes|integer|min:0',
             'product_type' => 'sometimes|in:simple,variable',
             'option_groups' => 'sometimes|array',
@@ -276,19 +280,16 @@ class ProductController extends BaseController
             $data['tax_rate'] = 0;
         }
 
-        $inventoryInput = array_intersect_key($data, array_flip(['track_inventory', 'quantity', 'low_stock_threshold']));
-        unset($data['track_inventory'], $data['quantity'], $data['low_stock_threshold']);
+        $data = $this->mapManualAvailability($data);
+
+        $inventoryInput = array_intersect_key($data, array_flip(['track_inventory', 'quantity', 'expected_quantity', 'low_stock_threshold']));
+        unset($data['track_inventory'], $data['quantity'], $data['expected_quantity'], $data['low_stock_threshold']);
 
         $existingInventory = Inventory::where('product_id', $product->id)->whereNull('product_variant_id')->first();
         $trackInventory = array_key_exists('track_inventory', $inventoryInput)
             ? (bool) $inventoryInput['track_inventory']
             : (bool) ($existingInventory?->track_inventory ?? false);
         $touchesInventory = $inventoryInput !== [] && ($trackInventory || $existingInventory !== null);
-
-        if ($touchesInventory && $trackInventory && isset($inventoryInput['quantity'])
-            && (int) $inventoryInput['quantity'] < (int) ($existingInventory?->reserved_quantity ?? 0)) {
-            return $this->stockBelowReservedError((int) $existingInventory->reserved_quantity);
-        }
 
         $optionGroups = $data['option_groups'] ?? null;
         $declaredProductType = $data['product_type'] ?? null;
@@ -302,38 +303,53 @@ class ProductController extends BaseController
             return $this->error('A variable product needs at least one option group.', ['option_groups' => ['Add at least one option group.']], 422);
         }
 
-        if (array_key_exists('image', $data) && ($data['image'] ?? null) !== $product->image) {
-            $this->deleteStoredImage($product->image);
-        }
-
-        $product->update($data);
+        $optionService = app(ProductOptionService::class);
+        $normalizedGroups = null;
 
         if (is_array($optionGroups) && $optionGroups !== []) {
             try {
-                $optionService = app(ProductOptionService::class);
                 $normalizedGroups = $optionService->validateAndNormalizeGroups($optionGroups);
-                $optionService->syncOptionGroups($product, $normalizedGroups);
             } catch (\InvalidArgumentException $e) {
                 return $this->error($e->getMessage(), ['option_groups' => [$e->getMessage()]], 422);
             }
         }
 
-        if ($declaredProductType === 'simple') {
-            app(ProductOptionService::class)->syncOptionGroups($product, []);
+        $previousImage = $product->image;
+
+        // Product fields, option groups and stock commit together: a stock
+        // rejection (below reserved / stale form) rolls the whole save back.
+        try {
+            DB::transaction(function () use ($product, $data, $normalizedGroups, $declaredProductType, $optionService, $touchesInventory, $inventoryInput, $trackInventory, $request) {
+                $product->update($data);
+
+                if ($normalizedGroups !== null) {
+                    $optionService->syncOptionGroups($product, $normalizedGroups);
+                }
+
+                if ($declaredProductType === 'simple') {
+                    $optionService->syncOptionGroups($product, []);
+                }
+
+                if ($touchesInventory) {
+                    app(InventoryService::class)->setStock(
+                        $product,
+                        isset($inventoryInput['quantity']) ? (int) $inventoryInput['quantity'] : null,
+                        isset($inventoryInput['low_stock_threshold']) ? (int) $inventoryInput['low_stock_threshold'] : null,
+                        $trackInventory,
+                        $request->user()->id,
+                        null,
+                        isset($inventoryInput['expected_quantity']) ? (int) $inventoryInput['expected_quantity'] : null,
+                    );
+                }
+            });
+        } catch (StaleInventoryException $e) {
+            return $this->staleInventoryError($e);
+        } catch (\InvalidArgumentException $e) {
+            return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 422);
         }
 
-        if ($touchesInventory) {
-            try {
-                app(InventoryService::class)->setStock(
-                    $product,
-                    isset($inventoryInput['quantity']) ? (int) $inventoryInput['quantity'] : null,
-                    isset($inventoryInput['low_stock_threshold']) ? (int) $inventoryInput['low_stock_threshold'] : null,
-                    $trackInventory,
-                    $request->user()->id,
-                );
-            } catch (\InvalidArgumentException $e) {
-                return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 422);
-            }
+        if (array_key_exists('image', $data) && ($data['image'] ?? null) !== $previousImage) {
+            $this->deleteStoredImage($previousImage);
         }
 
         return $this->success($product->fresh(['category', 'inventory'])->load('variationOptions.values'), 'Product updated');
@@ -381,8 +397,10 @@ class ProductController extends BaseController
 
         $validator = Validator::make($request->all(), [
             'quantity' => 'required|integer|min:0',
+            'expected_quantity' => 'sometimes|nullable|integer|min:0',
             'low_stock_threshold' => 'sometimes|integer|min:0',
             'track_inventory' => 'sometimes|boolean',
+            'product_variant_id' => 'sometimes|nullable|integer',
         ]);
 
         if ($validator->fails()) {
@@ -390,6 +408,12 @@ class ProductController extends BaseController
         }
 
         $data = $validator->validated();
+        $variantId = isset($data['product_variant_id']) ? (int) $data['product_variant_id'] : null;
+
+        // Variant stock rows are scoped to the vendor's own product.
+        if ($variantId !== null && ! $product->variants()->whereKey($variantId)->exists()) {
+            return $this->error('Variant does not belong to this product.', ['product_variant_id' => ['Invalid variant.']], 422);
+        }
 
         try {
             $inventory = app(InventoryService::class)->setStock(
@@ -398,7 +422,11 @@ class ProductController extends BaseController
                 isset($data['low_stock_threshold']) ? (int) $data['low_stock_threshold'] : null,
                 (bool) ($data['track_inventory'] ?? true),
                 $request->user()->id,
+                $variantId,
+                isset($data['expected_quantity']) ? (int) $data['expected_quantity'] : null,
             );
+        } catch (StaleInventoryException $e) {
+            return $this->staleInventoryError($e);
         } catch (\InvalidArgumentException $e) {
             return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 422);
         }
@@ -406,11 +434,27 @@ class ProductController extends BaseController
         return $this->success($inventory, 'Inventory updated');
     }
 
-    private function stockBelowReservedError(int $reserved)
+    private function staleInventoryError(StaleInventoryException $e)
     {
-        $message = "Stock cannot be set below the {$reserved} unit(s) reserved for open orders.";
+        return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 409);
+    }
 
-        return $this->error($message, ['quantity' => [$message]], 422);
+    /**
+     * The vendor form's `is_available` checkbox is the vendor's own switch.
+     * Writing it straight to manual_available keeps the choice even when
+     * the effective flag is already false because the item is sold out.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function mapManualAvailability(array $data): array
+    {
+        if (array_key_exists('is_available', $data)) {
+            $data['manual_available'] = (bool) $data['is_available'];
+            unset($data['is_available']);
+        }
+
+        return $data;
     }
 
     private function imageUrl(string $path): string

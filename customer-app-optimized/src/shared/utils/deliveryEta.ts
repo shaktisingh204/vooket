@@ -1,4 +1,5 @@
 import type { Restaurant } from '@/shared/types/catalog';
+import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 /**
  * Formats a stored wall-clock time ("HH:MM" or "HH:MM:SS") as a 12-hour label
@@ -56,10 +57,10 @@ export function deliveryEtaText(restaurant: Restaurant): string | null {
       return `${min}–${max} min`;
     }
 
-    return restaurant.is_open ? null : 'Closed';
+    return isOutletOpenNow(restaurant) ? null : 'Closed';
   }
 
-  if (!restaurant.is_open) return 'Closed';
+  if (!isOutletOpenNow(restaurant)) return 'Closed';
 
   const minutes = parseMinutes(restaurant.avg_delivery_time_min || restaurant.avg_prep_time_min);
   return minutes == null ? null : `${minutes} min`;

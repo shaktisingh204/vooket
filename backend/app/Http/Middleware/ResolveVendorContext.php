@@ -69,7 +69,8 @@ class ResolveVendorContext
         $path = (string) preg_replace('#^api/v\d+/vendor/?#', '', $request->path());
         $segment = strtolower(explode('/', $path)[0] ?? '');
 
-        if ($segment === 'hours' && $request->isMethod('GET')) {
+        // Staff may read (not change) the admin-controlled hours and open status.
+        if (in_array($segment, ['hours', 'status'], true) && $request->isMethod('GET')) {
             return false;
         }
 

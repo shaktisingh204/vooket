@@ -106,7 +106,8 @@ function arrayOf(value: unknown, ...keys: string[]): unknown[] {
 /** Turn one raw recommendation row into a typed, renderable item. */
 export function normalizeAiItem(raw: unknown, index = 0): AiItem | null {
   if (!isObj(raw)) return null;
-  const reason = str(raw.reason) ?? str(raw.message) ?? null;
+  // Backend products carry their reason as recommendation_reason.
+  const reason = str(raw.reason) ?? str(raw.recommendation_reason) ?? str(raw.message) ?? null;
   const declared = (str(raw.entity_type) ?? str(raw.kind) ?? str(raw.item_type) ?? '').toLowerCase();
 
   // Wrapped shapes: { product: {...} }, { restaurant: {...} }, { store: {...} }, { entity: {...} }
@@ -167,6 +168,14 @@ export function normalizeAiItems(value: unknown): AiItem[] {
     .filter((x): x is AiItem => x !== null);
 }
 
+/** Labels for backend action types (C12) that arrive without one. */
+const DEFAULT_ACTION_LABELS: Record<string, string> = {
+  reorder: 'Reorder',
+  add_to_cart: 'Add to cart',
+  book_ride: 'Book a ride',
+  browse: 'Browse',
+};
+
 /** Map an action/CTA object onto an app route. Unknown actions keep a null route. */
 export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
   if (typeof raw === 'string') {
@@ -183,7 +192,9 @@ export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
   if (!route) {
     const storeId = id('store_id') ?? (type.includes('store') ? id('id') : null);
     const restaurantId = id('restaurant_id') ?? (type.includes('restaurant') ? id('id') : null);
-    const productId = id('product_id') ?? (type.includes('product') ? id('id') : null);
+    // Backend add_to_cart actions carry product_ids: open the first product.
+    const productIds = Array.isArray(payload.product_ids) ? payload.product_ids : Array.isArray(raw.product_ids) ? raw.product_ids : [];
+    const productId = id('product_id') ?? (type.includes('product') ? id('id') : null) ?? num(productIds[0]);
     const orderId = id('order_id') ?? (type.includes('order') ? id('id') : null);
     const vertical = str(payload.vertical) ?? str(raw.vertical);
     if (storeId) route = `/store/${storeId}`;
@@ -191,6 +202,7 @@ export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
     else if (productId) route = `/product/${productId}?service=${vertical === 'food' ? 'food' : 'grocery'}`;
     else if (orderId) route = `/order/${orderId}`;
     else if (type.includes('search') && query) route = `/search?type=${vertical ?? 'food'}&q=${encodeURIComponent(query)}`;
+    else if (type === 'browse' && (vertical === 'food' || vertical === 'grocery')) route = `/${vertical}`;
     else if (type.includes('cart')) route = '/cart';
     else if (type.includes('ride')) route = '/rides';
     else if (type.includes('grocery')) route = '/grocery';
@@ -203,6 +215,7 @@ export function normalizeAiAction(raw: unknown, index = 0): AiAction | null {
   const label =
     str(raw.label) ?? str(raw.title) ?? str(raw.text) ?? str(raw.cta) ??
     (route?.startsWith('/store') ? 'Open store' : route?.startsWith('/restaurant') ? 'Open restaurant' : null) ??
+    DEFAULT_ACTION_LABELS[type] ??
     (query ? query : null);
   if (!label) return null;
   if (!route && !query) return null;

@@ -4,7 +4,9 @@ namespace App\Observers\Notifications;
 
 use App\Models\DeliveryPartner;
 use App\Models\Order;
+use App\Models\Vendor;
 use App\Services\Notifications\NotificationDispatcher;
+use App\Support\Orders\VendorOrderVisibility;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -14,10 +16,6 @@ use Illuminate\Support\Facades\Log;
  */
 class OrderNotificationObserver
 {
-    private const PAY_ON_DELIVERY = ['cash_on_delivery', 'cod', 'cash'];
-
-    private const PAID = ['paid', 'completed', 'captured'];
-
     public function __construct(protected NotificationDispatcher $notifications) {}
 
     public function created(Order $order): void
@@ -25,7 +23,7 @@ class OrderNotificationObserver
         $this->guard(function () use ($order) {
             $this->customer($order, 'order.placed');
 
-            if ($this->vendorCanSeeAtCreation($order)) {
+            if (VendorOrderVisibility::visibleAtCreation($order)) {
                 $this->vendor($order, 'vendor.order_new');
             }
         });
@@ -34,12 +32,9 @@ class OrderNotificationObserver
     public function updated(Order $order): void
     {
         $this->guard(function () use ($order) {
-            // Online-paid order becomes visible to the vendor once paid.
-            if ($order->wasChanged('payment_status')
-                && in_array(strtolower((string) $order->payment_status), self::PAID, true)
-                && ! in_array(strtolower((string) $order->getOriginal('payment_status')), self::PAID, true)
-                && ! in_array(strtolower((string) $order->payment_method), self::PAY_ON_DELIVERY, true)
-                && ! in_array(strtoupper((string) $order->status), ['DELIVERED', 'CANCELLED'], true)) {
+            // Online/wallet order becomes visible to the vendor once paid
+            // (same rule as Order::scopeVisibleToVendor and 'order.new').
+            if (VendorOrderVisibility::becameVisible($order)) {
                 $this->vendor($order, 'vendor.order_new');
             }
 
@@ -107,12 +102,6 @@ class OrderNotificationObserver
         }
     }
 
-    private function vendorCanSeeAtCreation(Order $order): bool
-    {
-        return in_array(strtolower((string) $order->payment_status), self::PAID, true)
-            || in_array(strtolower((string) $order->payment_method), self::PAY_ON_DELIVERY, true);
-    }
-
     private function vars(Order $order, array $extra = []): array
     {
         $partnerName = $order->delivery_partner_id
@@ -149,8 +138,35 @@ class OrderNotificationObserver
 
     private function vendor(Order $order, string $key, array $extra = []): void
     {
-        $userId = $order->vendor?->user_id;
-        $this->notifications->notify($userId, $key, $this->vars($order, $extra), $this->options($order, 'vendor'));
+        $vendor = $order->vendor;
+        if (! $vendor) {
+            return;
+        }
+
+        $vars = $this->vars($order, $extra);
+        $options = $this->options($order, 'vendor');
+
+        // The owner plus every staff account operating the store (dark stores
+        // are run by staff linked through vendor_users).
+        foreach ($this->vendorRecipients($vendor) as $userId) {
+            $this->notifications->notify($userId, $key, $vars, $options);
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function vendorRecipients(Vendor $vendor): array
+    {
+        $ids = $vendor->user_id ? [(int) $vendor->user_id] : [];
+
+        try {
+            $ids = array_merge($ids, $vendor->staff()->pluck('users.id')->map(fn ($id) => (int) $id)->all());
+        } catch (\Throwable $e) {
+            Log::warning('notifications.vendor_staff_lookup_failed', ['vendor_id' => $vendor->id, 'error' => $e->getMessage()]);
+        }
+
+        return array_values(array_unique($ids));
     }
 
     private function partner(Order $order, string $key, array $extra = []): void

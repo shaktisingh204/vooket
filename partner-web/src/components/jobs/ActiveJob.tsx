@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { formatCurrency, formatMoney } from '@/lib/utils';
-import { formatAddress } from '@/lib/job-utils';
+import { formatAddress, isOrderReadyForPickup } from '@/lib/job-utils';
 import { getCurrentPosition } from '@/lib/geo';
 import { mapsRouteUrl, pointCoords, rideOrigin, rideDestination } from '@/lib/maps';
 import { useMapsKey } from '@/hooks/useMapsKey';
@@ -712,6 +712,11 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
     statusMutation.mutate('delivered');
   };
 
+  // Partners are assigned while the vendor is still preparing; pickup only
+  // opens once the vendor marks the order ready (packed for grocery).
+  const awaitingVendor = status === 'PARTNER_ASSIGNED' && !isOrderReadyForPickup(order);
+  const vendorKind = (order.order_type ?? '').toLowerCase() === 'grocery' ? 'store' : 'restaurant';
+
   const nextStep =
     status === 'PARTNER_ASSIGNED'
       ? 'picked_up'
@@ -837,14 +842,20 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
 
       <div className="mt-4">
         {nextStep ? (
-          <Button className="w-full" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate(nextStep)}>
+          <Button
+            className="w-full"
+            disabled={statusMutation.isPending || awaitingVendor}
+            onClick={() => statusMutation.mutate(nextStep)}
+          >
             {statusMutation.isPending
               ? 'Updating…'
-              : status === 'PARTNER_ASSIGNED'
-                ? "I've picked up"
-                : status === 'PICKED_UP'
-                  ? 'Out for delivery'
-                  : 'Reached location'}
+              : awaitingVendor
+                ? `Waiting for ${vendorKind} to mark ready`
+                : status === 'PARTNER_ASSIGNED'
+                  ? "I've picked up"
+                  : status === 'PICKED_UP'
+                    ? 'Out for delivery'
+                    : 'Reached location'}
           </Button>
         ) : (
           <div className="space-y-3">

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\FinancialAdjustment;
+use App\Models\JournalEntry;
 use App\Models\LedgerEntry;
 use App\Models\User;
 use App\Models\Wallet;
@@ -46,7 +47,12 @@ class WalletServiceTest extends TestCase
         $this->assertSame('250.50', (string) $transaction->balance_after);
         $this->assertSame('0.00', (string) $transaction->balance_before);
         $this->assertSame('credit', $transaction->direction);
-        $this->assertSame(1, LedgerEntry::where('wallet_id', $transaction->wallet_id)->count());
+        // The balanced journal is the ledger of record; the legacy
+        // single-sided ledger_entries table is no longer written.
+        $journal = JournalEntry::where('source_type', WalletTransaction::class)->where('source_id', $transaction->id)->first();
+        $this->assertNotNull($journal);
+        $this->assertSame((string) $journal->total_debit, (string) $journal->total_credit);
+        $this->assertSame(0, LedgerEntry::count());
     }
 
     public function test_debit_lowers_balance_and_rejects_overdraw(): void

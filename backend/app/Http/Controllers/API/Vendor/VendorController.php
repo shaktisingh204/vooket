@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API\Vendor;
 
 use App\Http\Controllers\API\BaseController;
+use App\Models\Store;
 use App\Models\Vendor;
 use App\Services\Maps\ZoneService;
 use App\Services\RestaurantOperatingHoursService;
@@ -30,9 +31,44 @@ class VendorController extends BaseController
             $user->setAttribute('vendor', $vendor);
             $user->vendor->setAttribute('wallet', $user->wallet);
         }
-        $user->setAttribute('is_vendor_staff', $vendor !== null && ! $isOwner);
+        $isStaff = $vendor !== null && ! $isOwner;
+        $user->setAttribute('is_vendor_staff', $isStaff);
+        $user->setAttribute('is_dark_store_staff', $isStaff && (bool) $vendor->is_dark_store);
+
+        // The outlet the panel operates and its open state, for owners and staff alike.
+        $store = $vendor ? $this->outletSummary($vendor) : null;
+        $isOpen = $store['is_open'] ?? false;
+        if ($vendor) {
+            $vendor->setAttribute('is_open', $isOpen);
+            $vendor->setAttribute('store', $store);
+        }
+        $user->setAttribute('store', $store);
+        $user->setAttribute('is_open', $isOpen);
 
         return $this->success($user);
+    }
+
+    /**
+     * @return array{id: int, type: string, name: string|null, is_open: bool, is_dark_store: bool, opens_at: mixed, closes_at: mixed}|null
+     */
+    private function outletSummary(Vendor $vendor): ?array
+    {
+        $outlets = [...$vendor->stores()->get()->all(), ...$vendor->restaurants()->get()->all()];
+        $outlet = $outlets[0] ?? null;
+
+        if (! $outlet) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $outlet->id,
+            'type' => $outlet instanceof Store ? 'store' : 'restaurant',
+            'name' => $outlet->name,
+            'is_open' => collect($outlets)->contains(fn ($o) => (bool) $o->is_open),
+            'is_dark_store' => (bool) ($outlet->is_dark_store ?? $vendor->is_dark_store),
+            'opens_at' => $outlet->opens_at,
+            'closes_at' => $outlet->closes_at,
+        ];
     }
 
     public function updateProfile(Request $request)

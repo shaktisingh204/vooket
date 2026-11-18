@@ -51,6 +51,12 @@ export interface VendorUser {
   user_type: string;
   roles?: { id: number; name: string; slug: string }[];
   vendor: VendorProfile | null;
+  /** True for staff accounts (not the owner) operating the store. */
+  is_vendor_staff?: boolean;
+  is_dark_store_staff?: boolean;
+  /** Outlet the panel operates and its open state (owners and staff). */
+  store?: { id: number; type: 'store' | 'restaurant'; name: string | null; is_open: boolean; is_dark_store: boolean } | null;
+  is_open?: boolean;
 }
 
 export interface VendorDashboard {
