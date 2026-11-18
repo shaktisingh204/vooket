@@ -1,2 +1,27 @@
-backend.zip
+# dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+dist-android/
+dist-ios/
+dist-web/
+web-build/
+.expo/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+
+# secrets — commit only *.example files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# database dumps (may contain personal data)
+*.sql
+!backend/database/**/*.sql
+
+# OS / editor
+.DS_Store
+*.log
 backend.zip
