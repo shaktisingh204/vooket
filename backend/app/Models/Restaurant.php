@@ -104,7 +104,8 @@ class Restaurant extends Model
     {
         $value = $this->attributes['cover_image'] ?? null;
 
-        return MediaUrl::resolve($value ?: $this->attributes['logo'] ?? $this->vendor?->cover_image ?: $this->vendor?->logo);
+        // Own cover, then the vendor's cover, and only then a logo.
+        return MediaUrl::resolve($value ?: ($this->vendor?->cover_image ?: (($this->attributes['logo'] ?? null) ?: $this->vendor?->logo)));
     }
 
     public function products()

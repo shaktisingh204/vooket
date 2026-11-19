@@ -60,7 +60,7 @@ class VendorManagementController extends BaseController
                 'gross_order_value' => (float) $v->orders_sum_total_amount,
                 'commission' => (float) Commission::where('vendor_id', $v->id)
                     ->where('status', '!=', 'reversed')
-                    ->sum('commission_amount'),
+                    ->sum(DB::raw(Commission::netAmountSql())),
                 'logo' => $v->logo,
                 'created_at' => $v->created_at,
                 'user' => $v->user,

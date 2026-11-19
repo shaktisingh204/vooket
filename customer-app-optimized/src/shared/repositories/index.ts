@@ -10,6 +10,7 @@ import type {
   VehicleType, Ride, RideEstimate, RideRoute, NearbyDriver, AppConfig,
   SearchPlacesResponse, PlaceDetails, ReverseGeocode,
   ReorderResult, RideTracking, RideReceipt, OutletReview, ReviewSummary,
+  PaymentHistoryEntry, SavedCard,
 } from '@/shared/types/models';
 import type { DeliverySlot } from '@/shared/types/slots';
 import type { SupportFormOptions } from '@/shared/utils/support';
@@ -72,8 +73,13 @@ export const food = {
     );
     return { ...data, serviceability: meta?.serviceability ?? null };
   },
-  getRestaurant(id: number): Promise<Restaurant> {
-    return apiClient.get(`/food/restaurants/${id}`);
+  /** With coordinates the backend attaches the server ETA and `distance_km` (§7.3). */
+  getRestaurant(id: number, location?: { latitude?: number; longitude?: number }): Promise<Restaurant> {
+    const qs = new URLSearchParams();
+    if (location?.latitude != null) qs.set('latitude', String(location.latitude));
+    if (location?.longitude != null) qs.set('longitude', String(location.longitude));
+    const query = qs.toString();
+    return apiClient.get(`/food/restaurants/${id}${query ? `?${query}` : ''}`);
   },
   getMenu(id: number): Promise<ProductCategory[]> {
     return apiClient.get(`/food/restaurants/${id}/menu`);
@@ -81,8 +87,34 @@ export const food = {
   getCategories(): Promise<Category[]> {
     return apiClient.get(`/food/categories`);
   },
-  getCuisines(): Promise<string[]> {
-    return apiClient.get(`/food/cuisines`);
+  /**
+   * Individual cuisines (comma-separated restaurant cuisines are split
+   * server-side). With coordinates the list is limited to restaurants that can
+   * deliver there.
+   */
+  getCuisines(location?: { latitude?: number; longitude?: number }): Promise<string[]> {
+    const qs = new URLSearchParams();
+    if (location?.latitude != null) qs.set('latitude', String(location.latitude));
+    if (location?.longitude != null) qs.set('longitude', String(location.longitude));
+    const query = qs.toString();
+    return apiClient.get(`/food/cuisines${query ? `?${query}` : ''}`);
+  },
+  /**
+   * One food item, for shared / deep links. `product` is null when the
+   * customer's location cannot be served by the item's restaurant.
+   */
+  async getProduct(
+    id: number,
+    location?: { latitude?: number; longitude?: number }
+  ): Promise<{ product: Product | null; serviceability: Serviceability | null }> {
+    const qs = new URLSearchParams();
+    if (location?.latitude != null) qs.set('latitude', String(location.latitude));
+    if (location?.longitude != null) qs.set('longitude', String(location.longitude));
+    const query = qs.toString();
+    const { data, meta } = await apiClient.getWithMeta<Product | null, MetaWithServiceability>(
+      `/food/products/${id}${query ? `?${query}` : ''}`
+    );
+    return { product: data ?? null, serviceability: meta?.serviceability ?? null };
   },
 };
 
@@ -173,6 +205,20 @@ export const grocery = {
     );
     return { categories: data ?? [], serviceability: meta?.serviceability ?? null };
   },
+  /**
+   * One grocery product (with its store and stock), for shared / deep links.
+   * `product` is null when the store cannot deliver to `location`.
+   */
+  async getProduct(
+    id: number,
+    location?: DeliveryLocation
+  ): Promise<{ product: Product | null; serviceability: Serviceability | null }> {
+    const query = withCoordinates(location).toString();
+    const { data, meta } = await apiClient.getWithMeta<Product | null, MetaWithServiceability>(
+      `/grocery/products/${id}${query ? `?${query}` : ''}`
+    );
+    return { product: data ?? null, serviceability: meta?.serviceability ?? null };
+  },
   getBrands(location?: DeliveryLocation): Promise<{ id: number; name: string }[]> {
     const query = withCoordinates(location).toString();
     return apiClient.get(`/grocery/brands${query ? `?${query}` : ''}`);
@@ -226,12 +272,13 @@ export const cart = {
     const result = await apiClient.delete<unknown>(`/cart/items/${id}`);
     return unwrapNestedCart(result);
   },
-  async applyCoupon(code: string): Promise<Cart> {
-    const result = await apiClient.post<unknown>(`/cart/coupon`, { code });
+  /** Coupons always name their cart: a customer can hold a food and a grocery cart at once. */
+  async applyCoupon(code: string, type: 'food' | 'grocery'): Promise<Cart> {
+    const result = await apiClient.post<unknown>(`/cart/coupon`, { code, cart_type: type });
     return unwrapNestedCart(result);
   },
-  async removeCoupon(): Promise<Cart> {
-    const result = await apiClient.delete<unknown>(`/cart/coupon`);
+  async removeCoupon(type: 'food' | 'grocery'): Promise<Cart> {
+    const result = await apiClient.delete<unknown>(`/cart/coupon?cart_type=${type}`);
     return unwrapNestedCart(result);
   },
   async setDeliveryAddress(
@@ -396,6 +443,9 @@ export const rides = {
     pickup_latitude: number; pickup_longitude: number;
     destination_latitude: number; destination_longitude: number;
     vehicle_type_id?: number;
+    /** Prices a ride coupon into each estimate (signed-in customers only). */
+    coupon_code?: string;
+    payment_method?: 'cash' | 'wallet' | 'online';
   }): Promise<RideEstimate[]> {
     return apiClient.post(`/rides/estimate`, params);
   },
@@ -424,6 +474,7 @@ export const rides = {
     payment_method?: 'cash' | 'wallet' | 'online';
     scheduled_at?: string;
     idempotency_key?: string;
+    coupon_code?: string;
   }): Promise<Ride> {
     return apiClient.post(`/rides`, params);
   },
@@ -481,6 +532,10 @@ export const wallet = {
     const result = await apiClient.get<Paginated<WalletTransaction> | WalletTransaction[]>(`/wallet/transactions`);
     return unwrapArray(result);
   },
+  /** One page of wallet transactions, newest first, for paged lists. */
+  getTransactionsPage(page: number, perPage = 20): Promise<Paginated<WalletTransaction>> {
+    return apiClient.get(`/wallet/transactions?page=${page}&per_page=${perPage}`);
+  },
   /** C4: creates a Razorpay order for the top-up; the wallet is credited only after verify/webhook. */
   topup(
     amount: number,
@@ -532,6 +587,22 @@ export const payments = {
   }): Promise<PaymentVerifyResult> {
     return apiClient.post(`/payments/verify`, data);
   },
+  /** Combined order, ride and wallet payment history, newest first. */
+  history(params: { source?: 'all' | 'order' | 'ride' | 'wallet'; page?: number; per_page?: number } = {}): Promise<Paginated<PaymentHistoryEntry>> {
+    const qs = new URLSearchParams({
+      source: params.source ?? 'all',
+      page: String(params.page ?? 1),
+      per_page: String(params.per_page ?? 20),
+    });
+    return apiClient.get(`/payments/history?${qs.toString()}`);
+  },
+  /** Tokenised saved cards; `enabled: false` while the gateway feature is off. */
+  savedCards(): Promise<{ enabled: boolean; cards: SavedCard[] }> {
+    return apiClient.get(`/payments/saved-cards`);
+  },
+  deleteSavedCard(tokenId: string): Promise<void> {
+    return apiClient.delete(`/payments/saved-cards/${encodeURIComponent(tokenId)}`);
+  },
 };
 
 type NotificationItem = { id: number; title: string; body: string; is_read: boolean; created_at: string };
@@ -566,8 +637,8 @@ export const user = {
     const result = await apiClient.get<Paginated<NotificationItem> | NotificationItem[]>(`/notifications`);
     return unwrapArray(result);
   },
-  async getCoupons(): Promise<Coupon[]> {
-    const result = await apiClient.get<Paginated<Coupon> | Coupon[]>(`/coupons`);
+  async getCoupons(service?: 'food' | 'grocery' | 'rides'): Promise<Coupon[]> {
+    const result = await apiClient.get<Paginated<Coupon> | Coupon[]>(service ? `/coupons?service=${service}` : `/coupons`);
     return unwrapArray(result);
   },
   async getActivity(): Promise<{ food: Order[]; grocery: Order[]; rides: Ride[] }> {

@@ -15,10 +15,12 @@ import {
 import {
   ArrowUpDown,
   Bike,
+  Briefcase,
   Car,
   CarTaxiFront,
   Check,
   Heart,
+  Home,
   LocateFixed,
   MapPin,
   Search,
@@ -30,10 +32,13 @@ import type { NearbyDriver, ReverseGeocode, RideEstimate, VehicleType } from '@/
 import { RideMap, type MapPoint, type PickMode } from '@/modules/rides/components/RideMap';
 import { RidesPromoMosaic } from '@/modules/rides/components/PromoMosaic';
 import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
+import { useRidePlaces, type RidePlace } from '@/modules/rides/hooks/useRidePlaces';
+import { AiRideSuggestions } from '@/features/ai/components/AiRideSuggestions';
 import { Screen } from '@/shared/components/Screen';
 import { PromoCard } from '@/shared/components/cards';
 import { currentLocation } from '@/shared/utils/location';
 import { formatCurrency } from '@/shared/utils/utils';
+import { toast } from '@/shared/stores/toastStore';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 
 function vehicleIcon(vt: VehicleType) {
@@ -173,10 +178,9 @@ export default function RidesScreen() {
     [ridePromoQuery.data]
   );
 
-  const savedPlaces = useQuery({
-    queryKey: ['saved-places'],
-    queryFn: () => repositories.rides.getSavedPlaces().catch(() => []),
-  });
+  // §3 / §3.1: the profile address book (Home/Work/Other, shared with Food and
+  // Grocery) plus ride-only starred places, offered as ride destinations.
+  const ridePlaces = useRidePlaces();
 
   const locate = useCallback(async () => {
     setLocating(true);
@@ -362,15 +366,12 @@ export default function RidesScreen() {
     ? `${routeQuery.data.distance_km} km · ~${routeQuery.data.duration_min} min`
     : undefined;
 
-  const saved = savedPlaces.data ?? [];
+  const saved = ridePlaces.places;
   const promoList = promos.data ?? [];
+  const shortcuts = [ridePlaces.home, ridePlaces.work].filter((p): p is RidePlace => !!p);
 
-  const pickSaved = (place: { id: number; label: string; address: string; latitude?: string; longitude?: string }) => {
-    setDrop({
-      latitude: parseFloat(place.latitude ?? '0') || 0,
-      longitude: parseFloat(place.longitude ?? '0') || 0,
-      label: place.label,
-    });
+  const pickSaved = (place: RidePlace) => {
+    setDrop({ latitude: place.latitude, longitude: place.longitude, label: place.label });
     setMode('none');
   };
 
@@ -488,18 +489,55 @@ export default function RidesScreen() {
                   </Text>
                 </Pressable>
 
+                {/* §7.1 personalised rides: learnt from ride history; a tap prefills the destination. */}
+                <AiRideSuggestions
+                  pickup={pickup}
+                  onPick={(destination) => {
+                    setDrop(destination);
+                    setMode('none');
+                  }}
+                />
+
+                {shortcuts.length > 0 && (
+                  <View style={styles.shortcutRow}>
+                    {shortcuts.map((p) => {
+                      const Icon = p.kind === 'home' ? Home : Briefcase;
+                      return (
+                        <Pressable
+                          key={p.key}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ride to ${p.label}`}
+                          onPress={() => pickSaved(p)}
+                          style={styles.shortcutChip}
+                        >
+                          <Icon size={14} color={colors.brand[700]} />
+                          <Text style={styles.shortcutText} numberOfLines={1}>
+                            {p.kind === 'home' ? 'Home' : 'Work'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+
                 {saved.length > 0 && (
                   <View style={styles.savedBlock}>
                     <Text style={styles.blockLabel}>Saved places</Text>
                     <View style={styles.savedCard}>
                       {saved.map((p, idx) => (
                         <Pressable
-                          key={p.id}
+                          key={p.key}
                           onPress={() => pickSaved(p)}
                           style={[styles.savedRow, idx > 0 && styles.savedRowBorder]}
                         >
                           <View style={styles.savedIcon}>
-                            <MapPin size={16} color={colors.neutral[500]} />
+                            {p.kind === 'home' ? (
+                              <Home size={16} color={colors.neutral[500]} />
+                            ) : p.kind === 'work' ? (
+                              <Briefcase size={16} color={colors.neutral[500]} />
+                            ) : (
+                              <MapPin size={16} color={colors.neutral[500]} />
+                            )}
                           </View>
                           <View style={styles.savedText}>
                             <Text style={styles.savedLabel} numberOfLines={1}>
@@ -511,7 +549,7 @@ export default function RidesScreen() {
                               </Text>
                             )}
                           </View>
-                          <Heart size={16} color="#fb7185" fill="#fb7185" />
+                          {p.source === 'saved' && <Heart size={16} color="#fb7185" fill="#fb7185" />}
                         </Pressable>
                       ))}
                     </View>
@@ -531,7 +569,19 @@ export default function RidesScreen() {
                     </View>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.promoRow}>
                       {promoList.map((o) => (
-                        <PromoCard key={o.id ?? o.code} offer={o} compact />
+                        <Pressable
+                          key={o.id ?? o.code}
+                          accessibilityRole="button"
+                          accessibilityLabel={o.code ? `Use coupon ${o.code}` : o.title}
+                          disabled={!o.code}
+                          onPress={() => {
+                            if (!o.code) return;
+                            useRidesDraftStore.getState().setCouponCode(o.code);
+                            toast(`${o.code} will be applied when you book`);
+                          }}
+                        >
+                          <PromoCard offer={o} compact />
+                        </Pressable>
                       ))}
                     </ScrollView>
                   </View>
@@ -618,7 +668,19 @@ export default function RidesScreen() {
                 {showOffers && promoList.length > 0 && (
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.promoRow}>
                     {promoList.map((o) => (
-                      <PromoCard key={o.id ?? o.code} offer={o} compact />
+                      <Pressable
+                        key={o.id ?? o.code}
+                        accessibilityRole="button"
+                        accessibilityLabel={o.code ? `Use coupon ${o.code}` : o.title}
+                        disabled={!o.code}
+                        onPress={() => {
+                          if (!o.code) return;
+                          useRidesDraftStore.getState().setCouponCode(o.code);
+                          toast(`${o.code} will be applied when you book`);
+                        }}
+                      >
+                        <PromoCard offer={o} compact />
+                      </Pressable>
                     ))}
                   </ScrollView>
                 )}
@@ -872,6 +934,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: colors.neutral[400],
+  },
+  shortcutRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  shortcutChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
+  },
+  shortcutText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.ink[900],
   },
   savedBlock: {
     gap: 2,

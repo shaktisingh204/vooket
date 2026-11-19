@@ -30,7 +30,7 @@ export function DashboardPage() {
   if (isError || !data) return <ErrorState onRetry={() => void refetch()} />;
 
   const { counts, revenue_series: series, status_distribution: distribution, recent_orders, top_products } = data;
-  const maxRevenue = Math.max(1, ...series.map((s) => s.revenue));
+  const maxRevenue = Math.max(1, ...series.map((s) => s.revenue ?? 0));
 
   return (
     <>
@@ -48,7 +48,7 @@ export function DashboardPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Today's revenue" value={formatCurrency(counts.today_revenue)} icon={IndianRupee} tone="brand" sub={`₹${formatCompactCurrency(counts.total_revenue)} all-time`} />
+        <StatCard label="Today's revenue" value={counts.today_revenue === null ? '—' : formatCurrency(counts.today_revenue)} icon={IndianRupee} tone="brand" sub={counts.total_revenue === null ? 'Owner only' : `₹${formatCompactCurrency(counts.total_revenue)} all-time`} />
         <StatCard label="Today's orders" value={counts.today_orders} icon={ReceiptText} tone="violet" sub={`${counts.total_orders} total orders`} />
         <StatCard label="Pending" value={counts.pending_orders} icon={Clock4} tone="warning" sub={`${counts.active_orders} active right now`} />
         <StatCard label="Delivered" value={counts.delivered_orders} icon={CheckCircle2} tone="success" sub={`${counts.cancelled_orders} cancelled`} />
@@ -57,7 +57,7 @@ export function DashboardPage() {
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Active products" value={counts.active_products} icon={Package} tone="brand" sub={`${counts.total_products} in catalogue`} />
         <StatCard label="Out of stock" value={counts.out_of_stock} icon={AlertTriangle} tone="accent" sub="Marked unavailable" />
-        <StatCard label="Sales rate" value={`${counts.vendor.commission_rate}%`} icon={Flame} tone="accent" sub="Platform commission" />
+        <StatCard label="Sales rate" value={counts.vendor.commission_rate === null ? '—' : `${counts.vendor.commission_rate}%`} icon={Flame} tone="accent" sub="Platform commission" />
         <StatCard
           label={counts.vendor.vendor_type === 'grocery' ? 'Stores' : 'Restaurants'}
           value={counts.vendor.vendor_type === 'grocery' ? counts.stores_count : counts.restaurants_count}
@@ -81,8 +81,8 @@ export function DashboardPage() {
                 <div className="flex w-full flex-1 items-end">
                   <div
                     className="w-full rounded-t-md bg-brand-600/80 transition-all group-hover:bg-brand-600"
-                    style={{ height: `${Math.max(4, (s.revenue / maxRevenue) * 100)}%` }}
-                    title={`${s.date}: ₹${s.revenue}`}
+                    style={{ height: `${Math.max(4, ((s.revenue ?? 0) / maxRevenue) * 100)}%` }}
+                    title={s.revenue === null ? `${s.date}: ${s.orders} orders` : `${s.date}: ₹${s.revenue}`}
                   />
                 </div>
                 <span className="text-[10px] font-medium text-neutral-400">
@@ -171,7 +171,7 @@ export function DashboardPage() {
                   <p className="truncate text-sm font-medium text-neutral-900">{p.product_name}</p>
                   <p className="text-xs text-neutral-400">{p.sold} sold</p>
                 </div>
-                <span className="text-sm font-semibold">{formatCurrency(p.revenue)}</span>
+                {p.revenue === null ? null : <span className="text-sm font-semibold">{formatCurrency(p.revenue)}</span>}
               </div>
             ))}
           </div>

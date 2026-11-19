@@ -2,13 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
-import { coordsKey, nearestEligibleStore, type RankedStore } from '@/shared/utils/geo';
+import {
+  canDeliverToCustomer,
+  coordsKey,
+  haversineKm,
+  nearestEligibleStore,
+  serverOutletDistanceKm,
+  type RankedStore,
+} from '@/shared/utils/geo';
+import { usePreferredGroceryStore } from '@/modules/grocery/store/preferredStore';
 import type { Location } from '@/shared/types/catalog';
 
 /**
  * Resolves the single grocery store the customer is shopping from.
  *
- * USER LOCATION -> available grocery stores -> Haversine distance
+ * USER LOCATION -> available grocery stores -> server distance (§7.3)
  *                -> nearest eligible store -> active store
  *
  * The store list comes from the existing `GET /grocery/stores` endpoint, which
@@ -35,7 +43,20 @@ export function useActiveGroceryStore() {
     staleTime: 1000 * 60 * 5,
   });
 
-  const ranked: RankedStore | null = nearestEligibleStore(query.data?.data ?? [], origin);
+  const stores = query.data?.data ?? [];
+  const nearest: RankedStore | null = nearestEligibleStore(stores, origin);
+
+  // "Switch store": an explicitly chosen store wins while it is still listed
+  // (the backend only lists stores that can deliver to this address), open and
+  // not pickup-only. Otherwise the nearest eligible store is used.
+  const preferredId = usePreferredGroceryStore((s) => s.storeId);
+  const preferred = preferredId !== null ? stores.find((s) => s.id === preferredId) : undefined;
+  const preferredDistance = preferred ? (serverOutletDistanceKm(preferred) ?? haversineKm(origin, preferred)) : null;
+  const ranked: RankedStore | null =
+    preferred && preferred.is_open && canDeliverToCustomer(preferred) && preferredDistance !== null
+      ? { store: preferred, distanceKm: preferredDistance }
+      : nearest;
+  const eligibleCount = stores.filter((s) => s.is_open && canDeliverToCustomer(s)).length;
 
   return {
     ...query,
@@ -53,5 +74,9 @@ export function useActiveGroceryStore() {
     activeStore: ranked?.store ?? null,
     activeStoreId: ranked?.store.id ?? null,
     distanceKm: ranked?.distanceKm ?? null,
+    /** True when the active store is the customer's own pick, not the nearest. */
+    isPreferredStore: ranked !== null && ranked.store.id !== nearest?.store.id,
+    /** Stores the customer could switch to at this address (incl. the active one). */
+    eligibleStoreCount: eligibleCount,
   };
 }

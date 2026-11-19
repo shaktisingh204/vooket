@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class DeliveryPartnerEarning extends Model
 {
     use HasFactory;
+
+    /**
+     * The earned amounts are write-once; only the payout lifecycle (status,
+     * payout link, paid time and notes) moves after insert. A wrong earning
+     * is corrected with a wallet adjustment, never by rewriting the row.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'delivery_partner_id',
@@ -22,6 +30,14 @@ class DeliveryPartnerEarning extends Model
         'idempotency_key',
         'meta',
     ];
+
+    /**
+     * @return list<string>
+     */
+    public function writeOnceLifecycleColumns(): array
+    {
+        return ['status', 'payout_id', 'paid_at', 'meta'];
+    }
 
     protected function casts(): array
     {

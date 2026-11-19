@@ -159,7 +159,7 @@ class PayoutControlsTest extends TestCase
         $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid")->assertStatus(403);
 
         Sanctum::actingAs($this->makeAdmin(), ['*']);
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid")->assertOk();
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['utr' => 'HDFCN52026111800001'])->assertOk();
         $this->assertSame('SUCCESS', $payout->fresh()->status);
     }
 
@@ -175,7 +175,7 @@ class PayoutControlsTest extends TestCase
         $this->postJson("/api/v1/admin/payouts/{$payout->id}/processing")->assertOk();
         $this->assertSame('PROCESSING', $payout->fresh()->status);
 
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid")->assertOk();
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['utr' => 'HDFCN52026111800002'])->assertOk();
         $this->assertSame('SUCCESS', $payout->fresh()->status);
 
         // Already-success payout cannot be re-failed into a contradictory state.

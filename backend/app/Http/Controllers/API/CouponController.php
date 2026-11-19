@@ -15,14 +15,14 @@ class CouponController extends BaseController
     public function available(Request $request)
     {
         $query = Coupon::where('is_active', true)
-            ->where('expires_at', '>', now())
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->where(function ($q) {
                 $q->whereNull('usage_limit')->orWhereColumn('total_uses', '<', 'usage_limit');
             });
 
         if ($request->has('service')) {
             $query->where(function ($q) use ($request) {
-                $q->where('service', $request->service)->orWhereNull('service');
+                $q->where('service', $request->service)->orWhere('service', 'all')->orWhereNull('service');
             });
         }
 

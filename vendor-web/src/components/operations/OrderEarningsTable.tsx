@@ -8,7 +8,10 @@ import { Badge } from '@/components/ui/badge';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { orderEarningsApi } from '@/repositories/operations';
 
-/** Per-order earnings: subtotal, commission, tax, payout and settlement status. */
+/**
+ * Per-order earnings. Subtotal - coupon (your share) - commission = payout;
+ * tax is already inside the subtotal and is shown for reference only.
+ */
 export function OrderEarningsTable() {
   const [page, setPage] = useState(1);
   const q = useQuery({ queryKey: ['vendor-order-earnings', page], queryFn: () => orderEarningsApi.list(page) });
@@ -25,8 +28,9 @@ export function OrderEarningsTable() {
               <THeadCell>Order</THeadCell>
               <THeadCell>Date</THeadCell>
               <THeadCell className="text-right">Subtotal</THeadCell>
+              <THeadCell className="text-right">Coupon (your share)</THeadCell>
               <THeadCell className="text-right">Commission</THeadCell>
-              <THeadCell className="text-right">Tax</THeadCell>
+              <THeadCell className="text-right">Tax (included)</THeadCell>
               <THeadCell className="text-right">Payout</THeadCell>
               <THeadCell>Settlement</THeadCell>
             </THeadRow>
@@ -34,7 +38,7 @@ export function OrderEarningsTable() {
           <TBody>
             {q.data.data.length === 0 && (
               <TRow>
-                <TCell colSpan={7} className="py-8 text-center text-sm text-neutral-500">
+                <TCell colSpan={8} className="py-8 text-center text-sm text-neutral-500">
                   No delivered orders yet.
                 </TCell>
               </TRow>
@@ -44,9 +48,29 @@ export function OrderEarningsTable() {
                 <TCell className="font-medium">{row.order_number}</TCell>
                 <TCell>{formatDate(row.created_at)}</TCell>
                 <TCell className="text-right">{formatCurrency(row.subtotal)}</TCell>
+                <TCell className="text-right">
+                  {Number(row.vendor_discount ?? 0) > 0 ? (
+                    <span className="text-red-600">-{formatCurrency(Number(row.vendor_discount))}</span>
+                  ) : (
+                    formatCurrency(0)
+                  )}
+                  {Number(row.platform_discount ?? 0) > 0 && (
+                    <div className="text-xs text-neutral-500">
+                      +{formatCurrency(Number(row.platform_discount))} platform-funded
+                    </div>
+                  )}
+                  {row.coupon_code && <div className="text-xs text-neutral-500">{row.coupon_code}</div>}
+                </TCell>
                 <TCell className="text-right text-red-600">-{formatCurrency(row.commission)}</TCell>
-                <TCell className="text-right">{formatCurrency(row.tax)}</TCell>
-                <TCell className="text-right font-semibold">{formatCurrency(row.payout)}</TCell>
+                <TCell className="text-right text-neutral-500">{formatCurrency(row.tax)}</TCell>
+                <TCell className="text-right font-semibold">
+                  {formatCurrency(row.payout)}
+                  {Number(row.adjustment ?? 0) !== 0 && (
+                    <div className="text-xs font-normal text-neutral-500">
+                      incl. adjustment {formatCurrency(Number(row.adjustment))}
+                    </div>
+                  )}
+                </TCell>
                 <TCell>
                   <Badge tone={['paid', 'completed'].includes(row.settlement_status) ? 'success' : 'warning'}>
                     {row.settlement_status}

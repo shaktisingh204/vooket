@@ -54,6 +54,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'pending_email_code',
+        'payment_customer_id',
     ];
 
     protected function casts(): array

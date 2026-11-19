@@ -29,7 +29,9 @@ class GeminiAiProvider extends AbstractIntegrationProvider implements AiProvider
     }
 
     /**
-     * @param  array{system?: string, max_tokens?: int, temperature?: float}  $options
+     * `json_schema` requests JSON output constrained to that schema.
+     *
+     * @param  array{system?: string, max_tokens?: int, temperature?: float, json_schema?: array<string, mixed>}  $options
      */
     public function generateText(string $prompt, array $options = []): string
     {
@@ -38,7 +40,9 @@ class GeminiAiProvider extends AbstractIntegrationProvider implements AiProvider
             'generationConfig' => array_filter([
                 'temperature' => $options['temperature'] ?? null,
                 'maxOutputTokens' => $options['max_tokens'] ?? null,
-            ], fn ($v) => $v !== null),
+                'responseMimeType' => empty($options['json_schema']) ? null : 'application/json',
+                'responseJsonSchema' => $options['json_schema'] ?? null,
+            ], fn ($v) => $v !== null && $v !== []),
         ];
 
         if (! empty($options['system'])) {

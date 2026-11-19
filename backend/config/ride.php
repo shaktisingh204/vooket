@@ -81,7 +81,9 @@ return [
     'cancellation_free_window_seconds' => (int) env('RIDE_CANCELLATION_FREE_WINDOW_SECONDS', 120),
 
     /**
-     * ISO-4217 code returned on fare estimates and previews.
+     * ISO-4217 code returned on fare estimates and previews. §11.3: the
+     * platform launches in a single currency, so this is fixed to INR and is
+     * no longer read from the environment.
      */
-    'currency' => env('RIDE_CURRENCY', 'INR'),
+    'currency' => 'INR',
 ];

@@ -265,8 +265,8 @@ export interface CartRepository {
   }): Promise<Cart>;
   updateItem(id: number, quantity: number): Promise<Cart>;
   removeItem(id: number): Promise<Cart>;
-  applyCoupon(code: string): Promise<Cart>;
-  removeCoupon(): Promise<Cart>;
+  applyCoupon(code: string, type?: 'food' | 'grocery'): Promise<Cart>;
+  removeCoupon(type?: 'food' | 'grocery'): Promise<Cart>;
   /**
    * Selecting a Grocery delivery mode reprices the cart against the matching
    * configuration (Instant or Scheduled) so the checkout preview matches what

@@ -19,6 +19,7 @@ import {
   GroceryStoreTerms,
 } from '@/modules/grocery/components/grocery';
 import { GroceryCategoryView } from '@/modules/grocery/components/groceryCategory';
+import { GroceryStoreSwitcher } from '@/modules/grocery/components/GroceryStoreSwitcher';
 import { EmptyState, Loader } from '@/shared/components/ui/primitives';
 import { LocationSelector } from '@/shared/components/LocationSelector';
 import { GroceryServiceabilityNotice } from '@/shared/components/GroceryServiceabilityNotice';
@@ -58,6 +59,8 @@ export default function GroceryHomeScreen() {
     activeStore,
     activeStoreId,
     distanceKm,
+    isPreferredStore,
+    eligibleStoreCount,
     // Every grocery read below is requested for these coordinates, so the
     // backend resolves one zone for the whole page.
     origin,
@@ -407,6 +410,15 @@ export default function GroceryHomeScreen() {
         ) : (
           <>
             <View style={styles.pageBody}>
+              {/* 0. The store being shopped, with "Switch store" into the full
+                  store list (every store that delivers to this address). */}
+              <GroceryStoreSwitcher
+                store={activeStore}
+                distanceKm={distanceKm}
+                isPreferred={isPreferredStore}
+                storeCount={eligibleStoreCount}
+              />
+
               {/* 1. Blinkit-style category sections: parent names are the
                   section headings and the parent's own active child categories
                   are the image tiles beneath them. Built from the backend

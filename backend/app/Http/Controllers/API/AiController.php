@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Models\Cart;
+use App\Models\Store;
 use App\Models\UserActivityEvent;
 use App\Services\Ai\ActivityTracker;
 use App\Services\Ai\AiAssistantService;
+use App\Services\Ai\OfferSuggestionService;
 use App\Services\AiRecommendationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -32,6 +35,7 @@ class AiController extends BaseController
             'vertical' => 'sometimes|in:food,grocery',
             'limit' => 'sometimes|integer|min:1|max:30',
             'store_id' => 'sometimes|nullable|integer|exists:stores,id',
+            'veg' => 'sometimes|boolean',
         ] + self::LOCATION_RULES);
 
         if ($validator->fails()) {
@@ -45,6 +49,7 @@ class AiController extends BaseController
                 (int) $request->input('limit', 10),
                 $request->filled('store_id') ? (int) $request->input('store_id') : null,
                 $this->location($request),
+                $request->boolean('veg'),
             );
 
             return $this->success($result);
@@ -78,14 +83,14 @@ class AiController extends BaseController
      */
     public function suggestions(Request $request)
     {
-        $validator = Validator::make($request->all(), self::LOCATION_RULES);
+        $validator = Validator::make($request->all(), ['veg' => 'sometimes|boolean'] + self::LOCATION_RULES);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
         try {
-            return $this->success($this->aiService->getProactiveSuggestions($request->user(), $this->location($request)));
+            return $this->success($this->aiService->getProactiveSuggestions($request->user(), $this->location($request), $request->boolean('veg')));
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -161,6 +166,128 @@ class AiController extends BaseController
         }
 
         return $this->success(['id' => $event->id], 'Event recorded', 201);
+    }
+
+    /**
+     * §7.1 AI cart suggestions: GET /ai/cart-suggestions?cart_type=food|grocery
+     * -> {items, reason, source}, built from "frequently bought together"
+     * for what is in the customer's own cart.
+     */
+    public function cartSuggestions(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'cart_type' => 'required|in:food,grocery',
+            'limit' => 'sometimes|integer|min:1|max:20',
+        ] + self::LOCATION_RULES);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        try {
+            return $this->success($this->aiService->cartSuggestions(
+                $request->user(),
+                (string) $request->input('cart_type'),
+                (int) $request->input('limit', 10),
+                $this->location($request),
+            ));
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
+    }
+
+    /**
+     * §7.1 offer suggestions: GET /ai/offers?service=food|grocery|rides&cart_type=
+     * -> {offers}. With cart_type the customer's cart is priced, and coupons
+     * just out of reach come back as "add ₹X more" nudges.
+     */
+    public function offers(Request $request, OfferSuggestionService $offers)
+    {
+        $validator = Validator::make($request->all(), [
+            'service' => 'sometimes|nullable|in:food,grocery,rides',
+            'cart_type' => 'sometimes|nullable|in:food,grocery',
+            'limit' => 'sometimes|integer|min:1|max:10',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if (! $this->aiService->isEnabled()) {
+            return $this->success(['offers' => []]);
+        }
+
+        try {
+            $cart = $request->filled('cart_type')
+                ? Cart::query()->where('user_id', $request->user()->id)->where('cart_type', $request->input('cart_type'))->first()
+                : null;
+
+            return $this->success(['offers' => $offers->suggestionsFor(
+                $request->user(),
+                $request->input('service') ?: $request->input('cart_type'),
+                $cart,
+                (int) $request->input('limit', 5),
+            )]);
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
+    }
+
+    /**
+     * §7.1 personalised rides: GET /ai/ride-suggestions?latitude=&longitude=
+     * -> {suggestions} learnt from the customer's own completed rides.
+     */
+    public function rideSuggestions(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'limit' => 'sometimes|integer|min:1|max:10',
+        ] + self::LOCATION_RULES);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if (! $this->aiService->isEnabled()) {
+            return $this->success(['suggestions' => []]);
+        }
+
+        try {
+            return $this->success(['suggestions' => $this->aiService->ridePatterns()->rideSuggestions(
+                $request->user(),
+                $this->location($request),
+                (int) $request->input('limit', 5),
+            )]);
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
+    }
+
+    /**
+     * §7.1 cross-vertical: GET /ai/delivery-timing?store_id= -> {timing}
+     * where timing (or null) is the delivery window that suits the customer's
+     * ride habits, with the store's matching bookable slot when one exists.
+     */
+    public function deliveryTiming(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'store_id' => 'sometimes|nullable|integer|exists:stores,id',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if (! $this->aiService->isEnabled()) {
+            return $this->success(['timing' => null]);
+        }
+
+        try {
+            $store = $request->filled('store_id') ? Store::find((int) $request->input('store_id')) : null;
+
+            return $this->success(['timing' => $this->aiService->ridePatterns()->deliveryTiming($request->user(), $store)]);
+        } catch (\Exception $e) {
+            return $this->serverError($e);
+        }
     }
 
     /**

@@ -234,7 +234,17 @@ export function SupportTicketsPage() {
                         {(order.items ?? []).length > 0 && (
                           <ul className="list-disc pl-5">
                             {order.items.map((it: any) => (
-                              <li key={it.id} className="break-words">{it.product_name} × {it.quantity} — {formatCurrency(it.line_total)}</li>
+                              <li key={it.id} className="break-words">
+                                {it.product_name}
+                                {it.variant_name ? ` (${it.variant_name})` : ''} × {it.quantity} — {formatCurrency(it.line_total)}
+                                {Array.isArray(it.customizations) && it.customizations.length > 0 && (
+                                  <span className="block text-xs text-neutral-500">
+                                    {it.customizations
+                                      .map((c: { group_name: string | null; option_name: string }) => (c.group_name ? `${c.group_name}: ${c.option_name}` : c.option_name))
+                                      .join(' · ')}
+                                  </span>
+                                )}
+                              </li>
                             ))}
                           </ul>
                         )}

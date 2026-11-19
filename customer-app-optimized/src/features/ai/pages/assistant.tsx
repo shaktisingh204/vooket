@@ -19,7 +19,16 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronRight, SendHorizontal, Sparkles, Store as StoreIcon, UtensilsCrossed } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Mic,
+  SendHorizontal,
+  Sparkles,
+  Store as StoreIcon,
+  UtensilsCrossed,
+  Volume2,
+  VolumeX,
+} from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { EmptyState } from '@/shared/components/ui/primitives';
@@ -29,9 +38,11 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { carryProduct } from '@/shared/utils/routeState';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
-import { aiApi, isAiAvailable, type AiAction, type AiItem } from '../api';
+import { aiApi, isAiAvailable, type AiAction, type AiItem, type AiRecipeBreakdown } from '../api';
 import { trackAiEvent } from '../tracker';
 import { useAiAvailable, useRunAiAction } from '../components/AiSurfaces';
+import { VoiceListeningSheet } from '../components/VoiceListening';
+import { speak, stopSpeaking, useVoiceInput } from '../voice';
 
 interface ChatMessage {
   id: string;
@@ -39,6 +50,7 @@ interface ChatMessage {
   text: string;
   items?: AiItem[];
   actions?: AiAction[];
+  recipe?: AiRecipeBreakdown | null;
   error?: boolean;
 }
 
@@ -67,7 +79,7 @@ let seq = 0;
 const nextId = () => `m${Date.now()}-${seq++}`;
 
 export default function AssistantScreen() {
-  const params = useLocalSearchParams<{ context?: string; q?: string }>();
+  const params = useLocalSearchParams<{ context?: string; q?: string; voice?: string }>();
   const context = params.context === 'food' || params.context === 'grocery' || params.context === 'rides'
     ? params.context
     : 'general';
@@ -82,10 +94,34 @@ export default function AssistantScreen() {
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const autoSent = useRef(false);
+  // Voice assistant (§7.1): replies are read aloud after a spoken question,
+  // or always once the customer turns the speaker on.
+  const [speakReplies, setSpeakReplies] = useState(params.voice === '1');
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
 
-  const send = async (raw: string) => {
+  const readAloud = (id: string, text: string) => {
+    if (speak(text, { onDone: () => setSpeakingId((current) => (current === id ? null : current)) })) {
+      setSpeakingId(id);
+    }
+  };
+
+  const toggleSpeaker = () => {
+    if (speakReplies) {
+      stopSpeaking();
+      setSpeakingId(null);
+    }
+    setSpeakReplies((on) => !on);
+  };
+
+  const voice = useVoiceInput({ onFinal: (text) => void send(text, { viaVoice: true }) });
+
+  useEffect(() => () => stopSpeaking(), []);
+
+  const send = async (raw: string, options: { viaVoice?: boolean } = {}) => {
     const text = raw.trim();
     if (!text || sending) return;
+    stopSpeaking();
+    setSpeakingId(null);
     setInput('');
     setMessages((m) => [...m, { id: nextId(), role: 'user', text }]);
     setSending(true);
@@ -96,16 +132,20 @@ export default function AssistantScreen() {
         // Endpoint missing / disabled — the unavailable state takes over.
         return;
       }
+      const replyId = nextId();
+      const replyText = reply.reply || (reply.items.length ? 'Here is what I found:' : "I couldn't find anything for that.");
       setMessages((m) => [
         ...m,
         {
-          id: nextId(),
+          id: replyId,
           role: 'assistant',
-          text: reply.reply || (reply.items.length ? 'Here is what I found:' : "I couldn't find anything for that."),
+          text: replyText,
           items: reply.items,
           actions: reply.actions,
+          recipe: reply.recipe,
         },
       ]);
+      if (options.viaVoice || speakReplies) readAloud(replyId, replyText);
     } catch (error) {
       setMessages((m) => [
         ...m,
@@ -128,6 +168,15 @@ export default function AssistantScreen() {
     void send(String(params.q));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.q, isAuthenticated]);
+
+  // Opened from a voice entry point (?voice=1): start listening once.
+  const voiceStarted = useRef(false);
+  useEffect(() => {
+    if (params.voice !== '1' || params.q || voiceStarted.current || !isAuthenticated || !isAiAvailable('assistant')) return;
+    voiceStarted.current = true;
+    void voice.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.voice, params.q, isAuthenticated]);
 
   useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
@@ -184,7 +233,8 @@ export default function AssistantScreen() {
             </View>
             <Text style={styles.introTitle}>How can I help?</Text>
             <Text style={styles.introText}>
-              Ask for dish ideas, turn a recipe into a grocery list, or find what you are running low on.
+              Ask for dish ideas, turn a recipe into a grocery list, or find what you are running low on. Tap the
+              mic to talk: I will read my answers back to you.
             </Text>
             <View style={styles.promptList}>
               {prompts.map((p) => (
@@ -208,6 +258,31 @@ export default function AssistantScreen() {
             >
               <Text style={msg.role === 'user' ? styles.textUser : styles.textBot}>{msg.text}</Text>
             </View>
+            {msg.role === 'assistant' && !msg.error ? (
+              <Pressable
+                onPress={() => {
+                  if (speakingId === msg.id) {
+                    stopSpeaking();
+                    setSpeakingId(null);
+                  } else {
+                    readAloud(msg.id, msg.text);
+                  }
+                }}
+                hitSlop={8}
+                style={styles.listenBtn}
+                accessibilityRole="button"
+                accessibilityLabel={speakingId === msg.id ? 'Stop reading aloud' : 'Read this reply aloud'}
+              >
+                {speakingId === msg.id ? (
+                  <VolumeX size={14} color={colors.brand[700]} />
+                ) : (
+                  <Volume2 size={14} color={colors.neutral[500]} />
+                )}
+                <Text style={styles.listenText}>{speakingId === msg.id ? 'Stop' : 'Listen'}</Text>
+              </Pressable>
+            ) : null}
+
+            {msg.recipe ? <RecipeBreakdown recipe={msg.recipe} /> : null}
 
             {msg.items && msg.items.length > 0 ? (
               <View style={styles.items}>
@@ -242,6 +317,15 @@ export default function AssistantScreen() {
       </ScrollView>
 
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <Pressable
+          onPress={toggleSpeaker}
+          style={[styles.iconBtn, speakReplies && styles.iconBtnOn]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: speakReplies }}
+          accessibilityLabel="Read replies aloud"
+        >
+          {speakReplies ? <Volume2 size={18} color="#fff" /> : <VolumeX size={18} color={colors.neutral[500]} />}
+        </Pressable>
         <TextInput
           value={input}
           onChangeText={setInput}
@@ -255,17 +339,65 @@ export default function AssistantScreen() {
           onSubmitEditing={() => void send(input)}
           accessibilityLabel="Message"
         />
-        <Pressable
-          onPress={() => void send(input)}
-          disabled={!input.trim() || sending}
-          style={[styles.sendBtn, (!input.trim() || sending) && styles.sendBtnOff]}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-        >
-          <SendHorizontal size={18} color="#fff" />
-        </Pressable>
+        {input.trim() ? (
+          <Pressable
+            onPress={() => void send(input)}
+            disabled={sending}
+            style={[styles.sendBtn, sending && styles.sendBtnOff]}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+          >
+            <SendHorizontal size={18} color="#fff" />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => void voice.start()}
+            disabled={sending}
+            style={[styles.sendBtn, sending && styles.sendBtnOff]}
+            accessibilityRole="button"
+            accessibilityLabel="Ask by voice"
+          >
+            <Mic size={18} color="#fff" />
+          </Pressable>
+        )}
       </View>
+      <VoiceListeningSheet
+        visible={voice.listening}
+        transcript={voice.transcript}
+        hint="Try “ingredients for paneer butter masala”"
+        onDone={voice.stop}
+        onCancel={voice.cancel}
+      />
     </Screen>
+  );
+}
+
+/** Recipe-to-grocery: every ingredient, with the ones not in stock struck through. */
+function RecipeBreakdown({ recipe }: { recipe: AiRecipeBreakdown }) {
+  const missing = new Set(recipe.missing);
+  return (
+    <View style={styles.recipe} accessibilityRole="summary">
+      <Text style={styles.recipeTitle}>
+        {recipe.dish ? `Shopping list for ${recipe.dish}` : 'Your shopping list'}
+      </Text>
+      <View style={styles.recipeChips}>
+        {recipe.ingredients.map((ingredient) => {
+          const isMissing = missing.has(ingredient);
+          return (
+            <View
+              key={ingredient}
+              style={[styles.recipeChip, isMissing && styles.recipeChipMissing]}
+              accessibilityLabel={isMissing ? `${ingredient}, not available right now` : ingredient}
+            >
+              <Text style={[styles.recipeChipText, isMissing && styles.recipeChipTextMissing]}>{ingredient}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {recipe.missing.length > 0 ? (
+        <Text style={styles.recipeNote}>Struck-through items are not available near you right now.</Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -410,6 +542,22 @@ const styles = StyleSheet.create({
   soldOut: { fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: colors.danger },
   openText: { fontFamily: 'Outfit_700Bold', fontSize: 12, color: colors.brand[600] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  recipe: {
+    alignSelf: 'stretch',
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.ink[100],
+    backgroundColor: '#fff',
+  },
+  recipeTitle: { fontFamily: 'Outfit_700Bold', fontSize: 13, color: colors.ink[900] },
+  recipeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  recipeChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.brand[50] },
+  recipeChipMissing: { backgroundColor: colors.ink[50] },
+  recipeChipText: { fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: colors.brand[700] },
+  recipeChipTextMissing: { color: colors.neutral[500], textDecorationLine: 'line-through' },
+  recipeNote: { fontFamily: 'Outfit_400Regular', fontSize: 11, color: colors.neutral[500] },
   actionBtn: {
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -452,4 +600,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand[600],
   },
   sendBtnOff: { opacity: 0.4 },
+  iconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.ink[50],
+  },
+  iconBtnOn: { backgroundColor: colors.brand[600] },
+  listenBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
+  listenText: { fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: colors.neutral[500] },
 });

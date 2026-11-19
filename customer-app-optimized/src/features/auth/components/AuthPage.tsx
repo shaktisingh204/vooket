@@ -350,9 +350,22 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
 
         <Text style={styles.terms}>
           By continuing you agree to our{' '}
-          <Text style={styles.termsLink} onPress={() => toast('Terms will open soon')}>Terms</Text>
+          <Text
+            style={styles.termsLink}
+            onPress={() => router.push('/profile/terms' as never)}
+            accessibilityRole="link"
+          >
+            Terms
+          </Text>
           {'\u00A0'}&{'\u00A0'}
-          <Text style={styles.termsLink} onPress={() => toast('Privacy policy will open soon')}>Privacy policy</Text>.
+          <Text
+            style={styles.termsLink}
+            onPress={() => router.push('/profile/privacy' as never)}
+            accessibilityRole="link"
+          >
+            Privacy policy
+          </Text>
+          .
         </Text>
         {IS_MOCK && (
           <Text style={styles.demo}>

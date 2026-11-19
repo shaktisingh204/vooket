@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { errorMessage, type LocalFile } from '@/api/client';
@@ -204,11 +205,23 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
       {current.items?.length ? (
         <View style={{ marginTop: 12 }}>
           <Muted>Items</Muted>
-          {current.items.map((it, i) => (
-            <Text key={it.id ?? i} style={{ color: colors.ink }}>
-              {it.quantity} × {it.product_name}
-            </Text>
-          ))}
+          {current.items.map((it, i) => {
+            const opts = (it.customizations ?? [])
+              .map((c) => (c.group_name ? `${c.group_name}: ${c.option_name}` : c.option_name))
+              .join(' · ');
+            return (
+              <View key={it.id ?? i} style={{ marginTop: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={{ color: colors.ink, flex: 1 }}>
+                    {it.quantity} × {it.product_name}
+                    {it.variant_name ? ` (${it.variant_name})` : ''}
+                  </Text>
+                  {it.line_total != null ? <Text style={{ color: colors.ink }}>{money(it.line_total)}</Text> : null}
+                </View>
+                {opts ? <Muted>{opts}</Muted> : null}
+              </View>
+            );
+          })}
         </View>
       ) : null}
 
@@ -262,7 +275,22 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
           {settlementPending ? (
             <>
               {payment?.settlement === 'pending' && payment.shortfall > 0 ? (
-                <Muted>Wallet short by {money(payment.shortfall)} for settlement.</Muted>
+                <>
+                  <Muted>Wallet short by {money(payment.shortfall)} for settlement.</Muted>
+                  <Button
+                    title={`Add ${money(Math.ceil(payment.shortfall))} to wallet`}
+                    variant="secondary"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/wallet-topup',
+                        params: {
+                          amount: String(Math.ceil(payment.shortfall)),
+                          reason: 'Add money to settle the cash you collected, then tap Settle cash from wallet.',
+                        },
+                      })
+                    }
+                  />
+                </>
               ) : null}
               <Button title="Settle cash from wallet" loading={settleM.isPending} onPress={() => settleM.mutate()} />
             </>

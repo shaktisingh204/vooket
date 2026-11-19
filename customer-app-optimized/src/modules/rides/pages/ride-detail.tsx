@@ -24,6 +24,7 @@ import { repositories } from '@/shared/repositories';
 import { useRealtimeRide } from '@/shared/utils/realtime';
 import { StatusTracker, buildSteps } from '@/features/orders/components/StatusTracker';
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
+import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
@@ -361,7 +362,7 @@ export default function RideDetailScreen() {
             <FareRow label="Platform fee" value={ride.platform_fee} />
             {parseFloat(ride.surge_amount ?? '0') > 0 && <FareRow label="Surge" value={ride.surge_amount ?? '0'} />}
             {ride.discount_amount && parseFloat(ride.discount_amount) > 0 && (
-              <FareRow label="Discount" value={ride.discount_amount} positive />
+              <FareRow label={ride.coupon_code ? `Coupon (${ride.coupon_code})` : "Discount"} value={ride.discount_amount} positive />
             )}
             <View style={styles.fareTotalRow}>
               <Text style={styles.fareTotalLabel}>{ride.final_fare ? 'Final fare' : 'Estimated fare'}</Text>
@@ -478,8 +479,10 @@ function FareRow({ label, value, positive }: { label: string; value: string | nu
 
 function RidePayNowCard({ ride }: { ride: Ride }) {
   const queryClient = useQueryClient();
+  const onlinePayments = useOnlinePayments();
   const pay = useMutation({
     mutationFn: async () => {
+      if (!onlinePayments.available) throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
       const checkout = await createUsableCheckout(
         (idempotencyKey) =>
           repositories.payments.initiate({
@@ -512,14 +515,19 @@ function RidePayNowCard({ ride }: { ride: Ride }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.cardTitle}>Payment pending</Text>
           <Text style={styles.payDesc}>
-            Trip fare {formatCurrency(ride.estimated_fare)} · Complete payment to finish your trip.
+            Trip fare {formatCurrency(ride.estimated_fare)} ·{' '}
+            {onlinePayments.available
+              ? 'Complete payment to finish your trip.'
+              : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE}
           </Text>
         </View>
       </View>
-      <Pressable style={[styles.payNowBtn, pay.isPending && { opacity: 0.6 }]} onPress={() => pay.mutate()} disabled={pay.isPending}>
-        {pay.isPending ? <Loader size={16} color="#fff" /> : <CreditCardIcon />}
-        <Text style={styles.payNowText}>{pay.isPending ? 'Processing…' : 'Pay now'}</Text>
-      </Pressable>
+      {onlinePayments.available && (
+        <Pressable style={[styles.payNowBtn, pay.isPending && { opacity: 0.6 }]} onPress={() => pay.mutate()} disabled={pay.isPending}>
+          {pay.isPending ? <Loader size={16} color="#fff" /> : <CreditCardIcon />}
+          <Text style={styles.payNowText}>{pay.isPending ? 'Processing…' : 'Pay now'}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }

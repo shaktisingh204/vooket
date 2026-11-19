@@ -17,12 +17,16 @@ class VehicleDocument extends Model
         'filename',
         'expiry_date',
         'status',
+        'rejection_reason',
+        'reviewed_at',
+        'reviewed_by',
     ];
 
     protected function casts(): array
     {
         return [
             'expiry_date' => 'date',
+            'reviewed_at' => 'datetime',
         ];
     }
 

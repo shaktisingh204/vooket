@@ -1,5 +1,25 @@
-import { ApiError, api, queryString } from './client';
-import type { Paginated, PartnerRole, SupportTicket } from './types';
+import { api, queryString } from './client';
+import type { Paginated, PartnerRole, SupportMessage, SupportTicket } from './types';
+
+/** Categories accepted by the role-scoped support endpoints (PartnerOperationsController::SUPPORT_CATEGORIES). */
+export const SUPPORT_CATEGORIES = [
+  { value: 'payout', label: 'Payout' },
+  { value: 'wallet', label: 'Wallet' },
+  { value: 'order_issue', label: 'Order issue' },
+  { value: 'ride_issue', label: 'Ride issue' },
+  { value: 'account', label: 'Account' },
+  { value: 'documents', label: 'Documents' },
+  { value: 'safety', label: 'Safety' },
+  { value: 'app_issue', label: 'App issue' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number]['value'];
+
+/** Categories that make sense for the role (rides for drivers, orders for partners). */
+export function categoriesFor(role: PartnerRole) {
+  return SUPPORT_CATEGORIES.filter((c) => (role === 'driver' ? c.value !== 'order_issue' : c.value !== 'ride_issue'));
+}
 
 function rolePrefix(role: PartnerRole): string {
   return role === 'driver' ? '/driver' : '/partner';
@@ -12,35 +32,27 @@ function rows(data: Paginated<SupportTicket> | SupportTicket[] | null): SupportT
 }
 
 /**
+ * An admin reply is any message not written by the partner. The role-scoped
+ * endpoints flag the partner's own messages with `is_from_customer`.
+ */
+export function isFromSupport(message: SupportMessage): boolean {
+  if (message.is_admin || message.sender_type === 'admin') return true;
+  return message.is_from_customer === false;
+}
+
+/**
  * C9 role-scoped support tickets (`/partner/support-tickets`, `/driver/support-tickets`).
- * Falls back to the generic `/support-tickets` resource while the scoped route is not deployed.
+ * Every call (list, create, show, reply) uses the scoped route so a ticket is
+ * always filed and read under the role in use, with its category.
  */
 export const supportApi = {
-  list: async (role: PartnerRole, page = 1): Promise<SupportTicket[]> => {
-    try {
-      return rows(await api<Paginated<SupportTicket> | SupportTicket[]>(`${rolePrefix(role)}/support-tickets${queryString({ page })}`));
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-        return rows(await api<Paginated<SupportTicket> | SupportTicket[]>(`/support-tickets${queryString({ page })}`));
-      }
-      throw err;
-    }
-  },
-  create: async (
+  list: async (role: PartnerRole, page = 1): Promise<SupportTicket[]> =>
+    rows(await api<Paginated<SupportTicket> | SupportTicket[]>(`${rolePrefix(role)}/support-tickets${queryString({ page })}`)),
+  create: (
     role: PartnerRole,
-    body: { subject: string; description: string; ticket_type?: string; priority?: string },
-  ): Promise<SupportTicket> => {
-    const payload = { ticket_type: 'general', ...body };
-    try {
-      return await api<SupportTicket>(`${rolePrefix(role)}/support-tickets`, { method: 'POST', body: payload });
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-        return api<SupportTicket>('/support-tickets', { method: 'POST', body: payload });
-      }
-      throw err;
-    }
-  },
-  show: (id: number) => api<SupportTicket>(`/support-tickets/${id}`),
-  reply: (id: number, message: string) =>
-    api<unknown>(`/support-tickets/${id}/messages`, { method: 'POST', body: { message } }),
+    body: { subject: string; description: string; category: SupportCategory; priority?: string; reference_id?: number },
+  ): Promise<SupportTicket> => api<SupportTicket>(`${rolePrefix(role)}/support-tickets`, { method: 'POST', body }),
+  show: (role: PartnerRole, id: number) => api<SupportTicket>(`${rolePrefix(role)}/support-tickets/${id}`),
+  reply: (role: PartnerRole, id: number, message: string) =>
+    api<SupportMessage>(`${rolePrefix(role)}/support-tickets/${id}/messages`, { method: 'POST', body: { message } }),
 };

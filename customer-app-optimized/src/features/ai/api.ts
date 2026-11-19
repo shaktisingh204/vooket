@@ -5,6 +5,10 @@
  *   GET  /ai/suggestions                           -> cards
  *   POST /ai/assistant { message, context? }       -> { reply, items?, actions? }
  *   POST /ai/events { type, entity_type, entity_id, meta? }
+ *   GET  /ai/cart-suggestions?cart_type=          -> { items, reason, source }
+ *   GET  /ai/offers?service=|cart_type=           -> { offers }
+ *   GET  /ai/ride-suggestions?latitude=&longitude= -> { suggestions }
+ *   GET  /ai/delivery-timing?store_id=            -> { timing }
  *
  * The backend for these is evolving, so every response is normalised
  * defensively and an endpoint that answers 404/403/501/503 is remembered as
@@ -15,7 +19,16 @@ import { ApiError, apiClient } from '@/shared/services/client';
 import type { Product, Restaurant, Store } from '@/shared/types/catalog';
 
 export type AiVertical = 'food' | 'grocery';
-export type AiEndpoint = 'recommendations' | 'suggestions' | 'assistant' | 'events' | 'replenishment';
+export type AiEndpoint =
+  | 'recommendations'
+  | 'suggestions'
+  | 'assistant'
+  | 'events'
+  | 'replenishment'
+  | 'cartSuggestions'
+  | 'offers'
+  | 'rideSuggestions'
+  | 'deliveryTiming';
 
 /* ------------------------------------------------------------------ */
 /* Availability                                                        */
@@ -291,16 +304,96 @@ export interface AiRecommendations {
   buyAgain: AiItem[];
 }
 
+export interface AiCartSuggestions {
+  items: AiItem[];
+  reason: string | null;
+  source: string | null;
+}
+
+/** A coupon the customer can redeem, priced for their cart or usual order. */
+export interface AiOfferSuggestion {
+  id: number;
+  code: string;
+  name: string | null;
+  description: string | null;
+  service: string | null;
+  estimatedSaving: number;
+  amountToUnlock: number;
+  eligibleNow: boolean;
+  isApplied: boolean;
+  message: string;
+  reason: string | null;
+}
+
+/** A personalised trip learnt from the customer's ride history. */
+export interface AiRideSuggestion {
+  key: string;
+  type: 'usual_time' | 'frequent' | 'recent' | 'return_trip' | string;
+  label: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  rideCount: number;
+  typicalTimeLabel: string | null;
+  vehicleTypeId: number | null;
+  reason: string;
+}
+
+/** Delivery timing advice from ride habits (cross-vertical). */
+export interface AiDeliveryTiming {
+  returnsHomeHour: number;
+  awayNow: boolean;
+  arrivingHomeSoon: boolean;
+  windowLabel: string;
+  message: string;
+  recommendedSlot: { id: number; slotDate: string; label: string; startsAt: string } | null;
+}
+
+const amount = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Recipe-to-grocery breakdown the assistant returns for recipe requests. */
+export interface AiRecipeBreakdown {
+  dish: string | null;
+  ingredients: string[];
+  missing: string[];
+  /** 'llm' | 'recipe_book' | 'parsed' */
+  source: string | null;
+}
+
 export interface AiAssistantReply {
   reply: string;
   items: AiItem[];
   actions: AiAction[];
+  recipe: AiRecipeBreakdown | null;
 }
 
+const stringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [];
+
+const normalizeRecipe = (raw: unknown): AiRecipeBreakdown | null => {
+  if (!isObj(raw)) return null;
+  const ingredients = stringList(raw.ingredients);
+  if (ingredients.length === 0) return null;
+  return {
+    dish: str(raw.dish) ?? null,
+    ingredients,
+    missing: stringList(raw.missing),
+    source: str(raw.ingredients_source) ?? null,
+  };
+};
+
 export const aiApi = {
-  async recommendations(vertical: AiVertical, extra?: { store_id?: number | null }): Promise<AiRecommendations | null> {
+  async recommendations(
+    vertical: AiVertical,
+    extra?: { store_id?: number | null; veg?: boolean }
+  ): Promise<AiRecommendations | null> {
     const qs = new URLSearchParams({ vertical });
     if (extra?.store_id) qs.set('store_id', String(extra.store_id));
+    // §7.1: Veg Mode is honoured server-side (food picks limited to veg dishes).
+    if (extra?.veg) qs.set('veg', '1');
     const result = await guarded('recommendations', () => apiClient.get<unknown>(`/ai/recommendations?${qs.toString()}`));
     if (result == null) return null;
     const obj = isObj(result) ? result : {};
@@ -317,8 +410,10 @@ export const aiApi = {
     return result == null ? null : normalizeAiItems(result);
   },
 
-  async suggestions(): Promise<AiSuggestionCard[] | null> {
-    const result = await guarded('suggestions', () => apiClient.get<unknown>(`/ai/suggestions`));
+  async suggestions(opts?: { veg?: boolean }): Promise<AiSuggestionCard[] | null> {
+    const result = await guarded('suggestions', () =>
+      apiClient.get<unknown>(opts?.veg ? `/ai/suggestions?veg=1` : `/ai/suggestions`)
+    );
     if (result == null) return null;
     return arrayOf(result, 'cards', 'suggestions', 'items', 'data')
       .map((c, i) => normalizeSuggestion(c, i))
@@ -337,6 +432,113 @@ export const aiApi = {
       reply: reply ?? '',
       items: normalizeAiItems(obj.items ?? obj.products ?? []),
       actions: normalizeAiActions(obj.actions ?? obj.suggestions ?? []),
+      recipe: normalizeRecipe(obj.recipe),
+    };
+  },
+
+  /** "Frequently bought together" for the customer's food or grocery cart. */
+  async cartSuggestions(
+    cartType: AiVertical,
+    location?: { latitude: number; longitude: number } | null
+  ): Promise<AiCartSuggestions | null> {
+    const qs = new URLSearchParams({ cart_type: cartType });
+    if (location) {
+      qs.set('latitude', String(location.latitude));
+      qs.set('longitude', String(location.longitude));
+    }
+    const result = await guarded('cartSuggestions', () => apiClient.get<unknown>(`/ai/cart-suggestions?${qs.toString()}`));
+    if (result == null) return null;
+    const obj = isObj(result) ? result : {};
+    return { items: normalizeAiItems(obj.items ?? []), reason: str(obj.reason), source: str(obj.source) };
+  },
+
+  /** Coupons worth suggesting: for a cart (with "add ₹X more" nudges) or a service. */
+  async offers(scope: { cartType?: AiVertical; service?: 'food' | 'grocery' | 'rides' }): Promise<AiOfferSuggestion[] | null> {
+    const qs = new URLSearchParams();
+    if (scope.cartType) qs.set('cart_type', scope.cartType);
+    if (scope.service) qs.set('service', scope.service);
+    const result = await guarded('offers', () => apiClient.get<unknown>(`/ai/offers?${qs.toString()}`));
+    if (result == null) return null;
+    return arrayOf(result, 'offers').flatMap((raw) => {
+      if (!isObj(raw)) return [];
+      const code = str(raw.code);
+      const message = str(raw.message);
+      if (!code || !message) return [];
+      return [
+        {
+          id: num(raw.id) ?? 0,
+          code,
+          name: str(raw.name),
+          description: str(raw.description),
+          service: str(raw.service),
+          estimatedSaving: amount(raw.estimated_saving),
+          amountToUnlock: amount(raw.amount_to_unlock),
+          eligibleNow: raw.eligible_now === true,
+          isApplied: raw.is_applied === true,
+          message,
+          reason: str(raw.reason),
+        },
+      ];
+    });
+  },
+
+  /** Personalised ride suggestions from ride history. */
+  async rideSuggestions(location?: { latitude: number; longitude: number } | null): Promise<AiRideSuggestion[] | null> {
+    const qs = new URLSearchParams();
+    if (location) {
+      qs.set('latitude', String(location.latitude));
+      qs.set('longitude', String(location.longitude));
+    }
+    const result = await guarded('rideSuggestions', () => apiClient.get<unknown>(`/ai/ride-suggestions?${qs.toString()}`));
+    if (result == null) return null;
+    return arrayOf(result, 'suggestions').flatMap((raw, i) => {
+      if (!isObj(raw)) return [];
+      const latitude = Number(raw.latitude);
+      const longitude = Number(raw.longitude);
+      const label = str(raw.label);
+      if (!label || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+      return [
+        {
+          key: str(raw.key) ?? `ride-${i}`,
+          type: str(raw.type) ?? 'recent',
+          label,
+          address: str(raw.address) ?? label,
+          latitude,
+          longitude,
+          rideCount: num(raw.ride_count) ?? 1,
+          typicalTimeLabel: str(raw.typical_time_label),
+          vehicleTypeId: num(raw.vehicle_type_id),
+          reason: str(raw.reason) ?? '',
+        },
+      ];
+    });
+  },
+
+  /** When to deliver, learnt from when the customer usually gets home. */
+  async deliveryTiming(storeId?: number | null): Promise<AiDeliveryTiming | null> {
+    const qs = storeId ? `?store_id=${storeId}` : '';
+    const result = await guarded('deliveryTiming', () => apiClient.get<unknown>(`/ai/delivery-timing${qs}`));
+    const timing = isObj(result) && isObj(result.timing) ? result.timing : null;
+    if (!timing) return null;
+    const window = isObj(timing.preferred_window) ? timing.preferred_window : {};
+    const slot = isObj(timing.recommended_slot) ? timing.recommended_slot : null;
+    const message = str(timing.message);
+    if (!message) return null;
+    return {
+      returnsHomeHour: amount(timing.returns_home_hour),
+      awayNow: timing.away_now === true,
+      arrivingHomeSoon: timing.arriving_home_soon === true,
+      windowLabel: str(window.label) ?? '',
+      message,
+      recommendedSlot:
+        slot && num(slot.id)
+          ? {
+              id: num(slot.id) as number,
+              slotDate: str(slot.slot_date) ?? '',
+              label: str(slot.label) ?? '',
+              startsAt: str(slot.starts_at) ?? '',
+            }
+          : null,
     };
   },
 

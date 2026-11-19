@@ -138,16 +138,80 @@ class VendorController extends BaseController
             }
         }
 
+        $brandingBefore = [];
+        foreach (['business_name', 'logo', 'cover_image'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $brandingBefore[$field] = $vendor->getRawOriginal($field);
+            }
+        }
+
         $vendor->update($data);
+
+        // Customers read the restaurant/store row, so the new name, logo and
+        // cover have to land there too.
+        $vendor->syncOutletBranding($brandingBefore);
 
         if (array_key_exists('phone', $data)) {
             $vendor->restaurants()->update(['phone' => $data['phone']]);
             $vendor->stores()->update(['phone' => $data['phone']]);
         }
 
+        // The outlet address is what customers see on the store page; keep it
+        // in step with the address saved from the vendor app's map picker.
+        if (array_key_exists('address', $data)) {
+            $outletAddress = mb_substr((string) $data['address'], 0, 255);
+            $vendor->restaurants()->update(['address' => $outletAddress]);
+            $vendor->stores()->update(['address' => $outletAddress]);
+        }
+
         $this->syncOutletLocation($vendor, $data);
 
         return $this->success($vendor->fresh()->revealSensitive(), 'Profile updated');
+    }
+
+    /**
+     * Payout bank details (vendor app "Bank details" form). Stricter than the
+     * free-form profile update: every field is required together, the
+     * account number must be re-entered, and the IFSC must be a real Indian
+     * IFSC shape, so a payout is never queued against a half-typed account.
+     */
+    public function updateBankDetails(Request $request)
+    {
+        $vendor = $request->user()->vendor;
+
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $request->merge([
+            'bank_ifsc' => strtoupper(trim((string) $request->input('bank_ifsc', ''))),
+            'bank_account_number' => preg_replace('/\s+/', '', (string) $request->input('bank_account_number', '')),
+            'bank_account_number_confirmation' => preg_replace('/\s+/', '', (string) $request->input('bank_account_number_confirmation', '')),
+        ]);
+
+        $validator = Validator::make($request->all(), [
+            'bank_account_name' => 'required|string|min:2|max:255',
+            'bank_account_number' => 'required|digits_between:9,18|confirmed',
+            'bank_ifsc' => ['required', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
+            'bank_name' => 'required|string|max:120',
+        ], [
+            'bank_ifsc.regex' => 'Enter a valid 11-character IFSC (e.g. HDFC0001234).',
+            'bank_account_number.confirmed' => 'The account numbers do not match.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $data = $validator->validated();
+        $vendor->update([
+            'bank_account_name' => trim($data['bank_account_name']),
+            'bank_account_number' => $data['bank_account_number'],
+            'bank_ifsc' => $data['bank_ifsc'],
+            'bank_name' => trim($data['bank_name']),
+        ]);
+
+        return $this->success($vendor->fresh()->revealSensitive(), 'Bank details saved');
     }
 
     /**

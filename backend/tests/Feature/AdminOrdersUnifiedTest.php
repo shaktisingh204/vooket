@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\Order;
@@ -195,6 +196,50 @@ class AdminOrdersUnifiedTest extends TestCase
         $this->assertSame('paid', $record['payment_status']);
         $this->assertSame($food->total_amount, (string) $record['total_amount']);
         $this->assertArrayHasKey('vendor', $record);
+    }
+
+    public function test_admin_orders_filter_and_search_by_delivery_partner_and_driver(): void
+    {
+        $admin = $this->makeAdmin();
+        $customer = $this->makeCustomer();
+        $partnerUser = User::factory()->create(['user_type' => 'delivery_partner', 'name' => 'Ravi Courier', 'phone' => '9811100022']);
+        $partner = DeliveryPartner::create(['user_id' => $partnerUser->id, 'status' => 'approved', 'service_type' => 'food']);
+
+        $mine = [];
+        for ($i = 0; $i < 3; $i++) {
+            $order = $this->makeOrder($customer, $i === 2 ? 'grocery' : 'food');
+            $order->forceFill(['delivery_partner_id' => $partner->id])->save();
+            $mine[] = $order->order_number;
+        }
+        $other = $this->makeOrder($customer, 'food');
+
+        $driverA = $this->makeDriver();
+        $driverB = Driver::factory()->create(['vehicle_type_id' => $driverA->vehicle_type_id]);
+        $rideA = $this->makeCompletedRide($driverA, $customer);
+        $this->makeCompletedRide($driverB, $customer);
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $page1 = $this->getJson('/api/v1/admin/orders?delivery_partner_id='.$partner->id.'&per_page=2')->assertOk();
+        $this->assertSame(3, $page1->json('meta.pagination.total'));
+        $this->assertSame(2, $page1->json('meta.pagination.last_page'));
+        $this->assertSame($partner->id, $page1->json('data.0.delivery_partner.id'));
+        $this->assertSame('Ravi Courier', $page1->json('data.0.delivery_partner.name'));
+
+        $page2 = $this->getJson('/api/v1/admin/orders?delivery_partner_id='.$partner->id.'&per_page=2&page=2')->assertOk();
+        $all = array_merge(array_column($page1->json('data'), 'order_number'), array_column($page2->json('data'), 'order_number'));
+        sort($all);
+        sort($mine);
+        $this->assertSame($mine, $all);
+        $this->assertNotContains($other->order_number, $all);
+
+        $byName = $this->getJson('/api/v1/admin/orders?search=Ravi%20Courier')->assertOk();
+        $this->assertSame(3, $byName->json('meta.pagination.total'));
+        $byPhone = $this->getJson('/api/v1/admin/orders?search=9811100022')->assertOk();
+        $this->assertSame(3, $byPhone->json('meta.pagination.total'));
+
+        $rides = $this->getJson('/api/v1/admin/orders?service=ride&driver_id='.$driverA->id)->assertOk();
+        $this->assertSame([$rideA->ride_number], array_column($rides->json('data'), 'order_number'));
     }
 
     private function makeAdmin(): User

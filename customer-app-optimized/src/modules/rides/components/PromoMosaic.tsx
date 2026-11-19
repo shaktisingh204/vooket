@@ -12,8 +12,8 @@ import { colors } from '@/modules/rides/styles/theme';
  * Cards are Admin-managed banners from the dedicated `rides_promotions`
  * placement (the page fetches only that placement), laid into a two-column
  * asymmetric mosaic in `sort_order`. Left column takes the first half of the
- * banners, right column the rest, so four banners read as the reference layout:
- * Parcel + everyday rides on the left, Bike Taxi + All Services on the right.
+ * banners, right column the rest (e.g. everyday rides + auto on the left,
+ * bike taxi + cab on the right). Only in-scope ride services are promoted here.
  *
  * Copy (title/subtitle) and artwork come from the banner. Tapping any card
  * opens the Drop Location screen via `onCardPress` (the same navigation the

@@ -6,6 +6,7 @@ use App\Models\IntegrationSetting;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Integration\IntegrationConfigResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -61,6 +62,25 @@ class IntegrationsTest extends TestCase
         $this->assertContains('otp', $services);
         $this->assertContains('maps', $services);
         $this->assertContains('ai', $services);
+    }
+
+    /**
+     * Automated bank payouts are excluded (§10.3), so the Razorpay Route
+     * settlements scaffolding is never offered in the admin panel.
+     */
+    public function test_automated_payout_settlements_integration_is_not_exposed(): void
+    {
+        $services = collect($this->getJson('/api/v1/admin/integrations', $this->authHeaders())->assertOk()->json('data'))->pluck('service');
+        $this->assertNotContains('settlements', $services);
+
+        $this->getJson('/api/v1/admin/integrations/settlements', $this->authHeaders())->assertNotFound();
+        $this->putJson('/api/v1/admin/integrations/settlements', ['provider' => 'razorpay_route', 'routing_account' => 'acc_x'], $this->authHeaders())->assertNotFound();
+        $this->postJson('/api/v1/admin/integrations/settlements/test', [], $this->authHeaders())->assertNotFound();
+        $this->deleteJson('/api/v1/admin/integrations/settlements', [], $this->authHeaders())->assertNotFound();
+        $this->assertDatabaseMissing('integration_settings', ['service' => 'settlements']);
+
+        // The code path stays bound but resolves to the no-op provider.
+        $this->assertSame('mock', app(IntegrationConfigResolver::class)->provider('settlements'));
     }
 
     public function test_admin_can_update_and_masking_hides_secrets(): void

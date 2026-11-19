@@ -33,6 +33,8 @@ import {
   Undo2,
   Siren,
   ScrollText,
+  ChartColumn,
+  Scale,
 } from 'lucide-react';
 import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
@@ -78,8 +80,10 @@ const navSections = [
   {
     label: 'Finance',
     items: [
+      { to: '/reports', label: 'Reports', icon: ChartColumn },
       { to: '/payouts', label: 'Payouts', icon: CircleDollarSign },
       { to: '/tax-rules', label: 'Tax rules', icon: Percent },
+      { to: '/commission-rules', label: 'Commission rules', icon: Scale },
       { to: '/payments', label: 'Payments', icon: CreditCard },
       { to: '/refunds', label: 'Refunds', icon: Undo2 },
     ],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Exceptions\DeliveryGateException;
 use App\Exceptions\InvalidOrderTransitionException;
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\OtpCooldownException;
 use App\Exceptions\PartnerWalletBalanceException;
 use App\Jobs\BroadcastOrderTracking;
@@ -11,6 +12,7 @@ use App\Jobs\BroadcastPartnerLocation;
 use App\Models\DeliveryPartner;
 use App\Models\DeliveryPartnerEarning;
 use App\Models\DispatchLog;
+use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Payout;
@@ -24,10 +26,12 @@ use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
 use App\Services\OrderStateMachine;
 use App\Services\PaymentService;
+use App\Services\SettlementService;
 use App\Services\Tracking\OrderTrackingService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
+use App\Support\BankDetails;
 use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Http\Request;
@@ -49,7 +53,7 @@ class DeliveryPartnerController extends BaseController
     public function updateProfile(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'vehicle_type' => 'sometimes|string|max:50',
+            'vehicle_type' => 'sometimes|in:car,bike,scooter,bicycle',
             'vehicle_number' => 'sometimes|string|max:20',
             'vehicle_model' => 'sometimes|string|max:100',
             'vehicle_color' => 'sometimes|string|max:50',
@@ -69,9 +73,33 @@ class DeliveryPartnerController extends BaseController
                 return $this->error('Delivery partner profile not found', null, 404);
             }
 
-            $partner->update($validator->validated());
+            $data = $validator->validated();
 
-            return $this->success($partner->fresh()->revealSensitive(), 'Profile updated');
+            // A vehicle change (e.g. bicycle to bike) needs a licence/RC check,
+            // so an approved partner goes offline and back to admin review.
+            $vehicleTypeChanged = array_key_exists('vehicle_type', $data) && $data['vehicle_type'] !== $partner->vehicle_type;
+
+            if ($vehicleTypeChanged && $partner->is_busy) {
+                return $this->error('Finish your current delivery before changing your vehicle type.', ['vehicle_type' => ['Finish your current delivery before changing your vehicle type.']], 409);
+            }
+
+            $sentForReview = $vehicleTypeChanged && ! in_array($partner->status, ['pending', 'rejected', 'suspended'], true);
+
+            if ($sentForReview) {
+                $data['status'] = 'pending';
+                $data['is_online'] = false;
+            }
+
+            $partner->update($data);
+
+            if ($sentForReview) {
+                app(OrderDispatchService::class)->withdrawPartnerOffers($partner);
+            }
+
+            return $this->success(
+                $partner->fresh()->revealSensitive(),
+                $sentForReview ? 'Vehicle type changed. Your profile is back under review.' : 'Profile updated'
+            );
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
@@ -104,6 +132,7 @@ class DeliveryPartnerController extends BaseController
                     'file_path' => $stored['path'],
                     'filename' => $doc['file']->getClientOriginalName(),
                     'status' => 'pending',
+                    'uploaded_at' => now()->toIso8601String(),
                 ];
             }
 
@@ -117,12 +146,9 @@ class DeliveryPartnerController extends BaseController
 
     public function updateBank(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'bank_account_name' => 'required|string|max:255',
-            'bank_account_number' => 'required|string|max:30',
-            'bank_ifsc' => 'required|string|max:20',
-            'bank_name' => 'sometimes|string|max:100',
-        ]);
+        $request->merge(BankDetails::normalize($request->only(['bank_account_name', 'bank_account_number', 'bank_ifsc'])));
+
+        $validator = Validator::make($request->all(), BankDetails::rules(), BankDetails::messages());
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -694,6 +720,8 @@ class DeliveryPartnerController extends BaseController
             );
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -742,6 +770,8 @@ class DeliveryPartnerController extends BaseController
                     'status' => $wallet->status,
                 ],
             ], 'Wallet credited');
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -933,6 +963,34 @@ class DeliveryPartnerController extends BaseController
             'cash_payable' => CashFloatPolicy::payableFor(app(WalletService::class)->ensureWallet($request->user(), $walletType)->balance),
             'cash_payable_limit' => (float) CashFloatPolicy::negativeBalanceLimit()->major(),
             'available_withdrawable_amount' => (float) $withdrawalService->partnerMaximumPayout($request->user(), $walletType)->major(),
+        ] + $this->settledTotals($request, $walletType);
+    }
+
+    /**
+     * Settled totals for the payout panel: money actually transferred (payouts
+     * marked paid), what is still awaiting transfer, and the last transfer's
+     * bank reference.
+     *
+     * @return array{total_settled: float, pending_payouts: float, last_settled_at: string|null, last_settled_amount: float|null, last_utr: string|null}
+     */
+    private function settledTotals(Request $request, string $partyType): array
+    {
+        $subject = $partyType === 'driver'
+            ? Driver::where('user_id', $request->user()->id)->first(['id'])
+            : DeliveryPartner::where('user_id', $request->user()->id)->first(['id']);
+
+        if (! $subject) {
+            return ['total_settled' => 0.0, 'pending_payouts' => 0.0, 'last_settled_at' => null, 'last_settled_amount' => null, 'last_utr' => null];
+        }
+
+        $summary = app(SettlementService::class)->summary($partyType, $subject->id);
+
+        return [
+            'total_settled' => $summary['total_settled'],
+            'pending_payouts' => $summary['pending_payouts'],
+            'last_settled_at' => $summary['last_settled_at'],
+            'last_settled_amount' => $summary['last_settled_amount'],
+            'last_utr' => $summary['last_utr'],
         ];
     }
 
@@ -968,6 +1026,7 @@ class DeliveryPartnerController extends BaseController
         }
 
         $withdrawals = Payout::where('delivery_partner_id', $partner->id)
+            ->with('linkedSettlements:settlements.id,settlements.settlement_number,settlements.period_start,settlements.period_end,settlements.status')
             ->latest()
             ->paginate($request->get('per_page', 15));
 
@@ -1077,6 +1136,10 @@ class DeliveryPartnerController extends BaseController
 
             if (! $partner->bank_account_number || ! $partner->bank_ifsc) {
                 return $this->error('Please add bank details first', null, 400);
+            }
+
+            if (($bankProblem = BankDetails::problem($partner->bank_account_number, $partner->bank_ifsc)) !== null) {
+                return $this->error($bankProblem, ['bank_details' => [$bankProblem]], 422);
             }
 
             $payout = app(WithdrawalService::class)->requestPartnerWithdrawal(

@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\API;
 
 use App\Models\Category;
+use App\Models\Product;
 use App\Models\Restaurant;
+use App\Models\VendorCategory;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
 use App\Services\OrderRulesService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class FoodController extends BaseController
 {
@@ -30,8 +34,10 @@ class FoodController extends BaseController
         $resolved = $this->serviceability->resolveFromRequest($request);
         $this->serviceability->constrain($query, $resolved);
 
-        if ($request->has('cuisine')) {
-            $query->where('cuisine_type', $request->cuisine);
+        $cuisine = trim((string) $request->input('cuisine', ''));
+
+        if ($cuisine !== '' && strtolower($cuisine) !== 'all') {
+            $this->whereServesCuisine($query, $cuisine);
         }
 
         if ($request->has('search')) {
@@ -117,7 +123,64 @@ class FoodController extends BaseController
             ->orderBy('sort_order')
             ->get();
 
-        return $this->success($categories);
+        return $this->success($this->groupByMenuSections($categories, $restaurant) ?? $categories);
+    }
+
+    /**
+     * A restaurant that sorts its dishes into its own menu sections (vendor
+     * categories: "Starters", "Breads"...) shows its menu in those sections,
+     * in the order it set. Inactive sections are not shown as headings; their
+     * dishes, and dishes without a section, are listed under "More items".
+     * Returns null when the restaurant uses no active section, so the menu
+     * stays grouped by platform category.
+     *
+     * @param  Collection<int, Category>  $categories
+     * @return Collection<int, array<string, mixed>>|null
+     */
+    private function groupByMenuSections(Collection $categories, Restaurant $restaurant): ?Collection
+    {
+        $products = $categories->flatMap(fn (Category $category) => $category->products)->values();
+        $sectionIds = $products->pluck('vendor_category_id')->filter()->unique()->values();
+
+        if ($sectionIds->isEmpty()) {
+            return null;
+        }
+
+        $sections = VendorCategory::forVendor($restaurant->vendor_id)
+            ->whereIn('id', $sectionIds)
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('restaurant_id')->orWhere('restaurant_id', $restaurant->id))
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        if ($sections->isEmpty()) {
+            return null;
+        }
+
+        $productsBySection = $products->groupBy('vendor_category_id');
+        $menu = $sections->map(fn (VendorCategory $section) => [
+            'id' => $section->id,
+            'name' => $section->name,
+            'slug' => $section->slug,
+            'description' => $section->description,
+            'is_menu_section' => true,
+            'products' => $productsBySection->get($section->id, collect())->values(),
+        ]);
+
+        $unsectioned = $products->reject(fn ($product) => $sections->contains('id', $product->vendor_category_id))->values();
+        if ($unsectioned->isNotEmpty()) {
+            $menu->push([
+                'id' => 0,
+                'name' => 'More items',
+                'slug' => 'more-items',
+                'description' => null,
+                'is_menu_section' => false,
+                'products' => $unsectioned,
+            ]);
+        }
+
+        return $menu->values();
     }
 
     public function categories()
@@ -134,15 +197,101 @@ class FoodController extends BaseController
         return $this->success($categories);
     }
 
-    public function cuisines()
+    /**
+     * Single food item for shared / deep links (`/product/{id}?service=food`).
+     *
+     * Only an active dish of an approved vendor, sold by a restaurant that
+     * vendor owns, is ever exposed. A dish that is temporarily unavailable
+     * (sold out or switched off) is still returned with `is_available = false`
+     * so the app can say so instead of "not found". When the customer's
+     * location cannot be served by the restaurant the item comes back as
+     * `data = null` with the Food serviceability reason, mirroring the grocery
+     * store/product detail endpoints.
+     */
+    public function productDetail(Request $request, $id)
     {
-        $cuisines = Restaurant::where('is_open', true)
+        $product = Product::query()
+            ->where('type', 'food')
+            ->where('is_active', true)
+            ->whereNotNull('restaurant_id')
             ->whereHas('vendor', OrderRulesService::approvedVendor())
-            ->whereNotNull('cuisine_type')
-            ->distinct()
-            ->pluck('cuisine_type');
+            ->whereHas('restaurant', fn ($restaurant) => $restaurant->whereColumn('restaurants.vendor_id', 'products.vendor_id'))
+            ->with([
+                'category',
+                'addons',
+                'variants',
+                'restaurant:id,vendor_id,name,slug,logo,cover_image,is_open,latitude,longitude,cuisine_type',
+            ])
+            ->withOptionGroups()
+            ->find($id);
 
-        return $this->success($cuisines);
+        if (! $product) {
+            return $this->error('Product not found', null, 404);
+        }
+
+        $resolved = $this->serviceability->resolveFromRequest($request);
+        $meta = ['serviceability' => $this->serviceability->payload($resolved)];
+
+        if (! $this->serviceability->restaurantIsServiceable($product->restaurant, $resolved)) {
+            return $this->success(null, 'Item not available at this location', 200, $meta);
+        }
+
+        // The serviceability check lazy-loads the owning vendor; it is an
+        // internal record and never part of the public item payload.
+        $product->restaurant->makeHidden('vendor');
+
+        return $this->success($product, '', 200, $meta);
+    }
+
+    /**
+     * Distinct individual cuisines. Restaurants store a comma-separated list
+     * ("North Indian, Mughlai"), so each entry is split into its own cuisine
+     * and de-duplicated case-insensitively. With a coordinate pair the list is
+     * limited to restaurants that can deliver there.
+     */
+    public function cuisines(Request $request)
+    {
+        $query = Restaurant::where('is_open', true)
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
+            ->whereNotNull('cuisine_type');
+
+        $meta = [];
+
+        if ($request->filled('latitude') && $request->filled('longitude')) {
+            $resolved = $this->serviceability->resolveFromRequest($request);
+            $this->serviceability->constrain($query, $resolved);
+            $meta['serviceability'] = $this->serviceability->payload($resolved);
+        }
+
+        $cuisines = $query->pluck('cuisine_type')
+            ->flatMap(fn ($value) => explode(',', (string) $value))
+            ->map(fn ($cuisine) => trim($cuisine))
+            ->filter()
+            ->unique(fn ($cuisine) => mb_strtolower($cuisine))
+            ->sort(fn ($a, $b) => strcasecmp($a, $b))
+            ->values();
+
+        return $this->success($cuisines, '', 200, $meta);
+    }
+
+    /**
+     * Match one cuisine against the restaurant's comma-separated
+     * `cuisine_type`, as a whole entry: "Indian" never matches "North Indian".
+     * Comparison ignores case and spacing so "north indian" matches
+     * "North Indian, Mughlai".
+     */
+    private function whereServesCuisine(Builder $query, string $cuisine): void
+    {
+        $token = mb_strtolower(preg_replace('/\s+/u', '', $cuisine) ?? '');
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $token);
+        $column = "LOWER(REPLACE(restaurants.cuisine_type, ' ', ''))";
+
+        $query->where(function ($match) use ($column, $token, $escaped) {
+            $match->whereRaw("{$column} = ?", [$token])
+                ->orWhereRaw("{$column} LIKE ? ESCAPE '!'", [$escaped.',%'])
+                ->orWhereRaw("{$column} LIKE ? ESCAPE '!'", ['%,'.$escaped])
+                ->orWhereRaw("{$column} LIKE ? ESCAPE '!'", ['%,'.$escaped.',%']);
+        });
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Exceptions\RideActionException;
 use App\Infrastructure\Interfaces\MapProviderInterface;
 use App\Models\AppSetting;
 use App\Models\Commission;
+use App\Models\Coupon;
 use App\Models\DispatchLog;
 use App\Models\Driver;
 use App\Models\DriverEarning;
@@ -45,6 +46,7 @@ class RideService
         private ZoneService $zoneService,
         private JournalService $journalService,
         private RouteEstimator $routeEstimator,
+        private CouponService $couponService,
     ) {}
 
     /**
@@ -57,9 +59,12 @@ class RideService
      * quoting several vehicle types for one route passes the already
      * computed $trip so the route is only fetched once.
      *
+     * A coupon discount (already validated by quoteWithCoupon) is taken off
+     * the fare before tax, exactly like the fare engine applies it.
+     *
      * @param  array{source: string, distance_km: float, duration_min: int}|null  $trip
      */
-    public function estimateFare(array $data, ?Zone $pickupZone = null, ?CarbonInterface $at = null, ?array $trip = null): array
+    public function estimateFare(array $data, ?Zone $pickupZone = null, ?CarbonInterface $at = null, ?array $trip = null, float $discount = 0.0): array
     {
         $pickupLat = (float) $data['pickup_latitude'];
         $pickupLng = (float) $data['pickup_longitude'];
@@ -80,7 +85,7 @@ class RideService
         $vehicleType = $fareRule->vehicleType;
 
         return array_merge(
-            $this->fareCalculation->quote($fareRule, $distanceKm, $durationMin, $pickupZone, $at),
+            $this->fareCalculation->quote($fareRule, $distanceKm, $durationMin, $pickupZone, $at, $discount),
             [
                 'vehicle_type' => $vehicleType,
                 'distance_km' => round($distanceKm, 2),
@@ -92,6 +97,62 @@ class RideService
                 'priced_at' => ($at ?? Carbon::now())->toISOString(),
             ]
         );
+    }
+
+    /**
+     * Fare quote with a ride coupon applied.
+     *
+     * The coupon is validated against the server state for the `rides`
+     * service, the pickup zone/city, the chosen payment method and the
+     * customer's usage limits, with the pre-discount fare (before tax) as the
+     * order amount. The discount is then priced into the fare. When
+     * `$redeem` is true the coupon row is locked for the booking transaction
+     * so concurrent bookings cannot exceed its usage limits.
+     *
+     * @param  array{source: string, distance_km: float, duration_min: int}  $trip
+     * @return array{estimate: array<string, mixed>, coupon: Coupon, discount: Money}
+     *
+     * @throws RuntimeException with a customer-safe message when the coupon cannot be used
+     */
+    public function quoteWithCoupon(User $user, array $data, ?Zone $pickupZone, array $trip, string $code, bool $redeem = false): array
+    {
+        $estimate = $this->estimateFare($data, $pickupZone, null, $trip);
+        $fareBeforeDiscount = Money::fromMajor($estimate['subtotal']);
+        // A booking without a payment method is a cash ride (createRide's
+        // default), so a payment-restricted coupon is checked against cash
+        // rather than skipped.
+        $paymentMethod = $data['payment_method'] ?? Ride::PAYMENT_METHOD_CASH;
+
+        $context = [
+            'service' => 'rides',
+            'payment_method' => (string) $paymentMethod,
+            'zone_id' => $pickupZone?->id,
+            'city' => $pickupZone?->city,
+        ];
+
+        if ($redeem) {
+            [$coupon, $discount] = $this->couponService->resolveForRedemption($code, $fareBeforeDiscount, $user, $context);
+        } else {
+            $coupon = Coupon::where('code', $code)->first();
+
+            if (! $coupon) {
+                throw new RuntimeException('Invalid coupon code');
+            }
+
+            $this->couponService->validateForUser($coupon, $user, $fareBeforeDiscount, $context);
+            $discount = $this->couponService->calculateDiscount($coupon, $fareBeforeDiscount);
+        }
+
+        // A store-specific coupon is funded for that store's orders; it is
+        // never valid on a ride, whatever its service tag says.
+        if ($coupon->vendor_id) {
+            throw new RuntimeException('This coupon is not valid for rides');
+        }
+
+        $estimate = $this->estimateFare($data, $pickupZone, null, $trip, (float) $discount->major());
+        $estimate['coupon_code'] = $coupon->code;
+
+        return ['estimate' => $estimate, 'coupon' => $coupon, 'discount' => Money::fromMajor($estimate['discount_amount'])];
     }
 
     /**
@@ -142,7 +203,20 @@ class RideService
 
             [$pickupZone, $destinationZone] = $this->assertRideServiceable($data);
 
-            $estimate = $this->estimateFare($data, $pickupZone, null, $trip);
+            $couponCode = isset($data['coupon_code']) ? strtoupper(trim((string) $data['coupon_code'])) : '';
+            $couponQuote = null;
+
+            if ($couponCode !== '') {
+                try {
+                    $couponQuote = $this->quoteWithCoupon($user, $data, $pickupZone, $trip, $couponCode, true);
+                } catch (RuntimeException $e) {
+                    throw new RideActionException($e->getMessage(), 422);
+                }
+
+                $estimate = $couponQuote['estimate'];
+            } else {
+                $estimate = $this->estimateFare($data, $pickupZone, null, $trip);
+            }
 
             // Unpaid cancellation fees from earlier cash/online rides are
             // carried onto this booking and collected with its fare.
@@ -190,6 +264,7 @@ class RideService
                 'surge_amount' => $estimate['surge_amount'],
                 'tax_amount' => $estimate['tax_amount'],
                 'discount_amount' => $estimate['discount_amount'],
+                'coupon_code' => $couponQuote ? $couponQuote['coupon']->code : null,
                 'estimated_fare' => $estimate['estimated_fare'],
                 'payment_method' => $paymentMethod,
                 'is_scheduled' => ! empty($data['scheduled_at']),
@@ -215,6 +290,10 @@ class RideService
                     ],
                 ],
             ]);
+
+            if ($couponQuote !== null) {
+                $this->couponService->recordRideRedemption($couponQuote['coupon'], $user, (int) $ride->id, $couponQuote['discount']);
+            }
 
             RideStatusHistory::create([
                 'ride_id' => $ride->id,
@@ -1169,7 +1248,9 @@ class RideService
             $commission = $commissionRate > 0 ? $paid->percent((string) $commissionRate) : Money::zero();
             $earning = $paid->sub($commission);
 
-            $earned = DriverEarning::updateOrCreate(
+            // Earnings are write-once: a replayed completion reuses the row
+            // already booked for this ride instead of rewriting its amounts.
+            $earned = DriverEarning::firstOrCreate(
                 ['ride_id' => $ride->id],
                 [
                     'driver_id' => $ride->driver_id,
@@ -1770,6 +1851,13 @@ class RideService
             'payment_method' => $data['payment_method'] ?? null,
             'scheduled_at' => isset($data['scheduled_at']) ? (string) $data['scheduled_at'] : null,
         ];
+
+        // Only part of the fingerprint when used, so keys of rides booked
+        // without a coupon keep their original fingerprint.
+        if (! empty($data['coupon_code'])) {
+            $canonical['coupon_code'] = strtoupper(trim((string) $data['coupon_code']));
+        }
+
         ksort($canonical);
 
         return hash('sha256', json_encode($canonical));
@@ -1781,6 +1869,29 @@ class RideService
             && $existing->idempotency_fingerprint !== $fingerprint) {
             throw new \Exception('Idempotency key already used with a different payload');
         }
+    }
+
+    /**
+     * What the driver is expected to take home from a ride, worked out the
+     * same way trip completion books it (estimated fare less any carried
+     * cancellation fee, less the ride commission). Shown on the ride offer so
+     * the driver sees net earning, not the customer's gross fare.
+     *
+     * @return array{fare: float, commission_percentage: float, commission: float, earning: float}
+     */
+    public function estimatedDriverEarning(Ride $ride): array
+    {
+        $fare = Money::fromMajor($ride->estimated_fare ?? 0)->sub($this->carriedCancellationFee($ride));
+        $fare = $fare->isNegative() ? Money::zero() : $fare;
+        [$commissionRate] = $this->rideCommission($ride);
+        $commission = $commissionRate > 0 ? $fare->percent((string) $commissionRate) : Money::zero();
+
+        return [
+            'fare' => (float) $fare->major(),
+            'commission_percentage' => round($commissionRate, 2),
+            'commission' => (float) $commission->major(),
+            'earning' => (float) $fare->sub($commission)->major(),
+        ];
     }
 
     /**

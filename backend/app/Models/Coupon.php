@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Coupon extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
+
+    /**
+     * Redemption counters move on every order; they are not governance changes.
+     *
+     * @var list<string>
+     */
+    protected array $auditExclude = ['total_uses'];
 
     protected $fillable = [
         'code',

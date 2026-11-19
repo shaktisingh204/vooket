@@ -6,6 +6,7 @@ import { ORDER_POLL_MS } from '@/lib/config';
 import { isNewOrder } from '@/lib/orderStatus';
 import { onRealtimeConnection, isRealtimeConnected, subscribePrivate } from '@/lib/realtime';
 import { ordersApi } from '@/repositories/vendor';
+import type { VendorOrder } from '@/lib/types';
 import { useAlertStore } from '@/store/alertStore';
 
 type OrderEvent = { order_id?: number; id?: number; order_number?: string; total_amount?: string | number; status?: string };
@@ -32,6 +33,8 @@ export function useNewOrderAlerts(vendorId: number | undefined) {
     const refresh = () => {
       qc.invalidateQueries({ queryKey: ['orders'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      // The inbox row is written by a queued job; refresh the bell shortly after.
+      setTimeout(() => qc.invalidateQueries({ queryKey: ['notifications'] }), 3000);
     };
     subscribePrivate(`vendor.${vendorId}`, {
       'order.new': (p) => {
@@ -66,34 +69,67 @@ export function useNewOrderAlerts(vendorId: number | undefined) {
   // Foreground push notifications
   useEffect(() => {
     const sub = Notifications.addNotificationReceivedListener((n) => {
-      const data = (n.request.content.data ?? {}) as OrderEvent & { type?: string };
+      const data = (n.request.content.data ?? {}) as OrderEvent & { type?: string; event?: string };
       const id = Number(data.order_id ?? data.id);
-      if (id && (data.type === 'order.new' || data.type === 'new_order' || (data.status && isNewOrder(data.status)))) {
+      const isCancel =
+        data.event === 'vendor.order_cancelled' || data.type === 'order.cancelled' || data.status?.toUpperCase() === 'CANCELLED';
+      if (id && isCancel) {
+        dismiss(id);
+      } else if (id && (data.type === 'order.new' || data.type === 'new_order' || (data.status && isNewOrder(data.status)))) {
         seen.current?.add(id);
         push({ orderId: id, orderNumber: data.order_number });
       }
       qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     });
     return () => sub.remove();
-  }, [qc, push]);
+  }, [qc, push, dismiss]);
 
   // Polling fallback
   useEffect(() => {
     if (!vendorId) return;
     let stopped = false;
+    /** Dismisses alerts for orders that left the new state; resolves false when any was dropped. */
+    const clearStaleAlerts = async (listed: VendorOrder[], fresh: VendorOrder[]): Promise<boolean> => {
+      const waiting = new Set(fresh.map((o) => o.id));
+      const pending = useAlertStore.getState().alerts.filter((a) => !waiting.has(a.orderId));
+      let unchanged = true;
+      for (const alert of pending) {
+        let status = listed.find((o) => o.id === alert.orderId)?.status;
+        if (!status) {
+          // The active list hides cancelled orders (and may page a new one out), so ask directly.
+          try {
+            status = (await ordersApi.get(alert.orderId)).status;
+          } catch (e) {
+            const code = (e as { status?: number }).status;
+            if (code === 404 || code === 403) status = 'CANCELLED';
+          }
+        }
+        if (status && !isNewOrder(status)) {
+          dismiss(alert.orderId);
+          unchanged = false;
+        }
+      }
+      return unchanged;
+    };
     const poll = async () => {
       if (stopped || AppState.currentState !== 'active') return;
       if (isRealtimeConnected() && seen.current) return;
       try {
         const page = await ordersApi.list({ page: 1 });
         const fresh = page.data.filter((o) => isNewOrder(o.status));
+        // Without realtime nobody tells us an order was cancelled (or taken
+        // on another device): drop every alert whose order is no longer new,
+        // which also stops the ringtone once the last one goes.
+        const stillNew = await clearStaleAlerts(page.data, fresh);
+        if (stopped) return;
         if (seen.current === null) {
           // First load: remember what is already there; alert only for orders still waiting.
           seen.current = new Set(page.data.map((o) => o.id));
           fresh.forEach((o) => push({ orderId: o.id, orderNumber: o.order_number, total: o.total_amount }));
           return;
         }
-        let changed = false;
+        let changed = !stillNew;
         fresh.forEach((o) => {
           if (!seen.current!.has(o.id)) {
             seen.current!.add(o.id);
@@ -115,5 +151,5 @@ export function useNewOrderAlerts(vendorId: number | undefined) {
       stopped = true;
       clearInterval(t);
     };
-  }, [vendorId, qc, push]);
+  }, [vendorId, qc, push, dismiss]);
 }

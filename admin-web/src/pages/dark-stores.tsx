@@ -12,6 +12,9 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Switch } from '@/components/ui/controls';
+import { LocationPicker } from '@/components/maps/LocationPicker';
+import { WeeklyHoursEditor, defaultWeeklyHours, normaliseWeeklyHours, weeklyHoursError } from '@/components/outlets/WeeklyHoursEditor';
+import type { WeeklyHoursRow } from '@/repositories/management';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/pagination';
@@ -40,8 +43,7 @@ type StoreForm = {
   longitude: string;
   zone_id: string;
   commission_rate: string;
-  opens_at: string;
-  closes_at: string;
+  hours: WeeklyHoursRow[];
   is_open: boolean;
   is_active: boolean;
 };
@@ -56,8 +58,7 @@ const EMPTY_FORM: StoreForm = {
   longitude: '',
   zone_id: '',
   commission_rate: '',
-  opens_at: '',
-  closes_at: '',
+  hours: defaultWeeklyHours(),
   is_open: true,
   is_active: true,
 };
@@ -94,8 +95,7 @@ function DarkStoreFormModal({
             longitude: store.longitude != null ? String(store.longitude) : '',
             zone_id: store.zone?.id ? String(store.zone.id) : '',
             commission_rate: store.commission_rate != null ? String(store.commission_rate) : '',
-            opens_at: (store.store?.opens_at ?? '').slice(0, 5),
-            closes_at: (store.store?.closes_at ?? '').slice(0, 5),
+            hours: normaliseWeeklyHours(store.store?.hours, store.store?.opens_at, store.store?.closes_at),
             is_open: store.store?.is_open ?? true,
             is_active: store.is_active ?? true,
           }
@@ -114,8 +114,7 @@ function DarkStoreFormModal({
         latitude: Number(form.latitude),
         longitude: Number(form.longitude),
         zone_id: form.zone_id ? Number(form.zone_id) : null,
-        opens_at: form.opens_at || null,
-        closes_at: form.closes_at || null,
+        hours: form.hours.map((row) => (row.closed ? { ...row, open: null, close: null } : row)),
         is_open: form.is_open,
         is_active: form.is_active,
       };
@@ -133,6 +132,15 @@ function DarkStoreFormModal({
   const set = <K extends keyof StoreForm>(key: K, value: StoreForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const hoursProblem = weeklyHoursError(form.hours);
+    if (hoursProblem) {
+      toast(hoursProblem, 'error');
+      return;
+    }
+    if (form.latitude.trim() === '' || form.longitude.trim() === '') {
+      toast('Pin the store location on the map or enter its coordinates.', 'error');
+      return;
+    }
     save.mutate();
   };
 
@@ -165,18 +173,21 @@ function DarkStoreFormModal({
           <Field label="Address" required className="sm:col-span-2">
             <Input value={form.address} onChange={(e) => set('address', e.target.value)} required />
           </Field>
-          <Field label="Latitude" required>
-            <Input type="number" step="any" value={form.latitude} onChange={(e) => set('latitude', e.target.value)} required />
-          </Field>
-          <Field label="Longitude" required>
-            <Input type="number" step="any" value={form.longitude} onChange={(e) => set('longitude', e.target.value)} required />
-          </Field>
-          <Field label="Opens at">
-            <Input type="time" value={form.opens_at} onChange={(e) => set('opens_at', e.target.value)} />
-          </Field>
-          <Field label="Closes at">
-            <Input type="time" value={form.closes_at} onChange={(e) => set('closes_at', e.target.value)} />
-          </Field>
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-neutral-700">Location on map</span>
+            <LocationPicker
+              required
+              latitude={form.latitude}
+              longitude={form.longitude}
+              onChange={(p) => setForm((f) => ({ ...f, latitude: p.latitude, longitude: p.longitude }))}
+              onAddress={(address) => set('address', address)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-neutral-700">Weekly opening schedule</span>
+            <WeeklyHoursEditor value={form.hours} onChange={(rows) => set('hours', rows)} />
+            <span className="mt-1.5 block text-xs text-neutral-400">Customers can only order while the store is open on this schedule.</span>
+          </div>
           <Field label="Commission %" hint="Blank keeps the platform default">
             <Input type="number" min={0} max={100} step="0.01" value={form.commission_rate} onChange={(e) => set('commission_rate', e.target.value)} />
           </Field>
@@ -395,7 +406,7 @@ export function DarkStoresPage() {
                           <Link to={`/orders?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`}>Orders</Link>
                         </Button>
                         <Button size="sm" variant="ghost" asChild>
-                          <Link to={`/products?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`}>Products</Link>
+                          <Link to={`/dark-stores/${s.id}/products`}>Products &amp; stock</Link>
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => setStaffFor(s)}>
                           <Users className="h-3.5 w-3.5" /> Staff

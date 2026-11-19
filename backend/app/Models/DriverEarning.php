@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class DriverEarning extends Model
 {
     use HasFactory;
+
+    /**
+     * The earned amounts are write-once; only the payout lifecycle (status,
+     * payout link, paid time and notes) moves after insert. A wrong earning
+     * is corrected with a wallet adjustment, never by rewriting the row.
+     */
+    use WriteOnceRecord;
 
     public const STATUS_PENDING = 'pending';
 
@@ -25,6 +33,14 @@ class DriverEarning extends Model
         'status',
         'meta',
     ];
+
+    /**
+     * @return list<string>
+     */
+    public function writeOnceLifecycleColumns(): array
+    {
+        return ['status', 'meta'];
+    }
 
     protected function casts(): array
     {

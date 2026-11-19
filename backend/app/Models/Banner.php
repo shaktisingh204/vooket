@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Casts\MediaUrlCast;
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Banner extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
 
     public const SERVICE_ALL = 'all';
 

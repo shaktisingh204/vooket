@@ -62,6 +62,26 @@ class PartnerOperationsTest extends TestCase
         $this->assertSame(1, $response->json('meta.pagination.total'));
     }
 
+    public function test_driver_per_ride_earnings_can_be_filtered_by_period(): void
+    {
+        $driver = $this->makeDriver();
+        $this->travelTo(now()->subMonths(2));
+        $this->earningFor($driver, 200, 160);
+        $this->travelBack();
+        $today = $this->earningFor($driver, 300, 240);
+
+        Sanctum::actingAs($driver->user, ['*']);
+
+        $this->getJson('/api/v1/driver/earnings/rides?period=today')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $today->id);
+        $this->getJson('/api/v1/driver/earnings/rides?period=month')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/driver/earnings/rides?period=all')->assertOk()->assertJsonCount(2, 'data');
+        // An unknown period is ignored rather than hiding earnings.
+        $this->getJson('/api/v1/driver/earnings/rides?period=bogus')->assertOk()->assertJsonCount(2, 'data');
+    }
+
     public function test_partner_cannot_read_driver_earnings(): void
     {
         Sanctum::actingAs($this->makePartner()->user, ['*']);

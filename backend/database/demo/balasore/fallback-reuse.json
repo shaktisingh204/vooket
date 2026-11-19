@@ -148,30 +148,6 @@
   "reuses": "images/dishes/chicken-tikka.webp"
  },
  {
-  "file": "images/dishes/chicken-65-biryani.webp",
-  "reuses": "images/dishes/prawn-biryani.webp"
- },
- {
-  "file": "images/dishes/chicken-seekh-kabab.webp",
-  "reuses": "images/dishes/tangdi-kabab.webp"
- },
- {
-  "file": "images/dishes/sheermal.webp",
-  "reuses": "images/dishes/phirni.webp"
- },
- {
-  "file": "images/dishes/boondi-raita.webp",
-  "reuses": "images/dishes/rumali-roti.webp"
- },
- {
-  "file": "images/dishes/double-ka-meetha.webp",
-  "reuses": "images/dishes/rumali-roti.webp"
- },
- {
-  "file": "images/dishes/masala-lemonade.webp",
-  "reuses": "images/dishes/phirni.webp"
- },
- {
   "file": "images/restaurants/nawabi-dum-handi-cover.webp",
   "reuses": "images/dishes/chicken-dum-biryani.webp"
  },
@@ -180,92 +156,12 @@
   "reuses": "images/dishes/kolkata-chicken-biryani.webp"
  },
  {
-  "file": "images/dishes/veg-manchow-soup.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/sweet-corn-soup.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/chicken-hot-and-sour-soup.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/chicken-clear-soup.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/chilli-paneer.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/chilli-chicken.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/veg-manchurian.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/crispy-chilli-baby-corn.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/honey-chilli-potato.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
   "file": "images/dishes/dragon-chicken.webp",
   "reuses": "images/dishes/egg-biryani.webp"
  },
  {
-  "file": "images/dishes/drums-of-heaven.webp",
-  "reuses": "images/dishes/pomfret-tawa-fry.webp"
- },
- {
-  "file": "images/dishes/veg-momos.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/chicken-momos.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/fried-chicken-momos.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/paneer-momos.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/veg-hakka-noodles.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/chicken-hakka-noodles.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/schezwan-noodles.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/egg-chowmein.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/veg-fried-rice.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
   "file": "images/dishes/egg-fried-rice.webp",
   "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/chicken-fried-rice.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
  },
  {
   "file": "images/dishes/schezwan-fried-rice.webp",
@@ -276,60 +172,8 @@
   "reuses": "images/dishes/badi-chura.webp"
  },
  {
-  "file": "images/dishes/chilli-chicken-fried-rice-combo.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/manchurian-noodles-combo.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/idli-sambar.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/ghee-podi-idli.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/rava-idli.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/medu-vada.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/sambar-vada.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/dahi-vada.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
- },
- {
-  "file": "images/dishes/plain-dosa.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/masala-dosa.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/mysore-masala-dosa.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/onion-rava-dosa.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
   "file": "images/dishes/paper-roast-dosa.webp",
   "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/paneer-dosa.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
  },
  {
   "file": "images/dishes/set-dosa.webp",
@@ -338,162 +182,6 @@
  {
   "file": "images/dishes/cheese-dosa.webp",
   "reuses": "images/dishes/saga-bhaja.webp"
- },
- {
-  "file": "images/dishes/onion-uttapam.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/tomato-uttapam.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/upma.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/ven-pongal.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/pesarattu.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/lemon-rice.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/curd-rice.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/tamarind-rice.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/south-indian-meals.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/filter-coffee.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/ginger-tea.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/kesari-bath.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/badam-milk.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/egg-roll.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/chicken-roll.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/egg-chicken-roll.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/mutton-roll.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/paneer-roll.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/veg-roll.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
- },
- {
-  "file": "images/dishes/aloo-tikki-burger.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/veg-cheese-burger.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/chicken-burger.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/crispy-chicken-burger.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/veg-grilled-sandwich.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/corn-cheese-sandwich.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/chicken-sandwich.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/margherita-pizza.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/paneer-tikka-pizza.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/chicken-tikka-pizza.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
- },
- {
-  "file": "images/dishes/gupchup.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/dahibara-aludum.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/aloo-chop.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/piaji.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/chicken-pakoda.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/french-fries.webp",
-  "reuses": "images/dishes/chicken-chaap.webp"
- },
- {
-  "file": "images/dishes/peri-peri-fries.webp",
-  "reuses": "images/dishes/egg-masala.webp"
- },
- {
-  "file": "images/dishes/chicken-nuggets.webp",
-  "reuses": "images/dishes/chicken-malai-tikka.webp"
- },
- {
-  "file": "images/dishes/cold-coffee.webp",
-  "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/chocolate-shake.webp",
-  "reuses": "images/dishes/badi-chura.webp"
  },
  {
   "file": "images/dishes/mango-lassi.webp",
@@ -528,46 +216,6 @@
   "reuses": "images/dishes/gulab-jamun.webp"
  },
  {
-  "file": "images/dishes/chhena-gaja.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/rasamalai.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/khira-sagara.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/malpua.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/kaju-katli.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/motichoor-ladoo.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/sandesh.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/kalakand.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/besan-ladoo.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/samosa.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
   "file": "images/dishes/kachori.webp",
   "reuses": "images/dishes/gulab-jamun.webp"
  },
@@ -594,38 +242,6 @@
  {
   "file": "images/dishes/pineapple-pastry.webp",
   "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/veg-puff.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/cream-roll.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/butter-cookies.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/lassi.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/products/green-chilli.webp",
-  "reuses": "images/products/garlic.webp"
- },
- {
-  "file": "images/products/ginger.webp",
-  "reuses": "images/products/lady-finger.webp"
- },
- {
-  "file": "images/products/toned-milk.webp",
-  "reuses": "images/products/full-cream-milk.webp"
- },
- {
-  "file": "images/products/paneer.webp",
-  "reuses": "images/products/cow-ghee.webp"
  },
  {
   "file": "images/products/wheat-atta.webp",
@@ -662,13 +278,5 @@
  {
   "file": "images/banners/chandipur-fresh-catch.webp",
   "reuses": "images/dishes/saga-bhaja.webp"
- },
- {
-  "file": "images/banners/groceries-in-20-minutes.webp",
-  "reuses": "images/products/shampoo.webp"
- },
- {
-  "file": "images/banners/ride-across-balasore.webp",
-  "reuses": "images/dishes/bhetki-fish-curry.webp"
  }
 ]

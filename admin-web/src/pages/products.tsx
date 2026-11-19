@@ -12,6 +12,10 @@ import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/compone
 import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
+import { StockModal } from '@/components/products/StockModal';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
+import type { AdminProduct } from '@/typings/models';
 
 export function ProductsPage() {
   const qc = useQueryClient();
@@ -19,6 +23,8 @@ export function ProductsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [lowStock, setLowStock] = useState(false);
+  const [stockFor, setStockFor] = useState<AdminProduct | null>(null);
+  const canEditStock = hasPermission(useAuthStore((s) => s.profile), 'products.update');
   const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
   const vendorName = params.get('vendor_name');
@@ -144,6 +150,11 @@ export function ProductsPage() {
                       <StatusBadge status={p.is_active ? 'active' : 'inactive'} />
                     </TCell>
                     <TCell className="text-right">
+                      {canEditStock && p.type === 'grocery' && (
+                        <Button size="sm" variant="ghost" className="mr-1" onClick={() => setStockFor(p)}>
+                          Stock
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant={p.is_active ? 'outline' : 'success'}
@@ -161,6 +172,13 @@ export function ProductsPage() {
           </>
         )}
       </Card>
+      <StockModal
+        product={stockFor}
+        onOpenChange={(open) => {
+          if (!open) setStockFor(null);
+        }}
+        onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-products'] })}
+      />
     </>
   );
 }

@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AppSetting extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
 
     /**
      * Settings that used to be operator-tunable but are no longer part of the

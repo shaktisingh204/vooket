@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class JournalLine extends Model
 {
     use HasFactory;
+
+    /**
+     * Posted journal records are immutable: corrections are booked as
+     * reversing entries (JournalService::reverseEntry), never by editing or
+     * deleting history.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'journal_entry_id',
@@ -20,22 +28,6 @@ class JournalLine extends Model
         'memo',
         'meta',
     ];
-
-    /**
-     * Posted journal records are immutable: corrections are booked as
-     * reversing entries (JournalService::reverseEntry), never by editing or
-     * deleting history.
-     */
-    protected static function booted(): void
-    {
-        static::updating(function (): void {
-            throw new \LogicException('Journal line records are immutable; post a reversing entry instead.');
-        });
-
-        static::deleting(function (): void {
-            throw new \LogicException('Journal line records are immutable; post a reversing entry instead.');
-        });
-    }
 
     protected function casts(): array
     {

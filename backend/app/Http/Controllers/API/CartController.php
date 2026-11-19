@@ -9,6 +9,7 @@ use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\Product;
 use App\Services\CouponService;
+use App\Services\Delivery\CartDeliveryEtaService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
 use App\Services\Pricing\DeliveryFeeService;
@@ -29,6 +30,7 @@ class CartController extends BaseController
         private ZoneService $zoneService,
         private ZoneDeliveryConfigService $zoneConfigs,
         private OrderRulesService $orderRules,
+        private CartDeliveryEtaService $cartEta,
     ) {}
 
     public function show(Request $request)
@@ -51,6 +53,11 @@ class CartController extends BaseController
 
             $this->recalculateCart($cart);
             $cart = $cart->fresh(['items.product', 'items.productVariant']);
+
+            // Server distance/ETA quote to the cart's delivery address, so the
+            // cart never works out its own straight-line estimate. Read-only:
+            // the cart is not saved after this attribute is set.
+            $cart->setAttribute('delivery_eta', $this->cartEta->forCart($cart));
         }
 
         return $this->success([
@@ -344,6 +351,7 @@ class CartController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'code' => 'required|string|max:50',
+            'cart_type' => 'sometimes|in:food,grocery',
         ]);
 
         if ($validator->fails()) {
@@ -351,7 +359,11 @@ class CartController extends BaseController
         }
 
         try {
-            $cart = Cart::where('user_id', $request->user()->id)->first();
+            $cart = $this->couponTargetCart($request);
+
+            if ($cart === false) {
+                return $this->error('Choose which cart to apply the coupon to', ['cart_type' => ['The cart type field is required when you have more than one cart.']], 422);
+            }
 
             if (! $cart || $cart->items->isEmpty()) {
                 return $this->error('Cart is empty', null, 400);
@@ -395,8 +407,20 @@ class CartController extends BaseController
 
     public function removeCoupon(Request $request)
     {
+        $validator = Validator::make($request->all(), [
+            'cart_type' => 'sometimes|in:food,grocery',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
         try {
-            $cart = Cart::where('user_id', $request->user()->id)->first();
+            $cart = $this->couponTargetCart($request);
+
+            if ($cart === false) {
+                return $this->error('Choose which cart to remove the coupon from', ['cart_type' => ['The cart type field is required when you have more than one cart.']], 422);
+            }
 
             if (! $cart) {
                 return $this->error('Cart not found', null, 404);
@@ -414,6 +438,31 @@ class CartController extends BaseController
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
+    }
+
+    /**
+     * The cart a coupon call targets. A customer can hold a food and a grocery
+     * cart at once, so the call names its cart with `cart_type`. Older clients
+     * that omit it still work while only one cart exists; with both carts the
+     * request is ambiguous when both carts hold items, and `false` is returned so the caller can reject it
+     * instead of silently changing the wrong cart.
+     */
+    private function couponTargetCart(Request $request): Cart|false|null
+    {
+        $query = Cart::where('user_id', $request->user()->id)->with('items.product');
+
+        if ($request->filled('cart_type')) {
+            return $query->where('cart_type', $request->input('cart_type'))->first();
+        }
+
+        $carts = $query->get();
+        $withItems = $carts->filter(fn (Cart $cart) => $cart->items->isNotEmpty());
+
+        if ($withItems->count() > 1) {
+            return false;
+        }
+
+        return $withItems->first() ?? $carts->first();
     }
 
     public function clear(Request $request)

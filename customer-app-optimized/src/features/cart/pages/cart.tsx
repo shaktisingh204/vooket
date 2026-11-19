@@ -47,8 +47,9 @@ import { toast } from '@/shared/stores/toastStore';
 import { hasActiveOptionGroups, optionSignature } from '@/shared/utils/productOptions';
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
 import { useCheckoutAttemptKey } from '@/shared/hooks/useCheckoutAttemptKey';
-import { deliveryEtaText } from '@/shared/utils/deliveryEta';
-import { coordsKey, haversineKm, estimateDeliveryMinutes } from '@/shared/utils/geo';
+import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
+import { deliveryEtaText, serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
+import { coordsKey } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION, locationFromAddress } from '@/shared/utils/location';
 import { formatCurrency } from '@/shared/utils/utils';
 import { getBranding } from '@/shared/utils/branding';
@@ -66,6 +67,12 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { EmptyState, Loader, Stepper } from '@/shared/components/ui/primitives';
 import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { colors, withAlpha } from '@/shared/theme';
+import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from '@/features/ai/components/AiCartSurfaces';
+
+/** Identifies the cart contents and total so AI cart surfaces refresh on change. */
+function aiCartKey(cart: Cart): string {
+  return `${cart.items.map((i) => `${i.product_id}x${i.quantity}`).sort().join(',')}|${cart.subtotal}`;
+}
 
 function discountPercent(price: string, compareAt: string | null | undefined): number | null {
   const selling = parseFloat(price);
@@ -112,8 +119,8 @@ function FoodCartPage() {
     enabled: !!restaurantId,
   });
   const couponsQuery = useQuery({
-    queryKey: ['coupons'],
-    queryFn: () => repositories.user.getCoupons(),
+    queryKey: ['coupons', 'food'],
+    queryFn: () => repositories.user.getCoupons('food'),
     enabled: !!cart && cart.items.length > 0 && isAuthenticated,
   });
 
@@ -183,9 +190,21 @@ function FoodCartPage() {
 
         <DeliveryInstructions type="food" />
 
-        <CompleteYourMeal products={menuProducts} inCartIds={new Set(items.map((i) => i.product_id))} />
+        <AiCartSuggestionsRail
+          cartType="food"
+          cartKey={aiCartKey(cart)}
+          fallback={<CompleteYourMeal products={menuProducts} inCartIds={new Set(items.map((i) => i.product_id))} />}
+        />
 
-        <DeliveryBlock etaMin={restaurant?.avg_delivery_time_min ?? null} cart={cart} isAuthenticated={isAuthenticated} onChooseAddress={() => openLocationSelector()} />
+        <DeliveryBlock
+          etaText={serverEtaLabel(cart.delivery_eta) ?? (restaurant?.avg_delivery_time_min ? `${restaurant.avg_delivery_time_min} mins` : null)}
+          distanceKm={serverEtaDistanceKm(cart.delivery_eta)}
+          cart={cart}
+          isAuthenticated={isAuthenticated}
+          onChooseAddress={() => openLocationSelector()}
+        />
+
+        <AiOfferSuggestions cartType="food" cartKey={aiCartKey(cart)} couponCode={cart.coupon_code} />
 
         <CouponsSection couponCode={cart.coupon_code} coupons={couponsQuery.data ?? []} loading={couponsQuery.isLoading} isAuthenticated={isAuthenticated} tone="food" />
 
@@ -266,12 +285,16 @@ function FoodCartHeader({
  * that opens the address picker (the location is chosen in the cart).
  */
 function DeliveryBlock({
-  etaMin,
+  etaText,
+  distanceKm,
   cart,
   isAuthenticated,
   onChooseAddress,
 }: {
-  etaMin: string | null;
+  /** Server ETA for this cart's address (`cart.delivery_eta`), else the restaurant's stored average. */
+  etaText: string | null;
+  /** Routed distance from the server quote. */
+  distanceKm: number | null;
   cart: Cart;
   isAuthenticated: boolean;
   onChooseAddress: () => void;
@@ -299,7 +322,8 @@ function DeliveryBlock({
       <View style={styles.deliveryBlockRow}>
         <Zap size={20} color={colors.zGreen} fill={colors.zGreen} />
         <Text style={styles.deliveryBlockTitle}>
-          Delivery in <Text style={{ color: colors.zGreen }}>{etaMin ? `${etaMin} mins` : 'as soon as possible'}</Text>
+          Delivery in <Text style={{ color: colors.zGreen }}>{etaText ?? 'as soon as possible'}</Text>
+          {distanceKm !== null ? <Text style={{ color: colors.neutral[500] }}>{` · ${distanceKm.toFixed(1)} km`}</Text> : null}
         </Text>
       </View>
       <View style={styles.deliveryBlockDivider} />
@@ -360,6 +384,13 @@ function FoodPaymentBar({
 
   const [payMethod, setPayMethod] = useState<FoodPayMethod>(readFoodPayMethod);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const onlinePayments = useOnlinePayments();
+
+  // Without a configured payment gateway "Card / UPI" cannot be offered: a
+  // remembered online choice falls back to the wallet instead of failing.
+  useEffect(() => {
+    if (!onlinePayments.available && payMethod === 'online') setPayMethod('wallet');
+  }, [onlinePayments.available, payMethod]);
 
   const wallet = useQuery({
     queryKey: ['wallet'],
@@ -384,8 +415,15 @@ function FoodPaymentBar({
     mutationFn: async () => {
       // A wallet order must be fully covered (the server rejects a short
       // balance); say so before placing instead of after.
+      if (payMethod === 'online' && !onlinePayments.available) {
+        throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
+      }
       if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
-        throw new Error('Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.');
+        throw new Error(
+          onlinePayments.available
+            ? 'Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.'
+            : 'Not enough wallet balance for this order. Please pay with Cash on delivery.'
+        );
       }
       const order = await repositories.orders
         .createOrder({
@@ -468,14 +506,20 @@ function FoodPaymentBar({
     placeOrder.mutate();
   };
 
-  const options: { value: FoodPayMethod; label: string; desc: string; icon: typeof WalletIcon }[] = [
+  const options: { value: FoodPayMethod; label: string; desc: string; icon: typeof WalletIcon; disabled?: boolean }[] = [
     {
       value: 'wallet',
       label: `${brand} Wallet`,
       desc: wallet.data ? `Balance ${formatCurrency(Number(wallet.data.balance))}` : 'Pay from your balance',
       icon: WalletIcon,
     },
-    { value: 'online', label: 'Card / UPI', desc: 'Pay securely online', icon: CreditCard },
+    {
+      value: 'online',
+      label: 'Card / UPI',
+      desc: onlinePayments.available ? 'Pay securely online' : 'Online payment not configured',
+      icon: CreditCard,
+      disabled: !onlinePayments.available,
+    },
     { value: 'cash_on_delivery', label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
   ];
 
@@ -539,8 +583,9 @@ function FoodPaymentBar({
             return (
               <Pressable
                 key={o.value}
-                onPress={() => chooseMethod(o.value)}
-                style={[styles.payOption, active ? styles.payOptionActive : styles.payOptionIdle]}
+                onPress={() => (o.disabled ? toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error') : chooseMethod(o.value))}
+                accessibilityState={{ disabled: !!o.disabled, selected: active }}
+                style={[styles.payOption, active ? styles.payOptionActive : styles.payOptionIdle, o.disabled && { opacity: 0.5 }]}
               >
                 <View style={[styles.payOptionIcon, active && { backgroundColor: colors.food[600] }]}>
                   <Icon size={20} color={active ? '#fff' : colors.neutral[500]} />
@@ -888,8 +933,8 @@ function GroceryCartPage() {
   });
 
   const coupons = useQuery({
-    queryKey: ['coupons'],
-    queryFn: () => repositories.user.getCoupons(),
+    queryKey: ['coupons', 'grocery'],
+    queryFn: () => repositories.user.getCoupons('grocery'),
     enabled: isAuthenticated && !!cart && cart.items.length > 0,
   });
 
@@ -928,8 +973,10 @@ function GroceryCartPage() {
   // Null when the backend says this location cannot reach the store.
   const storeData = storeQuery.data?.store ?? null;
 
-  const distanceKm = storeData && selectedAddress ? haversineKm(storeData, selectedAddress) : null;
-  const etaMin = estimateDeliveryMinutes(distanceKm);
+  // Server quote from the store to the cart's address (GET /cart): routed
+  // distance and ETA, never a client-side straight-line estimate.
+  const distanceKm = serverEtaDistanceKm(cart?.delivery_eta);
+  const etaText = serverEtaLabel(cart?.delivery_eta);
   const isScheduled = cart?.delivery_mode === 'scheduled';
 
   /* ---------------------------------------------------------------- */
@@ -988,6 +1035,11 @@ function GroceryCartPage() {
   // same payload the checkout screen used to send.
   const [payMethod, setPayMethod] = useState<FoodPayMethod>('wallet');
   const [payOpen, setPayOpen] = useState(false);
+  const onlinePayments = useOnlinePayments();
+
+  useEffect(() => {
+    if (!onlinePayments.available && payMethod === 'online') setPayMethod('wallet');
+  }, [onlinePayments.available, payMethod]);
   const groceryDeliveryNote = useCartStore((st) => st.groceryDeliveryNote);
   const clearDeliveryNote = useCartStore((st) => st.clearDeliveryNote);
   const resetGroceryDelivery = useCartStore((st) => st.resetGroceryDelivery);
@@ -1005,10 +1057,15 @@ function GroceryCartPage() {
     mutationFn: async () => {
       if (!cart) throw new Error('Cart is empty');
       if (deliveryMode === 'scheduled' && !selectedSlot) throw new Error('Choose a delivery slot');
+      if (payMethod === 'online' && !onlinePayments.available) throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
       // A wallet order must be fully covered (the server rejects a short
       // balance); say so before placing instead of after.
       if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
-        throw new Error('Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.');
+        throw new Error(
+          onlinePayments.available
+            ? 'Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.'
+            : 'Not enough wallet balance for this order. Please pay with Cash on delivery.'
+        );
       }
       // Covers both instant and delivery-slot (scheduled) placement.
       const order = await repositories.orders
@@ -1193,7 +1250,7 @@ function GroceryCartPage() {
           storeName={storeData?.name ?? null}
           storeLoading={storeQuery.isLoading}
           distanceKm={distanceKm}
-          etaMin={etaMin}
+          etaText={etaText}
           scheduled={isScheduled}
           itemsCount={cart.items_count}
         />
@@ -1210,6 +1267,16 @@ function GroceryCartPage() {
             onRetry={() => void slots.refetch()}
             scheduledEnabled={storeId !== null && (slots.data?.length ?? 0) > 0}
             tone="grocery"
+          />
+          {/* Cross-vertical (§7.1): a slot after the customer usually gets home. */}
+          <AiDeliveryTimingHint
+            storeId={storeId}
+            slots={slots.data ?? []}
+            selectedSlotId={deliveryMode === 'scheduled' ? selectedSlot?.id : undefined}
+            onUseSlot={(slot) => {
+              if (deliveryMode !== 'scheduled') handleDeliveryModeChange('scheduled');
+              setGroceryDeliverySlot(slot);
+            }}
           />
         </View>
 
@@ -1233,7 +1300,13 @@ function GroceryCartPage() {
           </View>
         </View>
 
-        <YouMightAlsoLike storeId={storeId} inCartIds={new Set(items.map((i) => i.product_id))} />
+        <AiCartSuggestionsRail
+          cartType="grocery"
+          cartKey={aiCartKey(cart)}
+          fallback={<YouMightAlsoLike storeId={storeId} inCartIds={new Set(items.map((i) => i.product_id))} />}
+        />
+
+        <AiOfferSuggestions cartType="grocery" cartKey={aiCartKey(cart)} couponCode={cart.coupon_code} />
 
         <CouponsSection
           couponCode={cart.coupon_code}
@@ -1344,19 +1417,32 @@ function GroceryCartPage() {
               desc: wallet.data ? `Balance ${formatCurrency(Number(wallet.data.balance))}` : 'Pay from your balance',
               icon: WalletIcon,
             },
-            { value: 'online' as const, label: 'Card / UPI', desc: 'Pay securely online', icon: CreditCard },
+            {
+              value: 'online' as const,
+              label: 'Card / UPI',
+              desc: onlinePayments.available ? 'Pay securely online' : 'Online payment not configured',
+              icon: CreditCard,
+              disabled: !onlinePayments.available,
+            },
             { value: 'cash_on_delivery' as const, label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
           ].map((o) => {
             const Icon = o.icon;
             const active = payMethod === o.value;
+            const disabled = 'disabled' in o && o.disabled === true;
             return (
               <Pressable
                 key={o.value}
                 onPress={() => {
+                  if (disabled) {
+                    toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error');
+                    return;
+                  }
                   setPayMethod(o.value);
                   setPayOpen(false);
                 }}
+                accessibilityState={{ disabled, selected: active }}
                 style={[
+                  disabled && { opacity: 0.5 },
                   styles.payOption,
                   active
                     ? [styles.payOptionActive, { borderColor: colors.grocery[500], backgroundColor: withAlpha(colors.grocery[500], 0.06) }]
@@ -1388,14 +1474,14 @@ function DeliveryGroup({
   storeName,
   storeLoading,
   distanceKm,
-  etaMin,
+  etaText,
   scheduled,
   itemsCount,
 }: {
   storeName: string | null;
   storeLoading: boolean;
   distanceKm: number | null;
-  etaMin: number | null;
+  etaText: string | null;
   scheduled: boolean;
   itemsCount: number;
 }) {
@@ -1406,7 +1492,7 @@ function DeliveryGroup({
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.deliveryInfoTitle}>
-          {scheduled ? 'Scheduled' : etaMin !== null ? `Delivery in ${etaMin} min` : 'As soon as possible'}
+          {scheduled ? 'Scheduled' : etaText !== null ? `Delivery in ${etaText}` : 'As soon as possible'}
         </Text>
         <Text style={styles.deliveryInfoSub}>
           {scheduled ? 'Delivery slot booked' : `Shipment of ${itemsCount} item${itemsCount === 1 ? '' : 's'}`}
@@ -1498,8 +1584,9 @@ function CouponsSection({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
-  const applyCoupon = useApplyCoupon();
-  const removeCoupon = useRemoveCoupon();
+  // Bound to this cart: a grocery coupon can never land on the food cart.
+  const applyCoupon = useApplyCoupon(tone);
+  const removeCoupon = useRemoveCoupon(tone);
   const isGrocery = tone === 'grocery';
   const accent = isGrocery ? colors.grocery[600] : colors.food[600];
   const applyColor = isGrocery ? colors.grocery[500] : colors.food[600];
@@ -1516,7 +1603,8 @@ function CouponsSection({
         setCode('');
         setOpen(false);
       },
-      onError: () => toast('This coupon can\u2019t be applied', 'error'),
+      onError: (err) =>
+        toast(err instanceof Error && err.message ? err.message : 'This coupon can\u2019t be applied', 'error'),
     });
   };
 
@@ -1547,7 +1635,15 @@ function CouponsSection({
                   {isGrocery && discountValue > 0 ? ` · you saved ${formatCurrency(discountValue)}` : ''}
                 </Text>
               </View>
-              <Pressable onPress={() => removeCoupon.mutate()}>
+              <Pressable
+                onPress={() =>
+                  removeCoupon.mutate(undefined, {
+                    onSuccess: () => toast('Coupon removed'),
+                    onError: (err) => toast(err instanceof Error && err.message ? err.message : 'Could not remove the coupon', 'error'),
+                  })
+                }
+                disabled={removeCoupon.isPending}
+              >
                 <Text style={styles.removeCoupon}>Remove</Text>
               </Pressable>
             </View>

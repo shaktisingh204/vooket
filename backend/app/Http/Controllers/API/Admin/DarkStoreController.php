@@ -68,6 +68,7 @@ class DarkStoreController extends BaseController
     public function store(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), $this->rules(creating: true));
+        WeeklyOperatingHours::afterValidation($validator);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -137,6 +138,7 @@ class DarkStoreController extends BaseController
         }
 
         $validator = Validator::make($request->all(), $this->rules(creating: false));
+        WeeklyOperatingHours::afterValidation($validator);
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
         }
@@ -348,11 +350,11 @@ class DarkStoreController extends BaseController
             'is_active' => 'sometimes|boolean',
             'opens_at' => 'sometimes|nullable|date_format:H:i',
             'closes_at' => 'sometimes|nullable|date_format:H:i',
-            'hours' => 'sometimes|array|max:7',
-            'hours.*.day' => 'required_with:hours|integer|between:0,6',
-            'hours.*.open' => 'nullable|date_format:H:i',
-            'hours.*.close' => 'nullable|date_format:H:i',
+            'hours' => 'sometimes|array|min:1|max:7',
+            'hours.*.day' => 'required_with:hours|integer|between:0,6|distinct',
             'hours.*.closed' => 'sometimes|boolean',
+            'hours.*.open' => 'required_unless:hours.*.closed,true,1|nullable|date_format:H:i',
+            'hours.*.close' => 'required_unless:hours.*.closed,true,1|nullable|date_format:H:i',
             'min_order_amount' => 'sometimes|numeric|min:0',
             'delivery_fee' => 'sometimes|numeric|min:0',
         ];
@@ -374,7 +376,9 @@ class DarkStoreController extends BaseController
 
         $window = array_intersect_key($data, array_flip(['opens_at', 'closes_at']));
         if (array_key_exists('hours', $data)) {
-            $attributes += $window;
+            // The weekly schedule is authoritative; the legacy single window
+            // follows its first open day so older readers stay in step.
+            $attributes += WeeklyOperatingHours::legacyWindow(WeeklyOperatingHours::normalizeList($data['hours'])) + $window;
         } else {
             // Without new weekly hours, a changed single window must reach the
             // saved weekly schedule, which is what ordering actually uses.
@@ -420,7 +424,7 @@ class DarkStoreController extends BaseController
                 'is_open' => (bool) $store->is_open,
                 'opens_at' => $store->opens_at,
                 'closes_at' => $store->closes_at,
-                'hours' => $store->opening_hours,
+                'hours' => WeeklyOperatingHours::forOutlet($store),
             ] : null,
             'staff_count' => (int) ($vendor->staff_count ?? 0),
             'active_orders_count' => (int) ($vendor->active_orders_count ?? 0),

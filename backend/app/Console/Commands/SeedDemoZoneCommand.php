@@ -90,18 +90,35 @@ class SeedDemoZoneCommand extends Command
     /** @var array<string, int> */
     private array $stats = ['restaurants' => 0, 'stores' => 0, 'products' => 0, 'partners' => 0, 'drivers' => 0, 'banners' => 0, 'images' => 0, 'warnings' => 0, 'failures' => 0];
 
-    public function __construct(
-        private readonly ZoneService $zones,
-        private readonly WalletService $wallets,
-        private readonly InventoryService $inventory,
-        private readonly ProductOptionService $productOptions,
-        private readonly DriverVehicleService $driverVehicles,
-    ) {
-        parent::__construct();
-    }
+    private ZoneService $zones;
 
-    public function handle(): int
-    {
+    private WalletService $wallets;
+
+    private InventoryService $inventory;
+
+    private ProductOptionService $productOptions;
+
+    private DriverVehicleService $driverVehicles;
+
+    /**
+     * Dependencies are injected into handle(), not the constructor: every
+     * artisan command is instantiated when the console kernel boots, and the
+     * WalletService chain touches the database, which would break
+     * package:discover, key:generate and Docker builds that run without a DB.
+     */
+    public function handle(
+        ZoneService $zones,
+        WalletService $wallets,
+        InventoryService $inventory,
+        ProductOptionService $productOptions,
+        DriverVehicleService $driverVehicles,
+    ): int {
+        $this->zones = $zones;
+        $this->wallets = $wallets;
+        $this->inventory = $inventory;
+        $this->productOptions = $productOptions;
+        $this->driverVehicles = $driverVehicles;
+
         if (app()->isProduction() && ! $this->option('force')) {
             $this->error('Refusing to seed demo data in production without --force.');
 

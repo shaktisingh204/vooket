@@ -49,6 +49,23 @@ export function haversineKm(
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+/**
+ * §7.3: the distance the server computed for an outlet at the requested
+ * location (`distance_km`, else the routed leg inside `delivery_eta`), so the
+ * customer sees the same number partner and admin do. Null when the response
+ * carried none (no location sent) — callers show no distance rather than
+ * working one out on the device.
+ */
+export function serverOutletDistanceKm(outlet: {
+  distance_km?: number | string | null;
+  delivery_eta?: { travel_distance_km?: number | null } | null;
+}): number | null {
+  const direct = parseCoordinate(outlet.distance_km ?? null);
+  if (direct !== null && direct >= 0) return direct;
+  const routed = outlet.delivery_eta?.travel_distance_km;
+  return typeof routed === 'number' && Number.isFinite(routed) && routed > 0 ? routed : null;
+}
+
 /** A store can only serve delivery orders — pickup-only stores are skipped. */
 export function canDeliverToCustomer(store: Store): boolean {
   return store.order_type !== 'pickup';
@@ -80,7 +97,9 @@ export function nearestEligibleStore(
     if (!store.is_open) continue;
     if (!canDeliverToCustomer(store)) continue;
 
-    const distanceKm = haversineKm(origin, store);
+    // Rank on the server's distance; legacy/mock payloads without one fall
+    // back to the great-circle distance so a store can still be chosen.
+    const distanceKm = serverOutletDistanceKm(store) ?? haversineKm(origin, store);
     if (distanceKm === null) continue;
 
     if (!best || distanceKm < best.distanceKm) {

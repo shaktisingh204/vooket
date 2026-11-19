@@ -21,12 +21,15 @@ class FinanceResetCommand extends Command
      */
     private array $tables = [
         // Finance
+        'financial_status_logs',
         'journal_lines',
         'journal_entries',
         'ledger_entries',
         'wallet_transactions',
         'settlement_items',
+        'settlement_payouts',
         'settlements',
+        'commission_reversals',
         'commissions',
         'payouts',
         'driver_earnings',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlugZap, ShieldCheck, TestTube2, RefreshCw, RotateCcw, ChevronDown, Copy, Check, Info } from 'lucide-react';
+import { PlugZap, ShieldCheck, TestTube2, RefreshCw, RotateCcw, ChevronDown, Copy, Check, Info, AlertTriangle } from 'lucide-react';
 import { integrationsApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/modal';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
-import type { AdminIntegrationDetail } from '@/typings/models';
+import type { AdminIntegrationDetail, GoLiveReport } from '@/typings/models';
 
 const humanize = (key: string) => key.replace(/_/g, ' ');
 
@@ -332,11 +332,20 @@ function ServiceCard({
   service,
   onManage,
 }: {
-  service: { service: string; label: string; enabled: boolean; is_configured: boolean; environment: string; mode: string; from: string };
+  service: {
+    service: string;
+    label: string;
+    enabled: boolean;
+    is_configured: boolean;
+    environment: string;
+    mode: string;
+    from: string;
+    go_live_blocker?: string | null;
+  };
   onManage: () => void;
 }) {
   return (
-    <Card className="flex flex-col justify-between">
+    <Card className={cn('flex flex-col justify-between', service.go_live_blocker && 'border-red-300 ring-1 ring-red-200')}>
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -358,7 +367,11 @@ function ServiceCard({
           <Badge tone="info">{service.environment}</Badge>
           <Badge tone="slate">{service.mode} mode</Badge>
           <Badge tone="violet">{service.from}</Badge>
+          {service.go_live_blocker && <Badge tone="danger">Blocks go-live</Badge>}
         </div>
+        {service.go_live_blocker && (
+          <p className="mt-3 rounded-lg bg-red-50 p-2.5 text-xs text-red-800">{service.go_live_blocker}</p>
+        )}
       </div>
 
       <div className="mt-4 flex items-center gap-2">
@@ -681,6 +694,57 @@ function IntegrationDetailModal({
   );
 }
 
+const GO_LIVE_TONE = { ok: 'success', warning: 'warning', critical: 'danger' } as const;
+
+/**
+ * Go-live readiness from GET /admin/integrations/go-live. In production a
+ * critical check (mock payment gateway, THIRD_PARTY_MODE=mock, APP_DEBUG)
+ * also fails the /up health check, so this panel explains why.
+ */
+function GoLivePanel({ report }: { report: GoLiveReport }) {
+  const failing = report.checks.filter((c) => c.status !== 'ok');
+  if (report.ready && failing.length === 0) {
+    return (
+      <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <ShieldCheck className="h-4 w-4" /> Go-live checks passed ({report.environment}).
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role={report.ready ? 'status' : 'alert'}
+      className={cn(
+        'mb-5 rounded-xl border px-4 py-3',
+        report.ready ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-red-300 bg-red-50 text-red-900'
+      )}
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <AlertTriangle className="h-4 w-4" />
+        {report.ready
+          ? `Go-live warnings (${report.environment})`
+          : 'Go-live blocked: the /up health check is failing until these are fixed'}
+      </p>
+      {!report.online_payments_available && (
+        <p className="mt-1 text-xs">
+          Online payment (card / UPI / wallet top-up) is switched off in every app; customers can only pay with
+          cash or wallet.
+        </p>
+      )}
+      <ul className="mt-2 space-y-1.5">
+        {failing.map((check) => (
+          <li key={check.key} className="flex items-start gap-2 text-xs">
+            <Badge tone={GO_LIVE_TONE[check.status]}>{check.status}</Badge>
+            <span>
+              <span className="font-semibold">{check.label}:</span> {check.message}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function IntegrationsPage() {
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -689,17 +753,31 @@ export function IntegrationsPage() {
     queryFn: () => integrationsApi.list(),
   });
 
+  const goLive = useQuery({
+    queryKey: ['admin-integrations', 'go-live'],
+    queryFn: () => integrationsApi.goLive(),
+  });
+
   return (
     <>
       <PageHeader
         title="Integrations"
         description="Third-party service settings (maps, payments, SMS, media, realtime)"
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void refetch();
+              void goLive.refetch();
+            }}
+          >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
         }
       />
+
+      {goLive.data && <GoLivePanel report={goLive.data} />}
 
       {isLoading ? (
         <Skeleton className="py-6" />
@@ -720,6 +798,7 @@ export function IntegrationsPage() {
                 environment: svc.environment,
                 mode: svc.mode,
                 from: svc.from,
+                go_live_blocker: svc.go_live_blocker,
               }}
               onManage={() => setSelected(svc.service)}
             />

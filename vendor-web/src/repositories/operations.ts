@@ -13,8 +13,18 @@ export interface OrderEarningRow {
   order_number: string;
   created_at: string | null;
   subtotal: number;
+  coupon_code?: string | null;
+  /** Whole coupon discount on the order. */
+  discount?: number;
+  /** Part of the coupon deducted from this payout. */
+  vendor_discount?: number;
+  /** Part of the coupon funded by the platform (not deducted). */
+  platform_discount?: number;
   commission: number;
+  /** GST already included in the subtotal; informational, never deducted. */
   tax: number;
+  tax_included?: boolean;
+  adjustment?: number;
   payout: number;
   settlement_status: string;
 }

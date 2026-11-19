@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class DeliveryFeeRule extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
 
     protected $fillable = [
         'name',

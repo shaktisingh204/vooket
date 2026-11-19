@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Ride;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\PaymentService;
+use App\Services\SavedCardService;
 use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -57,6 +59,8 @@ class PaymentController extends BaseController
             );
 
             return $this->success($this->checkoutPayload($payment), 'Payment initiated', 201);
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -95,6 +99,8 @@ class PaymentController extends BaseController
                 'paid_at' => $payment->paid_at,
                 'wallet' => $this->walletService->ensureWallet($request->user(), 'customer'),
             ], 'Payment verified');
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -114,6 +120,10 @@ class PaymentController extends BaseController
             'method' => $payment->method,
             'key_id' => $isMock ? 'mock' : ($this->integrationConfigResolver->credentials('payments')['key_id'] ?? null),
             'mock' => $isMock,
+            // Gateway customer for card-on-file tokens: checkout shows the
+            // customer's saved cards and offers to save a new one. Null when
+            // saved cards are off.
+            'customer_id' => $isMock || ! $payment->user ? null : app(SavedCardService::class)->customerIdForCheckout($payment->user),
         ];
     }
 }

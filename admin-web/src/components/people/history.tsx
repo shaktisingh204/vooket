@@ -28,10 +28,13 @@ export function InfoGrid({ rows }: { rows: Array<[string, ReactNode]> }) {
   );
 }
 
-export function OrderHistory({ title, orders }: { title: string; orders: UserHistoryOrder[] }) {
+export function OrderHistory({ title, orders, action }: { title: string; orders: UserHistoryOrder[]; action?: ReactNode }) {
   return (
     <Card className="px-0 py-0">
-      <p className="border-b border-ink-100 px-5 py-3 text-sm font-semibold text-neutral-900">{title}</p>
+      <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3">
+        <p className="text-sm font-semibold text-neutral-900">{title}</p>
+        {action}
+      </div>
       {orders.length === 0 ? (
         <p className="px-5 py-6 text-sm text-neutral-400">No orders yet.</p>
       ) : (
@@ -64,10 +67,13 @@ export function OrderHistory({ title, orders }: { title: string; orders: UserHis
   );
 }
 
-export function RideHistory({ title, rides }: { title: string; rides: UserHistoryRide[] }) {
+export function RideHistory({ title, rides, action }: { title: string; rides: UserHistoryRide[]; action?: ReactNode }) {
   return (
     <Card className="px-0 py-0">
-      <p className="border-b border-ink-100 px-5 py-3 text-sm font-semibold text-neutral-900">{title}</p>
+      <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-3">
+        <p className="text-sm font-semibold text-neutral-900">{title}</p>
+        {action}
+      </div>
       {rides.length === 0 ? (
         <p className="px-5 py-6 text-sm text-neutral-400">No rides yet.</p>
       ) : (

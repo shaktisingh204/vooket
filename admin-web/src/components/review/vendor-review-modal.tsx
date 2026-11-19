@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
-import { kycDocumentsApi, vendorsApi, settingsApi } from '@/repositories/admin';
+import { vendorsApi, settingsApi } from '@/repositories/admin';
+import { KycDocumentList } from '@/components/review/kyc-document-list';
 import { Modal } from '@/components/ui/modal';
 import { StatusBadge } from '@/components/ui/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton, ErrorState } from '@/components/ui/state';
-import { toast } from '@/components/ui/toast';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
 import { RejectModal } from '@/components/review/reject-modal';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import type { AdminVendorDetail } from '@/typings/models';
@@ -21,17 +22,6 @@ interface VendorReviewModalProps {
   onSuspend: () => void;
   busy?: boolean;
 }
-
-const docTypeLabel: Record<string, string> = {
-  gst: 'GST certificate',
-  pan: 'PAN card',
-  fssai: 'FSSAI licence',
-  licence: 'Trade licence',
-  bank: 'Bank proof',
-  address_proof: 'Address proof',
-  logo: 'Logo',
-  cover: 'Cover image',
-};
 
 function mask(value?: string | null): string {
   if (!value) return '—';
@@ -64,6 +54,7 @@ export function VendorReviewModal({ open, onOpenChange, id, onApprove, onReject,
   const [rejecting, setRejecting] = useState(false);
   const [commission, setCommission] = useState('');
 
+  const canReviewDocs = hasPermission(useAuthStore((st) => st.profile), 'vendors.approve');
   const { data, isLoading, isError, refetch } = useQuery<AdminVendorDetail>({
     queryKey: ['admin-vendor-review', id],
     queryFn: () => vendorsApi.get(id),
@@ -203,32 +194,10 @@ export function VendorReviewModal({ open, onOpenChange, id, onApprove, onReject,
               )}
             </div>
 
-            {documents.length > 0 && (
-              <Section title={`Documents (${documents.length})`}>
-                {documents.map((doc) => (
-                  <div key={doc.id} className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm text-neutral-900">{docTypeLabel[doc.type] ?? doc.type}</p>
-                      <p className="truncate text-xs text-neutral-400">{doc.filename}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <StatusBadge status={doc.status} />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void kycDocumentsApi
-                            .open('vendor', detail.id, doc.id)
-                            .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-ink-50"
-                      >
-                        View <ExternalLink className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </Section>
-            )}
+            <section>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-neutral-500">Documents ({documents.length})</h3>
+              <KycDocumentList owner="vendor" ownerId={detail.id} documents={documents} canReview={canReviewDocs && !busy} onChanged={() => void refetch()} compact />
+            </section>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-100 pt-4">
               {reviewable ? (

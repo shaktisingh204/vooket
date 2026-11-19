@@ -41,16 +41,24 @@ class AnthropicAiProvider extends AbstractIntegrationProvider implements AiProvi
     }
 
     /**
-     * @param  array{system?: string, max_tokens?: int, effort?: string}  $options
+     * `json_schema` turns on structured outputs: the reply is guaranteed to
+     * be JSON matching that schema.
+     *
+     * @param  array{system?: string, max_tokens?: int, effort?: string, json_schema?: array<string, mixed>}  $options
      */
     public function generateText(string $prompt, array $options = []): string
     {
+        $outputConfig = ['effort' => $options['effort'] ?? 'low'];
+        if (! empty($options['json_schema'])) {
+            $outputConfig['format'] = ['type' => 'json_schema', 'schema' => $options['json_schema']];
+        }
+
         $message = $this->client()->beta->messages->create(
             maxTokens: (int) ($options['max_tokens'] ?? 2048),
             messages: [['role' => 'user', 'content' => $prompt]],
             model: $this->model(),
             system: $options['system'] ?? null,
-            outputConfig: ['effort' => $options['effort'] ?? 'low'],
+            outputConfig: $outputConfig,
             fallbacks: 'default',
             betas: ['server-side-fallback-2026-07-01'],
         );

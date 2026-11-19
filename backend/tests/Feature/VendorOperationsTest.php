@@ -143,6 +143,54 @@ class VendorOperationsTest extends TestCase
         $this->assertEquals(20, $rows->firstWhere('order_id', $legacy->id)['commission']);
     }
 
+    public function test_per_order_earnings_rows_add_up_to_the_payout(): void
+    {
+        $vendor = $this->makeVendor();
+
+        // Tax-inclusive subtotal 500 with a 50 coupon: payout = 500 - 50 - 45.
+        $couponed = $this->makeOrder($vendor, 'DELIVERED', [
+            'subtotal' => 500, 'discount_amount' => 50, 'coupon_code' => 'SAVE50',
+            'commission_fee' => 45, 'net_vendor_payout' => 405, 'tax_amount' => 23.81,
+        ]);
+        // No stored settlement figures: same rule, commission on the discounted base.
+        $legacy = $this->makeOrder($vendor, 'DELIVERED', ['subtotal' => 500, 'discount_amount' => 100]);
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $rows = collect($this->getJson('/api/v1/vendor/earnings/orders')->assertOk()->json('data'));
+
+        $row = $rows->firstWhere('order_id', $couponed->id);
+        $this->assertEquals(50, $row['discount']);
+        $this->assertEquals(50, $row['vendor_discount']);
+        $this->assertEquals(0, $row['platform_discount']);
+        $this->assertSame('SAVE50', $row['coupon_code']);
+        $this->assertTrue($row['tax_included']);
+        $this->assertEquals(0, $row['adjustment']);
+        $this->assertEqualsWithDelta($row['payout'], $row['subtotal'] - $row['vendor_discount'] - $row['commission'] + $row['adjustment'], 0.001);
+
+        $legacyRow = $rows->firstWhere('order_id', $legacy->id);
+        $this->assertEquals(40, $legacyRow['commission']);
+        $this->assertEquals(360, $legacyRow['payout']);
+        $this->assertEquals(100, $legacyRow['vendor_discount']);
+    }
+
+    public function test_per_order_earnings_reports_platform_funded_coupon_share(): void
+    {
+        $vendor = $this->makeVendor();
+
+        // The payout only absorbed 20 of a 50 coupon; the platform funded 30.
+        $order = $this->makeOrder($vendor, 'DELIVERED', [
+            'subtotal' => 500, 'discount_amount' => 50, 'commission_fee' => 48, 'net_vendor_payout' => 432,
+        ]);
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $row = collect($this->getJson('/api/v1/vendor/earnings/orders')->assertOk()->json('data'))
+            ->firstWhere('order_id', $order->id);
+
+        $this->assertEquals(20, $row['vendor_discount']);
+        $this->assertEquals(30, $row['platform_discount']);
+        $this->assertEquals(0, $row['adjustment']);
+    }
+
     public function test_vendor_kyc_upload_goes_to_private_disk_and_rejects_bad_files(): void
     {
         Storage::fake('local');

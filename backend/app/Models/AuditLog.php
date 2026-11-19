@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AuditLog extends Model
 {
     use HasFactory;
+
+    /**
+     * The audit trail is append-only: entries are never edited or deleted.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'user_id',

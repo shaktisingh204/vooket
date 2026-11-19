@@ -135,6 +135,18 @@ export interface AdminOrder {
   refund_status?: string | null;
   refunded_at?: string | null;
   financial?: AdminOrderFinancial;
+  /** Chronological status transitions (admin order detail only). */
+  status_history?: AdminOrderStatusEntry[];
+}
+
+export interface AdminOrderStatusEntry {
+  id: number;
+  status: string;
+  old_status: string | null;
+  changed_at: string | null;
+  changed_by_type: string | null;
+  changed_by_name: string | null;
+  notes: string | null;
 }
 
 export interface AdminOrderPayment {
@@ -299,7 +311,19 @@ export interface AdminOrderItem {
     option_id: number;
     option_name: string;
     price: number | string;
-  }[];
+  }[] | null;
+  /** Backend-normalised options + add-ons (covers legacy stored shapes). */
+  customizations?: AdminOrderItemCustomization[];
+  /** Chosen variant (size/pack) snapshot, when the line has one. */
+  variant_name?: string | null;
+}
+
+/** A customer-chosen option or add-on; `price` is per unit and already in `unit_price`. */
+export interface AdminOrderItemCustomization {
+  group_name: string | null;
+  option_name: string;
+  price: number;
+  kind: 'option' | 'addon';
 }
 
 export interface AdminDispatchLog {
@@ -598,6 +622,8 @@ export interface ReviewDocument {
   filename: string;
   status: string;
   expiry_date?: string | null;
+  rejection_reason?: string | null;
+  reviewed_at?: string | null;
 }
 
 type AdminContactUser = {
@@ -751,6 +777,19 @@ export interface AdminIntegration {
   last_tested_at?: string | null;
   last_test_status?: 'ok' | 'error' | null;
   last_test_message?: string | null;
+  /** Set when this service blocks go-live (a mock payment gateway in production). */
+  go_live_blocker?: string | null;
+}
+
+export type GoLiveCheckStatus = 'ok' | 'warning' | 'critical';
+
+export interface GoLiveReport {
+  environment: string;
+  production: boolean;
+  ready: boolean;
+  online_payments_available: boolean;
+  allow_cash_only: boolean;
+  checks: { key: string; label: string; status: GoLiveCheckStatus; message: string }[];
 }
 
 export interface AdminIntegrationDetail {
@@ -917,6 +956,10 @@ export interface AdminPayout {
   mode?: string | null;
   gateway?: string | null;
   provider_reference?: string | null;
+  /** Bank reference (UTR) of the manual transfer, recorded when marked paid. */
+  utr?: string | null;
+  paid_by?: number | null;
+  linked_settlements_count?: number;
   bank_account_name?: string | null;
   bank_account_number?: string | null;
   bank_ifsc?: string | null;
@@ -946,10 +989,42 @@ export interface AdminSettlement {
   period_end: string;
   period_type?: string;
   paid_at?: string | null;
+  amount_paid?: string;
 }
 
-export interface AdminPayoutDetail extends AdminPayout {
+/** A settlement a payout paid (or would pay), with the amount applied to it. */
+export interface AdminSettlementAllocation {
+  id: number;
+  settlement_number: string;
+  period_start: string | null;
+  period_end: string | null;
+  net_payable: string;
+  amount_paid: string;
+  applied?: string;
+  would_apply?: string;
+  outstanding?: string;
+  status?: string;
+}
+
+export interface AdminPayoutStatusChange {
+  id: number;
+  action: string;
+  from: string | null;
+  to: string | null;
+  utr: string | null;
+  reason: string | null;
+  remark: string | null;
+  actor: { id: number; name: string | null; email: string | null } | null;
+  created_at: string | null;
+}
+
+export interface AdminPayoutDetail extends Omit<AdminPayout, 'paid_by'> {
   settlements?: AdminSettlement[];
+  settlement_allocations?: AdminSettlementAllocation[];
+  settlement_preview?: AdminSettlementAllocation[];
+  status_history?: AdminPayoutStatusChange[];
+  bank_details_issue?: string | null;
+  paid_by?: { id: number; name: string | null; email: string | null } | null;
   bank_account_name?: string | null;
   bank_account_number?: string | null;
   bank_ifsc?: string | null;

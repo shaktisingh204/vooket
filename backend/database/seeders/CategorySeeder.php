@@ -10,6 +10,11 @@ class CategorySeeder extends Seeder
 {
     use SeedsWithImages;
 
+    /**
+     * The platform category trees (food(), grocery(), rides()) are public so
+     * `platform:bootstrap` can create the same defaults without overwriting
+     * admin edits or using placeholder images.
+     */
     public function run(): void
     {
         $food = $this->food();
@@ -29,7 +34,7 @@ class CategorySeeder extends Seeder
         $this->featured();
     }
 
-    private function food(): array
+    public function food(): array
     {
         return [
             [
@@ -86,7 +91,7 @@ class CategorySeeder extends Seeder
         ];
     }
 
-    private function grocery(): array
+    public function grocery(): array
     {
         return [
             [
@@ -164,7 +169,7 @@ class CategorySeeder extends Seeder
         ];
     }
 
-    private function rides(): array
+    public function rides(): array
     {
         return [
             ['name' => 'Car', 'slug' => 'rides-car', 'sort_order' => 1],

@@ -80,11 +80,12 @@ export function OfferModal({
           </View>
           <Text style={s.title}>{offer.title}</Text>
           {offer.earning != null ? <Text style={s.earning}>{money(offer.earning)}</Text> : null}
-          <Muted>{offer.kind === 'ride' ? 'Estimated fare' : 'Estimated earning'}</Muted>
+          <Muted>{offer.kind === 'ride' && offer.fare != null && offer.fare !== offer.earning ? `Your estimated earning · fare ${money(offer.fare)}` : 'Estimated earning'}</Muted>
           <View style={{ marginTop: 12 }}>
             <KV k="Pickup" v={offer.pickup} />
             <KV k="Drop" v={offer.drop} />
             {offer.distanceKm != null ? <KV k="Distance" v={`${offer.distanceKm.toFixed(1)} km`} /> : null}
+            {offer.durationMin ? <KV k="Trip time" v={`~${Math.round(offer.durationMin)} min`} /> : null}
             {offer.cashToCollect ? <KV k="Cash to collect" v={money(offer.cashToCollect)} strong /> : null}
           </View>
           {offer.note ? <Muted style={{ marginTop: 8 }}>{offer.note}</Muted> : null}

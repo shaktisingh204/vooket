@@ -82,6 +82,101 @@ export function buildOrderSteps(status: OrderStatus | string, cancelled = false)
   });
 }
 
+/**
+ * Grocery order-tracking steps. Grocery fulfilment is
+ * Store accepts -> Picking -> Packing -> Packed -> Delivery partner -> Delivered,
+ * so picking and packing are separate visible steps (Food's single
+ * "Preparing" step would hide them). Mirrors the backend OrderStateMachine
+ * grocery path.
+ */
+export const GROCERY_TRACKING_FLOW = [
+  'PLACED',
+  'ACCEPTED',
+  'PICKING',
+  'PACKING',
+  'PACKED',
+  'PARTNER_ASSIGNED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+] as const;
+
+export type GroceryTrackingStepKey = (typeof GROCERY_TRACKING_FLOW)[number];
+
+export const GROCERY_STEP_LABELS: Record<GroceryTrackingStepKey, string> = {
+  PLACED: 'Placed',
+  ACCEPTED: 'Accepted',
+  PICKING: 'Picking',
+  PACKING: 'Packing',
+  PACKED: 'Packed',
+  PARTNER_ASSIGNED: 'Partner assigned',
+  OUT_FOR_DELIVERY: 'On the way',
+  DELIVERED: 'Delivered',
+};
+
+/** Map any backend status of a grocery order onto its tracking step. */
+export function normalizeGroceryStatus(status: OrderStatus | string | null | undefined): GroceryTrackingStepKey {
+  switch (status) {
+    case 'ACCEPTED':
+    case 'CONFIRMED':
+      return 'ACCEPTED';
+    case 'PICKING':
+    case 'PROCESSING':
+    case 'PREPARING':
+      return 'PICKING';
+    case 'PACKING':
+      return 'PACKING';
+    case 'PACKED':
+    case 'READY':
+      return 'PACKED';
+    case 'PARTNER_ASSIGNED':
+      return 'PARTNER_ASSIGNED';
+    case 'PICKED_UP':
+    case 'OUT_FOR_DELIVERY':
+    case 'ARRIVED':
+      return 'OUT_FOR_DELIVERY';
+    case 'DELIVERED':
+      return 'DELIVERED';
+    default:
+      return 'PLACED';
+  }
+}
+
+/** Tracker steps for a grocery order (cancelled = no step active). */
+export function buildGroceryOrderSteps(status: OrderStatus | string, cancelled = false): OrderStep[] {
+  const currentIndex = GROCERY_TRACKING_FLOW.indexOf(normalizeGroceryStatus(status));
+  return GROCERY_TRACKING_FLOW.map((key, idx) => {
+    let state: OrderStep['state'] = 'todo';
+    if (!cancelled) {
+      if (idx < currentIndex) state = 'done';
+      else if (idx === currentIndex && status === 'DELIVERED') state = 'done';
+      else if (idx === currentIndex) state = 'current';
+    }
+    return { key, label: GROCERY_STEP_LABELS[key], state };
+  });
+}
+
+/**
+ * The status a grocery order's progress should be shown at. A partner can be
+ * assigned while the store is still working: the backend then keeps the order
+ * PARTNER_ASSIGNED and only stamps `picking_at` / `packing_at` / `packed_at`
+ * (OrderStateMachine::retainsPartnerAssignment), so the bare status would mark
+ * picking and packing as done before they happened. The stamps decide instead.
+ */
+export function effectiveGroceryStatus(order: {
+  status: OrderStatus | string;
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
+  ready_at?: string | null;
+}): OrderStatus | string {
+  if (String(order.status).toUpperCase() !== 'PARTNER_ASSIGNED') return order.status;
+  if (order.packed_at || order.ready_at) return 'PARTNER_ASSIGNED';
+  if (order.packing_at) return 'PACKING';
+  if (order.picking_at) return 'PICKING';
+  // Partner assigned before the store started picking.
+  return 'ACCEPTED';
+}
+
 export interface OrderProgress {
   currentKey: FoodTrackingStepKey;
   currentLabel: string;
@@ -125,12 +220,14 @@ export function orderStatusHeading(status: OrderStatus | string, orderType: Orde
     case 'ACCEPTED':
     case 'CONFIRMED':
       return `${orderType === 'grocery' ? 'Store' : 'Restaurant'} has accepted your order`;
-    case 'PACKING':
-      return 'Packing your order';
-    case 'PREPARING':
     case 'PICKING':
     case 'PROCESSING':
+      return orderType === 'grocery' ? 'Picking your items' : 'Preparing your order';
+    case 'PACKING':
+      return 'Packing your order';
     case 'PACKED':
+      return orderType === 'grocery' ? 'Your order is packed' : 'Preparing your order';
+    case 'PREPARING':
       return 'Preparing your order';
     case 'READY':
       return 'Your order is ready for pickup';

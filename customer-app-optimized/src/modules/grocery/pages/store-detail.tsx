@@ -1,6 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Search, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { OutletReviews } from '@/shared/components/OutletReviews';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -14,6 +16,8 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { colors } from '@/modules/grocery/styles/theme';
 import { useTrackAiView } from '@/features/ai';
+
+const PRODUCTS_PER_PAGE = 20;
 
 export default function StoreScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -34,11 +38,32 @@ export default function StoreScreen() {
     enabled: Number.isFinite(storeId),
   });
 
-  const products = useQuery({
-    queryKey: ['store-products', storeId, coordsKey(origin)],
-    queryFn: () => repositories.grocery.getProducts(storeId, coords),
+  // In-store search: the typed text is debounced before it reaches the
+  // store-scoped catalogue endpoint, which searches name + description.
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const handle = setTimeout(() => setSearch(searchText.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [searchText]);
+
+  // The full catalogue, page by page: every product of the store is reachable
+  // through "Load more", never only the first page.
+  const products = useInfiniteQuery({
+    queryKey: ['store-products', storeId, search, coordsKey(origin)],
+    queryFn: ({ pageParam }) =>
+      repositories.grocery.getProducts(storeId, {
+        ...coords,
+        search: search || undefined,
+        page: pageParam,
+        per_page: PRODUCTS_PER_PAGE,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
     enabled: Number.isFinite(storeId),
   });
+  const productList = (products.data?.pages ?? []).flatMap((page) => page.data.filter((p) => p.store_id === storeId));
+  const productTotal = products.data?.pages[0]?.total ?? 0;
 
   // `store` is null when the backend says this location cannot reach it — the
   // unavailable state takes over instead of a "Store not found" dead end.
@@ -91,16 +116,78 @@ export default function StoreScreen() {
             </View>
 
             <View style={styles.products}>
-              <Text style={styles.productsTitle}>Products</Text>
+              <View style={styles.productsHead}>
+                <Text style={styles.productsTitle}>Products</Text>
+                {products.data ? (
+                  <Text style={styles.productsCount}>
+                    {productTotal} item{productTotal === 1 ? '' : 's'}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.searchWrap}>
+                <Search size={16} color={colors.neutral[400]} />
+                <TextInput
+                  value={searchText}
+                  onChangeText={setSearchText}
+                  placeholder={`Search in ${s.name}…`}
+                  placeholderTextColor={colors.neutral[400]}
+                  style={styles.searchInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  accessibilityLabel="Search products in this store"
+                />
+                {searchText.length > 0 && (
+                  <Pressable onPress={() => setSearchText('')} hitSlop={8} accessibilityLabel="Clear search">
+                    <X size={16} color={colors.neutral[400]} />
+                  </Pressable>
+                )}
+              </View>
+
               {products.isLoading && <Loader label="Loading products…" />}
-              {products.data && (
+
+              {products.isError && (
+                <EmptyState
+                  title="Couldn't load products"
+                  message="Something went wrong while fetching this store's products."
+                  actionLabel="Retry"
+                  onAction={() => products.refetch()}
+                />
+              )}
+
+              {!products.isLoading && !products.isError && productList.length === 0 && (
+                <EmptyState
+                  title={search ? 'No matching products' : 'No products yet'}
+                  message={search ? `Nothing in this store matches “${search}”.` : 'This store has not listed any products yet.'}
+                />
+              )}
+
+              {productList.length > 0 && (
                 <View style={styles.grid}>
-                  {products.data.data.map((p) => (
+                  {productList.map((p) => (
                     <View key={p.id} style={styles.gridCell}>
                       <ProductGridCard product={p} type="grocery" />
                     </View>
                   ))}
                 </View>
+              )}
+
+              {products.hasNextPage && (
+                <Pressable
+                  onPress={() => products.fetchNextPage()}
+                  disabled={products.isFetchingNextPage}
+                  style={({ pressed }) => [styles.moreBtn, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                >
+                  {products.isFetchingNextPage ? (
+                    <ActivityIndicator size="small" color={colors.success} />
+                  ) : (
+                    <Text style={styles.moreText}>
+                      Load more products ({productList.length} of {productTotal})
+                    </Text>
+                  )}
+                </Pressable>
               )}
             </View>
 
@@ -161,6 +248,46 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: colors.ink[900],
+  },
+  productsHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  productsCount: {
+    fontSize: 12,
+    color: colors.neutral[500],
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    paddingHorizontal: 12,
+    height: 44,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.ink[900],
+    paddingVertical: 0,
+  },
+  moreBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.success,
+    backgroundColor: '#fff',
+  },
+  moreText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.success,
   },
   grid: {
     flexDirection: 'row',

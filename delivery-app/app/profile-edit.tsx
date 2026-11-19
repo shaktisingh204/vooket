@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { driverApi } from '@/api/driver';
+import { useQuery } from '@tanstack/react-query';
+import { catalogApi, driverApi } from '@/api/driver';
 import { partnerApi } from '@/api/partner';
 import { errorMessage } from '@/api/client';
-import { Button, Card, Field, Label, Muted, Screen, Title } from '@/components/ui';
-import { useAuthStore } from '@/store/auth';
+import type { DeliveryPartner, Driver } from '@/api/types';
+import { Button, Card, Field, Label, Muted, Screen, Segmented, Title, colors } from '@/components/ui';
+import { isApproved, useAuthStore } from '@/store/auth';
 
 type Errors = Record<string, string>;
 
@@ -17,10 +19,15 @@ function fieldErrors(err: unknown): Errors {
 
 /** Edit vehicle details and payout bank account for the active role. */
 export default function ProfileEdit() {
-  const { role, profile, refreshProfile } = useAuthStore();
+  const { role, profile, refreshProfile, setOnline } = useAuthStore();
   const isDriver = role === 'driver';
   const api = isDriver ? driverApi : partnerApi;
 
+  const initialVehicleTypeId = isDriver ? ((profile as Driver | null)?.vehicle_type_id ?? null) : null;
+  const initialPartnerVehicle = isDriver ? null : ((profile as DeliveryPartner | null)?.vehicle_type ?? null);
+  const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(initialVehicleTypeId);
+  const [partnerVehicle, setPartnerVehicle] = useState<string>(initialPartnerVehicle ?? 'bike');
+  const vehicleTypes = useQuery({ queryKey: ['vehicle-types'], queryFn: catalogApi.vehicleTypes, enabled: isDriver });
   const [vehicleNumber, setVehicleNumber] = useState(String(profile?.vehicle_number ?? ''));
   const [vehicleModel, setVehicleModel] = useState(String(profile?.vehicle_model ?? ''));
   const [vehicleColor, setVehicleColor] = useState(String(profile?.vehicle_color ?? ''));
@@ -34,16 +41,45 @@ export default function ProfileEdit() {
   const [savingBank, setSavingBank] = useState(false);
   const [bankErrors, setBankErrors] = useState<Errors>({});
 
-  const saveVehicle = async () => {
+  const vehicleTypeChanged = isDriver
+    ? !!vehicleTypeId && vehicleTypeId !== initialVehicleTypeId
+    : !!partnerVehicle && partnerVehicle !== initialPartnerVehicle;
+
+  const saveVehicle = () => {
+    if (!vehicleTypeChanged) {
+      void submitVehicle();
+      return;
+    }
+    // The server sends the profile back to review on a vehicle type change.
+    Alert.alert(
+      'Change vehicle type?',
+      'Your profile goes back for verification and you will be offline until our team approves the new vehicle. Upload its RC and insurance on the Documents screen.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Change and re-verify', style: 'destructive', onPress: () => void submitVehicle() },
+      ],
+    );
+  };
+
+  const submitVehicle = async () => {
     setSavingVehicle(true);
     setVehicleErrors({});
     try {
-      const body: Record<string, string> = {};
+      const body: Record<string, string | number> = {};
+      // Only send the vehicle type when it changed (a change is re-verified).
+      if (isDriver && vehicleTypeChanged) body.vehicle_type_id = vehicleTypeId!;
+      if (!isDriver && vehicleTypeChanged) body.vehicle_type = partnerVehicle;
       if (vehicleNumber.trim()) body.vehicle_number = vehicleNumber.trim().toUpperCase();
       if (vehicleModel.trim()) body.vehicle_model = vehicleModel.trim();
       if (vehicleColor.trim()) body.vehicle_color = vehicleColor.trim();
       await api.update(body);
-      await refreshProfile();
+      const updated = await refreshProfile();
+      if (vehicleTypeChanged && updated && !isApproved(updated)) {
+        setOnline(false);
+        Alert.alert('Sent for verification', 'Your new vehicle is being reviewed. You can go online once it is approved.');
+        router.replace('/status');
+        return;
+      }
       Alert.alert('Saved', 'Your vehicle details were updated.');
     } catch (err) {
       setVehicleErrors(fieldErrors(err));
@@ -85,6 +121,34 @@ export default function ProfileEdit() {
       <Title sub="Changes may be re-checked by our team">Edit profile</Title>
       <Card>
         <Label>Vehicle</Label>
+        <Muted style={{ marginBottom: 6 }}>Vehicle type</Muted>
+        {isDriver ? (
+          (vehicleTypes.data ?? []).filter((v) => v.is_active !== false).length ? (
+            <Segmented
+              value={String(vehicleTypeId ?? '')}
+              onChange={(v) => setVehicleTypeId(Number(v))}
+              options={(vehicleTypes.data ?? [])
+                .filter((v) => v.is_active !== false)
+                .map((v) => ({ value: String(v.id), label: v.name }))}
+            />
+          ) : (
+            <Muted style={{ marginBottom: 12 }}>{vehicleTypes.isLoading ? 'Loading vehicle types…' : 'Vehicle types are unavailable right now.'}</Muted>
+          )
+        ) : (
+          <Segmented
+            value={partnerVehicle}
+            onChange={setPartnerVehicle}
+            options={['bike', 'scooter', 'bicycle', 'car'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))}
+          />
+        )}
+        {vehicleTypeChanged ? (
+          <Muted style={{ color: colors.warn, marginBottom: 8 }}>
+            Changing the vehicle type sends your profile back for verification. You will be offline until it is approved.
+          </Muted>
+        ) : null}
+        {vehicleErrors.vehicle_type_id || vehicleErrors.vehicle_type ? (
+          <Muted style={{ color: colors.danger, marginBottom: 8 }}>{vehicleErrors.vehicle_type_id ?? vehicleErrors.vehicle_type}</Muted>
+        ) : null}
         <Field label="Vehicle number" value={vehicleNumber} onChangeText={setVehicleNumber} autoCapitalize="characters" error={vehicleErrors.vehicle_number} />
         <Field label="Model" value={vehicleModel} onChangeText={setVehicleModel} error={vehicleErrors.vehicle_model} />
         <Field label="Colour" value={vehicleColor} onChangeText={setVehicleColor} error={vehicleErrors.vehicle_color} />

@@ -10,7 +10,7 @@ import {
   Coins,
   HelpCircle,
   LogOut,
-  Package,
+  MapPin,
   Settings,
   ShieldCheck,
   Ticket,
@@ -106,7 +106,8 @@ export function RidesProfile({
 
         <RRow icon={HelpCircle} label="Help" to="/profile/help" />
         <RRow icon={Ticket} label="My support tickets" to="/profile/tickets" />
-        <RRow icon={Package} label="Parcel - Send Items" onClick={() => toast('Parcel service coming soon')} />
+        {/* §3.1: the same address book Food and Grocery use; Home/Work appear as ride shortcuts. */}
+        <RRow icon={MapPin} label="Saved addresses" to="/profile/addresses" />
         <RRow icon={WalletIcon} label="Payment" to="/profile/payments" />
         <RRow icon={CircleUser} label="My Rides" to="/orders" />
         <RRow icon={ShieldCheck} label="Safety" onClick={() => toast('Safety features coming soon')} />

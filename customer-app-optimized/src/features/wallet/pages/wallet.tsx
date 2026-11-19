@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, Info, Loader2, Plus, Wallet as WalletIcon } from 'lucide-react-native';
@@ -13,10 +13,12 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors, shadows } from '@/shared/theme';
 import { completeWalletTopup } from '@/shared/utils/payments';
+import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
 
 const TOPUPS = [100, 500, 1000];
 const MIN_TOPUP = 10;
 const MAX_TOPUP = 50000;
+const TX_PAGE_SIZE = 20;
 
 /** Brand gradient — `brand-600 → brand-700`, the same one customer-web's wallet hero paints. */
 const BALANCE_GRADIENT = [colors.brand[600], colors.brand[700]] as const;
@@ -34,7 +36,13 @@ export default function WalletScreen() {
   const [txDetail, setTxDetail] = useState<WalletTransaction | null>(null);
 
   const wallet = useQuery({ queryKey: ['wallet'], queryFn: () => repositories.wallet.getWallet() });
-  const transactions = useQuery({ queryKey: ['wallet-transactions'], queryFn: () => repositories.wallet.getTransactions() });
+  // Paged: every transaction is reachable with "Load more", not just page one.
+  const transactions = useInfiniteQuery({
+    queryKey: ['wallet-transactions'],
+    queryFn: ({ pageParam }) => repositories.wallet.getTransactionsPage(pageParam, TX_PAGE_SIZE),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.current_page < last.last_page ? last.current_page + 1 : undefined),
+  });
 
   const topup = useMutation({
     mutationFn: async (amt: number) => {
@@ -58,7 +66,19 @@ export default function WalletScreen() {
 
   const amountValid = amount >= MIN_TOPUP && amount <= MAX_TOPUP;
 
-  const txList = transactions.data ?? [];
+  // Top-ups go through the payment gateway; without one configured the
+  // button explains why instead of failing inside checkout.
+  const onlinePayments = useOnlinePayments();
+  const openTopup = () => {
+    if (!onlinePayments.available) {
+      toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error');
+      return;
+    }
+    setTopupOpen(true);
+  };
+
+  const txList = transactions.data?.pages.flatMap((p) => p.data) ?? [];
+  const txTotal = transactions.data?.pages[0]?.total ?? txList.length;
 
   return (
     <Screen header={<AppHeader variant="dark" title="Wallet" />} contentStyle={styles.content}>
@@ -94,11 +114,19 @@ export default function WalletScreen() {
             </View>
 
             <View style={styles.balanceActions}>
-              <Pressable style={styles.addBtn} onPress={() => setTopupOpen(true)}>
+              <Pressable
+                style={[styles.addBtn, !onlinePayments.available && { opacity: 0.6 }]}
+                onPress={openTopup}
+                accessibilityState={{ disabled: !onlinePayments.available }}
+              >
                 <Plus size={16} color={colors.brand[700]} />
                 <Text style={styles.addText}>Add money</Text>
               </Pressable>
             </View>
+
+            {!onlinePayments.available && (
+              <Text style={styles.pending}>Adding money online is not available yet.</Text>
+            )}
 
             <Text style={styles.pending}>
               Pending balance: {formatPrice(wallet.data.pending_balance)}
@@ -124,7 +152,7 @@ export default function WalletScreen() {
               </View>
               <Text style={styles.emptyTitle}>No transactions yet</Text>
               <Text style={styles.emptyDesc}>Top up your wallet to get started.</Text>
-              <Pressable style={styles.outlineBtn} onPress={() => setTopupOpen(true)}>
+              <Pressable style={[styles.outlineBtn, !onlinePayments.available && { opacity: 0.6 }]} onPress={openTopup}>
                 <Plus size={15} color={colors.ink[800]} />
                 <Text style={styles.outlineText}>Add money</Text>
               </Pressable>
@@ -162,6 +190,22 @@ export default function WalletScreen() {
                 );
               })}
             </View>
+          )}
+
+          {transactions.hasNextPage && (
+            <Pressable
+              style={[styles.outlineBtn, styles.loadMoreBtn]}
+              onPress={() => void transactions.fetchNextPage()}
+              disabled={transactions.isFetchingNextPage}
+            >
+              {transactions.isFetchingNextPage ? (
+                <ActivityIndicator size="small" color={colors.ink[800]} />
+              ) : (
+                <Text style={styles.outlineText}>
+                  Load more ({txList.length} of {txTotal})
+                </Text>
+              )}
+            </Pressable>
           )}
         </View>
 
@@ -413,6 +457,11 @@ const styles = StyleSheet.create({
   },
   txList: {
     gap: 10,
+  },
+  loadMoreBtn: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minWidth: 160,
   },
   txRow: {
     flexDirection: 'row',

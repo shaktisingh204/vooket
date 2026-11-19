@@ -13,11 +13,14 @@ export interface StatusTrackerStep extends TrackerStep {
   state: TrackerState;
 }
 
-function accent(tone: 'brand' | 'food') {
+type TrackerTone = 'brand' | 'food' | 'grocery';
+
+function accent(tone: TrackerTone) {
+  if (tone === 'grocery') return colors.grocery[700];
   return tone === 'food' ? colors.food[600] : colors.brand[600];
 }
 
-export function StatusTracker({ steps, tone = 'brand' }: { steps: StatusTrackerStep[]; tone?: 'brand' | 'food' }) {
+export function StatusTracker({ steps, tone = 'brand' }: { steps: StatusTrackerStep[]; tone?: TrackerTone }) {
   const a = accent(tone);
 
   return (

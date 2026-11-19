@@ -63,6 +63,8 @@ export default function RootLayout() {
           <Stack.Screen name="profile-edit" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="support/[id]" options={{ headerShown: true, title: 'Ticket' }} />
+          <Stack.Screen name="wallet-topup" options={{ headerShown: true, title: 'Add money' }} />
+          <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
         </Stack>
       </SafeAreaProvider>
     </QueryClientProvider>

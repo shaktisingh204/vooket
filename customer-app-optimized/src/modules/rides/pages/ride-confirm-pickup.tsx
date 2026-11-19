@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Banknote, Check, CreditCard, MapPin, Navigation, Pencil, Wallet as WalletIcon } from 'lucide-react-native';
+import { ArrowLeft, Banknote, Check, CreditCard, MapPin, Navigation, Pencil, TicketPercent, Wallet as WalletIcon } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import type { MapPoint } from '@/modules/rides/components/RideMap';
 import { RideMap } from '@/modules/rides/components/RideMap';
 import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
 import { Screen } from '@/shared/components/Screen';
 import { toast } from '@/shared/stores/toastStore';
+import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 
@@ -52,12 +53,21 @@ export default function RideConfirmPickupScreen() {
   const [resolving, setResolving] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<RidePaymentMethod>('cash');
+  const onlinePayments = useOnlinePayments();
+  // A coupon picked from an offer card on the rides home arrives via the draft.
+  const draftCoupon = useRidesDraftStore((s) => s.couponCode);
+  const [couponCode, setCouponCode] = useState<string | null>(draftCoupon);
+  const [couponInput, setCouponInput] = useState('');
+  // An offer picked while this screen is already mounted still lands here.
+  useEffect(() => {
+    if (draftCoupon) setCouponCode(draftCoupon);
+  }, [draftCoupon]);
   const geocodeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idempotencyRef = useRef<string>(newIdempotencyKey());
 
   useEffect(() => {
     idempotencyRef.current = newIdempotencyKey();
-  }, [pickupDraft?.latitude, pickupDraft?.longitude, drop?.latitude, drop?.longitude, selectedVehicle?.id]);
+  }, [pickupDraft?.latitude, pickupDraft?.longitude, drop?.latitude, drop?.longitude, selectedVehicle?.id, couponCode]);
 
   useEffect(() => {
     if (!pickup || !drop || !selectedVehicle) {
@@ -78,14 +88,25 @@ export default function RideConfirmPickupScreen() {
     staleTime: 60 * 1000,
   });
 
+  // The server prices the coupon into the quote (service, zone, payment
+  // method, usage limits), so the payment method is part of the key.
   const estimateQuery = useQuery({
-    queryKey: ['ride-estimate-confirm', pickupDraft?.latitude, pickupDraft?.longitude, drop?.latitude, drop?.longitude],
+    queryKey: [
+      'ride-estimate-confirm',
+      pickupDraft?.latitude,
+      pickupDraft?.longitude,
+      drop?.latitude,
+      drop?.longitude,
+      couponCode,
+      couponCode ? paymentMethod : null,
+    ],
     queryFn: () =>
       repositories.rides.estimate({
         pickup_latitude: pickupDraft!.latitude,
         pickup_longitude: pickupDraft!.longitude,
         destination_latitude: drop!.latitude,
         destination_longitude: drop!.longitude,
+        ...(couponCode ? { coupon_code: couponCode, payment_method: paymentMethod } : {}),
       }),
     enabled: !!pickupDraft && !!drop,
     staleTime: 60 * 1000,
@@ -103,6 +124,21 @@ export default function RideConfirmPickupScreen() {
     const list = estimateQuery.data ?? [];
     return list.find((e) => e.vehicle_type.id === selectedVehicle?.id) ?? null;
   }, [estimateQuery.data, selectedVehicle?.id]);
+
+  const couponPreview = couponCode ? fare?.coupon ?? null : null;
+  const couponApplied = Boolean(couponPreview?.applied);
+
+  const applyCouponCode = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponCode(code);
+    setCouponInput('');
+  };
+
+  const removeCoupon = () => {
+    setCouponCode(null);
+    useRidesDraftStore.getState().setCouponCode(null);
+  };
 
   const handlePendingChange = useCallback((point: MapPoint) => {
     setPickupDraft({ ...point, label: undefined });
@@ -144,16 +180,20 @@ export default function RideConfirmPickupScreen() {
         destination_address: drop.label ?? 'Destination',
         payment_method: paymentMethod,
         idempotency_key: idempotencyRef.current,
+        // Only a coupon the server accepted for this quote is redeemed.
+        ...(couponApplied && couponPreview ? { coupon_code: couponPreview.code } : {}),
       });
     },
     onSuccess: (ride) => {
       useRidesDraftStore.getState().setPickup(pickupDraft);
+      useRidesDraftStore.getState().setCouponCode(null);
       toast('Ride requested — finding a driver');
       router.replace(`/ride/${ride.id}` as never);
     },
-    onError: () => {
-      setConfirmError('Could not confirm your pickup. Please try again.');
-      toast('Could not confirm your pickup.', 'error');
+    onError: (err) => {
+      const message = err instanceof Error && err.message ? err.message : 'Could not confirm your pickup. Please try again.';
+      setConfirmError(message);
+      toast(message, 'error');
     },
   });
 
@@ -161,6 +201,10 @@ export default function RideConfirmPickupScreen() {
     setConfirmError(null);
     if (!pickupDraft || !drop || !selectedVehicle) {
       setConfirmError('Please choose a pickup, destination and vehicle first.');
+      return;
+    }
+    if (paymentMethod === 'online' && !onlinePayments.available) {
+      setConfirmError(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
       return;
     }
     if (paymentMethod === 'wallet' && fare && walletBalance < Number(fare.estimated_fare)) {
@@ -257,7 +301,12 @@ export default function RideConfirmPickupScreen() {
                 </Text>
               </View>
               {fare ? (
-                <Text style={styles.fareValue}>{formatCurrency(fare.estimated_fare)}</Text>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.fareValue}>{formatCurrency(fare.estimated_fare)}</Text>
+                  {couponApplied && couponPreview ? (
+                    <Text style={styles.fareSaving}>You save {formatCurrency(couponPreview.discount)}</Text>
+                  ) : null}
+                </View>
               ) : (
                 <ActivityIndicator size="small" color={colors.neutral[400]} />
               )}
@@ -265,25 +314,72 @@ export default function RideConfirmPickupScreen() {
           )}
 
           <View style={styles.card}>
+            <Text style={[styles.rowLabel, { marginBottom: 10 }]}>Coupon</Text>
+            {couponCode ? (
+              <View style={styles.couponRow}>
+                <View style={[styles.iconDot, { backgroundColor: withAlpha(couponApplied ? colors.success : colors.danger, 0.12) }]}>
+                  <TicketPercent size={16} color={couponApplied ? colors.success : colors.danger} />
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowValue}>{couponCode}</Text>
+                  <Text style={[styles.rowHint, !couponApplied && couponPreview ? { color: colors.danger } : null]} numberOfLines={2}>
+                    {estimateQuery.isFetching && !couponPreview
+                      ? 'Checking coupon…'
+                      : couponApplied && couponPreview
+                        ? `Applied · ${formatCurrency(couponPreview.discount)} off this ride`
+                        : couponPreview?.message ?? 'This coupon can’t be used for this ride'}
+                  </Text>
+                </View>
+                <Pressable onPress={removeCoupon} hitSlop={8} style={styles.editBtn}>
+                  <Text style={styles.editBtnText}>Remove</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.couponRow}>
+                <TextInput
+                  value={couponInput}
+                  onChangeText={setCouponInput}
+                  placeholder="Enter coupon code"
+                  placeholderTextColor={colors.neutral[400]}
+                  autoCapitalize="characters"
+                  returnKeyType="done"
+                  onSubmitEditing={applyCouponCode}
+                  style={styles.couponInput}
+                />
+                <Pressable
+                  onPress={applyCouponCode}
+                  disabled={!couponInput.trim()}
+                  style={[styles.couponApplyBtn, !couponInput.trim() && styles.confirmBtnDisabled]}
+                >
+                  <Text style={styles.couponApplyText}>Apply</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.card}>
             <Text style={[styles.rowLabel, { marginBottom: 10 }]}>Payment method</Text>
             <View style={styles.payRow}>
               {PAYMENT_OPTIONS.map((opt) => {
                 const active = paymentMethod === opt.key;
                 const Icon = opt.key === 'cash' ? Banknote : opt.key === 'wallet' ? WalletIcon : CreditCard;
+                const disabled = opt.key === 'online' && !onlinePayments.available;
                 return (
                   <Pressable
                     key={opt.key}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setPaymentMethod(opt.key)}
-                    style={[styles.payOption, active && styles.payOptionActive]}
+                    accessibilityState={{ selected: active, disabled }}
+                    onPress={() => (disabled ? toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error') : setPaymentMethod(opt.key))}
+                    style={[styles.payOption, active && styles.payOptionActive, disabled && { opacity: 0.5 }]}
                   >
                     <Icon size={18} color={active ? colors.brand[600] : colors.neutral[500]} />
                     <Text style={[styles.payLabel, active && { color: colors.brand[600] }]}>{opt.label}</Text>
                     <Text style={styles.payHint} numberOfLines={2}>
                       {opt.key === 'wallet' && walletQuery.data
                         ? `Balance ${formatCurrency(walletBalance)}`
-                        : opt.hint}
+                        : disabled
+                          ? 'Not configured'
+                          : opt.hint}
                     </Text>
                   </Pressable>
                 );
@@ -449,6 +545,41 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: colors.ink[900],
+  },
+  fareSaving: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.success,
+    marginTop: 2,
+  },
+  couponRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  couponInput: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.ink[900],
+  },
+  couponApplyBtn: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brand[600],
+  },
+  couponApplyText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '800',
   },
   payRow: {
     flexDirection: 'row',

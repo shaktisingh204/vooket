@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\PartnerWalletBalanceException;
 use App\Exceptions\RideActionException;
 use App\Exceptions\VehicleRegistrationConflictException;
+use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\Payment;
@@ -21,8 +23,10 @@ use App\Services\Maps\ZoneService;
 use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
+use App\Services\SettlementService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
+use App\Support\BankDetails;
 use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Http\Request;
@@ -87,12 +91,32 @@ class DriverController extends BaseController
                 return $this->error('Validation failed', ['vehicle_number' => ['This vehicle number is already registered to another driver.']], 422);
             }
 
+            // A vehicle category change decides which rides (and fares) the
+            // driver is offered, so it is never self-approved: an approved
+            // driver goes offline and back to admin review.
+            $vehicleTypeChanged = array_key_exists('vehicle_type_id', $data)
+                && (int) $data['vehicle_type_id'] !== (int) $driver->vehicle_type_id;
+
+            if ($vehicleTypeChanged && ($driver->is_busy || Ride::where('driver_id', $driver->id)->whereIn('status', RideService::DRIVER_ACTIVE_STATUSES)->exists())) {
+                return $this->error('Finish your current ride before changing your vehicle type.', ['vehicle_type_id' => ['Finish your current ride before changing your vehicle type.']], 409);
+            }
+
+            $sentForReview = $vehicleTypeChanged && ! in_array($driver->status, ['pending', 'rejected', 'suspended'], true);
+
+            if ($sentForReview) {
+                $data['status'] = 'pending';
+                $data['is_online'] = false;
+            }
+
             DB::transaction(function () use ($driver, $data, $vehicles) {
                 $driver->update($data);
                 $vehicles->syncFromDriver($driver, failOnConflict: true);
             });
 
-            return $this->success($driver->fresh(['vehicleType', 'vehicles'])->revealSensitive(), 'Profile updated');
+            return $this->success(
+                $driver->fresh(['vehicleType', 'vehicles'])->revealSensitive(),
+                $sentForReview ? 'Vehicle type changed. Your profile is back under review.' : 'Profile updated'
+            );
         } catch (VehicleRegistrationConflictException $e) {
             return $this->error('Validation failed', ['vehicle_number' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
@@ -163,12 +187,9 @@ class DriverController extends BaseController
 
     public function updateBank(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'bank_account_name' => 'required|string|max:255',
-            'bank_account_number' => 'required|string|max:30',
-            'bank_ifsc' => 'required|string|max:20',
-            'bank_name' => 'sometimes|string|max:100',
-        ]);
+        $request->merge(BankDetails::normalize($request->only(['bank_account_name', 'bank_account_number', 'bank_ifsc'])));
+
+        $validator = Validator::make($request->all(), BankDetails::rules(), BankDetails::messages());
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -350,6 +371,13 @@ class DriverController extends BaseController
             ->with(['ride' => fn ($q) => $q->with('vehicleType')])
             ->latest()
             ->get();
+
+        // Net earning (after commission) so the offer is not judged on the gross fare.
+        $requests->each(function (RideRequest $rideRequest): void {
+            if ($rideRequest->ride) {
+                $rideRequest->setAttribute('estimated_earning', $this->rideService->estimatedDriverEarning($rideRequest->ride));
+            }
+        });
 
         return $this->success($requests);
     }
@@ -603,6 +631,34 @@ class DriverController extends BaseController
             'cash_payable' => CashFloatPolicy::payableFor(app(WalletService::class)->ensureWallet($request->user(), $walletType)->balance),
             'cash_payable_limit' => (float) CashFloatPolicy::negativeBalanceLimit()->major(),
             'available_withdrawable_amount' => (float) $withdrawalService->partnerMaximumPayout($request->user(), $walletType)->major(),
+        ] + $this->settledTotals($request, $walletType);
+    }
+
+    /**
+     * Settled totals for the payout panel: money actually transferred (payouts
+     * marked paid), what is still awaiting transfer, and the last transfer's
+     * bank reference.
+     *
+     * @return array{total_settled: float, pending_payouts: float, last_settled_at: string|null, last_settled_amount: float|null, last_utr: string|null}
+     */
+    private function settledTotals(Request $request, string $partyType): array
+    {
+        $subject = $partyType === 'driver'
+            ? Driver::where('user_id', $request->user()->id)->first(['id'])
+            : DeliveryPartner::where('user_id', $request->user()->id)->first(['id']);
+
+        if (! $subject) {
+            return ['total_settled' => 0.0, 'pending_payouts' => 0.0, 'last_settled_at' => null, 'last_settled_amount' => null, 'last_utr' => null];
+        }
+
+        $summary = app(SettlementService::class)->summary($partyType, $subject->id);
+
+        return [
+            'total_settled' => $summary['total_settled'],
+            'pending_payouts' => $summary['pending_payouts'],
+            'last_settled_at' => $summary['last_settled_at'],
+            'last_settled_amount' => $summary['last_settled_amount'],
+            'last_utr' => $summary['last_utr'],
         ];
     }
 
@@ -615,6 +671,7 @@ class DriverController extends BaseController
         }
 
         $withdrawals = Payout::where('driver_id', $driver->id)
+            ->with('linkedSettlements:settlements.id,settlements.settlement_number,settlements.period_start,settlements.period_end,settlements.status')
             ->latest()
             ->paginate($request->get('per_page', 15));
 
@@ -790,6 +847,8 @@ class DriverController extends BaseController
             );
 
             return $this->success($this->walletCheckoutPayload($payment), 'Top-up initiated', 201);
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -838,6 +897,8 @@ class DriverController extends BaseController
                     'status' => $wallet->status,
                 ],
             ], 'Wallet credited');
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -883,6 +944,10 @@ class DriverController extends BaseController
 
             if (! $driver->bank_account_number || ! $driver->bank_ifsc) {
                 return $this->error('Please add bank details first', null, 400);
+            }
+
+            if (($bankProblem = BankDetails::problem($driver->bank_account_number, $driver->bank_ifsc)) !== null) {
+                return $this->error($bankProblem, ['bank_details' => [$bankProblem]], 422);
             }
 
             $payout = app(WithdrawalService::class)->requestDriverWithdrawal(

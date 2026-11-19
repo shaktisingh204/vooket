@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronUp, RefreshCw, Search, XCircle } from 'lucide-react';
 import { ridesAdminApi } from '@/repositories/ops';
 import { PageHeader } from '@/components/ui/page-header';
@@ -39,10 +40,13 @@ export function RidesPage() {
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [cancelFor, setCancelFor] = useState<AdminRide | null>(null);
+  const [params, setParams] = useSearchParams();
+  const driverId = Number(params.get('driver_id')) || null;
+  const driverName = params.get('driver_name');
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin-rides', page, status, search],
-    queryFn: () => ridesAdminApi.list({ page, status: status || null, search: search || null }),
+    queryKey: ['admin-rides', page, status, search, driverId],
+    queryFn: () => ridesAdminApi.list({ page, status: status || null, search: search || null, driver_id: driverId }),
     refetchInterval: 15000,
   });
 
@@ -51,6 +55,18 @@ export function RidesPage() {
       <PageHeader title="Rides" description="Every ride booking with its own id space, status and fare" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        {driverId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Driven by {driverName ?? `driver #${driverId}`} · Clear
+          </Button>
+        )}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input

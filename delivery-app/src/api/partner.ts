@@ -1,4 +1,4 @@
-import { api, appendFile, queryString, type LocalFile } from './client';
+import { api, apiList, appendFile, queryString, type LocalFile } from './client';
 import { buildDocumentsForm } from './auth';
 import type {
   ActiveBatchJob,
@@ -9,9 +9,14 @@ import type {
   DeliveryPartnerEarnings,
   DispatchLog,
   EarningPeriod,
+  DocumentList,
   Paginated,
   Payout,
+  SettlementRecord,
+  PaymentCheckoutPayload,
+  TopupMethod,
   WalletSummary,
+  WalletTopupVerifyResult,
   WalletTransactionEntry,
 } from './types';
 
@@ -62,7 +67,21 @@ export const partnerApi = {
   withdrawals: (params: { page?: number; per_page?: number } = {}) =>
     api<Paginated<Payout>>(`/delivery-partner/withdrawals${queryString(params)}`),
   requestWithdrawal: (amount: number) => api<Payout>('/delivery-partner/withdrawals', { method: 'POST', body: { amount } }),
+  /** Settlement records, one per payout marked paid, newest first. */
+  settlements: (params: { page?: number; per_page?: number } = {}) =>
+    apiList<SettlementRecord>(`/delivery-partner/settlements${queryString(params)}`),
   wallet: () => api<WalletSummary>('/delivery-partner/wallet'),
   walletTransactions: (params: { page?: number; per_page?: number } = {}) =>
     api<Paginated<WalletTransactionEntry>>(`/delivery-partner/wallet/transactions${queryString(params)}`),
+  /** Uploaded KYC documents with their review status. */
+  documents: () => api<DocumentList>('/delivery-partner/documents'),
+  /** Starts a wallet top-up (Razorpay order, or a mock intent when no gateway is configured). */
+  walletTopup: (amount: number, paymentMethod: TopupMethod, idempotencyKey: string) =>
+    api<PaymentCheckoutPayload>('/delivery-partner/wallet/topup', {
+      method: 'POST',
+      body: { amount, payment_method: paymentMethod, idempotency_key: idempotencyKey },
+    }),
+  /** Server-side signature check; the wallet is credited only after this succeeds. */
+  verifyWalletTopup: (body: { payment_number: string; provider_order_id: string; provider_payment_id: string; signature: string }) =>
+    api<WalletTopupVerifyResult>('/delivery-partner/wallet/verify-topup', { method: 'POST', body }),
 };

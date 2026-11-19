@@ -6,11 +6,14 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\Store;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class CatalogController extends BaseController
 {
+    public function __construct(private readonly AuditService $audit) {}
+
     // ============ RESTAURANTS ============
 
     public function restaurants(Request $request)
@@ -66,7 +69,9 @@ class CatalogController extends BaseController
         }
 
         $field = $request->input('field');
-        $restaurant->update([$field => ! (bool) $restaurant->$field]);
+        $before = (bool) $restaurant->$field;
+        $restaurant->update([$field => ! $before]);
+        $this->auditToggle('restaurant', $restaurant, $field, $before, $request);
 
         return $this->success($restaurant->fresh(), 'Restaurant updated');
     }
@@ -122,7 +127,9 @@ class CatalogController extends BaseController
         }
 
         $field = $request->input('field');
-        $store->update([$field => ! (bool) $store->$field]);
+        $before = (bool) $store->$field;
+        $store->update([$field => ! $before]);
+        $this->auditToggle('store', $store, $field, $before, $request);
 
         return $this->success($store->fresh(), 'Store updated');
     }
@@ -191,12 +198,32 @@ class CatalogController extends BaseController
         // "Available" flips the manual switch; stock-driven availability is
         // layered on top by the Product saving hook.
         if ($field === 'is_available') {
-            $product->update(['manual_available' => ! $product->manual_available]);
+            $before = (bool) $product->manual_available;
+            $product->update(['manual_available' => ! $before]);
+            $this->auditToggle('product', $product, 'manual_available', $before, $request);
         } else {
-            $product->update([$field => ! (bool) $product->$field]);
+            $before = (bool) $product->$field;
+            $product->update([$field => ! $before]);
+            $this->auditToggle('product', $product, $field, $before, $request);
         }
 
         return $this->success($product->fresh(), 'Product updated');
+    }
+
+    /**
+     * Attribute a catalogue switch flipped from the admin panel.
+     */
+    private function auditToggle(string $entity, Restaurant|Store|Product $model, string $field, bool $before, Request $request): void
+    {
+        $this->audit->log(
+            action: "catalog.{$entity}.toggled",
+            entityType: $model::class,
+            entityId: $model->id,
+            oldValues: [$field => $before],
+            newValues: [$field => ! $before],
+            description: ucfirst($entity)." [{$model->name}] {$field} ".($before ? 'disabled' : 'enabled').' by admin',
+            actor: $request->user(),
+        );
     }
 
     protected function paginationMeta($paginator): array

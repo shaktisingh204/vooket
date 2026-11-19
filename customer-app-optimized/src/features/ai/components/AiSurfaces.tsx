@@ -12,8 +12,9 @@ import { useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Sparkles } from 'lucide-react-native';
+import { ChevronRight, Mic, Sparkles } from 'lucide-react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import { useAppStore } from '@/shared/stores/appStore';
 import { FoodDishCard, FoodRecommendedCard, FoodSectionTitle } from '@/modules/food/components/food';
 import { GroceryProductShelf } from '@/modules/grocery/components/grocery';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
@@ -55,9 +56,11 @@ export function useAiAvailable(endpoint: AiEndpoint): boolean {
 export function useAiRecommendations(vertical: AiVertical, storeId?: number | null) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const available = useAiAvailable('recommendations');
+  // Veg Mode only narrows food picks; keep grocery keyed independently of it.
+  const veg = useAppStore((s) => s.vegMode) && vertical === 'food';
   return useQuery({
-    queryKey: ['ai', 'recommendations', vertical, storeId ?? null],
-    queryFn: () => aiApi.recommendations(vertical, { store_id: storeId }),
+    queryKey: ['ai', 'recommendations', vertical, storeId ?? null, veg],
+    queryFn: () => aiApi.recommendations(vertical, { store_id: storeId, veg }),
     enabled: isAuthenticated && available,
     ...AI_QUERY,
   });
@@ -231,9 +234,10 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
   const available = useAiAvailable('suggestions');
   const runAction = useRunAiAction();
   const router = useRouter();
+  const veg = useAppStore((s) => s.vegMode);
   const query = useQuery({
-    queryKey: ['ai', 'suggestions'],
-    queryFn: () => aiApi.suggestions(),
+    queryKey: ['ai', 'suggestions', veg],
+    queryFn: () => aiApi.suggestions({ veg }),
     enabled: isAuthenticated && available,
     ...AI_QUERY,
   });
@@ -315,6 +319,12 @@ export function AiAssistantEntry({
   if (context) qs.set('context', context);
   if (query) qs.set('q', query);
   const open = () => router.push(`/assistant${qs.toString() ? `?${qs.toString()}` : ''}` as never);
+  // Voice assistant (§7.1): opens the chat already listening.
+  const openVoice = () => {
+    const voiceQs = new URLSearchParams({ voice: '1' });
+    if (context) voiceQs.set('context', context);
+    router.push(`/assistant?${voiceQs.toString()}` as never);
+  };
 
   if (variant === 'chip') {
     return (
@@ -345,7 +355,22 @@ export function AiAssistantEntry({
             : 'Get dish ideas, recipes and quick reorders'}
         </Text>
       </View>
-      <ChevronRight size={18} color={colors.neutral[500]} />
+      {query ? (
+        <ChevronRight size={18} color={colors.neutral[500]} />
+      ) : (
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            openVoice();
+          }}
+          hitSlop={8}
+          style={styles.bannerMic}
+          accessibilityRole="button"
+          accessibilityLabel="Talk to Vooket AI"
+        >
+          <Mic size={16} color={colors.brand[700]} />
+        </Pressable>
+      )}
     </Pressable>
   );
 }
@@ -401,6 +426,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand[600],
   },
   bannerTextCol: { flex: 1, minWidth: 0 },
+  bannerMic: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.brand[100],
+  },
   bannerTitle: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.ink[900] },
   bannerSub: { fontFamily: 'Outfit_400Regular', fontSize: 12, color: colors.neutral[500] },
 });

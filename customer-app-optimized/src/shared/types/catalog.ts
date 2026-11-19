@@ -178,6 +178,8 @@ export interface Restaurant {
   is_open_now?: boolean;
   /** Backend-computed browsing delivery estimate for the requesting location. */
   delivery_eta?: DeliveryEta | null;
+  /** §7.3 server distance (km) to the requesting location: routed leg, else great-circle. */
+  distance_km?: number | null;
   is_featured: boolean;
   is_veg: boolean;
   is_halal: boolean;
@@ -229,6 +231,10 @@ export interface Store {
   avg_rating?: string | null;
   review_count?: number;
   products?: Product[];
+  /** Server distance/ETA quote for the requested location (sent when lat/lng are passed). */
+  delivery_eta?: DeliveryEta | null;
+  /** §7.3 server distance (km) to the requested location: routed leg, else great-circle. */
+  distance_km?: number | null;
 }
 
 export interface Brand {
@@ -334,6 +340,13 @@ export interface Product {
   variation_options?: OptionGroup[];
   category?: Category | null;
   brand?: Brand | null;
+  /** Sellable units (on-hand minus reserved); null when stock is not tracked. */
+  available_quantity?: number | null;
+  low_stock_threshold?: number | null;
+  in_stock?: boolean;
+  /** Owning outlet summary, sent by the single-product endpoints. */
+  store?: Pick<Store, 'id' | 'name' | 'slug' | 'logo' | 'is_open'> | null;
+  restaurant?: Pick<Restaurant, 'id' | 'name' | 'slug' | 'logo' | 'is_open'> | null;
 }
 
 export interface ProductCategory {

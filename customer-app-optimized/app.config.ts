@@ -15,6 +15,33 @@ const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
  */
 const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
 
+/**
+ * Preview and production builds read their public API and realtime settings
+ * from eas.json (API URL, Reverb host/port/scheme) and from the EAS
+ * environment (EXPO_PUBLIC_REVERB_APP_KEY, plaintext; it is public). A build
+ * without the API URL cannot reach any server, so it fails; a missing Reverb
+ * value only disables live updates (the app polls), so it warns in the build
+ * log. See docs/DEPLOYMENT.md, "Mobile builds (EAS)".
+ */
+const easBuildProfile = process.env.EAS_BUILD_PROFILE;
+if (easBuildProfile === 'preview' || easBuildProfile === 'production') {
+  if (!process.env.EXPO_PUBLIC_API_BASE_URL?.trim()) {
+    throw new Error(`EXPO_PUBLIC_API_BASE_URL is not set for the "${easBuildProfile}" EAS build profile.`);
+  }
+  const missingRealtime = [
+    'EXPO_PUBLIC_REVERB_APP_KEY',
+    'EXPO_PUBLIC_REVERB_HOST',
+    'EXPO_PUBLIC_REVERB_PORT',
+    'EXPO_PUBLIC_REVERB_SCHEME',
+  ].filter((name) => !process.env[name]?.trim());
+  if (missingRealtime.length > 0) {
+    console.warn(
+      `[${easBuildProfile} build] ${missingRealtime.join(', ')} not set: realtime updates are disabled and the app falls back to polling. ` +
+        `Run: eas env:create --environment ${easBuildProfile} --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext`
+    );
+  }
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'SuperBasket',
@@ -81,7 +108,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         photosPermission: 'Allow access to your photos to set a profile picture and attach photos to support requests.',
         cameraPermission: false,
-        microphonePermission: false,
+        // Not `false`: that would strip the microphone permission voice
+        // search needs (it blocks RECORD_AUDIO / deletes the iOS string).
+        microphonePermission:
+          'Allow SuperBasket to use the microphone so you can search and talk to the assistant with your voice.',
       },
     ],
     [
@@ -92,6 +122,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-video',
+    [
+      // Voice search and the voice assistant (§7.1). Adds the iOS microphone
+      // and speech-recognition usage strings and Android RECORD_AUDIO.
+      'expo-speech-recognition',
+      {
+        microphonePermission:
+          'Allow SuperBasket to use the microphone so you can search and talk to the assistant with your voice.',
+        speechRecognitionPermission:
+          'Allow SuperBasket to turn your speech into text for voice search and the voice assistant.',
+        androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
+      },
+    ],
     [
       'expo-notifications',
       {

@@ -18,31 +18,13 @@ use Illuminate\Support\Facades\RateLimiter;
  *
  * The server always does the grounding itself (catalog search over available
  * items, order history, recipe-to-grocery matching, replenishment, rides) and
- * returns real items/actions. When an LLM provider is configured it only
- * phrases the reply from that grounded context; otherwise a heuristic reply
- * is used, so the endpoint works with no API key.
+ * returns real items/actions. When an LLM provider is configured it phrases
+ * the reply from that grounded context and extracts recipe ingredients as
+ * structured JSON; otherwise a heuristic reply and the built-in recipe book
+ * are used, so the endpoint works with no API key.
  */
 class AiAssistantService
 {
-    /** Ingredient lists for common dishes (recipe-to-grocery). */
-    private const RECIPES = [
-        'paneer butter masala' => ['paneer', 'butter', 'tomato', 'onion', 'cream', 'ginger', 'garlic', 'garam masala'],
-        'butter chicken' => ['chicken', 'butter', 'tomato', 'cream', 'ginger', 'garlic', 'garam masala'],
-        'biryani' => ['basmati rice', 'onion', 'curd', 'ginger', 'garlic', 'biryani masala', 'ghee', 'mint'],
-        'dal' => ['toor dal', 'onion', 'tomato', 'turmeric', 'cumin', 'ghee', 'garlic'],
-        'omelette' => ['egg', 'onion', 'tomato', 'chilli', 'butter', 'salt'],
-        'pasta' => ['pasta', 'tomato', 'garlic', 'cheese', 'olive oil', 'oregano'],
-        'sandwich' => ['bread', 'butter', 'cheese', 'tomato', 'cucumber', 'potato'],
-        'tea' => ['tea', 'milk', 'sugar', 'ginger'],
-        'chai' => ['tea', 'milk', 'sugar', 'ginger', 'cardamom'],
-        'pancake' => ['flour', 'milk', 'egg', 'sugar', 'butter', 'honey'],
-        'poha' => ['poha', 'onion', 'peanut', 'potato', 'turmeric', 'curry leaves'],
-        'maggi' => ['noodle', 'onion', 'tomato', 'peas'],
-        'salad' => ['cucumber', 'tomato', 'onion', 'lettuce', 'lemon'],
-        'aloo paratha' => ['atta', 'potato', 'ghee', 'chilli', 'coriander'],
-        'chole' => ['chickpea', 'onion', 'tomato', 'ginger', 'garlic', 'chole masala'],
-    ];
-
     public function __construct(
         private AiProviderInterface $ai,
         private AiRecommendationService $recommendations,
@@ -52,6 +34,17 @@ class AiAssistantService
     {
         return ! ($this->ai instanceof MockAiProvider) && ! ($this->ai instanceof LogAiProvider);
     }
+
+    /** JSON schema for LLM ingredient extraction (structured output). */
+    private const INGREDIENTS_SCHEMA = [
+        'type' => 'object',
+        'properties' => [
+            'dish' => ['type' => 'string'],
+            'ingredients' => ['type' => 'array', 'items' => ['type' => 'string']],
+        ],
+        'required' => ['dish', 'ingredients'],
+        'additionalProperties' => false,
+    ];
 
     /** Rows the assistant's typo-tolerant fallback search scores. */
     private const FUZZY_POOL = 300;
@@ -68,7 +61,7 @@ class AiAssistantService
         $intent = $this->detectIntent($message, $context);
 
         $grounded = match ($intent) {
-            'recipe' => $this->recipe($message, $location),
+            'recipe' => $this->recipe($message, $location, $user),
             'reorder' => $this->reorder($user, $location),
             'replenish' => $this->replenish($user),
             'ride' => $this->ride($user, $message),
@@ -95,7 +88,7 @@ class AiAssistantService
             }
         }
 
-        return [
+        $response = [
             'reply' => $reply,
             'response' => $reply,
             'items' => array_values($grounded['items']),
@@ -103,6 +96,12 @@ class AiAssistantService
             'intent' => $intent,
             'source' => $source,
         ];
+
+        if ($intent === 'recipe' && isset($grounded['context'])) {
+            $response['recipe'] = $grounded['context'];
+        }
+
+        return $response;
     }
 
     /**
@@ -136,7 +135,8 @@ class AiAssistantService
         $isList = preg_match('/[,;\n]/', $message) === 1;
 
         return match (true) {
-            $has(['recipe', 'ingredient', 'ingredients', 'cook', 'make', 'prepare']) || ($isList && $context === 'grocery') => 'recipe',
+            $has(['recipe', 'ingredient', 'ingredients', 'cook', 'make', 'prepare', 'what do i need', 'shopping list', 'grocery list', 'groceries for'])
+                || ($isList && $context === 'grocery') => 'recipe',
             $has(['again', 'reorder', 'usual', 'last order', 'repeat']) => 'reorder',
             $has(['running low', 'restock', 'replenish', 'run out', 'finished']) => 'replenish',
             $context === 'rides' || $has(['ride', 'cab', 'taxi', 'auto', 'drop me', 'go to', 'take me']) => 'ride',
@@ -146,23 +146,34 @@ class AiAssistantService
     }
 
     /**
+     * Recipe-to-grocery for any dish. Ingredients come from, in order:
+     * the configured LLM (structured JSON output), the built-in
+     * {@see RecipeCatalog} of common Indian/Odia dishes, or the ingredient
+     * phrase parser for pasted lists and unknown dishes. Each ingredient is
+     * then matched to an orderable grocery product.
+     *
+     * @param  array{latitude: float, longitude: float}|null  $location
      * @return array{reply: string, items: list<Product>, actions: list<array<string, mixed>>, context?: array<string, mixed>}
      */
-    public function recipe(string $message, ?array $location = null): array
+    public function recipe(string $message, ?array $location = null, ?User $user = null): array
     {
-        $text = SmartSearch::normalize($message);
-        $dish = collect(array_keys(self::RECIPES))->first(fn ($d) => str_contains($text, $d));
+        $dish = null;
+        $ingredients = [];
+        $ingredientsSource = 'parsed';
 
-        if ($dish) {
-            $ingredients = self::RECIPES[$dish];
+        $fromLlm = $user ? $this->llmIngredients($user, $message) : null;
+        $parsed = RecipeCatalog::parseIngredients($message);
+        $isList = preg_match('/[,;\n]/', $message) === 1 && count($parsed) >= 2;
+        $known = $isList ? null : RecipeCatalog::match($message);
+
+        if ($fromLlm) {
+            [$dish, $ingredients] = [$fromLlm['dish'], $fromLlm['ingredients']];
+            $ingredientsSource = 'llm';
+        } elseif ($known) {
+            [$dish, $ingredients] = [$known['dish'], $known['ingredients']];
+            $ingredientsSource = 'recipe_book';
         } else {
-            $list = preg_replace('/^.*?(ingredients?|recipe|cook|make|prepare)\s*(for|of|:)?/i', '', $message) ?? $message;
-            $ingredients = collect(preg_split('/[,\n;]|\band\b/i', $list) ?: [])
-                ->map(fn ($s) => trim((string) $s))
-                ->filter(fn ($s) => $s !== '' && mb_strlen($s) <= 40)
-                ->take(15)
-                ->values()
-                ->all();
+            $ingredients = $parsed;
         }
 
         $matched = [];
@@ -183,17 +194,108 @@ class AiAssistantService
         }
 
         $label = $dish ? "For {$dish}" : 'For your list';
-        $reply = $matched
-            ? "{$label}, I found ".count($matched).' item(s): '.collect($matched)->pluck('name')->implode(', ').'.'
-                .($missing ? ' Not available right now: '.implode(', ', $missing).'.' : '')
-            : "{$label}, I couldn't find matching grocery items available right now.";
+        $reply = match (true) {
+            (bool) $matched => "{$label}, I found ".count($matched).' item(s): '.collect($matched)->pluck('name')->implode(', ').'.'
+                .($missing ? ' Not available right now: '.implode(', ', $missing).'.' : ''),
+            $ingredientsSource === 'parsed' && ! $isList && count($ingredients) === 1 => "I don't have a recipe for {$ingredients[0]} yet. "
+                .'Send me its ingredients as a list (for example "rice, moong dal, ghee") and I will find them for you.',
+            default => "{$label}, I couldn't find matching grocery items available right now.",
+        };
 
         return [
             'reply' => $reply,
             'items' => array_values($matched),
             'actions' => $matched ? [['type' => 'add_to_cart', 'product_ids' => array_keys($matched), 'label' => 'Add all to cart']] : [],
-            'context' => ['dish' => $dish, 'ingredients' => $ingredients, 'missing' => $missing],
+            'context' => [
+                'dish' => $dish,
+                'ingredients' => $ingredients,
+                'missing' => $missing,
+                'ingredients_source' => $ingredientsSource,
+            ],
         ];
+    }
+
+    /**
+     * Ask the configured LLM for a dish's grocery ingredients as structured
+     * JSON. Returns null (so the built-in recipe book / parser is used) when
+     * no LLM is configured, the daily budget is spent, the call fails or the
+     * answer is not usable.
+     *
+     * @return array{dish: string|null, ingredients: list<string>}|null
+     */
+    private function llmIngredients(User $user, string $message): ?array
+    {
+        if (! $this->llmConfigured() || ! $this->consumeLlmBudget($user)) {
+            return null;
+        }
+
+        try {
+            $raw = $this->ai->generateText(
+                "Message:\n".mb_substr($message, 0, 1000),
+                [
+                    'system' => 'You turn cooking requests into grocery shopping lists for an Indian quick-commerce app. '
+                        .'Given a dish name (any cuisine, including regional Indian dishes such as Odia food) or a pasted list of items, '
+                        .'return the grocery ingredients needed as short generic product names a shop would stock '
+                        .'(e.g. "basmati rice", "toor dal", "turmeric powder", "paneer"), without quantities or preparation steps, at most '
+                        .RecipeCatalog::MAX_INGREDIENTS.' items. Skip water. If the message is not about food or cooking, return an empty list. '
+                        .'Reply with JSON only: {"dish": string, "ingredients": string[]} (dish is "" for a plain list).',
+                    'max_tokens' => 1024,
+                    'json_schema' => self::INGREDIENTS_SCHEMA,
+                ],
+            );
+        } catch (\Throwable $e) {
+            Log::warning('[AI] recipe ingredient extraction failed, using recipe book', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $data = self::decodeJsonObject($raw);
+        if (! is_array($data) || ! is_array($data['ingredients'] ?? null)) {
+            return null;
+        }
+
+        $ingredients = [];
+        foreach ($data['ingredients'] as $ingredient) {
+            $clean = is_string($ingredient) ? RecipeCatalog::cleanPhrase($ingredient) : '';
+            if ($clean !== '' && ! in_array($clean, $ingredients, true)) {
+                $ingredients[] = $clean;
+            }
+        }
+
+        if ($ingredients === []) {
+            return null;
+        }
+
+        $dish = is_string($data['dish'] ?? null) ? trim(mb_substr($data['dish'], 0, 80)) : '';
+
+        return [
+            'dish' => $dish !== '' ? mb_strtolower($dish) : null,
+            'ingredients' => array_slice($ingredients, 0, RecipeCatalog::MAX_INGREDIENTS),
+        ];
+    }
+
+    /**
+     * Parse a JSON object out of an LLM reply, tolerating code fences or
+     * prose around it (providers without enforced structured output).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function decodeJsonObject(string $raw): ?array
+    {
+        $decoded = json_decode(trim($raw), true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+
+        $start = strpos($raw, '{');
+        $end = strrpos($raw, '}');
+        if ($start === false || $end === false || $end <= $start) {
+            return null;
+        }
+
+        $decoded = json_decode(substr($raw, $start, $end - $start + 1), true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     /**

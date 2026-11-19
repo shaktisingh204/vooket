@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\ImpersonationSession;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuditService
 {
@@ -25,9 +27,24 @@ class AuditService
         // attributes the privileged action to the administrator, not to the
         // vendor whose session happened to be active.
         $user = $actor ?? auth('sanctum')->user();
+
+        if ($actor === null && $user instanceof User) {
+            $impersonator = $this->impersonatorOf($user);
+
+            if ($impersonator !== null) {
+                $meta['on_behalf_of_user_id'] = $user->id;
+                $meta['impersonated'] = true;
+                $user = $impersonator;
+            }
+        }
+
+        if ($user === null) {
+            $meta['actor'] = app()->runningInConsole() ? 'system:console' : 'system';
+        }
+
         $audit = AuditLog::create([
             'user_id' => $user?->id,
-            'role' => $user?->roles()->first()?->slug,
+            'role' => $user?->roles()->first()?->slug ?? ($user === null ? 'system' : null),
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'action' => $action,
@@ -45,6 +62,27 @@ class AuditService
         }
 
         return $audit;
+    }
+
+    /**
+     * The admin behind an impersonation token. Resolved from the bearer
+     * token id only, like ImpersonationService::currentSession(), so an
+     * impersonated vendor action is attributed to the administrator.
+     */
+    private function impersonatorOf(User $user): ?User
+    {
+        $token = $user->currentAccessToken();
+
+        if (! $token instanceof PersonalAccessToken) {
+            return null;
+        }
+
+        return ImpersonationSession::query()
+            ->where('access_token_id', $token->id)
+            ->where('impersonated_user_id', $user->id)
+            ->whereNull('ended_at')
+            ->first()
+            ?->impersonator;
     }
 
     public function created(Model $model, array $data = []): AuditLog

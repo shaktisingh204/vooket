@@ -84,13 +84,27 @@ export interface VendorDashboard {
   }[];
 }
 
+/** A customer-chosen option or add-on, normalised by the backend. */
+export interface OrderItemCustomization {
+  group_name: string | null;
+  option_name: string;
+  /** Extra charge per unit; already included in `unit_price`. */
+  price: number;
+  kind: 'option' | 'addon';
+}
+
 export interface OrderItem {
   id?: number;
   product_name: string;
   quantity: number;
   unit_price?: string;
-  total_price?: string;
+  /** Server-priced total for the line (unit price incl. options × quantity). */
+  line_total?: string | null;
+  /** Refund already issued for this line (grocery adjustments). */
+  refunded_amount?: string | null;
   variant_name?: string | null;
+  customizations?: OrderItemCustomization[];
+  selected_options?: unknown;
   special_instructions?: string | null;
 }
 
@@ -129,6 +143,8 @@ export interface VendorOrder {
 
 export interface Inventory {
   quantity: string | number;
+  /** On-hand quantity minus what open orders have reserved (server-computed). */
+  available_quantity?: number;
   low_stock_threshold?: number;
   track_inventory?: boolean;
 }
@@ -151,11 +167,71 @@ export interface VendorProduct {
   unit_label?: string | null;
   category?: { id: number; name: string } | null;
   inventory?: Inventory | null;
+  /** MRP shown struck through next to the selling price. */
+  compare_at_price?: string | null;
+  unit_type?: ProductUnitType | null;
+  unit_value?: string | number | null;
+  min_order_qty?: number | null;
+  max_order_qty?: number | null;
+  preparation_time_min?: string | number | null;
+  /** The vendor's own menu section. */
+  vendor_category_id?: number | null;
+  vendor_category?: { id: number; name: string } | null;
+  product_type?: 'simple' | 'variable' | null;
+  option_groups_count?: number;
+  /** Size / add-on option groups (only on the detail endpoint). */
+  variation_options?: ProductOptionGroup[];
+}
+
+/** Values accepted by products.unit_type on the server. */
+export type ProductUnitType = 'item' | 'piece' | 'g' | 'kg' | 'ml' | 'l' | 'pack' | 'dozen';
+
+export interface ProductOptionValue {
+  id: number;
+  name: string;
+  price_adjustment?: string | number | null;
+  is_available?: boolean;
+  sort_order?: number;
+}
+
+export interface ProductOptionGroup {
+  id: number;
+  name: string;
+  type?: string | null;
+  selection_type?: string | null;
+  is_multi_select?: boolean;
+  is_required?: boolean;
+  is_active?: boolean;
+  min_select?: number | null;
+  max_select?: number | null;
+  sort_order?: number;
+  values?: ProductOptionValue[];
 }
 
 export interface Category {
   id: number;
   name: string;
+  parent_id?: number | null;
+}
+
+/** A vendor-owned menu section (vendor_categories). */
+export interface MenuSection {
+  id: number;
+  name: string;
+  description?: string | null;
+  parent_id?: number | null;
+  sort_order: number;
+  is_active: boolean;
+  products_count?: number;
+  children_count?: number;
+  deleted_at?: string | null;
+}
+
+export interface PlatformCategories {
+  service_type: string;
+  categories: (Category & { is_active?: boolean })[];
+  selected_category_ids: number[];
+  outlet: { id: number; type: string; name: string } | null;
 }
 
 export interface EarningsOverview {
@@ -171,8 +247,18 @@ export interface EarningRow {
   order_number: string;
   created_at: string;
   subtotal: number | string;
+  coupon_code?: string | null;
+  /** Whole coupon discount on the order. */
+  discount?: number | string;
+  /** Part of the coupon deducted from this payout. */
+  vendor_discount?: number | string;
+  /** Part of the coupon funded by the platform (not deducted). */
+  platform_discount?: number | string;
   commission: number | string;
+  /** GST already included in the subtotal; informational, never deducted. */
   tax: number | string;
+  tax_included?: boolean;
+  adjustment?: number | string;
   payout: number | string;
   settlement_status: string;
 }

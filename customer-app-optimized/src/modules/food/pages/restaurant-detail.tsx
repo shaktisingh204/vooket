@@ -38,7 +38,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader } from '@/shared/components/ui/primitives';
 import { useAppStore } from '@/shared/stores/appStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
-import { formatDistanceKm, haversineKm } from '@/shared/utils/geo';
+import { formatDistanceKm, serverOutletDistanceKm } from '@/shared/utils/geo';
 import { deliveryDistanceKm, deliveryEtaText } from '@/shared/utils/deliveryEta';
 import { discountPercent, formatINR } from '@/shared/utils/utils';
 import { colors } from '@/modules/food/styles/theme';
@@ -157,9 +157,13 @@ export default function RestaurantScreen() {
   const programmaticScroll = useRef(false);
   const programmaticTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // The delivery location travels with the read so the backend attaches its
+  // ETA and distance for this address (§7.3) instead of the app computing one.
+  const origin = useAppStore((s) => s.location) ?? DEFAULT_LOCATION;
   const restaurant = useQuery({
-    queryKey: ['restaurant', restaurantId],
-    queryFn: () => repositories.food.getRestaurant(restaurantId),
+    queryKey: ['restaurant', restaurantId, origin.latitude, origin.longitude],
+    queryFn: () =>
+      repositories.food.getRestaurant(restaurantId, { latitude: origin.latitude, longitude: origin.longitude }),
     enabled: Number.isFinite(restaurantId),
   });
 
@@ -330,18 +334,13 @@ export default function RestaurantScreen() {
   const openLocationSelector = useAppStore((s) => s.openLocationSelector);
   const closeLocationSelector = useAppStore((s) => s.closeLocationSelector);
   const locOpen = useAppStore((s) => s.locationSelectorOpen);
-  const origin = useAppStore((s) => s.location) ?? DEFAULT_LOCATION;
 
   const etaText = r ? deliveryEtaText(r) : null;
   const distanceLabel = useMemo(() => {
     if (!r) return '';
-    const routed = deliveryDistanceKm(r);
-    if (routed != null) return formatDistanceKm(routed);
-    const lat = Number(r.latitude);
-    const lng = Number(r.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return '';
-    return formatDistanceKm(haversineKm(origin, { latitude: lat, longitude: lng }));
-  }, [r, origin]);
+    // §7.3: only the server's distance (routed leg, else its great-circle value).
+    return formatDistanceKm(deliveryDistanceKm(r) ?? serverOutletDistanceKm(r));
+  }, [r]);
 
   const chipActive = (key: string) => activeSection === key;
 

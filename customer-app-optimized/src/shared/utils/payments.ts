@@ -136,6 +136,10 @@ async function completeRealPayment(checkout: PaymentCheckoutPayload): Promise<Or
       description: `Payment ${paymentNumber}`,
       order_id: providerOrderId,
       theme: { color: '#1b66f5' },
+      // Saved cards (Razorpay tokenisation): when the server enables them it
+      // sends the customer's gateway id; Checkout then lists their saved cards
+      // and offers to save a new one. Card details never reach our servers.
+      ...(checkout.customer_id ? { customer_id: checkout.customer_id, save: 1, remember_customer: true } : {}),
     });
   } catch (err) {
     if (isUserCancellation(err)) return { status: 'cancelled' };

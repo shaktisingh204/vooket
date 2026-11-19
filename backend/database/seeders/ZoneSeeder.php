@@ -101,54 +101,57 @@ class ZoneSeeder extends Seeder
         }
 
         // Vehicle types
-        $vehicleTypes = [
-            ['name' => 'Bike', 'code' => 'bike', 'capacity' => 1, 'description' => '1 passenger'],
-            ['name' => 'Auto', 'code' => 'auto', 'capacity' => 3, 'description' => '3 passengers'],
-            ['name' => 'Cab Mini', 'code' => 'cab_mini', 'capacity' => 4, 'description' => '4 passengers', 'ac' => true],
-            ['name' => 'Cab Sedan', 'code' => 'cab_sedan', 'capacity' => 4, 'description' => '4 passengers', 'ac' => true],
-            ['name' => 'Cab SUV', 'code' => 'cab_suv', 'capacity' => 6, 'description' => '6 passengers', 'ac' => true],
-        ];
+        $vehicleTypes = self::defaultVehicleTypes();
 
         foreach ($vehicleTypes as $vt) {
             VehicleType::updateOrCreate(['code' => $vt['code']], array_merge($vt, ['is_active' => true]));
         }
 
         // Fare rules
-        $bike = VehicleType::where('code', 'bike')->first();
-        $auto = VehicleType::where('code', 'auto')->first();
-        $mini = VehicleType::where('code', 'cab_mini')->first();
-        $sedan = VehicleType::where('code', 'cab_sedan')->first();
-        $suv = VehicleType::where('code', 'cab_suv')->first();
-
-        $fareRules = [
-            [$bike, 30, 6, 1, 30, 10, 5, 5, 2.0, 1, 40, 75],
-            [$auto, 40, 10, 1.5, 40, 10, 5, 5, 2.0, 1, 50, 70],
-            [$mini, 80, 15, 2, 80, 15, 10, 5, 2.0, 1, 60, 70],
-            [$sedan, 100, 18, 2, 100, 20, 10, 5, 2.0, 1, 75, 70],
-            [$suv, 150, 22, 2.5, 150, 25, 15, 5, 2.0, 1, 100, 65],
-        ];
-
-        foreach ($fareRules as $rule) {
-            [$vt, $base, $perKm, $perMin, $minFare, $booking, $platform, $tax, $surgeMax, $wait, $cancel, $driver] = $rule;
+        foreach (self::defaultFareRules() as $code => $fare) {
+            $vehicleType = VehicleType::where('code', $code)->first();
 
             FareRule::updateOrCreate(
-                ['vehicle_type_id' => $vt->id],
-                [
-                    'base_fare' => $base,
-                    'per_km' => $perKm,
-                    'per_minute' => $perMin,
-                    'minimum_fare' => $minFare,
-                    'booking_fee' => $booking,
-                    'platform_fee' => $platform,
-                    'tax_rate' => $tax,
-                    'surge_multiplier_max' => $surgeMax,
-                    'waiting_charge_per_min' => $wait,
-                    'cancellation_fee' => $cancel,
-                    'driver_earn_percentage' => $driver,
-                    'is_active' => true,
-                ]
+                ['vehicle_type_id' => $vehicleType->id],
+                array_merge($fare, ['is_active' => true])
             );
         }
+    }
+
+    /**
+     * Default vehicle types, shared with `platform:bootstrap`.
+     *
+     * @return list<array{name: string, code: string, capacity: int, description: string, ac?: bool}>
+     */
+    public static function defaultVehicleTypes(): array
+    {
+        return [
+            ['name' => 'Bike', 'code' => 'bike', 'capacity' => 1, 'description' => '1 passenger'],
+            ['name' => 'Auto', 'code' => 'auto', 'capacity' => 3, 'description' => '3 passengers'],
+            ['name' => 'Cab Mini', 'code' => 'cab_mini', 'capacity' => 4, 'description' => '4 passengers', 'ac' => true],
+            ['name' => 'Cab Sedan', 'code' => 'cab_sedan', 'capacity' => 4, 'description' => '4 passengers', 'ac' => true],
+            ['name' => 'Cab SUV', 'code' => 'cab_suv', 'capacity' => 6, 'description' => '6 passengers', 'ac' => true],
+        ];
+    }
+
+    /**
+     * Default fare per vehicle type code, shared with `platform:bootstrap`.
+     *
+     * @return array<string, array<string, float|int>>
+     */
+    public static function defaultFareRules(): array
+    {
+        $rows = [
+            'bike' => [30, 6, 1, 30, 10, 5, 5, 2.0, 1, 40, 75],
+            'auto' => [40, 10, 1.5, 40, 10, 5, 5, 2.0, 1, 50, 70],
+            'cab_mini' => [80, 15, 2, 80, 15, 10, 5, 2.0, 1, 60, 70],
+            'cab_sedan' => [100, 18, 2, 100, 20, 10, 5, 2.0, 1, 75, 70],
+            'cab_suv' => [150, 22, 2.5, 150, 25, 15, 5, 2.0, 1, 100, 65],
+        ];
+
+        $fields = ['base_fare', 'per_km', 'per_minute', 'minimum_fare', 'booking_fee', 'platform_fee', 'tax_rate', 'surge_multiplier_max', 'waiting_charge_per_min', 'cancellation_fee', 'driver_earn_percentage'];
+
+        return array_map(fn (array $values) => array_combine($fields, $values), $rows);
     }
 
     /**

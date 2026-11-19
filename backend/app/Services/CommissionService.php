@@ -262,32 +262,59 @@ class CommissionService
             );
         }
 
+        // Once the order's settlement has been paid (or closed) it leaves the
+        // open `processing` set, so re-finalizing must not credit the order
+        // again into a fresh settlement for the same day.
+        $alreadyClosed = SettlementItem::where('source_type', 'order')
+            ->where('source_id', $order->id)
+            ->whereHas('settlement', fn ($query) => $query->where('status', '!=', 'processing'))
+            ->exists();
+
+        if ($alreadyClosed) {
+            return;
+        }
+
         $partyType = 'vendor';
 
-        $settlement = Settlement::firstOrCreate(
-            [
-                'party_type' => $partyType,
-                'vendor_id' => $order->vendor_id,
-                'status' => 'processing',
-                'period_type' => 'daily',
-                'period_start' => $settledOn->copy()->startOfDay(),
-                'period_end' => $settledOn->copy()->endOfDay(),
-            ],
-            [
-                'settlement_number' => 'STL_'.date('YmdHis').'_'.strtoupper(substr(md5(microtime(true)), 0, 6)),
-                'gross_earnings' => 0,
-                'total_commission' => 0,
-                'net_payable' => 0,
-            ]
-        );
+        // Settlement items are write-once. The order's first finalization books
+        // its line; a re-finalization that resolves a different amount books
+        // only the difference as an adjustment line in the same settlement.
+        $orderLine = SettlementItem::where('source_type', 'order')
+            ->where('source_id', $order->id)
+            ->whereHas('settlement', fn ($query) => $query->where('status', 'processing'))
+            ->orderBy('id')
+            ->first();
 
-        SettlementItem::updateOrCreate(
-            [
+        if (! $orderLine) {
+            // One open settlement per vendor per day. period_* are DATE
+            // columns, so match them by date: comparing against a 23:59:59
+            // timestamp never matches on MySQL and opened one per order.
+            $day = $settledOn->copy()->toDateString();
+            $settlement = Settlement::where('party_type', $partyType)
+                ->where('vendor_id', $order->vendor_id)
+                ->where('status', 'processing')
+                ->where('period_type', 'daily')
+                ->whereDate('period_start', $day)
+                ->whereDate('period_end', $day)
+                ->orderBy('id')
+                ->first()
+                ?? Settlement::create([
+                    'party_type' => $partyType,
+                    'vendor_id' => $order->vendor_id,
+                    'status' => 'processing',
+                    'period_type' => 'daily',
+                    'period_start' => $day,
+                    'period_end' => $day,
+                    'settlement_number' => 'STL_'.date('YmdHis').'_'.strtoupper(substr(md5(microtime(true)), 0, 6)),
+                    'gross_earnings' => 0,
+                    'total_commission' => 0,
+                    'net_payable' => 0,
+                ]);
+
+            SettlementItem::create([
                 'settlement_id' => $settlement->id,
                 'source_type' => 'order',
                 'source_id' => $order->id,
-            ],
-            [
                 'amount' => $result['net_amount'],
                 'direction' => 'credit',
                 'description' => 'Net payout for order '.$order->order_number,
@@ -297,36 +324,63 @@ class CommissionService
                     'commission' => $result['commission_amount'],
                     'net' => $result['net_amount'],
                 ],
-            ]
-        );
-
-        $gross = 0.0;
-        $commission = 0.0;
-        $net = 0.0;
-        $refunds = 0.0;
-
-        foreach ($settlement->settlementItems()->get() as $item) {
-            $meta = $item->meta ?? [];
-
-            // Debit items (refund reversals, recoveries) reduce the payable
-            // and must survive every recompute.
-            if (strtolower((string) $item->direction) === 'debit') {
-                $refunds += (float) $item->amount;
-                $net -= (float) $item->amount;
-
-                continue;
-            }
-
-            $gross += (float) ($meta['gross'] ?? 0);
-            $commission += (float) ($meta['commission'] ?? 0);
-            $net += (float) ($meta['net'] ?? $item->amount);
+            ]);
+        } else {
+            $settlement = $orderLine->settlement;
+            $this->bookSettlementAdjustment($settlement, $order, $orderLine, $result);
         }
 
-        $settlement->update([
-            'gross_earnings' => round($gross, 2),
-            'total_commission' => round($commission, 2),
-            'total_refunds' => round($refunds, 2),
-            'net_payable' => round($net, 2),
+        $settlement->recalculateTotals();
+    }
+
+    /**
+     * Book the difference between what an order's settlement lines already
+     * record and its newly resolved figures as one adjustment line. Nothing
+     * is booked when the figures are unchanged.
+     *
+     * @param  array{gross_amount: float, commission_amount: float, net_amount: float}  $result
+     */
+    private function bookSettlementAdjustment(Settlement $settlement, Order $order, SettlementItem $orderLine, array $result): void
+    {
+        $recordedGross = Money::fromMajor((string) ($orderLine->meta['gross'] ?? '0'));
+        $recordedCommission = Money::fromMajor((string) ($orderLine->meta['commission'] ?? '0'));
+        $recordedNet = Money::fromMajor((string) $orderLine->amount);
+
+        $adjustments = SettlementItem::where('settlement_id', $settlement->id)
+            ->where('source_type', Settlement::ITEM_ORDER_ADJUSTMENT)
+            ->where('source_id', $order->id)
+            ->get();
+
+        foreach ($adjustments as $adjustment) {
+            $meta = $adjustment->meta ?? [];
+            $recordedGross = $recordedGross->add(Money::fromMajor((string) ($meta['gross_delta'] ?? '0')));
+            $recordedCommission = $recordedCommission->add(Money::fromMajor((string) ($meta['commission_delta'] ?? '0')));
+            $recordedNet = $recordedNet->add(Money::fromMajor((string) ($meta['net_delta'] ?? '0')));
+        }
+
+        $grossDelta = Money::fromMajor((string) $result['gross_amount'])->sub($recordedGross);
+        $commissionDelta = Money::fromMajor((string) $result['commission_amount'])->sub($recordedCommission);
+        $netDelta = Money::fromMajor((string) $result['net_amount'])->sub($recordedNet);
+
+        if ($grossDelta->isZero() && $commissionDelta->isZero() && $netDelta->isZero()) {
+            return;
+        }
+
+        SettlementItem::create([
+            'settlement_id' => $settlement->id,
+            'source_type' => Settlement::ITEM_ORDER_ADJUSTMENT,
+            'source_id' => $order->id,
+            'amount' => ($netDelta->isNegative() ? $netDelta->negate() : $netDelta)->major(),
+            'direction' => $netDelta->isNegative() ? 'debit' : 'credit',
+            'description' => 'Adjustment for order '.$order->order_number,
+            'meta' => [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'adjusts_item_id' => $orderLine->id,
+                'gross_delta' => $grossDelta->major(),
+                'commission_delta' => $commissionDelta->major(),
+                'net_delta' => $netDelta->major(),
+            ],
         ]);
     }
 

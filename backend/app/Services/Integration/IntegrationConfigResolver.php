@@ -42,10 +42,15 @@ class IntegrationConfigResolver
             'public_keys' => ['key_id'],
             'required' => ['test' => ['key_id', 'key_secret'], 'live' => ['key_id', 'key_secret', 'webhook_secret']],
         ],
+        // Automated bank payouts are out of scope (proposal §10.3: payouts
+        // are recorded manually by an admin). The Route provider code stays
+        // for a future phase but the service is never offered in the admin
+        // panel and defaults to the no-op mock provider.
         'settlements' => [
             'label' => 'Marketplace Settlements',
+            'admin_hidden' => true,
             'env_provider' => 'SETTLEMENT_PROVIDER',
-            'default_provider' => 'razorpay_route',
+            'default_provider' => 'mock',
             'mock_provider' => 'mock',
             'allowed_providers' => ['razorpay_route', 'mock'],
             'env_map' => [
@@ -324,12 +329,24 @@ class IntegrationConfigResolver
     }
 
     /**
-     * Resolve every service (used by admin health / list endpoints).
+     * Whether the admin panel may list, show, edit or test this service.
+     * Hidden services (out-of-scope scaffolding) answer 404 there.
+     */
+    public function isAdminVisible(string $service): bool
+    {
+        return isset($this->definitions[$service]) && ! ($this->definitions[$service]['admin_hidden'] ?? false);
+    }
+
+    /**
+     * Resolve every admin-visible service (used by admin health / list endpoints).
      */
     public function resolveAll(): array
     {
         $out = [];
         foreach ($this->definitions as $service => $def) {
+            if (! $this->isAdminVisible($service)) {
+                continue;
+            }
             $out[$service] = $this->resolve($service);
         }
 
@@ -393,6 +410,12 @@ class IntegrationConfigResolver
                 'provider' => $pay['provider'],
                 'mode' => $pay['environment'],
                 'key_id' => $pay['provider'] === 'razorpay' ? ($pay['credentials']['key_id'] ?? null) : null,
+                // Same rule as GoLiveChecker::onlinePaymentsAvailable(): the
+                // mock gateway only counts in local/testing. When false the
+                // apps hide card/UPI checkout and top-ups and show "online
+                // payment not configured" instead of failing mid-checkout.
+                'online_available' => $pay['provider'] !== $this->definitions['payments']['mock_provider']
+                    || app()->environment(['local', 'testing']),
             ],
             'analytics' => [
                 'enabled' => $analytics['provider'] === 'posthog' && (bool) $analytics['enabled'],

@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsFinancialRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Payout extends Model
 {
+    use GuardsFinancialRecord;
     use HasFactory;
 
     protected $fillable = [
@@ -23,15 +25,33 @@ class Payout extends Model
         'bank_name',
         'gateway',
         'provider_reference',
+        'utr',
         'status',
         'mode',
         'gateway_response',
         'processed_at',
+        'paid_by',
         'idempotency_key',
         'failure_reason',
         'admin_remark',
         'meta',
     ];
+
+    public function writeOnceAmountColumns(): array
+    {
+        return ['amount', 'currency'];
+    }
+
+    /**
+     * SUCCESS and FAILED are final.
+     */
+    public function statusTransitions(): array
+    {
+        return [
+            'PENDING' => ['PROCESSING', 'SUCCESS', 'FAILED'],
+            'PROCESSING' => ['SUCCESS', 'FAILED'],
+        ];
+    }
 
     protected function casts(): array
     {
@@ -48,6 +68,22 @@ class Payout extends Model
     public function settlements()
     {
         return $this->hasMany(Settlement::class);
+    }
+
+    /**
+     * Every settlement this payout paid (fully or in part), with the amount
+     * applied to each in `pivot.amount`.
+     */
+    public function linkedSettlements()
+    {
+        return $this->belongsToMany(Settlement::class, 'settlement_payouts')
+            ->withPivot('amount')
+            ->withTimestamps();
+    }
+
+    public function paidBy()
+    {
+        return $this->belongsTo(User::class, 'paid_by');
     }
 
     public function vendor()

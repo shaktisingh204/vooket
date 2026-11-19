@@ -63,8 +63,8 @@ export class ApiCartRepository implements CartRepository {
     return result as Cart;
   }
 
-  async applyCoupon(code: string): Promise<Cart> {
-    const result = await apiClient.post<unknown>(`/cart/coupon`, { code });
+  async applyCoupon(code: string, type: 'food' | 'grocery' = 'food'): Promise<Cart> {
+    const result = await apiClient.post<unknown>(`/cart/coupon`, { code, cart_type: type });
     if (result && typeof result === 'object' && 'cart' in (result as Record<string, unknown>)) {
       const nested = (result as { cart: Cart }).cart;
       if (nested) return nested;
@@ -89,8 +89,8 @@ export class ApiCartRepository implements CartRepository {
     return result as Cart;
   }
 
-  async removeCoupon(): Promise<Cart> {
-    const result = await apiClient.delete<unknown>(`/cart/coupon`);
+  async removeCoupon(type: 'food' | 'grocery' = 'food'): Promise<Cart> {
+    const result = await apiClient.delete<unknown>(`/cart/coupon?cart_type=${type}`);
     if (result && typeof result === 'object' && 'cart' in (result as Record<string, unknown>)) {
       const nested = (result as { cart: Cart }).cart;
       if (nested) return nested;

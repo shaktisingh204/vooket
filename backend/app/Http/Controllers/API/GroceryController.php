@@ -6,7 +6,9 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
+use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\GroceryServiceabilityService;
+use App\Services\Delivery\GroceryStoreEtaService;
 use App\Services\DeliverySlotService;
 use App\Services\OrderRulesService;
 use Illuminate\Http\Request;
@@ -26,6 +28,7 @@ class GroceryController extends BaseController
     public function __construct(
         private DeliverySlotService $deliverySlotService,
         private GroceryServiceabilityService $serviceability,
+        private GroceryStoreEtaService $storeEta,
     ) {}
 
     public function stores(Request $request)
@@ -52,6 +55,9 @@ class GroceryController extends BaseController
         }
 
         $stores = $query->paginate($request->get('per_page', 15));
+
+        // Server distance/ETA quote per store for the requested location.
+        $this->storeEta->attach($stores->getCollection(), FoodRestaurantEtaService::destinationFrom($request));
 
         return $this->success($stores, '', 200, [
             'serviceability' => $this->serviceability->payload($resolved),
@@ -84,9 +90,61 @@ class GroceryController extends BaseController
             ]);
         }
 
+        $this->storeEta->attach([$store], FoodRestaurantEtaService::destinationFrom($request));
+
         return $this->success($store, '', 200, [
             'serviceability' => $payload,
         ]);
+    }
+
+    /**
+     * Single grocery product for shared / deep links (`/product/{id}`).
+     *
+     * Only an active product of an approved vendor, listed in a store that
+     * vendor owns, is exposed. A product that is sold out or switched off is
+     * still returned (with `in_stock = false`) so the app can show it as out of
+     * stock instead of "not found". Stock fields match the catalogue listing.
+     * A store that cannot deliver to the requested location yields
+     * `data = null` with the serviceability reason, exactly like storeDetail.
+     */
+    public function productDetail(Request $request, $id)
+    {
+        $product = Product::query()
+            ->where('type', 'grocery')
+            ->where('is_active', true)
+            ->whereNotNull('store_id')
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
+            ->whereHas('store', fn ($store) => $store->whereColumn('stores.vendor_id', 'products.vendor_id'))
+            ->with([
+                'category',
+                'brand',
+                'inventory',
+                'store:id,vendor_id,name,slug,logo,cover_image,is_open,latitude,longitude,order_type',
+            ])
+            ->withOptionGroups()
+            ->find($id);
+
+        if (! $product) {
+            return $this->error('Product not found', null, 404);
+        }
+
+        $resolved = $this->serviceability->resolveFromRequest($request);
+        $meta = ['serviceability' => $this->serviceability->payload($resolved)];
+
+        if (! $this->serviceability->storeIsServiceable($product->store, $resolved)) {
+            return $this->success(null, 'Product not available at this location', 200, $meta);
+        }
+
+        // The serviceability check lazy-loads the owning vendor; it is an
+        // internal record and never part of the public product payload.
+        $product->store->makeHidden('vendor');
+        $this->attachStock(collect([$product]));
+
+        if (! $product->is_available) {
+            $product->setAttribute('in_stock', false);
+        }
+
+        return $this->success($product, '', 200, $meta);
     }
 
     public function products(Request $request, $id)

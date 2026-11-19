@@ -104,9 +104,13 @@ function PartnerEarnings() {
 }
 
 function DriverEarnings() {
+  const [period, setPeriod] = useState<EarningPeriod>('all');
   const [page, setPage] = useState(1);
   const summary = useQuery({ queryKey: ['earnings', 'driver', 'summary'], queryFn: driverApi.earnings });
-  const rides = useQuery({ queryKey: ['earnings', 'driver', 'rides', page], queryFn: () => driverApi.rideEarnings(page) });
+  const rides = useQuery({
+    queryKey: ['earnings', 'driver', 'rides', period, page],
+    queryFn: () => driverApi.rideEarnings(page, period),
+  });
   const notDeployed = rides.error instanceof ApiError && rides.error.status === 404;
   const rows = rides.data?.rows ?? [];
 
@@ -125,9 +129,22 @@ function DriverEarnings() {
         <Loading />
       ) : null}
       <Label>Per ride</Label>
+      <Segmented
+        value={period}
+        onChange={(p) => {
+          setPeriod(p);
+          setPage(1);
+        }}
+        options={[
+          { value: 'today', label: 'Today' },
+          { value: 'week', label: 'Week' },
+          { value: 'month', label: 'Month' },
+          { value: 'all', label: 'All' },
+        ]}
+      />
       {rides.isLoading ? <Loading /> : null}
       {notDeployed ? <Empty text="Per-ride earnings will appear here soon." /> : <ErrorText>{rides.error ? errorMessage(rides.error) : null}</ErrorText>}
-      {!rides.isLoading && !rides.error && !rows.length ? <Empty text="No rides yet." /> : null}
+      {!rides.isLoading && !rides.error && !rows.length ? <Empty text={period === 'all' ? 'No rides yet.' : 'No rides in this period.'} /> : null}
       {rows.map((r, i) => (
         <Card key={r.id ?? r.ride_id ?? i}>
           <Row style={{ justifyContent: 'space-between' }}>

@@ -5,17 +5,21 @@ use App\Http\Controllers\API\Admin\AdminController;
 use App\Http\Controllers\API\Admin\AuditLogController;
 use App\Http\Controllers\API\Admin\CatalogController;
 use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\API\Admin\CommissionRuleController;
 use App\Http\Controllers\API\Admin\DarkStoreController;
+use App\Http\Controllers\API\Admin\DarkStoreProductController;
 use App\Http\Controllers\API\Admin\DashboardController;
 use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
+use App\Http\Controllers\API\Admin\PartnerOnboardingController;
 use App\Http\Controllers\API\Admin\PaymentManagementController;
 use App\Http\Controllers\API\Admin\PayoutController;
 use App\Http\Controllers\API\Admin\PromotionController;
 use App\Http\Controllers\API\Admin\RefundController;
+use App\Http\Controllers\API\Admin\ReportController;
 use App\Http\Controllers\API\Admin\RideManagementController;
 use App\Http\Controllers\API\Admin\RoleController;
 use App\Http\Controllers\API\Admin\SettingsController;
@@ -45,8 +49,10 @@ use App\Http\Controllers\API\LoyaltyController;
 use App\Http\Controllers\API\NotificationController;
 use App\Http\Controllers\API\OrderController;
 use App\Http\Controllers\API\PartnerAuthController;
+use App\Http\Controllers\API\PartnerDocumentController;
 use App\Http\Controllers\API\PartnerOperationsController;
 use App\Http\Controllers\API\PaymentController;
+use App\Http\Controllers\API\PaymentHistoryController;
 use App\Http\Controllers\API\PaymentWebhookController;
 use App\Http\Controllers\API\ProfilePhoneController;
 use App\Http\Controllers\API\PushTokenController;
@@ -54,7 +60,9 @@ use App\Http\Controllers\API\ReferralController;
 use App\Http\Controllers\API\ReviewController;
 use App\Http\Controllers\API\RideController;
 use App\Http\Controllers\API\RideReceiptController;
+use App\Http\Controllers\API\SavedCardController;
 use App\Http\Controllers\API\ServiceabilityController;
+use App\Http\Controllers\API\SettlementHistoryController;
 use App\Http\Controllers\API\SupportTicketController;
 use App\Http\Controllers\API\UserController;
 use App\Http\Controllers\API\Vendor\CategoryController as VendorCategoryController;
@@ -119,6 +127,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/restaurants/{id}/reviews', [ReviewController::class, 'restaurantReviews'])->whereNumber('id');
         Route::get('/categories', [FoodController::class, 'categories']);
         Route::get('/cuisines', [FoodController::class, 'cuisines']);
+        Route::get('/products/{id}', [FoodController::class, 'productDetail'])->whereNumber('id');
     });
 
     // Public place-search discovery (pre-login address map picker — all-India data)
@@ -135,6 +144,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/stores/{id}/products', [GroceryController::class, 'products']);
         Route::get('/stores/{id}/reviews', [ReviewController::class, 'storeReviews'])->whereNumber('id');
         Route::get('/products', [GroceryController::class, 'allProducts']);
+        Route::get('/products/{id}', [GroceryController::class, 'productDetail'])->whereNumber('id');
         Route::get('/categories', [GroceryController::class, 'categories']);
         Route::get('/brands', [GroceryController::class, 'brands']);
         Route::get('/delivery-slots', [GroceryController::class, 'deliverySlots']);
@@ -264,6 +274,10 @@ Route::prefix('v1')->group(function () {
         Route::prefix('payments')->group(function () {
             Route::post('/initiate', [PaymentController::class, 'initiate'])->middleware(EnsureIdempotency::class);
             Route::post('/verify', [PaymentController::class, 'verify']);
+            Route::get('/history', [PaymentHistoryController::class, 'index']);
+            Route::get('/saved-cards', [SavedCardController::class, 'index']);
+            Route::delete('/saved-cards/{token}', [SavedCardController::class, 'destroy'])
+                ->where('token', 'token_[A-Za-z0-9]+');
         });
 
         // Coupons
@@ -305,6 +319,10 @@ Route::prefix('v1')->group(function () {
             Route::get('/suggestions', [AiController::class, 'suggestions']);
             Route::get('/grocery/predictions', [AiController::class, 'groceryPredictions']);
             Route::get('/grocery/monthly', [AiController::class, 'monthlySuggestions']);
+            Route::get('/cart-suggestions', [AiController::class, 'cartSuggestions'])->middleware('throttle:60,1');
+            Route::get('/offers', [AiController::class, 'offers'])->middleware('throttle:60,1');
+            Route::get('/ride-suggestions', [AiController::class, 'rideSuggestions'])->middleware('throttle:60,1');
+            Route::get('/delivery-timing', [AiController::class, 'deliveryTiming'])->middleware('throttle:60,1');
             Route::post('/assistant', [AiController::class, 'assistant'])->middleware('throttle:20,1');
             Route::post('/events', [AiController::class, 'events'])->middleware('throttle:120,1');
         });
@@ -326,6 +344,7 @@ Route::prefix('v1')->group(function () {
         Route::prefix('driver')->middleware('role:driver')->group(function () {
             Route::get('/profile', [DriverController::class, 'profile']);
             Route::put('/profile', [DriverController::class, 'updateProfile']);
+            Route::get('/documents', [PartnerDocumentController::class, 'driver']);
             Route::post('/documents', [DriverController::class, 'uploadDocuments']);
             Route::post('/bank-details', [DriverController::class, 'updateBank']);
             Route::post('/availability', [DriverController::class, 'toggleAvailability']);
@@ -346,6 +365,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/support-tickets/{id}', [PartnerOperationsController::class, 'supportShow'])->whereNumber('id');
             Route::post('/support-tickets/{id}/messages', [PartnerOperationsController::class, 'supportMessage'])->whereNumber('id')->middleware('throttle:30,1');
             Route::get('/withdrawals', [DriverController::class, 'withdrawals']);
+            Route::get('/settlements', [SettlementHistoryController::class, 'driverIndex']);
+            Route::get('/settlements/{id}', [SettlementHistoryController::class, 'driverShow'])->whereNumber('id');
             Route::post('/withdrawals', [DriverController::class, 'requestWithdrawal']);
             Route::get('/wallet', [DriverController::class, 'wallet']);
             Route::get('/wallet/transactions', [DriverController::class, 'walletTransactions']);
@@ -357,6 +378,7 @@ Route::prefix('v1')->group(function () {
         Route::prefix('delivery-partner')->middleware('role:delivery_partner')->group(function () {
             Route::get('/profile', [DeliveryPartnerController::class, 'profile']);
             Route::put('/profile', [DeliveryPartnerController::class, 'updateProfile']);
+            Route::get('/documents', [PartnerDocumentController::class, 'deliveryPartner']);
             Route::post('/documents', [DeliveryPartnerController::class, 'uploadDocuments']);
             Route::post('/bank-details', [DeliveryPartnerController::class, 'updateBank']);
             Route::post('/availability', [DeliveryPartnerController::class, 'toggleAvailability']);
@@ -374,6 +396,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/earnings', [DeliveryPartnerController::class, 'earnings']);
             Route::put('/service-types', [PartnerOperationsController::class, 'updateServiceTypes']);
             Route::get('/withdrawals', [DeliveryPartnerController::class, 'withdrawals']);
+            Route::get('/settlements', [SettlementHistoryController::class, 'partnerIndex']);
+            Route::get('/settlements/{id}', [SettlementHistoryController::class, 'partnerShow'])->whereNumber('id');
             Route::post('/withdrawals', [DeliveryPartnerController::class, 'requestWithdrawal']);
             Route::get('/wallet', [DeliveryPartnerController::class, 'wallet']);
             Route::get('/wallet/transactions', [DeliveryPartnerController::class, 'walletTransactions']);
@@ -398,7 +422,20 @@ Route::prefix('v1')->group(function () {
         Route::get('/dark-stores/{id}/staff', [DarkStoreController::class, 'staff'])->whereNumber('id');
         Route::post('/dark-stores/{id}/staff', [DarkStoreController::class, 'addStaff'])->whereNumber('id');
         Route::delete('/dark-stores/{id}/staff/{userId}', [DarkStoreController::class, 'removeStaff'])->whereNumber(['id', 'userId']);
+        // Dark store catalogue, prices and stock (admin-owned)
+        Route::get('/dark-stores/{id}/products', [DarkStoreProductController::class, 'index'])->whereNumber('id');
+        Route::get('/dark-stores/{id}/products/categories', [DarkStoreProductController::class, 'categories'])->whereNumber('id');
+        Route::post('/dark-stores/{id}/products/upload-image', [DarkStoreProductController::class, 'uploadImage'])->whereNumber('id');
+        Route::post('/dark-stores/{id}/products', [DarkStoreProductController::class, 'store'])->whereNumber('id');
+        Route::put('/dark-stores/{id}/products/{productId}', [DarkStoreProductController::class, 'update'])->whereNumber(['id', 'productId']);
+        Route::delete('/dark-stores/{id}/products/{productId}', [DarkStoreProductController::class, 'destroy'])->whereNumber(['id', 'productId']);
+        Route::put('/dark-stores/{id}/products/{productId}/stock', [DarkStoreProductController::class, 'stock'])->whereNumber(['id', 'productId']);
         Route::get('/dashboard/live', [DashboardController::class, 'live']);
+
+        // Reports (§8.1): reports.view to read, reports.export for the CSV
+        Route::get('/reports', [ReportController::class, 'index']);
+        Route::get('/reports/options', [ReportController::class, 'options']);
+        Route::get('/reports/export', [ReportController::class, 'export'])->middleware('throttle:20,1');
 
         // Admin ops (C11): rides, payments ledger, audit trail
         Route::get('/rides', [RideManagementController::class, 'index']);
@@ -442,6 +479,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/vendors/{id}', [VendorManagementController::class, 'show']);
         Route::post('/vendors/{id}/review', [VendorManagementController::class, 'review']);
         Route::put('/vendors/{id}/commission', [VendorManagementController::class, 'updateCommission']);
+        // Trailing `review` maps to vendors.approve, the same right that approves the vendor itself.
+        Route::put('/vendors/{id}/documents/{document}/review', [PartnerOnboardingController::class, 'reviewVendorDocument'])->whereNumber(['id', 'document']);
 
         // Super Admin vendor impersonation. Already behind auth:sanctum +
         // role:super_admin; the controller additionally requires the
@@ -461,6 +500,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/stores/{id}/toggle', [CatalogController::class, 'toggleStore']);
         Route::get('/products', [CatalogController::class, 'products']);
         Route::post('/products/{id}/toggle', [CatalogController::class, 'toggleProduct']);
+        Route::put('/products/{productId}/stock', [DarkStoreProductController::class, 'productStock'])->whereNumber('productId');
 
         // Categories (hierarchical global taxonomy)
         Route::prefix('categories')->group(function () {
@@ -543,6 +583,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/tax-rules', [TaxRuleController::class, 'store']);
         Route::put('/tax-rules/{id}', [TaxRuleController::class, 'update'])->whereNumber('id');
         Route::delete('/tax-rules/{id}', [TaxRuleController::class, 'destroy'])->whereNumber('id');
+
+        // Advanced vendor commission rules (resolved before vendor rate / platform default)
+        Route::get('/commission-rules', [CommissionRuleController::class, 'index']);
+        Route::post('/commission-rules', [CommissionRuleController::class, 'store']);
+        Route::put('/commission-rules/{id}', [CommissionRuleController::class, 'update'])->whereNumber('id');
+        Route::delete('/commission-rules/{id}', [CommissionRuleController::class, 'destroy'])->whereNumber('id');
         Route::get('/delivery-fee-rules', [SettingsController::class, 'deliveryFeeRules']);
 
         // Fare rules (ride pricing — managed by super admin)
@@ -557,6 +603,7 @@ Route::prefix('v1')->group(function () {
         // Integrations hub (provider credentials lives in integration_settings)
         Route::prefix('integrations')->group(function () {
             Route::get('/', [IntegrationController::class, 'index'])->middleware('permission:integrations.view');
+            Route::get('/go-live', [IntegrationController::class, 'goLive'])->middleware('permission:integrations.view');
             Route::get('/{service}', [IntegrationController::class, 'show'])->middleware('permission:integrations.view');
             Route::put('/{service}', [IntegrationController::class, 'update'])->middleware('permission:integrations.update');
             // Declared before '/{service}/test' so the literal "smtp" segment is
@@ -569,9 +616,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/drivers', [SettingsController::class, 'drivers']);
         Route::get('/drivers/{id}', [SettingsController::class, 'driverDetail']);
         Route::put('/drivers/{id}', [SettingsController::class, 'updateDriver']);
+        Route::put('/drivers/{id}/vehicle', [SettingsController::class, 'updateDriverVehicle'])->whereNumber('id');
+        Route::post('/drivers', [PartnerOnboardingController::class, 'storeDriver']);
+        Route::post('/drivers/{id}/documents', [PartnerOnboardingController::class, 'uploadDriverDocuments'])->whereNumber('id');
+        Route::put('/drivers/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDriverDocument'])->whereNumber(['id', 'document']);
         Route::get('/delivery-partners', [SettingsController::class, 'deliveryPartners']);
         Route::get('/delivery-partners/{id}', [SettingsController::class, 'deliveryPartnerDetail']);
         Route::put('/delivery-partners/{id}', [SettingsController::class, 'updateDeliveryPartner']);
+        Route::post('/delivery-partners', [PartnerOnboardingController::class, 'storeDeliveryPartner']);
+        Route::post('/delivery-partners/{id}/documents', [PartnerOnboardingController::class, 'uploadDeliveryPartnerDocuments'])->whereNumber('id');
+        Route::put('/delivery-partners/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDeliveryPartnerDocument'])->whereNumber(['id', 'document']);
 
         // Ride SOS incidents raised by customers (admin queue)
         Route::get('/sos-incidents', [SosIncidentController::class, 'index']);
@@ -609,6 +663,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [VendorController::class, 'me']);
         Route::put('/profile', [VendorController::class, 'updateProfile']);
         Route::post('/profile/upload-image', [VendorController::class, 'uploadImage']);
+        Route::put('/profile/bank', [VendorController::class, 'updateBankDetails'])->middleware('throttle:20,1');
         Route::get('/dashboard', [App\Http\Controllers\API\Vendor\DashboardController::class, 'index']);
 
         Route::get('/outlets', [OutletController::class, 'index']);
@@ -672,6 +727,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/documents', [VendorOperationsController::class, 'documents']);
         Route::post('/documents', [VendorOperationsController::class, 'uploadDocuments'])->middleware('throttle:20,1');
         Route::get('/settlements', [EarningsController::class, 'settlements']);
+        Route::get('/settlements/{id}', [EarningsController::class, 'showSettlement'])->whereNumber('id');
         Route::get('/payouts', [EarningsController::class, 'payouts']);
         Route::post('/payouts', [EarningsController::class, 'requestPayout']);
 

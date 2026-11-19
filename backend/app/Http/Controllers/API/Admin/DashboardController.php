@@ -36,14 +36,17 @@ class DashboardController extends BaseController
             'pending_vendors' => Vendor::where('status', 'pending')->count(),
             'suspended_vendors' => Vendor::where('status', 'suspended')->count(),
             'total_restaurants' => Restaurant::count(),
-            'total_stores' => Store::count(),
+            // Grocery stores only: dark stores also carry a Store row (flagged
+            // is_dark_store) but are counted on their own tile below.
+            'total_stores' => Schema::hasColumn('stores', 'is_dark_store')
+                ? Store::where(fn ($q) => $q->where('is_dark_store', false)->orWhereNull('is_dark_store'))->count()
+                : Store::count(),
             'total_dark_stores' => Vendor::where('is_dark_store', true)->count(),
             'active_dark_stores' => Vendor::where('is_dark_store', true)->where('is_active', true)->count(),
             'total_products' => Product::count(),
             'total_orders' => Order::count(),
             'total_drivers' => Driver::count(),
             'total_delivery_partners' => DeliveryPartner::count(),
-            'total_dark_stores' => Schema::hasColumn('vendors', 'is_dark_store') ? Vendor::where('is_dark_store', true)->count() : 0,
             'total_rides' => Ride::count(),
             'today_rides' => Ride::whereDate('created_at', today())->count(),
             'today_orders' => Order::whereDate('created_at', today())->count(),
@@ -68,7 +71,7 @@ class DashboardController extends BaseController
         $commissionByDay = Commission::query()
             ->where('status', '!=', 'reversed')
             ->where('created_at', '>=', $since)
-            ->selectRaw('DATE(created_at) as day, SUM(commission_amount) as total')
+            ->selectRaw('DATE(created_at) as day, SUM('.Commission::netAmountSql().') as total')
             ->groupBy('day')
             ->pluck('total', 'day');
 
@@ -102,7 +105,7 @@ class DashboardController extends BaseController
 
         $commissionByVendor = Commission::whereIn('vendor_id', $topVendors->pluck('id'))
             ->where('status', '!=', 'reversed')
-            ->selectRaw('vendor_id, SUM(commission_amount) as total')
+            ->selectRaw('vendor_id, SUM('.Commission::netAmountSql().') as total')
             ->groupBy('vendor_id')
             ->pluck('total', 'vendor_id');
 
@@ -204,7 +207,8 @@ class DashboardController extends BaseController
 
     /**
      * Platform revenue = commission the platform actually earns from vendor
-     * and driver commissions. Reversed commissions (refunds) are excluded.
+     * and driver commissions, net of the reversal entries refunds booked
+     * against them (fully reversed commissions contribute nothing).
      * This is the figure that may legitimately be labelled "revenue".
      */
     private function platformRevenue(?\DateTimeInterface $onDate = null): float
@@ -215,7 +219,7 @@ class DashboardController extends BaseController
             $query->whereDate('created_at', $onDate);
         }
 
-        return (float) $query->sum('commission_amount');
+        return (float) $query->sum(DB::raw(Commission::netAmountSql()));
     }
 
     protected function orderShape(Order $o): array

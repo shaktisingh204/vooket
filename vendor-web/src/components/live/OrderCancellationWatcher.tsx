@@ -116,6 +116,8 @@ export function OrderCancellationWatcher({ identity }: { identity: string }) {
     playNotificationSound('notification');
     // Drop the cancelled orders from the active list right away.
     void qc.invalidateQueries({ queryKey: ['vendor-orders'] });
+    void qc.invalidateQueries({ queryKey: ['vendor-dashboard'] });
+    void qc.invalidateQueries({ queryKey: ['vendor-order-sound-feed'] });
   }, [data, identity, qc]);
 
   if (alerts.length === 0) return null;

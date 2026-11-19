@@ -154,6 +154,49 @@ class CouponService
         return $usage;
     }
 
+    /**
+     * Atomically record a ride redemption. Must be called while the coupon row
+     * is locked inside the same transaction that creates the ride.
+     */
+    public function recordRideRedemption(Coupon $coupon, User $user, int $rideId, Money $discount): CouponUsage
+    {
+        $usage = CouponUsage::create([
+            'coupon_id' => $coupon->id,
+            'user_id' => $user->id,
+            'ride_id' => $rideId,
+            'discount_amount' => $discount->major(),
+            'status' => 'applied',
+        ]);
+
+        $coupon->increment('total_uses');
+
+        return $usage;
+    }
+
+    /**
+     * Give a ride's coupon redemption back when the ride is cancelled or no
+     * driver is found. Idempotent: released usages are skipped.
+     */
+    public function releaseForRide(int $rideId): int
+    {
+        return DB::transaction(function () use ($rideId): int {
+            $usages = CouponUsage::where('ride_id', $rideId)
+                ->whereIn('status', self::ACTIVE_REDEEMED_STATUSES)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($usages as $usage) {
+                $usage->update(['status' => 'reversed']);
+
+                Coupon::whereKey($usage->coupon_id)
+                    ->where('total_uses', '>', 0)
+                    ->decrement('total_uses');
+            }
+
+            return $usages->count();
+        });
+    }
+
     private function validateTimeWindow(Coupon $coupon, \DateTimeInterface $now): void
     {
         if (! $coupon->time_start || ! $coupon->time_end) {
@@ -246,7 +289,7 @@ class CouponService
         $allowed = match ($coupon->payment_methods) {
             'wallet' => ['wallet'],
             'online' => ['online', 'upi', 'card', 'net_banking'],
-            'cod' => ['cash_on_delivery'],
+            'cod' => ['cash_on_delivery', 'cash'],
             default => [],
         };
 

@@ -332,7 +332,8 @@ class RefundMoneyIntegrityTest extends TestCase
             'status' => 'INITIATED',
             'provider_payment_id' => null,
             'provider_order_id' => 'order_retry_1',
-            'amount_paise' => 99999,
+            // Not yet recorded: the capture cannot reconcile the amount.
+            'amount_paise' => null,
         ]);
         $payload = [
             'event' => 'payment.captured',
@@ -354,7 +355,8 @@ class RefundMoneyIntegrityTest extends TestCase
         }
         $this->assertSame('failed', WebhookEvent::sole()->status);
 
-        // The transient cause is fixed; Razorpay retries the identical body.
+        // The transient cause is fixed (the write-once paise amount is filled
+        // in once); Razorpay retries the identical body.
         $payment->update(['amount_paise' => 24000]);
         $event = app(PaymentService::class)->processWebhookEvent($gateway, 'razorpay', $payload);
 

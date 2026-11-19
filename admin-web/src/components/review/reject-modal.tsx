@@ -9,9 +9,11 @@ interface RejectModalProps {
   subject: string;
   onSubmit: (reason: string) => void;
   busy?: boolean;
+  /** What is being rejected; defaults to "application". */
+  noun?: string;
 }
 
-export function RejectModal({ open, onOpenChange, subject, onSubmit, busy }: RejectModalProps) {
+export function RejectModal({ open, onOpenChange, subject, onSubmit, busy, noun = 'application' }: RejectModalProps) {
   const [reason, setReason] = useState('');
 
   const confirm = () => {
@@ -27,7 +29,7 @@ export function RejectModal({ open, onOpenChange, subject, onSubmit, busy }: Rej
         if (!next) setReason('');
         onOpenChange(next);
       }}
-      title="Reject application"
+      title={`Reject ${noun}`}
       description={`Send a reason to the ${subject} so they can fix and resubmit.`}
     >
       <Textarea
@@ -42,7 +44,7 @@ export function RejectModal({ open, onOpenChange, subject, onSubmit, busy }: Rej
           Cancel
         </Button>
         <Button variant="danger" size="sm" disabled={!reason.trim() || busy} onClick={confirm}>
-          {busy ? 'Rejecting…' : 'Reject application'}
+          {busy ? 'Rejecting…' : `Reject ${noun}`}
         </Button>
       </div>
     </Modal>

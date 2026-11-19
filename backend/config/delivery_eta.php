@@ -26,6 +26,12 @@ return [
     'range_spread_minutes' => (int) env('DELIVERY_ETA_RANGE_SPREAD_MINUTES', 5),
 
     /**
+     * Minutes a grocery store needs to pick and pack an order. Used by the
+     * grocery store/cart ETA in place of a restaurant's preparation time.
+     */
+    'grocery_packing_minutes' => (int) env('DELIVERY_ETA_GROCERY_PACKING_MINUTES', 8),
+
+    /**
      * Pickup wait assumed when no nearby/available delivery partner can be
      * identified for the restaurant. Deliberately conservative.
      */

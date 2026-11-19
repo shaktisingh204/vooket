@@ -16,6 +16,7 @@ import type {
   AdminFeatureFlag,
   AdminIntegration,
   AdminIntegrationDetail,
+  GoLiveReport,
   AdminOrder,
   AdminOrderAssignResult,
   AdminOrderRefund,
@@ -53,7 +54,12 @@ type FilterParams = {
   placement?: string | null;
   user_type?: string | null;
   vendor_id?: number | null;
+  delivery_partner_id?: number | null;
   low_stock?: boolean;
+  vendor_type?: 'restaurant' | 'grocery' | null;
+  /** Inclusive created-at date range (YYYY-MM-DD). */
+  from?: string | null;
+  to?: string | null;
 };
 
 type PaginationMeta = { current_page: number; last_page: number; per_page: number; total: number };
@@ -81,7 +87,11 @@ async function listEndpoint<T>(path: string, params: FilterParams): Promise<Pagi
   if (params.placement) query.set('placement', params.placement);
   if (params.user_type) query.set('user_type', params.user_type);
   if (params.vendor_id) query.set('vendor_id', String(params.vendor_id));
+  if (params.delivery_partner_id) query.set('delivery_partner_id', String(params.delivery_partner_id));
   if (params.low_stock) query.set('low_stock', '1');
+  if (params.vendor_type) query.set('vendor_type', params.vendor_type);
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
   const qs = query.toString();
   const payload = await apiPayload<T[]>(`${path}${qs ? `?${qs}` : ''}`);
   const raw = payload.data;
@@ -151,8 +161,8 @@ export const payoutsApi = {
   list: (params: FilterParams = {}) => listEndpoint<AdminPayout>('/admin/payouts', params),
   get: (id: number) => api<AdminPayoutDetail>(`/admin/payouts/${id}`),
   processing: (id: number) => apiClient.post<AdminPayout>(`/admin/payouts/${id}/processing`),
-  paid: (id: number, adminRemark?: string) =>
-    apiClient.post<AdminPayout>(`/admin/payouts/${id}/paid`, { admin_remark: adminRemark ?? null }),
+  paid: (id: number, utr: string, adminRemark?: string) =>
+    apiClient.post<AdminPayout>(`/admin/payouts/${id}/paid`, { utr, admin_remark: adminRemark ?? null }),
   failed: (id: number, reason?: string) => apiClient.post<AdminPayout>(`/admin/payouts/${id}/failed`, { reason }),
 };
 
@@ -331,6 +341,10 @@ export const settingsApi = {
     id: number,
     body: { status?: PartnerReviewStatus; is_verified?: boolean; is_online?: boolean; rejection_reason?: string | null }
   ) => apiClient.put<AdminDriver>(`/admin/drivers/${id}`, body),
+  updateDriverVehicle: (
+    id: number,
+    body: { vehicle_type_id?: number; vehicle_number?: string; vehicle_model?: string | null; vehicle_color?: string | null }
+  ) => apiClient.put<AdminDriver>(`/admin/drivers/${id}/vehicle`, body),
   deliveryPartners: (params: FilterParams = {}) => listEndpoint<AdminDeliveryPartner>('/admin/delivery-partners', params),
   deliveryPartner: (id: number) => apiClient.get<AdminDeliveryPartnerDetail>(`/admin/delivery-partners/${id}`),
   updateDeliveryPartner: (id: number, body: { status?: PartnerReviewStatus; is_online?: boolean; rejection_reason?: string | null }) =>
@@ -402,6 +416,7 @@ export const zonesApi = {
 
 export const integrationsApi = {
   list: () => api<AdminIntegration[]>('/admin/integrations'),
+  goLive: () => api<GoLiveReport>('/admin/integrations/go-live'),
   get: (service: string) => api<AdminIntegrationDetail>(`/admin/integrations/${service}`),
   update: (service: string, body: Record<string, unknown>) =>
     apiClient.put<AdminIntegrationDetail>(`/admin/integrations/${service}`, body),

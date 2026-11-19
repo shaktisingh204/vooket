@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +43,16 @@ class Inventory extends Model
     protected function availableQuantity(): Attribute
     {
         return Attribute::get(fn (): int => max(0, (int) $this->quantity - (int) $this->reserved_quantity));
+    }
+
+    /**
+     * Tracked stock whose sellable quantity (on hand minus reserved) is at or
+     * below its low-stock threshold.
+     */
+    public function scopeLowStock(Builder $query): Builder
+    {
+        return $query->where('track_inventory', true)
+            ->whereRaw('(quantity - COALESCE(reserved_quantity, 0)) <= low_stock_threshold');
     }
 
     public function vendor()

@@ -52,6 +52,12 @@ export interface AdminRideDetail extends AdminRide {
 
 export interface AdminPayment {
   id: number;
+  /** Unique across ledger sources, e.g. "gateway:12", "wallet:5", "cash:3". */
+  ledger_key?: string;
+  /** gateway payment row, customer wallet debit, or cash collected at the door. */
+  source?: 'gateway' | 'wallet' | 'cash';
+  /** Order or ride number the money was paid for. */
+  reference_number?: string | null;
   payment_number: string;
   amount: string;
   currency: string;
@@ -62,6 +68,8 @@ export interface AdminPayment {
   failure_reason: string | null;
   payable_type: string | null;
   payable_id: number | null;
+  /** food | grocery | ride | wallet (top-up) */
+  service?: string | null;
   paid_at: string | null;
   failed_at: string | null;
   created_at: string | null;

@@ -599,8 +599,8 @@ function CouponsSection({
 }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
-  const applyCoupon = useApplyCoupon();
-  const removeCoupon = useRemoveCoupon();
+  const applyCoupon = useApplyCoupon('food');
+  const removeCoupon = useRemoveCoupon('food');
 
   const applyCode = (value: string) => {
     const trimmed = value.trim().toUpperCase();

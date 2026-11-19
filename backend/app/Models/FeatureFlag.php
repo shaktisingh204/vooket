@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class FeatureFlag extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
 
     protected $fillable = [
         'key',

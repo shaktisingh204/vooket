@@ -44,16 +44,28 @@ async function list<T>(path: string, params: Params): Promise<Paginated<T>> {
 }
 
 export const ridesAdminApi = {
-  list: (params: { page?: number; status?: string | null; search?: string | null; per_page?: number } = {}) =>
-    list<AdminRide>('/admin/rides', params),
+  list: (
+    params: { page?: number; status?: string | null; search?: string | null; per_page?: number; driver_id?: number | null } = {},
+  ) => list<AdminRide>('/admin/rides', params),
   get: (id: number) => api<AdminRideDetail>(`/admin/rides/${id}`),
   cancel: (id: number, reason: string, refund = false) =>
     apiClient.post<AdminRideDetail>(`/admin/rides/${id}/cancel`, refund ? { reason, refund: true } : { reason }),
 };
 
 export const paymentsAdminApi = {
-  list: (params: { page?: number; status?: string | null; search?: string | null } = {}) =>
-    list<AdminPayment>('/admin/payments', params),
+  list: (
+    params: {
+      page?: number;
+      status?: string | null;
+      search?: string | null;
+      service?: string | null;
+      method?: string | null;
+      gateway?: string | null;
+      source?: string | null;
+      from?: string | null;
+      to?: string | null;
+    } = {}
+  ) => list<AdminPayment>('/admin/payments', params),
 };
 
 export const refundsQueueApi = {

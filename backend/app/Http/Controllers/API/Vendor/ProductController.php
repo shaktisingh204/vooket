@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\VendorCategory;
+use App\Services\AuditService;
 use App\Services\InventoryService;
 use App\Services\ProductOptionService;
 use Illuminate\Http\Request;
@@ -19,6 +20,13 @@ use Illuminate\Validation\Rule;
 
 class ProductController extends BaseController
 {
+    /**
+     * Values accepted by the products.unit_type column.
+     *
+     * @var list<string>
+     */
+    private const UNIT_TYPES = ['item', 'kg', 'g', 'l', 'ml', 'pack', 'dozen', 'piece'];
+
     public function index(Request $request)
     {
         $vendor = $request->user()->vendor;
@@ -27,7 +35,7 @@ class ProductController extends BaseController
         }
 
         $query = Product::where('vendor_id', $vendor->id)
-            ->with(['category:id,name,slug', 'inventory'])
+            ->with(['category:id,name,slug', 'vendorCategory:id,name', 'inventory'])
             ->withCount('variants')
             ->withCount('variationOptions as option_groups_count');
 
@@ -45,6 +53,12 @@ class ProductController extends BaseController
         }
         if (($request->query('is_available') ?? null) !== null) {
             $query->where('is_available', filter_var($request->query('is_available'), FILTER_VALIDATE_BOOL));
+        }
+        // stock=low: tracked stock at/below its threshold but not sold out; stock=out: sold out.
+        if ($request->query('stock') === 'low') {
+            $query->where('in_stock', true)->whereHas('inventory', fn ($inventory) => $inventory->lowStock());
+        } elseif ($request->query('stock') === 'out') {
+            $query->where('in_stock', false);
         }
 
         $products = $query->latest()->paginate($request->integer('per_page', 20));
@@ -95,7 +109,7 @@ class ProductController extends BaseController
             return $this->error('Product not found', null, 404);
         }
 
-        $this->deleteStoredImage($product->image);
+        $this->deleteStoredImage($product->image, $product->id);
         $product->update(['image' => null]);
 
         return $this->success($product->fresh(['category', 'inventory']), 'Image removed');
@@ -115,20 +129,20 @@ class ProductController extends BaseController
             'category_id' => 'required|exists:categories,id',
             'vendor_category_id' => 'sometimes|nullable|integer',
             'price' => 'required|numeric|min:0',
-            'compare_at_price' => 'sometimes|numeric|min:0',
+            'compare_at_price' => 'sometimes|nullable|numeric|min:0',
             'cost_price' => 'sometimes|numeric|min:0',
-            'description' => 'sometimes|string',
+            'description' => 'sometimes|nullable|string|max:5000',
             'image' => 'sometimes|string|max:500',
             'is_veg' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
             'is_available' => 'sometimes|boolean',
-            'unit_type' => 'sometimes|string|max:30',
-            'unit_value' => 'sometimes|numeric|min:0',
-            'unit_label' => 'sometimes|string|max:30',
+            'unit_type' => ['sometimes', 'nullable', Rule::in(self::UNIT_TYPES)],
+            'unit_value' => 'sometimes|nullable|numeric|min:0',
+            'unit_label' => 'sometimes|nullable|string|max:30',
             'tax_rate' => 'sometimes|numeric|min:0|max:100',
             'min_order_qty' => 'sometimes|integer|min:1',
-            'max_order_qty' => 'sometimes|integer|min:1',
-            'preparation_time_min' => 'sometimes|integer|min:1',
+            'max_order_qty' => 'sometimes|nullable|integer|min:1',
+            'preparation_time_min' => 'sometimes|nullable|integer|min:1',
             // An outlet must belong to this vendor: otherwise the product would
             // be listed in another vendor's catalogue while orders and payouts
             // still go to this vendor.
@@ -169,6 +183,11 @@ class ProductController extends BaseController
         if (! empty($data['vendor_category_id'])
             && ! VendorCategory::forVendor($vendor->id)->whereKey($data['vendor_category_id'])->exists()) {
             return $this->error('Vendor category does not belong to this vendor.', ['vendor_category_id' => ['Invalid vendor category.']], 422);
+        }
+
+        $data = $this->normalizeUnitType($data);
+        if ($pricingErrors = $this->pricingAndQuantityErrors($data)) {
+            return $this->error('Validation failed', $pricingErrors, 422);
         }
 
         $inventoryData = [
@@ -221,7 +240,7 @@ class ProductController extends BaseController
         $vendor = $request->user()->vendor;
 
         $product = Product::where('vendor_id', $vendor->id)
-            ->with(['category', 'variants', 'addons', 'inventory'])
+            ->with(['category', 'vendorCategory:id,name', 'variants', 'addons', 'inventory'])
             ->with(['variationOptions' => fn ($q) => $q->orderBy('sort_order')->with('values')])
             ->find($id);
 
@@ -246,20 +265,20 @@ class ProductController extends BaseController
             'category_id' => 'sometimes|exists:categories,id',
             'vendor_category_id' => 'sometimes|nullable|integer',
             'price' => 'sometimes|numeric|min:0',
-            'compare_at_price' => 'sometimes|numeric|min:0',
-            'description' => 'sometimes|string',
-            'image' => 'sometimes|string|max:500',
+            'compare_at_price' => 'sometimes|nullable|numeric|min:0',
+            'description' => 'sometimes|nullable|string|max:5000',
+            'image' => 'sometimes|nullable|string|max:500',
             'is_veg' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
             'is_active' => 'sometimes|boolean',
             'is_available' => 'sometimes|boolean',
-            'unit_type' => 'sometimes|string|max:30',
-            'unit_value' => 'sometimes|numeric|min:0',
-            'unit_label' => 'sometimes|string|max:30',
+            'unit_type' => ['sometimes', 'nullable', Rule::in(self::UNIT_TYPES)],
+            'unit_value' => 'sometimes|nullable|numeric|min:0',
+            'unit_label' => 'sometimes|nullable|string|max:30',
             'tax_rate' => 'sometimes|numeric|min:0|max:100',
             'min_order_qty' => 'sometimes|integer|min:1',
-            'max_order_qty' => 'sometimes|integer|min:1',
-            'preparation_time_min' => 'sometimes|integer|min:1',
+            'max_order_qty' => 'sometimes|nullable|integer|min:1',
+            'preparation_time_min' => 'sometimes|nullable|integer|min:1',
             'track_inventory' => 'sometimes|boolean',
             'quantity' => 'sometimes|integer|min:0',
             'expected_quantity' => 'sometimes|nullable|integer|min:0',
@@ -282,6 +301,11 @@ class ProductController extends BaseController
 
         if ($product->type === 'grocery') {
             $data['tax_rate'] = 0;
+        }
+
+        $data = $this->normalizeUnitType($data);
+        if ($pricingErrors = $this->pricingAndQuantityErrors($data, $product)) {
+            return $this->error('Validation failed', $pricingErrors, 422);
         }
 
         $data = $this->mapManualAvailability($data);
@@ -319,6 +343,10 @@ class ProductController extends BaseController
         }
 
         $previousImage = $product->image;
+        $previousSwitches = [
+            'is_active' => (bool) $product->is_active,
+            'manual_available' => (bool) $product->manual_available,
+        ];
 
         // Product fields, option groups and stock commit together: a stock
         // rejection (below reserved / stale form) rolls the whole save back.
@@ -353,7 +381,29 @@ class ProductController extends BaseController
         }
 
         if (array_key_exists('image', $data) && ($data['image'] ?? null) !== $previousImage) {
-            $this->deleteStoredImage($previousImage);
+            $this->deleteStoredImage($previousImage, $product->id);
+        }
+
+        // The edit form carries the same catalogue switches as the list
+        // toggle (is_available -> manual_available, is_active); a flip made
+        // here is attributed exactly like the toggle endpoint.
+        $flipped = [];
+        foreach ($previousSwitches as $field => $before) {
+            if (array_key_exists($field, $data) && (bool) $data[$field] !== $before) {
+                $flipped[$field] = $before;
+            }
+        }
+
+        if ($flipped !== []) {
+            app(AuditService::class)->log(
+                action: 'catalog.product.toggled',
+                entityType: Product::class,
+                entityId: $product->id,
+                oldValues: $flipped,
+                newValues: array_map(fn (bool $before) => ! $before, $flipped),
+                description: "Product [{$product->name}] ".implode(', ', array_keys($flipped)).' switched by vendor',
+                meta: ['vendor_id' => $vendor->id, 'via' => 'product_update'],
+            );
         }
 
         return $this->success($product->fresh(['category', 'inventory'])->load('variationOptions.values'), 'Product updated');
@@ -368,7 +418,7 @@ class ProductController extends BaseController
             return $this->error('Product not found', null, 404);
         }
 
-        $this->deleteStoredImage($product->image);
+        $this->deleteStoredImage($product->image, $product->id);
         $product->delete();
 
         return $this->success(null, 'Product deleted');
@@ -399,7 +449,20 @@ class ProductController extends BaseController
             ? $request->boolean('available')
             : ! $product->manual_available;
 
+        $wasAvailable = (bool) $product->manual_available;
         $product->update(['manual_available' => $manualAvailable]);
+
+        if ($wasAvailable !== $manualAvailable) {
+            app(AuditService::class)->log(
+                action: 'catalog.product.toggled',
+                entityType: Product::class,
+                entityId: $product->id,
+                oldValues: ['manual_available' => $wasAvailable],
+                newValues: ['manual_available' => $manualAvailable],
+                description: "Product [{$product->name}] ".($manualAvailable ? 'enabled' : 'disabled').' by vendor',
+                meta: ['vendor_id' => $vendor->id],
+            );
+        }
 
         return $this->success($product->fresh(), 'Product availability updated');
     }
@@ -452,6 +515,50 @@ class ProductController extends BaseController
         return $this->success($inventory, 'Inventory updated');
     }
 
+    /**
+     * unit_type is a non-null column: clearing it resets it to the default.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeUnitType(array $data): array
+    {
+        if (array_key_exists('unit_type', $data) && $data['unit_type'] === null) {
+            $data['unit_type'] = 'item';
+        }
+
+        return $data;
+    }
+
+    /**
+     * Cross-field catalogue rules, checked against the values the product
+     * will have after the save: a set MRP (above zero) may not be below the selling price
+     * and the maximum order quantity may not be below the minimum.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, list<string>>|null
+     */
+    private function pricingAndQuantityErrors(array $data, ?Product $product = null): ?array
+    {
+        $errors = [];
+
+        $price = array_key_exists('price', $data) ? $data['price'] : $product?->price;
+        $mrp = array_key_exists('compare_at_price', $data) ? $data['compare_at_price'] : $product?->compare_at_price;
+        $mrpTouched = array_key_exists('compare_at_price', $data) || array_key_exists('price', $data);
+        if ($mrpTouched && $mrp !== null && (float) $mrp > 0 && $price !== null && (float) $mrp < (float) $price) {
+            $errors['compare_at_price'] = ['The MRP cannot be lower than the selling price.'];
+        }
+
+        $min = array_key_exists('min_order_qty', $data) ? $data['min_order_qty'] : ($product?->min_order_qty ?? 1);
+        $max = array_key_exists('max_order_qty', $data) ? $data['max_order_qty'] : $product?->max_order_qty;
+        $qtyTouched = array_key_exists('min_order_qty', $data) || array_key_exists('max_order_qty', $data);
+        if ($qtyTouched && $max !== null && (int) $max < (int) $min) {
+            $errors['max_order_qty'] = ['The maximum order quantity cannot be lower than the minimum.'];
+        }
+
+        return $errors === [] ? null : $errors;
+    }
+
     private function staleInventoryError(StaleInventoryException $e)
     {
         return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 409);
@@ -482,7 +589,15 @@ class ProductController extends BaseController
         return $url.$path;
     }
 
-    private function deleteStoredImage(?string $image): void
+    /**
+     * Deletes a product photo file from the public disk.
+     *
+     * The image column is a free URL the vendor sends, so only a file in the
+     * product upload folder that no other product still uses is removed:
+     * pointing a product at another vendor's photo (or any other public file,
+     * like a logo or delivery proof) and then removing it must not delete it.
+     */
+    private function deleteStoredImage(?string $image, int $productId): void
     {
         if (! $image) {
             return;
@@ -495,6 +610,14 @@ class ProductController extends BaseController
         }
 
         $path = Str::after($image, $base);
+
+        if (! Str::startsWith($path, 'products/') || str_contains($path, '..')) {
+            return;
+        }
+
+        if (Product::withTrashed()->where('image', $image)->whereKeyNot($productId)->exists()) {
+            return;
+        }
 
         if (Storage::disk('public')->exists($path)) {
             Storage::disk('public')->delete($path);

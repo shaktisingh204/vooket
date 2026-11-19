@@ -222,18 +222,23 @@ export function useRemoveCartItem() {
   });
 }
 
-export function useApplyCoupon() {
+/**
+ * Coupon mutations are bound to one cart. The customer can hold a food and a
+ * grocery cart at the same time, so the type is always sent and the server
+ * applies/removes the coupon on exactly that cart.
+ */
+export function useApplyCoupon(type: OrderType) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (code: string) => repositories.cart.applyCoupon(code),
-    onSuccess: (cart) => queryClient.invalidateQueries({ queryKey: cartKeys.type(cart.cart_type) }),
+    mutationFn: (code: string) => repositories.cart.applyCoupon(code, type),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.type(type) }),
   });
 }
 
-export function useRemoveCoupon() {
+export function useRemoveCoupon(type: OrderType) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => repositories.cart.removeCoupon(),
-    onSuccess: (cart) => queryClient.invalidateQueries({ queryKey: cartKeys.type(cart.cart_type) }),
+    mutationFn: () => repositories.cart.removeCoupon(type),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.type(type) }),
   });
 }

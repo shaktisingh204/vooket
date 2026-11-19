@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
-import { kycDocumentsApi, settingsApi } from '@/repositories/admin';
+import { settingsApi } from '@/repositories/admin';
+import { KycDocumentList } from '@/components/review/kyc-document-list';
 import { Modal } from '@/components/ui/modal';
 import { StatusBadge } from '@/components/ui/status';
 import { Button } from '@/components/ui/button';
 import { Skeleton, ErrorState } from '@/components/ui/state';
-import { toast } from '@/components/ui/toast';
 import { RejectModal } from '@/components/review/reject-modal';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import type { AdminDeliveryPartnerDetail, AdminDriverDetail } from '@/typings/models';
 
@@ -21,18 +22,6 @@ interface ReviewModalProps {
   onSuspend: () => void;
   busy?: boolean;
 }
-
-const docTypeLabel: Record<string, string> = {
-  license: 'Driving licence',
-  insurance: 'Insurance',
-  rc: 'Registration (RC)',
-  permit: 'Permit',
-  fitness: 'Fitness',
-  pollution: 'Pollution / PUC',
-  aadhar: 'Aadhaar',
-  profile_photo: 'Profile photo',
-  registration: 'Registration (RC)',
-};
 
 function mask(value?: string | null): string {
   if (!value) return '—';
@@ -69,6 +58,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function ReviewModal({ open, onOpenChange, kind, id, onApprove, onReject, onSuspend, busy }: ReviewModalProps) {
   const [rejecting, setRejecting] = useState(false);
 
+  const canReviewDocs = hasPermission(useAuthStore((st) => st.profile), kind === 'driver' ? 'drivers.update' : 'delivery_partners.update');
   const { data, isLoading, isError, refetch } = useQuery<AdminDriverDetail | AdminDeliveryPartnerDetail>({
     queryKey: ['admin-review', kind, id],
     queryFn: (): Promise<AdminDriverDetail | AdminDeliveryPartnerDetail> =>
@@ -189,33 +179,10 @@ export function ReviewModal({ open, onOpenChange, kind, id, onApprove, onReject,
               </Section>
             </div>
 
-            {documents.length > 0 && (
-              <Section title={`Documents (${documents.length})`}>
-                {documents.map((doc, i) => (
-                  <div key={doc.id ?? i} className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm text-neutral-900">{docTypeLabel[doc.type] ?? doc.type}</p>
-                      <p className="truncate text-xs text-neutral-400">{doc.filename}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <StatusBadge status={doc.status} />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          // Driver documents are addressed by id; a partner's by their position in the list.
-                          void kycDocumentsApi
-                            .open(kind, detail.id, kind === 'driver' && doc.id != null ? doc.id : i)
-                            .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 px-2 py-1 text-xs font-semibold text-neutral-700 hover:bg-ink-50"
-                      >
-                        View <ExternalLink className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </Section>
-            )}
+            <section>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-neutral-500">Documents ({documents.length})</h3>
+              <KycDocumentList owner={kind} ownerId={detail.id} documents={documents} canReview={canReviewDocs && !busy} onChanged={() => void refetch()} compact />
+            </section>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-100 pt-4">
               {reviewable ? (

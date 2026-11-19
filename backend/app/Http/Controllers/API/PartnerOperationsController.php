@@ -37,7 +37,13 @@ class PartnerOperationsController extends BaseController
             return $this->error('Driver profile not found', null, 404);
         }
 
+        // Same periods as the delivery partner earnings list (today / week / month / all).
+        $period = $request->string('period')->toString();
+
         $earnings = DriverEarning::where('driver_id', $driver->id)
+            ->when($period === 'today', fn ($query) => $query->whereDate('created_at', today()))
+            ->when($period === 'week', fn ($query) => $query->where('created_at', '>=', now()->startOfWeek()))
+            ->when($period === 'month', fn ($query) => $query->where('created_at', '>=', now()->startOfMonth()))
             ->with('ride:id,ride_number,pickup_address,destination_address,distance_km,duration_min,payment_method,status,trip_completed_at,created_at')
             ->orderByDesc('created_at')
             ->orderByDesc('id')

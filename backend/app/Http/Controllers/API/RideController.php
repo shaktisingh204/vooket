@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\RideActionException;
 use App\Models\Driver;
 use App\Models\Review;
 use App\Models\Ride;
+use App\Models\User;
 use App\Models\VehicleType;
+use App\Services\Integration\GoLiveChecker;
+use App\Services\Maps\ZoneService;
 use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Ride\SosIncidentService;
 use App\Services\RideService;
 use App\Services\Tracking\RideTrackingService;
 use App\Support\Money;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 
 class RideController extends BaseController
@@ -40,6 +45,8 @@ class RideController extends BaseController
             'destination_longitude' => 'required|numeric',
             'vehicle_type_id' => 'sometimes|exists:vehicle_types,id',
             'scheduled_at' => 'sometimes|date|after:now',
+            'coupon_code' => 'sometimes|nullable|string|max:50',
+            'payment_method' => 'sometimes|in:cash,wallet,online',
         ]);
 
         if ($validator->fails()) {
@@ -48,6 +55,7 @@ class RideController extends BaseController
 
         try {
             $estimates = [];
+            $couponCode = strtoupper(trim((string) $request->input('coupon_code', '')));
 
             $vehicleTypes = VehicleType::where('is_active', true)->get();
 
@@ -64,6 +72,10 @@ class RideController extends BaseController
                     $data = $request->all();
                     $data['vehicle_type_id'] = $vt->id;
                     $estimate = $this->rideService->estimateFare($data, null, null, $trip);
+
+                    if ($couponCode !== '') {
+                        $estimate['coupon'] = $this->couponPreview($customer, $data, $trip, $couponCode, $estimate);
+                    }
 
                     if ($outstanding->paise() > 0) {
                         $estimate['outstanding_cancellation_fee'] = (float) $outstanding->major();
@@ -88,6 +100,39 @@ class RideController extends BaseController
         }
     }
 
+    /**
+     * Price a ride coupon into one vehicle type's estimate. A coupon that
+     * cannot be used leaves the fare unchanged and reports why, so the
+     * booking sheet can show the reason next to the code.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array{source: string, distance_km: float, duration_min: int}  $trip
+     * @param  array<string, mixed>  $estimate  the undiscounted estimate, updated in place when the coupon applies
+     * @return array{code: string, applied: bool, discount: float, message: string|null}
+     */
+    private function couponPreview(?User $customer, array $data, array $trip, string $code, array &$estimate): array
+    {
+        if (! $customer) {
+            return ['code' => $code, 'applied' => false, 'discount' => 0.0, 'message' => 'Sign in to use a coupon'];
+        }
+
+        $pickupZone = app(ZoneService::class)->resolve(
+            (float) $data['pickup_latitude'],
+            (float) $data['pickup_longitude'],
+            ZoneService::SERVICE_RIDE
+        );
+
+        try {
+            $quote = $this->rideService->quoteWithCoupon($customer, $data, $pickupZone, $trip, $code);
+        } catch (\RuntimeException $e) {
+            return ['code' => $code, 'applied' => false, 'discount' => 0.0, 'message' => $e->getMessage()];
+        }
+
+        $estimate = array_merge($estimate, Arr::except($quote['estimate'], ['vehicle_type']));
+
+        return ['code' => $quote['coupon']->code, 'applied' => true, 'discount' => (float) $quote['discount']->major(), 'message' => null];
+    }
+
     public function index(Request $request)
     {
         $rides = Ride::where('user_id', $request->user()->id)
@@ -110,10 +155,17 @@ class RideController extends BaseController
             'payment_method' => 'sometimes|in:cash,wallet,online',
             'scheduled_at' => 'sometimes|date|after:now',
             'idempotency_key' => 'sometimes|string|max:120',
+            'coupon_code' => 'sometimes|nullable|string|max:50',
         ]);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if ($request->input('payment_method') === 'online' && ! app(GoLiveChecker::class)->onlinePaymentsAvailable()) {
+            $unavailable = new OnlinePaymentUnavailableException;
+
+            return $this->error($unavailable->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         }
 
         try {

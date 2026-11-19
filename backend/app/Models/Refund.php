@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsFinancialRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Refund extends Model
 {
+    use GuardsFinancialRecord;
     use HasFactory;
 
     protected $fillable = [
@@ -27,6 +29,26 @@ class Refund extends Model
         'idempotency_key',
         'meta',
     ];
+
+    public function writeOnceAmountColumns(): array
+    {
+        return ['amount', 'currency'];
+    }
+
+    /**
+     * FAILED can be retried; a gateway may report a COMPLETED refund as
+     * failed afterwards. REJECTED is final.
+     */
+    public function statusTransitions(): array
+    {
+        return [
+            'REQUESTED' => ['APPROVED', 'REJECTED', 'PROCESSING', 'COMPLETED', 'FAILED'],
+            'APPROVED' => ['PROCESSING', 'COMPLETED', 'FAILED', 'REJECTED'],
+            'PROCESSING' => ['COMPLETED', 'FAILED'],
+            'FAILED' => ['PROCESSING', 'COMPLETED', 'REJECTED'],
+            'COMPLETED' => ['FAILED'],
+        ];
+    }
 
     protected function casts(): array
     {

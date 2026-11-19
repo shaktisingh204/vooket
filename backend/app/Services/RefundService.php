@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Commission;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\Payment;
@@ -161,11 +160,10 @@ class RefundService
                 throw new RuntimeException('Refund is not in a requestable state');
             }
 
-            $locked->update([
-                'status' => 'APPROVED',
+            $locked->transitionStatus('APPROVED', [
                 'approved_by' => $admin->id,
                 'approved_at' => now(),
-            ]);
+            ], 'Approved by admin', $admin->id);
 
             return $locked->fresh();
         });
@@ -187,6 +185,18 @@ class RefundService
      */
     public function process(Refund $refund): Refund
     {
+        // A refund to the original payment method goes through the gateway.
+        // Without a real gateway (mock outside local/testing) it would be
+        // "refunded" by the mock provider and marked COMPLETED with no money
+        // moved, so refuse it before claiming: it stays in the queue and can
+        // be retried once Razorpay is configured, or refunded to the wallet.
+        if ($this->normalizeDestination((string) ($refund->meta['destination'] ?? self::DESTINATION_ORIGINAL)) === self::DESTINATION_ORIGINAL
+            && ! $refund->provider_reference) {
+            $this->paymentService->assertGatewayUsable(
+                'No payment gateway is configured, so this refund cannot be sent to the original payment method. Configure Razorpay under Integrations, or refund to the customer wallet.'
+            );
+        }
+
         $claim = $this->claimForProcessing($refund);
 
         if (! empty($claim['reconcile'])) {
@@ -239,13 +249,12 @@ class RefundService
                     $meta = $locked->meta ?? [];
                     unset($meta['gateway_outcome']);
                     $meta['error'] = 'gateway_rejected';
-                    $locked->update(['status' => 'FAILED', 'meta' => $meta]);
+                    $locked->transitionStatus('FAILED', ['meta' => $meta]);
 
                     return;
                 }
 
-                $locked->update([
-                    'status' => 'PROCESSING',
+                $locked->transitionStatus('PROCESSING', [
                     'meta' => array_merge($locked->meta ?? [], [
                         'error' => 'gateway_error',
                         'gateway_outcome' => 'unknown',
@@ -275,8 +284,7 @@ class RefundService
                 $meta['provider_response'] = $response;
                 $meta['error'] = 'gateway_declined';
 
-                $locked->update([
-                    'status' => 'FAILED',
+                $locked->transitionStatus('FAILED', [
                     'provider_reference' => $response['id'] ?? null,
                     'meta' => $meta,
                 ]);
@@ -332,7 +340,7 @@ class RefundService
             $destination = $this->normalizeDestination($locked->meta['destination'] ?? self::DESTINATION_ORIGINAL);
 
             if ($destination === self::DESTINATION_BANK) {
-                $locked->update(['status' => 'PROCESSING']);
+                $locked->transitionStatus('PROCESSING');
 
                 return ['refund' => $locked, 'bank' => true, 'call_gateway' => false];
             }
@@ -423,7 +431,7 @@ class RefundService
                     throw new RuntimeException('Refund beneficiary not found');
                 }
 
-                $locked->update(['status' => 'PROCESSING']);
+                $locked->transitionStatus('PROCESSING');
 
                 $this->walletService->credit(
                     $beneficiary,
@@ -444,8 +452,7 @@ class RefundService
                     ]
                 );
 
-                $locked->update([
-                    'status' => 'COMPLETED',
+                $locked->transitionStatus('COMPLETED', [
                     'processed_at' => now(),
                     'meta' => array_merge($locked->meta ?? [], ['gateway_refunded' => false]),
                 ]);
@@ -459,7 +466,7 @@ class RefundService
             $meta['gateway_requested_at'] = now()->toIso8601String();
             unset($meta['error'], $meta['gateway_outcome'], $meta['gateway_refunded']);
 
-            $locked->update(['status' => 'PROCESSING', 'meta' => $meta]);
+            $locked->transitionStatus('PROCESSING', ['meta' => $meta]);
 
             return [
                 'refund' => $locked,
@@ -561,8 +568,7 @@ class RefundService
         unset($meta['error'], $meta['gateway_outcome']);
         $meta['journal_key'] = $this->gatewayJournalKey($locked);
 
-        $locked->update([
-            'status' => 'COMPLETED',
+        $locked->transitionStatus('COMPLETED', [
             'provider_reference' => $locked->provider_reference ?: ($response['id'] ?? null),
             'processed_at' => $locked->processed_at ?? now(),
             'meta' => $meta,
@@ -636,8 +642,7 @@ class RefundService
             if ($event === 'refund.failed') {
                 $wasCompleted = strtoupper((string) $refund->status) === 'COMPLETED';
 
-                $refund->update([
-                    'status' => 'FAILED',
+                $refund->transitionStatus('FAILED', [
                     'provider_reference' => $refund->provider_reference ?: $providerId,
                     'meta' => array_merge($refund->meta ?? [], [
                         'error' => 'gateway_refund_failed',
@@ -709,10 +714,9 @@ class RefundService
             $meta['rejected_by'] = $admin->id;
             $meta['rejection_reason'] = $reason;
 
-            $locked->update([
-                'status' => 'REJECTED',
+            $locked->transitionStatus('REJECTED', [
                 'meta' => $meta,
-            ]);
+            ], $reason, $admin->id);
 
             return $locked->fresh();
         });
@@ -845,7 +849,7 @@ class RefundService
         $destination = $this->normalizeDestination($fresh->meta['destination'] ?? self::DESTINATION_ORIGINAL);
         if ($destination === self::DESTINATION_BANK) {
             if ($status !== 'PROCESSING') {
-                $fresh->update(['status' => 'PROCESSING']);
+                $fresh->transitionStatus('PROCESSING');
             }
 
             return $fresh->fresh();
@@ -994,10 +998,10 @@ class RefundService
             }
 
             $reversed = $this->reverseVendorShareForOrder($locked, $refundedTotal, 'reconcile:'.$locked->id);
-            $this->markCommissionsReversed($locked, $refundedTotal, 'reconcile:'.$locked->id);
+            $this->markCommissionsReversed($locked, $refundedTotal, 'reconcile:'.$locked->id, cumulative: true);
 
             if ($payment && strtoupper((string) $payment->status) !== 'REFUNDED') {
-                $payment->update(['status' => 'REFUNDED']);
+                $payment->transitionStatus('REFUNDED');
             }
             $locked->update(['payment_status' => 'REFUNDED']);
 
@@ -1167,11 +1171,12 @@ class RefundService
                 ],
             ]);
 
-            $settlement->decrement('net_payable', $reversalNet);
-            $settlement->increment('total_refunds', $reversalNet);
+            // The debit line above is the correction; the totals follow from
+            // the settlement's items and are never edited in place.
+            $settlement->recalculateTotals();
 
-            if ((float) $settlement->fresh()->net_payable <= 0.0) {
-                $settlement->update(['status' => 'REVERSED']);
+            if ((float) $settlement->net_payable <= 0.0) {
+                $settlement->transitionStatus('REVERSED', reason: 'Refunds reversed the full net payable', context: ['order_id' => $order->id]);
             }
 
             $result['settlement_ids'][] = (int) $settlement->id;
@@ -1215,52 +1220,22 @@ class RefundService
     }
 
     /**
-     * Commission reversal for a refunded order: full refunds mark the
-     * commission REVERSED, partial refunds record the reversed share in the
-     * commission meta without rewriting the historical row.
+     * Commission reversal for a refunded order. The commission row is never
+     * rewritten: the refunded share is booked as an append-only
+     * CommissionReversal entry, idempotent per commission and reversal key.
+     * `$cumulative` marks `$refundAmount` as the order's total refunded so far.
      */
-    private function markCommissionsReversed(Order $order, float $refundAmount, ?string $reversalKey = null): void
+    private function markCommissionsReversed(Order $order, float $refundAmount, ?string $reversalKey = null, bool $cumulative = false): void
     {
-        $orderTotal = max(0.0001, (float) $order->total_amount);
-        $isFull = abs($refundAmount - (float) $order->total_amount) < 0.005;
-        $ratio = min(1.0, $refundAmount / $orderTotal);
-
-        $commissions = Commission::where('source_type', 'order')
-            ->where('source_id', $order->id)
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($commissions as $commission) {
-            if (strtoupper((string) $commission->status) === 'REVERSED') {
-                continue;
-            }
-
-            $meta = $commission->meta ?? [];
-            if ($reversalKey !== null) {
-                $keys = (array) ($meta['reversal_keys'] ?? []);
-                if (in_array($reversalKey, $keys, true)) {
-                    continue;
-                }
-                $keys[] = $reversalKey;
-                $meta['reversal_keys'] = $keys;
-            }
-            $reversedShare = round((float) $commission->commission_amount * $ratio, 2);
-            $meta['reversed_amount'] = round((float) ($meta['reversed_amount'] ?? 0) + $reversedShare, 2);
-            $meta['reversal_ratio'] = round($ratio, 6);
-
-            if ($isFull) {
-                $commission->update(['status' => 'REVERSED', 'meta' => $meta]);
-
-                continue;
-            }
-
-            $commission->update([
-                'status' => (float) ($meta['reversed_amount']) >= (float) $commission->commission_amount - 0.005
-                    ? 'REVERSED'
-                    : 'partially_reversed',
-                'meta' => $meta,
-            ]);
-        }
+        app(CommissionReversalService::class)->reverseForOrderRefund(
+            order: $order,
+            refundAmount: $refundAmount,
+            reversalKey: $reversalKey ?? 'refund-amount:'.number_format($refundAmount, 2, '.', ''),
+            cumulative: $cumulative,
+            referenceType: str_starts_with((string) $reversalKey, 'refund:') ? Refund::class : Order::class,
+            referenceId: str_starts_with((string) $reversalKey, 'refund:') ? (int) substr((string) $reversalKey, 7) : $order->id,
+            recordedBy: auth('sanctum')->id(),
+        );
     }
 
     /**
@@ -1283,7 +1258,7 @@ class RefundService
         if ($completed <= 0.0) {
             // No completed refund remains (e.g. the gateway reported a
             // refund as failed after it was booked): the payment stands.
-            $payment->update(['status' => 'SUCCESS']);
+            $payment->transitionStatus('SUCCESS');
             if (! $fundsPayable) {
                 return;
             }
@@ -1297,7 +1272,7 @@ class RefundService
             return;
         }
 
-        $payment->update(['status' => $fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED']);
+        $payment->transitionStatus($fullyRefunded ? 'REFUNDED' : 'PARTIALLY_REFUNDED');
 
         // Refunding a duplicate capture leaves the payable alone: the
         // original payment still fully pays for it (and an Order update to

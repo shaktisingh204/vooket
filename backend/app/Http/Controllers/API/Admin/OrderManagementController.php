@@ -16,6 +16,7 @@ use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Ride;
+use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\DeliveryService;
 use App\Services\Dispatch\ManualVendorDispatchService;
@@ -37,6 +38,8 @@ class OrderManagementController extends BaseController
             ? strtolower((string) $request->query('service'))
             : ($request->query('order_type') ? strtolower((string) $request->query('order_type')) : null);
         $vendorId = $request->query('vendor_id');
+        $deliveryPartnerId = $request->query('delivery_partner_id');
+        $driverId = $request->query('driver_id');
         $search = $request->query('search');
         $from = $request->query('from');
         $to = $request->query('to');
@@ -54,6 +57,7 @@ class OrderManagementController extends BaseController
                     'earning',
                 ])
                 ->when($status, fn ($q) => $q->where('status', $status))
+                ->when($driverId, fn ($q) => $q->where('driver_id', (int) $driverId))
                 ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
                     $q->where('ride_number', 'like', "%{$search}%")
                         ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
@@ -67,13 +71,15 @@ class OrderManagementController extends BaseController
             $rows = collect($paginator->items())->map(fn (Ride $ride) => $this->rideIndexItem($ride));
         } else {
             $paginator = Order::query()
-                ->with(['user:id,name,email,phone', 'vendor:id,business_name,vendor_type', 'items'])
+                ->with(['user:id,name,email,phone', 'vendor:id,business_name,vendor_type', 'items.productVariant:id,name', 'deliveryPartner.user:id,name,phone'])
                 ->when($service !== null, fn ($q) => $q->where('order_type', $service))
                 ->when($status, fn ($q) => $q->where('status', $status))
                 ->when($vendorId, fn ($q) => $q->where('vendor_id', $vendorId))
+                ->when($deliveryPartnerId, fn ($q) => $q->where('delivery_partner_id', (int) $deliveryPartnerId))
                 ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
                     $q->where('order_number', 'like', "%{$search}%")
-                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
+                        ->orWhereHas('deliveryPartner.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
                 }))
                 ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
                 ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
@@ -122,6 +128,11 @@ class OrderManagementController extends BaseController
                 'business_name' => $order->vendor->business_name,
                 'vendor_type' => $order->vendor->vendor_type,
             ] : null,
+            'delivery_partner' => $order->deliveryPartner ? [
+                'id' => $order->deliveryPartner->id,
+                'name' => $order->deliveryPartner->user?->name,
+                'phone' => $order->deliveryPartner->user?->phone,
+            ] : null,
             'items' => $order->items->map(fn ($item) => [
                 'id' => $item->id,
                 'product_name' => $item->product_name,
@@ -129,6 +140,8 @@ class OrderManagementController extends BaseController
                 'unit_price' => (string) $item->unit_price,
                 'line_total' => (string) $item->line_total,
                 'selected_options' => $item->selected_options,
+                'variant_name' => $item->variant_name,
+                'customizations' => $item->customizations,
             ]),
         ];
     }
@@ -198,7 +211,7 @@ class OrderManagementController extends BaseController
             'deliveryPartner.user:id,name,phone',
             'address',
             'dispatchLogs.deliveryPartner.user:id,name,phone',
-            'items' => fn ($q) => $q->with('product:id,name,image'),
+            'items' => fn ($q) => $q->with(['product:id,name,image', 'productVariant:id,name']),
             'statusHistory',
             'payments.paymentTransactions',
             'deliveryPartnerEarnings.payout',
@@ -268,7 +281,34 @@ class OrderManagementController extends BaseController
                 'expires_at' => $activeOffer->expires_at?->toIso8601String(),
             ] : null,
             'financial' => $this->financialForOrder($order),
+            'status_history' => $this->statusTimeline($order),
         ]);
+    }
+
+    /**
+     * Chronological status timeline for the admin order detail: every
+     * recorded transition with who made it (customer, vendor, partner,
+     * admin or system) and any note.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function statusTimeline(Order $order): array
+    {
+        $entries = $order->statusHistory
+            ->sortBy(fn (OrderStatusHistory $entry) => [($entry->changed_at ?? $entry->created_at)?->getTimestamp() ?? 0, $entry->id])
+            ->values();
+
+        $actors = User::whereIn('id', $entries->pluck('changed_by')->filter()->unique())->pluck('name', 'id');
+
+        return $entries->map(fn (OrderStatusHistory $entry) => [
+            'id' => $entry->id,
+            'status' => strtoupper((string) ($entry->new_status ?? $entry->status)),
+            'old_status' => $entry->old_status !== null ? strtoupper((string) $entry->old_status) : null,
+            'changed_at' => ($entry->changed_at ?? $entry->created_at)?->toISOString(),
+            'changed_by_type' => $entry->changed_by_type,
+            'changed_by_name' => $entry->changed_by ? ($actors[$entry->changed_by] ?? null) : null,
+            'notes' => $entry->notes,
+        ])->all();
     }
 
     /**
@@ -349,6 +389,7 @@ class OrderManagementController extends BaseController
                 ->where('party_type', 'vendor')
                 ->where('source_type', 'order')
                 ->where('source_id', $order->id)
+                ->withSum('reversals', 'amount')
                 ->get()
                 ->map(fn (Commission $commission) => [
                     'commission_number' => $commission->commission_number,
@@ -356,6 +397,7 @@ class OrderManagementController extends BaseController
                     'commission_amount' => (string) $commission->commission_amount,
                     'commission_rate' => (string) $commission->commission_rate,
                     'net_amount' => (string) $commission->net_amount,
+                    'reversed_amount' => number_format((float) $commission->reversals_sum_amount, 2, '.', ''),
                     'status' => (string) $commission->status,
                 ])
                 ->values()

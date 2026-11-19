@@ -173,6 +173,16 @@ class OutletManagementController extends BaseController
         $old = $outlet->only(array_keys($data));
         $outlet->update($data);
 
+        // A vendor's only outlet carries the business name: mirror an admin
+        // rename onto the vendor row so the vendor app/web profile shows the
+        // same name customers see (and a later profile save does not revert it).
+        if (array_key_exists('name', $data) && $data['name'] !== ($old['name'] ?? null) && $outlet->vendor) {
+            $vendor = $outlet->vendor;
+            if ($vendor->restaurants()->count() + $vendor->stores()->count() === 1) {
+                $vendor->update(['business_name' => $data['name']]);
+            }
+        }
+
         $this->auditService->log(
             'outlet_updated',
             $outlet::class,

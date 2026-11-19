@@ -122,7 +122,14 @@ export interface DarkStore {
   is_active?: boolean;
   is_dark_store?: boolean;
   commission_rate?: string | number | null;
-  store?: { id: number; name: string; is_open: boolean; opens_at?: string | null; closes_at?: string | null } | null;
+  store?: {
+    id: number;
+    name: string;
+    is_open: boolean;
+    opens_at?: string | null;
+    closes_at?: string | null;
+    hours?: WeeklyHoursRow[] | null;
+  } | null;
   staff_count?: number;
   active_orders_count?: number;
   staff?: DarkStoreStaff[] | null;
@@ -135,6 +142,14 @@ export interface DarkStoreStaff {
   email?: string | null;
   phone?: string | null;
   is_active?: boolean;
+}
+
+/** One weekday of an outlet's schedule; day 0 is Sunday. */
+export interface WeeklyHoursRow {
+  day: number;
+  open: string | null;
+  close: string | null;
+  closed: boolean;
 }
 
 export interface DarkStorePayload {
@@ -151,6 +166,7 @@ export interface DarkStorePayload {
   is_active?: boolean;
   opens_at?: string | null;
   closes_at?: string | null;
+  hours?: WeeklyHoursRow[];
   min_order_amount?: number;
   delivery_fee?: number;
 }

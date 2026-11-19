@@ -14,7 +14,55 @@ class ConfigurationSeeder extends Seeder
 {
     public function run(): void
     {
-        $settings = [
+        $settings = self::defaultSettings();
+
+        // Scheduled Grocery Delivery is a configuration of its own, separate from
+        // Instant. firstOrCreate (not updateOrCreate) so re-seeding can never
+        // overwrite a value an Admin already set in the Scheduled Delivery tab.
+        foreach (self::scheduledGrocerySettings() as $setting) {
+            AppSetting::firstOrCreate(['key' => $setting['key']], $setting);
+        }
+
+        foreach ($settings as $setting) {
+            AppSetting::updateOrCreate(['key' => $setting['key']], $setting);
+        }
+
+        // Operator-owned values (the uploaded logo, the wallet-balance floors)
+        // are only created when absent: re-seeding must never overwrite them.
+        foreach (self::preservedSettings() as $key => $setting) {
+            AppSetting::firstOrCreate(['key' => $key], $setting);
+        }
+
+        $flags = self::defaultFeatureFlags();
+
+        foreach ($flags as $flag) {
+            FeatureFlag::updateOrCreate(['key' => $flag['key']], $flag);
+        }
+
+        // Referral rules
+        ReferralRule::updateOrCreate(
+            ['user_type' => 'customer'],
+            self::defaultReferralRule()
+        );
+
+        foreach (self::defaultLoyaltyRules() as $rule) {
+            LoyaltyRule::create($rule);
+        }
+
+        foreach (self::defaultTaxRules() as $rule) {
+            TaxRule::create($rule);
+        }
+    }
+
+    /**
+     * Default platform settings. ConfigurationSeeder (demo/dev) writes them
+     * with updateOrCreate; `platform:bootstrap` only creates missing keys.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function defaultSettings(): array
+    {
+        return [
             ['group' => 'general', 'key' => 'platform_name', 'label' => 'Platform Name', 'value' => 'SuperApp', 'type' => 'string', 'is_public' => true, 'sort_order' => 1],
             ['group' => 'general', 'key' => 'currency', 'label' => 'Currency', 'value' => 'INR', 'type' => 'string', 'is_public' => true, 'sort_order' => 3],
             ['group' => 'general', 'key' => 'support_phone', 'label' => 'Support Phone', 'value' => '+91 98765 43210', 'type' => 'string', 'is_public' => true, 'sort_order' => 4],
@@ -55,24 +103,17 @@ class ConfigurationSeeder extends Seeder
             ['group' => 'loyalty', 'key' => 'points_per_rupee', 'label' => 'Loyalty Points per Rupee', 'value' => '1', 'type' => 'number', 'is_public' => false, 'sort_order' => 1],
             ['group' => 'loyalty', 'key' => 'points_redeem_rate', 'label' => 'Points Redeem Rate (1 point = ₹)', 'value' => '0.05', 'type' => 'number', 'is_public' => false, 'sort_order' => 2],
         ];
+    }
 
-        // Scheduled Grocery Delivery is a configuration of its own, separate from
-        // Instant. firstOrCreate (not updateOrCreate) so re-seeding can never
-        // overwrite a value an Admin already set in the Scheduled Delivery tab.
-        foreach ($this->scheduledGrocerySettings() as $setting) {
-            AppSetting::firstOrCreate(['key' => $setting['key']], $setting);
-        }
-
-        foreach ($settings as $setting) {
-            AppSetting::updateOrCreate(['key' => $setting['key']], $setting);
-        }
-
-        // The platform logo is never part of the updateOrCreate list above:
-        // re-seeding must not wipe an uploaded logo an admin already configured.
-        // `firstOrCreate` keeps the stored value (a public storage URL) intact.
-        AppSetting::firstOrCreate(
-            ['key' => 'platform_logo'],
-            [
+    /**
+     * Operator-owned settings that are only ever created when absent.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function preservedSettings(): array
+    {
+        return [
+            'platform_logo' => [
                 'group' => 'general',
                 'label' => 'Platform Logo',
                 'help_text' => 'Square PNG, JPG or WebP logo (max 2MB). Shown across the customer apps.',
@@ -80,16 +121,8 @@ class ConfigurationSeeder extends Seeder
                 'type' => 'string',
                 'is_public' => true,
                 'sort_order' => 2,
-            ]
-        );
-
-        // The wallet-balance floors are operator-tunable, so they are only created
-        // when absent. The `updateOrCreate` loop above would overwrite the value an
-        // admin has already chosen with the seeded default on every `db:seed`.
-        // Vendors and partners are governed by independent settings.
-        AppSetting::firstOrCreate(
-            ['key' => 'vendor_min_wallet_balance'],
-            [
+            ],
+            'vendor_min_wallet_balance' => [
                 'group' => 'vendor_payout',
                 'label' => 'Minimum Vendor Wallet Balance',
                 'help_text' => 'Minimum amount that must remain in a Food/Grocery vendor wallet after payout.',
@@ -97,12 +130,8 @@ class ConfigurationSeeder extends Seeder
                 'type' => 'number',
                 'is_public' => false,
                 'sort_order' => 1,
-            ]
-        );
-
-        AppSetting::firstOrCreate(
-            ['key' => 'partner_min_wallet_balance'],
-            [
+            ],
+            'partner_min_wallet_balance' => [
                 'group' => 'partner_payout',
                 'label' => 'Minimum Partner Wallet Balance',
                 'help_text' => 'Minimum amount that must remain in a delivery partner or rider wallet after payout.',
@@ -110,10 +139,16 @@ class ConfigurationSeeder extends Seeder
                 'type' => 'number',
                 'is_public' => false,
                 'sort_order' => 1,
-            ]
-        );
+            ],
+        ];
+    }
 
-        $flags = [
+    /**
+     * @return list<array{key: string, name: string, enabled: bool, description: string}>
+     */
+    public static function defaultFeatureFlags(): array
+    {
+        return [
             ['key' => 'food_enabled', 'name' => 'Food Delivery', 'enabled' => true, 'description' => 'Enable/disable food delivery service'],
             ['key' => 'grocery_enabled', 'name' => 'Grocery Delivery', 'enabled' => true, 'description' => 'Enable/disable grocery delivery service'],
             ['key' => 'rides_enabled', 'name' => 'Ride Hailing', 'enabled' => true, 'description' => 'Enable/disable ride hailing service'],
@@ -126,76 +161,45 @@ class ConfigurationSeeder extends Seeder
             ['key' => 'loyalty_enabled', 'name' => 'Loyalty Program', 'enabled' => true, 'description' => 'Enable loyalty points'],
             ['key' => 'ai_grocery_prediction_enabled', 'name' => 'AI Grocery Prediction', 'enabled' => true, 'description' => 'Enable grocery replenishment predictions'],
         ];
+    }
 
-        foreach ($flags as $flag) {
-            FeatureFlag::updateOrCreate(['key' => $flag['key']], $flag);
-        }
-
-        // Referral rules
-        ReferralRule::updateOrCreate(
-            ['user_type' => 'customer'],
-            [
-                'referrer_reward' => 100,
-                'referee_reward' => 50,
-                'reward_type' => 'wallet',
-                'min_orders_for_reward' => 1,
-                'min_order_amount_threshold' => 100,
-                'is_active' => true,
-            ]
-        );
-
-        // Loyalty rules
-        LoyaltyRule::create([
-            'service' => 'food',
-            'rule_type' => 'points_per_amount',
-            'points_per_currency' => 1,
-            'points_per_order' => 10,
+    /**
+     * @return array<string, mixed>
+     */
+    public static function defaultReferralRule(): array
+    {
+        return [
+            'referrer_reward' => 100,
+            'referee_reward' => 50,
+            'reward_type' => 'wallet',
+            'min_orders_for_reward' => 1,
+            'min_order_amount_threshold' => 100,
             'is_active' => true,
-        ]);
+        ];
+    }
 
-        LoyaltyRule::create([
-            'service' => 'grocery',
-            'rule_type' => 'points_per_amount',
-            'points_per_currency' => 1,
-            'points_per_order' => 10,
-            'is_active' => true,
-        ]);
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function defaultLoyaltyRules(): array
+    {
+        return [
+            ['service' => 'food', 'rule_type' => 'points_per_amount', 'points_per_currency' => 1, 'points_per_order' => 10, 'is_active' => true],
+            ['service' => 'grocery', 'rule_type' => 'points_per_amount', 'points_per_currency' => 1, 'points_per_order' => 10, 'is_active' => true],
+            ['service' => 'ride', 'rule_type' => 'points_per_amount', 'points_per_currency' => 1, 'points_per_order' => 5, 'is_active' => true],
+        ];
+    }
 
-        LoyaltyRule::create([
-            'service' => 'ride',
-            'rule_type' => 'points_per_amount',
-            'points_per_currency' => 1,
-            'points_per_order' => 5,
-            'is_active' => true,
-        ]);
-
-        // Tax rules
-        TaxRule::create([
-            'name' => 'Food GST 5%',
-            'service' => 'food',
-            'type' => 'percentage',
-            'rate' => 5,
-            'country_code' => 'IN',
-            'is_active' => true,
-        ]);
-
-        TaxRule::create([
-            'name' => 'Grocery GST 5%',
-            'service' => 'grocery',
-            'type' => 'percentage',
-            'rate' => 5,
-            'country_code' => 'IN',
-            'is_active' => true,
-        ]);
-
-        TaxRule::create([
-            'name' => 'Ride GST 5%',
-            'service' => 'ride',
-            'type' => 'percentage',
-            'rate' => 5,
-            'country_code' => 'IN',
-            'is_active' => true,
-        ]);
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function defaultTaxRules(): array
+    {
+        return [
+            ['name' => 'Food GST 5%', 'service' => 'food', 'type' => 'percentage', 'rate' => 5, 'country_code' => 'IN', 'is_active' => true],
+            ['name' => 'Grocery GST 5%', 'service' => 'grocery', 'type' => 'percentage', 'rate' => 5, 'country_code' => 'IN', 'is_active' => true],
+            ['name' => 'Ride GST 5%', 'service' => 'ride', 'type' => 'percentage', 'rate' => 5, 'country_code' => 'IN', 'is_active' => true],
+        ];
     }
 
     /**
@@ -208,7 +212,7 @@ class ConfigurationSeeder extends Seeder
      *
      * @return array<int, array<string, mixed>>
      */
-    private function scheduledGrocerySettings(): array
+    public static function scheduledGrocerySettings(): array
     {
         $group = GroceryDeliveryConfigService::GROUP;
 

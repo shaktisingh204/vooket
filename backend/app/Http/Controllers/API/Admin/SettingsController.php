@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API\Admin;
 
+use App\Exceptions\VehicleRegistrationConflictException;
 use App\Http\Controllers\API\BaseController;
 use App\Models\AppSetting;
 use App\Models\DeliveryFeeRule;
@@ -16,8 +17,11 @@ use App\Models\VehicleDocument;
 use App\Models\VehicleType;
 use App\Models\Zone;
 use App\Services\AuditService;
+use App\Services\DriverVehicleService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Services\RideService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -378,6 +382,79 @@ class SettingsController extends BaseController
         $this->auditPartnerUpdate($driver, $old, $data);
 
         return $this->success($driver->fresh('user:id,name,email,phone'), 'Driver updated');
+    }
+
+    /**
+     * Admin correction of a driver's vehicle (type, number, model, colour).
+     * The flat profile fields and the driver's primary Vehicle row are kept
+     * in step through DriverVehicleService, a registration owned by another
+     * driver is refused, and every change is written to the audit log.
+     */
+    public function updateDriverVehicle(Request $request, int $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'vehicle_type_id' => 'sometimes|integer|exists:vehicle_types,id',
+            'vehicle_number' => 'sometimes|string|max:20',
+            'vehicle_model' => 'sometimes|nullable|string|max:100',
+            'vehicle_color' => 'sometimes|nullable|string|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $data = $validator->validated();
+        if ($data === []) {
+            return $this->error('Validation failed', ['vehicle' => ['Send at least one vehicle field to change.']], 422);
+        }
+
+        $driver = Driver::find($id);
+        if (! $driver) {
+            return $this->error('Driver not found', null, 404);
+        }
+
+        if (array_key_exists('vehicle_number', $data)) {
+            $data['vehicle_number'] = DriverVehicleService::normalizeRegistration($data['vehicle_number']);
+            if ($data['vehicle_number'] === '') {
+                return $this->error('Validation failed', ['vehicle_number' => ['The vehicle number is required.']], 422);
+            }
+        }
+
+        $vehicleTypeChanged = array_key_exists('vehicle_type_id', $data)
+            && (int) $data['vehicle_type_id'] !== (int) $driver->vehicle_type_id;
+
+        if ($vehicleTypeChanged && ($driver->is_busy || Ride::where('driver_id', $driver->id)->whereIn('status', RideService::DRIVER_ACTIVE_STATUSES)->exists())) {
+            $message = 'The driver must finish the current ride before the vehicle type can change.';
+
+            return $this->error($message, ['vehicle_type_id' => [$message]], 409);
+        }
+
+        $old = $driver->only(array_keys($data));
+        $changes = collect($data)->filter(fn ($value, $key) => (string) ($old[$key] ?? '') !== (string) $value)->all();
+
+        if ($changes === []) {
+            return $this->success($driver->fresh(['user:id,name,email,phone', 'vehicleType:id,name,code', 'vehicles']), 'No vehicle changes');
+        }
+
+        try {
+            DB::transaction(function () use ($driver, $changes) {
+                $driver->update($changes);
+                app(DriverVehicleService::class)->syncFromDriver($driver, failOnConflict: true);
+            });
+        } catch (VehicleRegistrationConflictException $e) {
+            return $this->error('Validation failed', ['vehicle_number' => [$e->getMessage()]], 422);
+        }
+
+        app(AuditService::class)->log(
+            'driver_vehicle_updated',
+            Driver::class,
+            $driver->id,
+            array_intersect_key($old, $changes),
+            $changes,
+            'Driver vehicle information updated by admin',
+        );
+
+        return $this->success($driver->fresh(['user:id,name,email,phone', 'vehicleType:id,name,code', 'vehicles']), 'Vehicle updated');
     }
 
     // ============ DELIVERY PARTNERS ============

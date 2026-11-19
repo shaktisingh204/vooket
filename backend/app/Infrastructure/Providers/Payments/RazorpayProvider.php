@@ -3,12 +3,13 @@
 namespace App\Infrastructure\Providers\Payments;
 
 use App\Infrastructure\Interfaces\PaymentGatewayInterface;
+use App\Infrastructure\Interfaces\SavedCardGatewayInterface;
 use App\Infrastructure\Interfaces\TestableProvider;
 use App\Infrastructure\Providers\AbstractIntegrationProvider;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
-class RazorpayProvider extends AbstractIntegrationProvider implements PaymentGatewayInterface, TestableProvider
+class RazorpayProvider extends AbstractIntegrationProvider implements PaymentGatewayInterface, SavedCardGatewayInterface, TestableProvider
 {
     protected string $baseUrl = 'https://api.razorpay.com';
 
@@ -53,6 +54,51 @@ class RazorpayProvider extends AbstractIntegrationProvider implements PaymentGat
         $res->throw();
 
         return $res->json();
+    }
+
+    /**
+     * Razorpay customer for card-on-file tokens. `fail_existing = 0` returns
+     * the existing customer for the same contact/email instead of an error.
+     */
+    public function ensureCustomer(array $customer): string
+    {
+        $res = $this->client()->post("{$this->baseUrl}/v1/customers", array_filter([
+            'name' => $customer['name'] ?? null,
+            'email' => $customer['email'] ?? null,
+            'contact' => $customer['contact'] ?? null,
+            'fail_existing' => '0',
+        ], fn ($value) => $value !== null && $value !== ''));
+
+        $res->throw();
+
+        return (string) $res->json('id');
+    }
+
+    public function listSavedCards(string $customerId): array
+    {
+        $res = $this->client()->get("{$this->baseUrl}/v1/customers/{$customerId}/tokens");
+
+        $res->throw();
+
+        return collect($res->json('items') ?? [])
+            ->filter(fn ($token) => ($token['method'] ?? null) === 'card')
+            ->map(fn ($token) => [
+                'id' => (string) $token['id'],
+                'network' => $token['card']['network'] ?? null,
+                'issuer' => $token['card']['issuer'] ?? null,
+                'last4' => isset($token['card']['last4']) ? (string) $token['card']['last4'] : null,
+                'type' => $token['card']['type'] ?? null,
+                'expiry_month' => isset($token['card']['expiry_month']) ? (int) $token['card']['expiry_month'] : null,
+                'expiry_year' => isset($token['card']['expiry_year']) ? (int) $token['card']['expiry_year'] : null,
+                'created_at' => isset($token['created_at']) ? (int) $token['created_at'] : null,
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function deleteSavedCard(string $customerId, string $tokenId): void
+    {
+        $this->client()->delete("{$this->baseUrl}/v1/customers/{$customerId}/tokens/{$tokenId}")->throw();
     }
 
     public function verifyPayment(string $paymentId): array

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -27,20 +27,32 @@ export default function RestaurantsScreen() {
   // resolves the same coordinates so they can never disagree.
   const location = useAppStore((s) => s.location) ?? DEFAULT_LOCATION;
 
-  // Web parity: customer-web RestaurantsPage never forwards the `cuisine` URL
-  // param to the API — the listing is the full serviceable set regardless of
-  // which Food category linked here (`/restaurants?cuisine=X` is decorative
-  // on web). The cuisine is kept in the query key so category-to-category
-  // navigation never reuses a stale cache (react-query cache separation).
+  // The selected cuisine is a real server-side filter: the backend matches it
+  // against each restaurant's comma-separated cuisine list, so the page only
+  // ever lists restaurants that serve it (and paginates over that set).
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['restaurants', cuisine, search, location.latitude, location.longitude],
     queryFn: () =>
       repositories.food.getRestaurants({
+        cuisine: cuisine ?? undefined,
         search: search || undefined,
         latitude: location.latitude,
         longitude: location.longitude,
       }),
   });
+
+  // Cuisines offered by restaurants that deliver to this address.
+  const cuisines = useQuery({
+    queryKey: ['food-cuisines', location.latitude, location.longitude],
+    queryFn: () => repositories.food.getCuisines({ latitude: location.latitude, longitude: location.longitude }),
+    staleTime: 10 * 60 * 1000,
+  });
+  const cuisineOptions = (() => {
+    const list = cuisines.data ?? [];
+    // Keep a cuisine arriving from a link selectable even if it is not listed.
+    if (cuisine && !list.some((c) => c.toLowerCase() === cuisine.toLowerCase())) return [cuisine, ...list];
+    return list;
+  })();
 
   const list = data?.data ?? [];
   const serviceability = data?.serviceability ?? null;
@@ -80,11 +92,37 @@ export default function RestaurantsScreen() {
           )}
         </View>
 
-        {cuisine && (
-          <Pressable style={styles.cuisineChip} onPress={() => setCuisine(null)}>
-            <Text style={styles.cuisineChipText}>Showing: {cuisine}</Text>
-            <X size={13} color={colors.food[700]} />
-          </Pressable>
+        {cuisineOptions.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.cuisineRow}
+            accessibilityLabel="Filter by cuisine"
+          >
+            <Pressable
+              style={[styles.cuisineOption, !cuisine && styles.cuisineOptionActive]}
+              onPress={() => setCuisine(null)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: !cuisine }}
+            >
+              <Text style={[styles.cuisineOptionText, !cuisine && styles.cuisineOptionTextActive]}>All</Text>
+            </Pressable>
+            {cuisineOptions.map((c) => {
+              const active = cuisine?.toLowerCase() === c.toLowerCase();
+              return (
+                <Pressable
+                  key={c}
+                  style={[styles.cuisineOption, active && styles.cuisineOptionActive]}
+                  onPress={() => setCuisine(active ? null : c)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.cuisineOptionText, active && styles.cuisineOptionTextActive]}>{c}</Text>
+                  {active ? <X size={12} color="#fff" /> : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         )}
 
         {isLoading && <Loader label="Loading restaurants…" />}
@@ -103,7 +141,18 @@ export default function RestaurantsScreen() {
         )}
 
         {!isLoading && !isError && !notServiceable && list.length === 0 && (
-          <EmptyState title="No restaurants found" message={search ? `No matches for “${search}”.` : 'No restaurants in this area yet.'} />
+          <EmptyState
+            title="No restaurants found"
+            message={
+              search
+                ? `No matches for “${search}”.`
+                : cuisine
+                  ? `No ${cuisine} restaurants deliver here yet.`
+                  : 'No restaurants in this area yet.'
+            }
+            actionLabel={cuisine ? 'Show all cuisines' : undefined}
+            onAction={cuisine ? () => setCuisine(null) : undefined}
+          />
         )}
 
         {!isLoading && !isError && !notServiceable && list.length > 0 && (
@@ -154,21 +203,31 @@ const styles = StyleSheet.create({
     color: colors.ink[900],
     paddingVertical: 0,
   },
-  cuisineChip: {
+  cuisineRow: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  cuisineOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
-    backgroundColor: colors.food[50],
+    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: colors.food[200],
+    borderColor: colors.neutral[200],
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  cuisineChipText: {
+  cuisineOptionActive: {
+    backgroundColor: colors.food[600],
+    borderColor: colors.food[600],
+  },
+  cuisineOptionText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
-    color: colors.food[700],
+    color: colors.ink[800],
+  },
+  cuisineOptionTextActive: {
+    color: '#fff',
   },
 });

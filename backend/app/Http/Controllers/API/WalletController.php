@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Models\Payment;
 use App\Models\Wallet;
 use App\Services\PaymentService;
@@ -91,6 +92,8 @@ class WalletController extends BaseController
                 'key_id' => $keyId,
                 'mock' => $isMock,
             ], 'Payment intent created', 201);
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
@@ -150,6 +153,8 @@ class WalletController extends BaseController
                 'wallet' => $wallet->fresh(),
                 'payment_number' => $result['payment']->payment_number,
             ], 'Top-up verified');
+        } catch (OnlinePaymentUnavailableException $e) {
+            return $this->error($e->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }

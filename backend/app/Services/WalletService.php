@@ -19,6 +19,9 @@ use RuntimeException;
 
 class WalletService
 {
+    /** §11.3: the platform launches in a single currency; every wallet and ledger row is INR. */
+    public const CURRENCY = 'INR';
+
     public function __construct(
         private WebhookNotifier $webhookNotifier,
         private JournalService $journalService,
@@ -29,17 +32,26 @@ class WalletService
      */
     public function ensureWallet(User $user, string $walletType = 'customer'): Wallet
     {
-        return Wallet::firstOrCreate(
+        $wallet = Wallet::firstOrCreate(
             ['user_id' => $user->id, 'wallet_type' => $walletType],
             [
                 'balance' => '0.00',
                 'pending_balance' => '0.00',
                 'total_credited' => '0.00',
                 'total_debited' => '0.00',
-                'currency' => $user->currency ?? 'INR',
+                // §11.3 single currency: wallets are INR whatever the profile says.
+                'currency' => self::CURRENCY,
                 'status' => 'active',
             ]
         );
+
+        // A wallet created before the single-currency lock may carry another
+        // code; amounts were always rupees, so only the label is corrected.
+        if ($wallet->currency !== self::CURRENCY) {
+            $wallet->forceFill(['currency' => self::CURRENCY])->save();
+        }
+
+        return $wallet;
     }
 
     /**
@@ -221,7 +233,7 @@ class WalletService
                     'amount' => Money::fromPaise($paise)->major(),
                     'balance_before' => $balanceBefore->major(),
                     'balance_after' => $balanceAfter->major(),
-                    'currency' => $wallet->currency,
+                    'currency' => self::CURRENCY,
                     'direction' => 'credit',
                     'status' => 'completed',
                     'reference_type' => $referenceType,
@@ -314,7 +326,7 @@ class WalletService
                     'amount' => $amount->major(),
                     'balance_before' => $balanceBefore->major(),
                     'balance_after' => $balanceAfter->major(),
-                    'currency' => $wallet->currency,
+                    'currency' => self::CURRENCY,
                     'direction' => 'debit',
                     'status' => 'completed',
                     'reference_type' => $referenceType,
@@ -422,7 +434,7 @@ class WalletService
                     'amount' => $amount->major(),
                     'balance_before' => $balance->major(),
                     'balance_after' => $balance->major(),
-                    'currency' => $wallet->currency,
+                    'currency' => self::CURRENCY,
                     'direction' => 'debit',
                     'status' => 'pending',
                     'reference_type' => $referenceType,

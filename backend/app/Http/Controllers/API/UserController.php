@@ -30,7 +30,8 @@ class UserController extends BaseController
             'name' => 'sometimes|string|max:255',
             'email' => 'sometimes|email|unique:users,email,'.$request->user()->id,
             'language' => 'sometimes|string|max:10',
-            'currency' => 'sometimes|string|max:5',
+            // §11.3 single currency: INR is the only accepted value.
+            'currency' => 'sometimes|string|in:INR',
             'timezone' => 'sometimes|string|max:50',
             'notification_preferences' => 'sometimes|array',
             'privacy_settings' => 'sometimes|array',

@@ -98,14 +98,49 @@ class FoodRestaurantEtaService
         }
 
         foreach ($restaurants as $index => $restaurant) {
-            $restaurant->setAttribute('delivery_eta', $this->estimate(
+            $eta = $this->estimate(
                 $restaurant,
                 $destination,
                 $partners,
                 $legs[$index] ?? null,
                 true,
-            ));
+            );
+            $restaurant->setAttribute('delivery_eta', $eta);
+            $restaurant->setAttribute('distance_km', self::outletDistanceKm($restaurant->latitude, $restaurant->longitude, $destination, $eta));
         }
+    }
+
+    /**
+     * §7.3: the one customer-facing distance for an outlet, computed on the
+     * server so customer, partner and admin read the same number: the routed
+     * leg when the ETA has one, otherwise the great-circle distance between
+     * the outlet and the customer. Null without usable coordinates.
+     *
+     * @param  array{latitude: float, longitude: float}|null  $destination
+     * @param  array<string, mixed>|null  $eta
+     */
+    public static function outletDistanceKm(mixed $latitude, mixed $longitude, ?array $destination, ?array $eta = null): ?float
+    {
+        $routed = $eta['travel_distance_km'] ?? null;
+        if (is_numeric($routed) && (float) $routed > 0) {
+            return round((float) $routed, 2);
+        }
+
+        if ($destination === null || ! is_numeric($latitude) || ! is_numeric($longitude)) {
+            return null;
+        }
+
+        $lat = (float) $latitude;
+        $lng = (float) $longitude;
+        if (($lat == 0.0 && $lng == 0.0) || abs($lat) > 90 || abs($lng) > 180) {
+            return null;
+        }
+
+        $dLat = deg2rad((float) $destination['latitude'] - $lat);
+        $dLng = deg2rad((float) $destination['longitude'] - $lng);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat)) * cos(deg2rad((float) $destination['latitude'])) * sin($dLng / 2) ** 2;
+
+        return round(2 * 6371.0 * asin(min(1.0, sqrt($a))), 2);
     }
 
     /**

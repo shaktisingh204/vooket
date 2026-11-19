@@ -18,9 +18,11 @@ import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/compone
 import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
+import { OrderStatusTimeline } from '@/components/orders/OrderStatusTimeline';
+import { DateRangeFilter } from '@/components/ui/date-range-filter';
 import { cn, formatCurrency, formatDateTime } from '@/lib/utils';
 import type { Paginated } from '@/typings/api';
-import type { AdminDeliveryPartnerCandidate, AdminOrder, AdminOrderFinancial } from '@/typings/models';
+import type { AdminDeliveryPartnerCandidate, AdminOrder, AdminOrderFinancial, AdminOrderItemCustomization } from '@/typings/models';
 
 const flow: Record<string, string[]> = {
   PLACED: ['pending', 'cancelled'],
@@ -325,15 +327,19 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [service, setService] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
   const vendorName = params.get('vendor_name');
+  const deliveryPartnerId = Number(params.get('delivery_partner_id')) || null;
+  const deliveryPartnerName = params.get('delivery_partner_name');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [assignFor, setAssignFor] = useState<AdminOrder | null>(null);
   const [adjustFor, setAdjustFor] = useState<AdminOrder | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-orders', page, search, status, service, vendorId],
+    queryKey: ['admin-orders', page, search, status, service, vendorId, deliveryPartnerId, dateFrom, dateTo],
     queryFn: () =>
       ordersApi.list({
         page,
@@ -341,6 +347,9 @@ export function OrdersPage() {
         status: status || null,
         service: (service || null) as 'food' | 'grocery' | 'ride' | null,
         vendor_id: vendorId,
+        delivery_partner_id: deliveryPartnerId,
+        from: dateFrom || null,
+        to: dateTo || null,
       }),
     // Fallback polling while Reverb is not wired to admin-web; pause when hidden.
     refetchInterval: 15000,
@@ -461,10 +470,22 @@ export function OrdersPage() {
             Showing {vendorName ?? `store #${vendorId}`} · Clear
           </Button>
         )}
+        {deliveryPartnerId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Delivered by {deliveryPartnerName ?? `partner #${deliveryPartnerId}`} · Clear
+          </Button>
+        )}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
-            placeholder="Search order number, ride number or customer…"
+            placeholder="Search order number, customer or delivery partner…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -503,6 +524,15 @@ export function OrdersPage() {
             </option>
           ))}
         </select>
+        <DateRangeFilter
+          from={dateFrom}
+          to={dateTo}
+          onChange={(range) => {
+            setDateFrom(range.from);
+            setDateTo(range.to);
+            setPage(1);
+          }}
+        />
         <Link to="/rides" className="text-sm font-semibold text-brand-600 hover:underline">
           Rides have their own page →
         </Link>
@@ -569,7 +599,12 @@ export function OrdersPage() {
                               </p>
                             </>
                           ) : (
-                            o.vendor?.business_name ?? '—'
+                            <>
+                              <p>{o.vendor?.business_name ?? '—'}</p>
+                              {o.delivery_partner && (
+                                <p className="text-xs text-neutral-400">Partner: {o.delivery_partner.name ?? `#${o.delivery_partner.id}`}</p>
+                              )}
+                            </>
                           )}
                         </TCell>
                         <TCell className="font-medium">{formatCurrency(o.total_amount)}</TCell>
@@ -806,25 +841,32 @@ function ItemDetailRow({
         ) : (
           <div className="space-y-2">
             {items.map((item) => {
-              const options = item.selected_options ?? [];
+              const options: AdminOrderItemCustomization[] = Array.isArray(item.customizations)
+                ? item.customizations
+                : (item.selected_options ?? [])
+                    .filter((o) => o && typeof o.option_name === 'string' && o.option_name.trim() !== '')
+                    .map((o) => ({ group_name: o.group_name || null, option_name: o.option_name, price: Number(o.price) || 0, kind: 'option' as const }));
               return (
                 <div key={item.id} className="rounded-lg border border-neutral-200 bg-white p-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                     <p className="font-medium text-neutral-900">
                       {item.product_name}
+                      {item.variant_name && <span className="font-normal text-neutral-600"> ({item.variant_name})</span>}
                       <span className="text-neutral-400"> × {item.quantity}</span>
                     </p>
                     <p className="font-semibold text-neutral-900">{formatCurrency(item.line_total)}</p>
                   </div>
                   <div className="mt-0.5 flex justify-between text-xs text-neutral-500">
-                    <span>{formatCurrency(item.unit_price)} each</span>
+                    <span>
+                      {formatCurrency(item.unit_price)} each{options.some((o) => Number(o.price) > 0) ? ' (incl. options)' : ''}
+                    </span>
                   </div>
                   {options.length > 0 && (
                     <div className="mt-2 space-y-0.5 border-t border-neutral-100 pt-2">
-                      {options.map((opt) => (
-                        <p key={`${opt.group_id}-${opt.option_id}`} className="flex flex-wrap justify-between gap-2 text-xs text-neutral-600">
+                      {options.map((opt, oi) => (
+                        <p key={`${opt.group_name ?? opt.kind}-${opt.option_name}-${oi}`} className="flex flex-wrap justify-between gap-2 text-xs text-neutral-600">
                           <span>
-                            <span className="text-neutral-400">{opt.group_name}</span>: {opt.option_name}
+                            <span className="text-neutral-400">{opt.group_name ?? (opt.kind === 'addon' ? 'Add-on' : 'Option')}</span>: {opt.option_name}
                           </span>
                           {Number(opt.price) > 0 && <span className="text-emerald-600">+{formatCurrency(opt.price)}</span>}
                         </p>
@@ -883,6 +925,10 @@ function ItemDetailRow({
             )}
           </div>
         ) : null}
+
+        {!detailLoading && (detail?.status_history?.length ?? 0) > 0 && (
+          <OrderStatusTimeline entries={detail?.status_history ?? []} />
+        )}
 
         {detailLoading ? (
           <Skeleton className="mt-4 h-72 w-full" />

@@ -3,9 +3,14 @@ import { buildDocumentsForm } from './auth';
 import type {
   Availability,
   Driver,
+  EarningPeriod,
   EarningsSummary,
+  DocumentList,
   Paginated,
   Payout,
+  SettlementRecord,
+  PaymentCheckoutPayload,
+  TopupMethod,
   Ride,
   RideCashResponse,
   RideEarningRow,
@@ -13,6 +18,7 @@ import type {
   RideSettleResponse,
   VehicleType,
   WalletSummary,
+  WalletTopupVerifyResult,
   WalletTransactionEntry,
   Zone,
 } from './types';
@@ -41,13 +47,28 @@ export const driverApi = {
   settleCash: (rideId: number) => api<RideSettleResponse>(`/driver/rides/${rideId}/cash-settle`, { method: 'POST' }),
   earnings: () => api<EarningsSummary>('/driver/earnings'),
   /** C9 per-ride earnings. */
-  rideEarnings: (page = 1) => apiList<RideEarningRow>(`/driver/earnings/rides${queryString({ page })}`),
+  rideEarnings: (page = 1, period: EarningPeriod = 'all') =>
+    apiList<RideEarningRow>(`/driver/earnings/rides${queryString({ page, period })}`),
   withdrawals: (params: { page?: number; per_page?: number } = {}) =>
     api<Paginated<Payout>>(`/driver/withdrawals${queryString(params)}`),
   requestWithdrawal: (amount: number) => api<Payout>('/driver/withdrawals', { method: 'POST', body: { amount } }),
+  /** Settlement records, one per payout marked paid, newest first. */
+  settlements: (params: { page?: number; per_page?: number } = {}) =>
+    apiList<SettlementRecord>(`/driver/settlements${queryString(params)}`),
   wallet: () => api<WalletSummary>('/driver/wallet'),
   walletTransactions: (params: { page?: number; per_page?: number } = {}) =>
     api<Paginated<WalletTransactionEntry>>(`/driver/wallet/transactions${queryString(params)}`),
+  /** Uploaded KYC documents with their review status. */
+  documents: () => api<DocumentList>('/driver/documents'),
+  /** Starts a wallet top-up (Razorpay order, or a mock intent when no gateway is configured). */
+  walletTopup: (amount: number, paymentMethod: TopupMethod, idempotencyKey: string) =>
+    api<PaymentCheckoutPayload>('/driver/wallet/topup', {
+      method: 'POST',
+      body: { amount, payment_method: paymentMethod, idempotency_key: idempotencyKey },
+    }),
+  /** Server-side signature check; the wallet is credited only after this succeeds. */
+  verifyWalletTopup: (body: { payment_number: string; provider_order_id: string; provider_payment_id: string; signature: string }) =>
+    api<WalletTopupVerifyResult>('/driver/wallet/verify-topup', { method: 'POST', body }),
 };
 
 export const catalogApi = {

@@ -154,18 +154,19 @@ export function useRemoveCartItem() {
   });
 }
 
-export function useApplyCoupon() {
+/** Coupons are bound to one cart: a customer can hold a food and a grocery cart at once. */
+export function useApplyCoupon(type: 'food' | 'grocery') {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (code: string) => repositories.cart.applyCoupon(code),
-    onSuccess: (cart) => queryClient.invalidateQueries({ queryKey: cartKeys.type(cart.cart_type) }),
+    mutationFn: (code: string) => repositories.cart.applyCoupon(code, type),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.type(type) }),
   });
 }
 
-export function useRemoveCoupon() {
+export function useRemoveCoupon(type: 'food' | 'grocery') {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => repositories.cart.removeCoupon(),
-    onSuccess: (cart) => queryClient.invalidateQueries({ queryKey: cartKeys.type(cart.cart_type) }),
+    mutationFn: () => repositories.cart.removeCoupon(type),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.type(type) }),
   });
 }

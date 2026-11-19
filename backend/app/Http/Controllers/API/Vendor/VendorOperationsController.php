@@ -9,6 +9,7 @@ use App\Models\SettlementItem;
 use App\Models\Store;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
+use App\Services\AuditService;
 use App\Services\KycDocumentService;
 use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
@@ -89,7 +90,20 @@ class VendorOperationsController extends BaseController
         $isOpen = (bool) $validator->validated()['is_open'];
 
         foreach ($this->outlets($vendor) as $outlet) {
+            $wasOpen = (bool) $outlet->is_open;
             $outlet->update(['is_open' => $isOpen]);
+
+            if ($wasOpen !== $isOpen) {
+                app(AuditService::class)->log(
+                    action: 'catalog.outlet.toggled',
+                    entityType: $outlet::class,
+                    entityId: $outlet->id,
+                    oldValues: ['is_open' => $wasOpen],
+                    newValues: ['is_open' => $isOpen],
+                    description: class_basename($outlet)." [{$outlet->name}] ".($isOpen ? 'opened' : 'closed').' by vendor',
+                    meta: ['vendor_id' => $vendor->id],
+                );
+            }
         }
 
         return $this->success(['is_open' => $isOpen], $isOpen ? 'Store is now open' : 'Store is now closed');
@@ -163,13 +177,25 @@ class VendorOperationsController extends BaseController
             ->pluck('settlements.status', 'settlement_items.source_id');
 
         $rows = $orders->getCollection()->map(function (Order $order) use ($rate, $settlementStatuses) {
+            /*
+             * Same rule as CommissionService: payout = subtotal - coupon
+             * discount - commission. Prices are tax-inclusive, so the tax is
+             * part of the subtotal and is never deducted from the payout.
+             */
             $subtotal = round((float) $order->subtotal, 2);
+            $discount = round((float) ($order->discount_amount ?? 0), 2);
             $commission = $order->commission_fee !== null
                 ? round((float) $order->commission_fee, 2)
-                : round($subtotal * $rate / 100, 2);
+                : round(max($subtotal - $discount, 0) * $rate / 100, 2);
             $payout = $order->net_vendor_payout !== null
                 ? round((float) $order->net_vendor_payout, 2)
-                : round($subtotal - $commission, 2);
+                : round($subtotal - $discount - $commission, 2);
+
+            // The share of the coupon the payout actually absorbed is the
+            // vendor's; whatever is left was funded by the platform.
+            $vendorDiscount = round(min(max($subtotal - $commission - $payout, 0), $discount), 2);
+            $platformDiscount = round($discount - $vendorDiscount, 2);
+            $adjustment = round($payout - ($subtotal - $vendorDiscount - $commission), 2);
 
             $settlement = $settlementStatuses[$order->id] ?? null;
 
@@ -178,8 +204,14 @@ class VendorOperationsController extends BaseController
                 'order_number' => $order->order_number,
                 'created_at' => $order->created_at?->toIso8601String(),
                 'subtotal' => $subtotal,
+                'coupon_code' => $order->coupon_code,
+                'discount' => $discount,
+                'vendor_discount' => $vendorDiscount,
+                'platform_discount' => $platformDiscount,
                 'commission' => $commission,
                 'tax' => round((float) $order->tax_amount, 2),
+                'tax_included' => true,
+                'adjustment' => $adjustment,
                 'payout' => $payout,
                 'settlement_status' => strtolower((string) ($settlement ?? $order->vendor_payout_status ?? 'pending')),
             ];

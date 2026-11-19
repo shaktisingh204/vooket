@@ -36,6 +36,9 @@ import { PaymentsPage } from '@/pages/payments';
 import { RefundsPage } from '@/pages/refunds';
 import { SosIncidentsPage } from '@/pages/sos-incidents';
 import { AuditLogsPage } from '@/pages/audit-logs';
+import { CommissionRulesPage } from '@/pages/commission-rules';
+import { DarkStoreProductsPage } from '@/pages/dark-store-products';
+import { ReportsPage } from '@/pages/reports';
 
 export default function App() {
   return (
@@ -59,7 +62,9 @@ export default function App() {
         <Route path="/restaurants" element={<RestaurantsPage />} />
         <Route path="/stores" element={<StoresPage />} />
         <Route path="/dark-stores" element={<DarkStoresPage />} />
+        <Route path="/dark-stores/:id/products" element={<DarkStoreProductsPage />} />
         <Route path="/tax-rules" element={<TaxRulesPage />} />
+        <Route path="/commission-rules" element={<CommissionRulesPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/orders" element={<OrdersPage />} />
@@ -81,6 +86,7 @@ export default function App() {
         <Route path="/refunds" element={<RefundsPage />} />
         <Route path="/sos-incidents" element={<SosIncidentsPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

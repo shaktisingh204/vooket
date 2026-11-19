@@ -160,6 +160,8 @@ class OrderService
                     'selected_addons' => null,
                     'special_instructions' => $cartItem->special_instructions,
                     'status' => 'pending',
+                    // Snapshot so the kitchen still sees the size if the variant is renamed or removed.
+                    'meta' => $variant ? ['variant_name' => $variant->name] : null,
                 ];
 
                 $subtotal += $lineTotal;

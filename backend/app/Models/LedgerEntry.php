@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class LedgerEntry extends Model
 {
     use HasFactory;
+
+    /**
+     * Legacy single-sided ledger rows are write-once history.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'entry_id',

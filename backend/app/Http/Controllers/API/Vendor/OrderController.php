@@ -71,7 +71,8 @@ class OrderController extends BaseController
 
         $query = Order::with([
             'user:id,name,phone',
-            'items' => fn ($q) => $q->select('order_id', 'product_name', 'quantity', 'unit_price', 'line_total', 'selected_options'),
+            'items' => fn ($q) => $q->select('id', 'order_id', 'product_variant_id', 'product_name', 'quantity', 'unit_price', 'line_total', 'refunded_amount', 'selected_options', 'selected_addons', 'special_instructions', 'meta')
+                ->with('productVariant:id,name'),
             'deliveryPartner.user:id,name,phone',
             'dispatchLogs' => fn ($q) => $q->where('status', DispatchLog::STATUS_PENDING)->latest('id'),
         ]);
@@ -132,7 +133,7 @@ class OrderController extends BaseController
             'deliveryPartner.user:id,name,phone',
             'address',
             'dispatchLogs',
-            'items' => fn ($q) => $q->with('product:id,name,image'),
+            'items' => fn ($q) => $q->with(['product:id,name,image', 'productVariant:id,name']),
             'statusHistory',
         ])->where('vendor_id', $vendor->id)->visibleToVendor()->find($id);
 

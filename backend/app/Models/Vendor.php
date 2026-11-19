@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\MediaUrlCast;
 use App\Models\Concerns\HasSensitiveAttributes;
+use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -143,8 +144,8 @@ class Vendor extends Model
                 'slug' => $this->uniqueSlug($this->business_name, 'outlet', Restaurant::class),
                 'address' => $this->address,
                 'phone' => $this->phone,
-                'logo' => $this->logo,
-                'cover_image' => $this->cover_image,
+                'logo' => $this->getRawOriginal('logo'),
+                'cover_image' => $this->getRawOriginal('cover_image'),
                 'latitude' => $this->latitude,
                 'longitude' => $this->longitude,
                 'is_open' => false,
@@ -163,8 +164,8 @@ class Vendor extends Model
                 'store_type' => 'supermarket',
                 'address' => $this->address,
                 'phone' => $this->phone,
-                'logo' => $this->logo,
-                'cover_image' => $this->cover_image,
+                'logo' => $this->getRawOriginal('logo'),
+                'cover_image' => $this->getRawOriginal('cover_image'),
                 'latitude' => $this->latitude,
                 'longitude' => $this->longitude,
                 'is_open' => false,
@@ -175,6 +176,66 @@ class Vendor extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Copies a changed business name, logo or cover image onto the
+     * customer-facing outlet rows (restaurants.name/logo/cover_image and
+     * stores.*). Customers only ever read the outlet row, and an outlet's own
+     * value wins over the vendor's, so without this a change saved from the
+     * vendor app or vendor web never reaches the customer app.
+     *
+     * A vendor with a single outlet always gets it updated (that outlet *is*
+     * the business). A vendor with several outlets only gets the outlets that
+     * still carried the previous value, so an admin-given branch name or image
+     * is not overwritten.
+     *
+     * @param  array<string, string|null>  $before  raw business_name/logo/cover_image values before the update
+     */
+    public function syncOutletBranding(array $before): void
+    {
+        $outlets = $this->restaurants()->get()->concat($this->stores()->get());
+        if ($outlets->isEmpty()) {
+            return;
+        }
+
+        $single = $outlets->count() === 1;
+        $fields = ['business_name' => 'name', 'logo' => 'logo', 'cover_image' => 'cover_image'];
+
+        foreach ($outlets as $outlet) {
+            $changes = [];
+            foreach ($fields as $vendorField => $outletField) {
+                if (! array_key_exists($vendorField, $before)) {
+                    continue;
+                }
+
+                $old = $before[$vendorField];
+                $new = $this->getRawOriginal($vendorField);
+                if (self::sameBrandingValue($old, $new) || ($vendorField === 'business_name' && blank($new))) {
+                    continue;
+                }
+
+                if ($single || self::sameBrandingValue($outlet->getRawOriginal($outletField), $old)) {
+                    $changes[$outletField] = $new;
+                }
+            }
+
+            if ($changes !== []) {
+                $outlet->update($changes);
+            }
+        }
+    }
+
+    /**
+     * Blank values are equal, and a stored `/storage/x` path equals the
+     * absolute URL the panels send back after reading it.
+     */
+    private static function sameBrandingValue(?string $a, ?string $b): bool
+    {
+        $a = blank($a) ? null : MediaUrl::resolve(trim($a));
+        $b = blank($b) ? null : MediaUrl::resolve(trim($b));
+
+        return $a === $b;
     }
 
     private function uniqueSlug(string $name, string $prefix, string $model): string

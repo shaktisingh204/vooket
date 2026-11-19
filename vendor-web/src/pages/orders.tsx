@@ -30,6 +30,7 @@ import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { formatCurrency, formatDateTime, timeFromNow } from '@/lib/utils';
 import type {
+  OrderItemCustomization,
   PreparationInstructions,
   SelectedPreparationInstruction,
   VendorDeliveryPartnerCandidate,
@@ -43,6 +44,28 @@ const optionPrice = (o: VendorOrderItemOption): number => {
   const raw = o.option_price != null && o.option_price !== '' ? o.option_price : o.price;
   return Number(raw) || 0;
 };
+
+/**
+ * The customer's chosen options/add-ons for a line. Prefers the backend's
+ * normalised `customizations`; falls back to the enriched `selected_options`
+ * snapshot for payloads from older API builds.
+ */
+function itemCustomizations(item: VendorOrderItem): OrderItemCustomization[] {
+  if (Array.isArray(item.customizations)) return item.customizations;
+  return (item.selected_options ?? [])
+    .filter((o) => o && typeof o.option_name === 'string' && o.option_name.trim() !== '')
+    .map((o) => ({ group_name: o.group_name || null, option_name: o.option_name, price: optionPrice(o), kind: 'option' as const }));
+}
+
+/** Options grouped by group name ("Size" → ["Large"]); ungrouped add-ons go under "Add-ons". */
+function groupCustomizations(item: VendorOrderItem): [string, OrderItemCustomization[]][] {
+  const byGroup = new Map<string, OrderItemCustomization[]>();
+  for (const c of itemCustomizations(item)) {
+    const key = c.group_name ?? (c.kind === 'addon' ? 'Add-ons' : 'Options');
+    byGroup.set(key, [...(byGroup.get(key) ?? []), c]);
+  }
+  return [...byGroup.entries()];
+}
 
 /**
  * List queries the vendor orders page renders. They share the `vendor-orders`
@@ -94,23 +117,15 @@ const MAX_VISIBLE_ITEM_LINES = 3;
  * widening the row. Purely decorative summary — the drawer shows full detail.
  */
 function OptionSummaryLines({ item }: { item: VendorOrderItem }) {
-  const options = item.selected_options ?? [];
-  if (options.length === 0) return null;
-
-  const byGroup = new Map<string, string[]>();
-  for (const option of options) {
-    const price = optionPrice(option);
-    const suffix = price > 0 ? ` +${formatItemPrice(price)}` : '';
-    const list = byGroup.get(option.group_name) ?? [];
-    list.push(`${option.option_name}${suffix}`);
-    byGroup.set(option.group_name, list);
-  }
+  const groups = groupCustomizations(item);
+  if (groups.length === 0) return null;
 
   return (
     <>
-      {[...byGroup.entries()].map(([group, entries]) => (
+      {groups.map(([group, entries]) => (
         <span key={group} className="block max-w-full truncate text-[11px] leading-snug text-neutral-400">
-          <span className="font-medium text-neutral-500">{group}:</span> {entries.join(', ')}
+          <span className="font-medium text-neutral-500">{group}:</span>{' '}
+          {entries.map((c) => `${c.option_name}${c.price > 0 ? ` +${formatItemPrice(c.price)}` : ''}`).join(', ')}
         </span>
       ))}
     </>
@@ -146,9 +161,10 @@ function OrderItemsSummary({ order }: { order: VendorOrder }) {
           const lineTotal =
             Number(item.line_total) > 0 ? Number(item.line_total) : Number(item.unit_price) || 0;
           return (
-            <li key={item.product_id != null ? item.product_id : `${name}-${i}`} className="max-w-full">
+            <li key={item.id ?? `${name}-${i}`} className="max-w-full">
               <p className="truncate text-[13px] font-medium leading-snug text-neutral-800" title={name}>
                 {name}
+                {item.variant_name && <span className="font-normal text-neutral-600"> ({item.variant_name})</span>}
                 <span className="font-normal text-neutral-500"> ×{quantity}</span>
                 {lineTotal > 0 && (
                   <span className="font-normal text-neutral-500"> · {formatItemPrice(lineTotal)}</span>
@@ -1048,24 +1064,35 @@ function OrderDrawer({
               {(order.items ?? []).map((it) => (
                 <div key={it.id ?? it.product_name + it.product_id} className="flex items-start gap-3 border-b border-ink-100 px-3 py-2.5 last:border-0">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-neutral-900">{it.product_name}</p>
-                    {it.selected_options && it.selected_options.length > 0 && (
-                      <>
-                        <ul className="mt-1 space-y-0.5">
-                          {it.selected_options.map((o) => (
-                            <li key={`${o.group_id}-${o.option_id}`} className="text-xs text-neutral-500">
-                              <span className="font-medium text-neutral-600">{o.group_name}:</span> {o.option_name}
-                              {optionPrice(o) > 0 && <span className="text-neutral-400"> (+{formatCurrency(optionPrice(o))})</span>}
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="mt-1 text-xs text-neutral-400">
-                          {formatCurrency(it.unit_price)} × {it.quantity}
-                        </p>
-                      </>
+                    <p className="truncate text-sm font-medium text-neutral-900">
+                      {it.product_name}
+                      {it.variant_name && <span className="font-normal text-neutral-600"> ({it.variant_name})</span>}
+                    </p>
+                    {groupCustomizations(it).length > 0 && (
+                      <ul className="mt-1 space-y-0.5">
+                        {groupCustomizations(it).map(([group, entries]) => (
+                          <li key={group} className="text-xs text-neutral-500">
+                            <span className="font-medium text-neutral-600">{group}:</span>{' '}
+                            {entries.map((c, ci) => (
+                              <span key={`${c.option_name}-${ci}`}>
+                                {ci > 0 && ', '}
+                                {c.option_name}
+                                {c.price > 0 && <span className="text-neutral-400"> (+{formatCurrency(c.price)})</span>}
+                              </span>
+                            ))}
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                    {(!it.selected_options || it.selected_options.length === 0) && (
-                      <p className="mt-1 text-xs text-neutral-400">×{it.quantity}</p>
+                    <p className="mt-1 text-xs text-neutral-400">
+                      {formatCurrency(it.unit_price)} × {it.quantity}
+                      {itemCustomizations(it).some((c) => c.price > 0) && ' (incl. options)'}
+                    </p>
+                    {it.special_instructions && (
+                      <p className="mt-1 text-xs text-amber-700">Note: {it.special_instructions}</p>
+                    )}
+                    {Number(it.refunded_amount ?? 0) > 0 && (
+                      <p className="mt-1 text-xs text-neutral-400">Refunded {formatCurrency(it.refunded_amount ?? 0)}</p>
                     )}
                   </div>
                   <span className="text-sm font-semibold">{formatCurrency(it.line_total)}</span>

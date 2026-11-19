@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Clock, Info, Minus, Plus, Tag } from 'lucide-react-native';
+import * as Linking from 'expo-linking';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ChevronRight, Clock, Info, Minus, Plus, Share2, Store as StoreIcon, Tag } from 'lucide-react-native';
 import type { OptionGroup, Product, ProductOption } from '@/shared/types/catalog';
 import {
   activeOptionGroups,
@@ -18,7 +20,13 @@ import { AddToCartControl } from '@/shared/components/product/AddToCart';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
-import { EmptyState } from '@/shared/components/ui/primitives';
+import { EmptyState, Loader } from '@/shared/components/ui/primitives';
+import { ApiError } from '@/shared/services/client';
+import { repositories } from '@/shared/repositories';
+import { useAppStore } from '@/shared/stores/appStore';
+import { DEFAULT_LOCATION } from '@/shared/utils/location';
+import { coordsKey } from '@/shared/utils/geo';
+import { productStockState } from '@/shared/utils/stock';
 import { useCartAdd } from '@/features/cart/hooks/useCart';
 import { toast } from '@/shared/stores/toastStore';
 import { takeProduct, type CarriedProduct } from '@/shared/utils/routeState';
@@ -37,30 +45,141 @@ function selectionRule(group: OptionGroup): string {
   return `Select up to ${max} options`;
 }
 
+type ServiceType = 'food' | 'grocery';
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
+/**
+ * Product / food item page.
+ *
+ * In-app navigation carries the tapped product so the page paints instantly,
+ * but the page always loads the item from the single-product API too, so a
+ * shared or deep link (`superbasket://product/12?service=food`, an Admin
+ * banner pointing at `/product/12`) opens the real item — with live stock —
+ * instead of "not found". Without a `service` param the grocery catalogue is
+ * tried first and then the food menu.
+ */
 export default function ProductScreen() {
   const params = useLocalSearchParams<{ id: string; service?: string }>();
   const productId = Number(params.id);
-  useTrackAiView('product', productId, { vertical: params.service === 'food' ? 'food' : 'grocery' });
+  const validId = Number.isFinite(productId) && productId > 0;
+  const requested: ServiceType | null =
+    params.service === 'food' || params.service === 'grocery' ? params.service : null;
+  useTrackAiView('product', productId, { vertical: requested === 'food' ? 'food' : 'grocery' });
   const router = useRouter();
   const carriedRef = useRef<CarriedProduct | null | undefined>(null);
   if (carriedRef.current === null) carriedRef.current = takeProduct(productId);
   const carried = carriedRef.current ?? undefined;
-  const product: Product | undefined = carried?.product;
-  const type: 'food' | 'grocery' = (params.service as 'food' | 'grocery') ?? carried?.type ?? 'grocery';
 
-  const groups = useMemo(() => (product ? activeOptionGroups(product) : []), [product]);
-  const needsOptions = !!product && needsOptionSelection(product);
+  const location = useAppStore((st) => st.location);
+  const openLocationSelector = useAppStore((st) => st.openLocationSelector);
+  const origin = location ?? DEFAULT_LOCATION;
+  const coords = { latitude: origin.latitude, longitude: origin.longitude };
+  const initialType: ServiceType | null = requested ?? carried?.type ?? null;
 
-  const [selected, setSelected] = useState<Record<number, number[]>>(() => {
-    if (!product) return {};
-    return Object.fromEntries(groups.map((g) => [g.id, defaultSelections(g)]));
+  const remote = useQuery({
+    queryKey: ['product-detail', productId, initialType, coordsKey(origin)],
+    queryFn: async () => {
+      const order: ServiceType[] = initialType ? [initialType] : ['grocery', 'food'];
+      let lastError: unknown = null;
+      for (const service of order) {
+        try {
+          const result =
+            service === 'food'
+              ? await repositories.food.getProduct(productId, coords)
+              : await repositories.grocery.getProduct(productId, coords);
+          return { ...result, type: service };
+        } catch (err) {
+          lastError = err;
+          if (!isNotFound(err)) throw err;
+        }
+      }
+      throw lastError;
+    },
+    enabled: validId,
+    retry: (count, err) => !isNotFound(err) && count < 2,
   });
+
+  const fetched = remote.data?.product ?? null;
+  const product: Product | undefined = fetched ?? carried?.product;
+  const type: ServiceType = remote.data?.type ?? initialType ?? 'grocery';
+  const unavailableHere = remote.isSuccess && remote.data.product === null;
+
+  if (product && !unavailableHere) {
+    return <ProductDetail key={product.id} product={product} type={type} />;
+  }
+
+  if (validId && remote.isLoading) {
+    return (
+      <Screen header={<AppHeader variant="dark" title="Product" />}>
+        <View style={styles.notFound}>
+          <Loader label="Loading product…" />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (unavailableHere) {
+    return (
+      <Screen header={<AppHeader variant="dark" title="Product" />}>
+        <View style={styles.notFound}>
+          <EmptyState
+            title="Not available at your location"
+            message={`This ${type === 'food' ? 'restaurant' : 'store'} doesn't deliver to your current delivery address. Try another address.`}
+            actionLabel="Change location"
+            onAction={openLocationSelector}
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (remote.isError && !isNotFound(remote.error)) {
+    return (
+      <Screen header={<AppHeader variant="dark" title="Product" />}>
+        <View style={styles.notFound}>
+          <EmptyState
+            title="Couldn't load this product"
+            message="Please check your connection and try again."
+            actionLabel="Retry"
+            onAction={() => remote.refetch()}
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen header={<AppHeader variant="dark" title="Product" />}>
+      <View style={styles.notFound}>
+        <EmptyState
+          title="Product not found"
+          message="This item may have been removed. Browse from a store or search instead."
+          actionLabel="Go to search"
+          onAction={() => router.replace('/search' as never)}
+        />
+      </View>
+    </Screen>
+  );
+}
+
+function ProductDetail({ product, type }: { product: Product; type: ServiceType }) {
+  const router = useRouter();
+
+  const groups = useMemo(() => activeOptionGroups(product), [product]);
+  const needsOptions = needsOptionSelection(product);
+
+  const [selected, setSelected] = useState<Record<number, number[]>>(() =>
+    Object.fromEntries(groups.map((g) => [g.id, defaultSelections(g)]))
+  );
   const [quantity, setQuantity] = useState(1);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const { submit, isPending } = useCartAdd();
 
-  const unitPrice = useMemo(() => (product ? unitPricePreview(product, selected) : 0), [product, selected]);
+  const unitPrice = useMemo(() => unitPricePreview(product, selected), [product, selected]);
   const total = Math.round(unitPrice * quantity * 100) / 100;
 
   const canSubmit = groups.every((group) => {
@@ -68,20 +187,17 @@ export default function ProductScreen() {
     return ids.length >= groupMinSelect(group) && ids.length <= groupMaxSelect(group);
   });
 
-  if (!product) {
-    return (
-      <Screen header={<AppHeader variant="dark" title="Product" />}>
-        <View style={styles.notFound}>
-          <EmptyState
-            title="Product not found"
-            message={`We couldn't find product #${productId}. Browse from a store or search instead.`}
-            actionLabel="Go to search"
-            onAction={() => router.replace('/search' as never)}
-          />
-        </View>
-      </Screen>
-    );
-  }
+  const stock = productStockState(product);
+  // Food dishes switched off by the kitchen read "unavailable"; grocery items
+  // read "out of stock".
+  const unavailable = stock.outOfStock;
+  const outlet = type === 'food' ? product.restaurant : product.store;
+  const outletRoute = outlet ? (type === 'food' ? `/restaurant/${outlet.id}` : `/store/${outlet.id}`) : null;
+
+  const shareProduct = () => {
+    const url = Linking.createURL(`/product/${product.id}`, { queryParams: { service: type } });
+    Share.share({ message: `${product.name} — ${url}`, url }).catch(() => undefined);
+  };
 
   const off = discountPercent(product);
   const hasOffer = off !== null;
@@ -173,12 +289,14 @@ export default function ProductScreen() {
             </View>
             <Text style={styles.footerTotal}>{formatCurrency(total)}</Text>
             <Pressable
-              style={[styles.addBtn, { backgroundColor: accent }, (!canSubmit || isPending) && { opacity: 0.5 }]}
-              disabled={!canSubmit || isPending}
+              style={[styles.addBtn, { backgroundColor: accent }, (!canSubmit || isPending || unavailable) && { opacity: 0.5 }]}
+              disabled={!canSubmit || isPending || unavailable}
               onPress={handleAdd}
             >
               {isPending ? (
                 <ActivityIndicator size="small" color="#fff" />
+              ) : unavailable ? (
+                <Text style={styles.addBtnText}>{type === 'food' ? 'Currently unavailable' : 'Out of stock'}</Text>
               ) : (
                 <Text style={styles.addBtnText}>Add item {formatCurrency(total)}</Text>
               )}
@@ -198,17 +316,85 @@ export default function ProductScreen() {
         </View>
 
         <View style={styles.body}>
-          <Text style={styles.name}>{product.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, { flex: 1 }]}>{product.name}</Text>
+            <Pressable
+              onPress={shareProduct}
+              hitSlop={8}
+              style={styles.shareBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Share this product"
+            >
+              <Share2 size={18} color={colors.neutral[700]} />
+            </Pressable>
+          </View>
           {product.unit_label ? <Text style={styles.unitLabel}>{product.unit_label}</Text> : null}
           <View style={styles.priceRow}>
             <Text style={styles.price}>{formatCurrency(price)}</Text>
             {hasDiscount && <Text style={styles.compare}>{formatCurrency(compare as number)}</Text>}
-            {!needsOptions && (
+            {!needsOptions && !unavailable && (
               <View style={styles.inlineAdd}>
                 <AddToCartControl productId={product.id} type={type} size="md" product={product} />
               </View>
             )}
           </View>
+          <View
+            style={[
+              styles.stockPill,
+              {
+                backgroundColor: withAlpha(
+                  unavailable ? colors.danger : stock.lowStockLeft !== null ? colors.food[600] : colors.success,
+                  0.1
+                ),
+              },
+            ]}
+            accessibilityRole="text"
+          >
+            <View
+              style={[
+                styles.stockDot,
+                {
+                  backgroundColor: unavailable
+                    ? colors.danger
+                    : stock.lowStockLeft !== null
+                      ? colors.food[600]
+                      : colors.success,
+                },
+              ]}
+            />
+            <Text
+              style={[
+                styles.stockText,
+                {
+                  color: unavailable ? colors.danger : stock.lowStockLeft !== null ? colors.food[600] : colors.success,
+                },
+              ]}
+            >
+              {unavailable
+                ? type === 'food'
+                  ? 'Currently unavailable'
+                  : 'Out of stock'
+                : stock.lowStockLeft !== null
+                  ? `Only ${stock.lowStockLeft} left in stock`
+                  : type === 'food'
+                    ? 'Available'
+                    : 'In stock'}
+            </Text>
+          </View>
+          {outlet && outletRoute ? (
+            <Pressable
+              onPress={() => router.push(outletRoute as never)}
+              style={styles.outletRow}
+              accessibilityRole="link"
+              accessibilityLabel={`Open ${outlet.name}`}
+            >
+              <StoreIcon size={14} color={colors.neutral[500]} />
+              <Text style={styles.outletText} numberOfLines={1}>
+                Sold by <Text style={styles.outletName}>{outlet.name}</Text>
+              </Text>
+              <ChevronRight size={14} color={colors.neutral[400]} />
+            </Pressable>
+          ) : null}
         </View>
 
         {showConfig && (
@@ -363,6 +549,53 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     color: colors.ink[900],
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  shareBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.neutral[100],
+  },
+  stockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginTop: 10,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  stockDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  stockText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  outletRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  outletText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.neutral[500],
+  },
+  outletName: {
+    fontWeight: '700',
+    color: colors.ink[800],
   },
   unitLabel: {
     fontSize: 14,

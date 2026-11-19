@@ -111,6 +111,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+      disabled={inactive}
       onPress={inactive ? undefined : onPress}
       style={({ pressed }) => [
         styles.button,
@@ -128,7 +130,12 @@ export function Field({ label, error, ...props }: TextInputProps & { label?: str
   return (
     <View style={{ marginBottom: 12 }}>
       {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
-      <TextInput placeholderTextColor={colors.muted} style={[styles.input, error ? { borderColor: colors.danger } : null]} {...props} />
+      <TextInput
+        placeholderTextColor={colors.muted}
+        accessibilityLabel={label}
+        style={[styles.input, error ? { borderColor: colors.danger } : null]}
+        {...props}
+      />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );

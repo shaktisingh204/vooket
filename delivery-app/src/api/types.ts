@@ -133,11 +133,33 @@ export interface Payout {
   failure_reason?: string | null;
   admin_remark?: string | null;
   processed_at?: string | null;
+  /** Bank reference (UTR) of the transfer, recorded by admin when the payout is paid. */
+  utr?: string | null;
   bank_account_name?: string | null;
   bank_account_number?: string | null;
   bank_ifsc?: string | null;
   bank_name?: string | null;
   created_at: string;
+  /** Settlement records this payout paid (present once it is paid). */
+  linked_settlements?: { id: number; settlement_number: string; period_start: string | null; period_end: string | null; status: string }[];
+}
+
+/** A settlement record generated when one of your payouts is marked paid. */
+export interface SettlementRecord {
+  id: number;
+  settlement_number: string;
+  party_type: string;
+  gross_earnings: string | number;
+  total_commission: string | number;
+  total_adjustments: string | number;
+  net_payable: string | number;
+  amount_paid: string | number;
+  status: string;
+  period_start: string | null;
+  period_end: string | null;
+  paid_at: string | null;
+  settlement_items_count?: number;
+  payout?: { id: number; payout_number: string; amount: string | number; status: string; utr: string | null; processed_at: string | null } | null;
 }
 
 export type WalletService = 'food' | 'grocery' | 'ride';
@@ -227,6 +249,8 @@ export interface RideRequest {
   responded_at?: string | null;
   expires_at?: string | null;
   attempt?: number;
+  /** Net earning after commission, computed by the server for this offer. */
+  estimated_earning?: { fare: number; commission_percentage: number; commission: number; earning: number } | null;
   ride: Ride;
 }
 
@@ -240,7 +264,19 @@ export interface OrderItem {
   line_total?: string | number | null;
   selected_options?: unknown;
   selected_addons?: unknown;
+  /** Backend-normalised options + add-ons the customer chose. */
+  customizations?: OrderItemCustomization[];
+  /** Chosen variant (size/pack) snapshot, when the line has one. */
+  variant_name?: string | null;
   special_instructions?: string | null;
+}
+
+export interface OrderItemCustomization {
+  group_name: string | null;
+  option_name: string;
+  /** Extra charge per unit; already included in `unit_price`. */
+  price: number;
+  kind: 'option' | 'addon';
 }
 
 export interface Address {
@@ -436,6 +472,13 @@ export interface PayoutOverview {
   cash_payable?: number;
   /** Maximum cash payable allowed before new cash jobs are held back. */
   cash_payable_limit?: number;
+  /** Money actually transferred to your bank (payouts marked paid). */
+  total_settled?: number;
+  /** Payout requests still awaiting transfer. */
+  pending_payouts?: number;
+  last_settled_at?: string | null;
+  last_settled_amount?: number | null;
+  last_utr?: string | null;
 }
 
 export interface EarningsSummary {
@@ -649,6 +692,17 @@ export interface RideEarningRow {
   status?: string | null;
 }
 
+export interface SupportMessage {
+  id: number;
+  message: string;
+  user_id?: number | null;
+  /** True for the partner's own messages; admin replies are false. */
+  is_from_customer?: boolean;
+  sender_type?: string | null;
+  is_admin?: boolean;
+  created_at?: string | null;
+}
+
 export interface SupportTicket {
   id: number;
   ticket_number?: string | null;
@@ -659,7 +713,8 @@ export interface SupportTicket {
   priority?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  messages?: { id: number; message: string; sender_type?: string | null; is_admin?: boolean; created_at?: string | null }[];
+  category?: string | null;
+  messages?: SupportMessage[];
 }
 
 export interface OtpSendResult {
@@ -671,3 +726,44 @@ export interface Session {
   user: AuthUser;
   token: string;
 }
+
+export type DocumentReviewStatus = 'pending' | 'approved' | 'rejected' | string;
+
+/** One uploaded KYC document (GET /driver/documents, /delivery-partner/documents). */
+export interface UploadedDocument {
+  /** Key used by the authenticated download route. */
+  key: number;
+  type: string;
+  filename?: string | null;
+  file_kind: 'image' | 'pdf' | 'file';
+  status: DocumentReviewStatus;
+  rejection_reason?: string | null;
+  uploaded_at?: string | null;
+  /** API path (relative to the API base) that streams the file to its owner. */
+  download_path: string;
+}
+
+export interface DocumentList {
+  application_status: string;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
+  document_types: string[];
+  missing_types: string[];
+  documents: UploadedDocument[];
+}
+
+/** In-app inbox row (GET /notifications). */
+export interface AppNotification {
+  id: number;
+  title: string;
+  body?: string | null;
+  type?: string | null;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  data?: Record<string, unknown> | null;
+  is_read: boolean;
+  read_at?: string | null;
+  created_at?: string | null;
+}
+
+export type TopupMethod = 'upi' | 'card' | 'net_banking';

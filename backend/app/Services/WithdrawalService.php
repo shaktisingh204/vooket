@@ -10,11 +10,11 @@ use App\Models\DeliveryPartnerEarning;
 use App\Models\Driver;
 use App\Models\DriverEarning;
 use App\Models\Payout;
-use App\Models\Settlement;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Support\BankDetails;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -275,8 +275,12 @@ class WithdrawalService
     }
 
     /**
-     * Canonical settlement balance for a vendor: settled-but-unpaid settlement
-     * value less everything already requested and not yet failed.
+     * Canonical settlement balance for a vendor: the unpaid remainder of open
+     * settlements, less paid payouts not linked to a settlement (legacy rows),
+     * less everything requested and not yet paid or failed.
+     *
+     * Paid payouts close the settlements they cover (SettlementService), so
+     * they come off through `amount_paid` rather than being subtracted again.
      *
      * Netting the in-flight payouts is what stops two simultaneous requests from
      * each seeing the full balance and together withdrawing more than the vendor
@@ -286,19 +290,17 @@ class WithdrawalService
      */
     public function vendorAvailableBalance(Vendor $vendor, bool $lock = false): Money
     {
-        $settlements = Settlement::where('vendor_id', $vendor->id)->where('status', 'processing');
+        $settlementService = app(SettlementService::class);
 
-        if ($lock) {
-            $settlements->lockForUpdate()->get();
-        }
-
-        $due = Money::fromMajor((string) (clone $settlements)->sum('net_payable'));
+        $outstanding = $settlementService->vendorOutstanding($vendor->id, lock: $lock);
 
         $requested = Money::fromMajor((string) Payout::where('vendor_id', $vendor->id)
-            ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
+            ->whereIn('status', SettlementService::IN_FLIGHT_PAYOUT_STATUSES)
             ->sum('amount'));
 
-        return $due->sub($requested);
+        return $outstanding
+            ->sub($settlementService->unallocatedPaid('vendor', $vendor->id))
+            ->sub($requested);
     }
 
     /**
@@ -442,23 +444,60 @@ class WithdrawalService
         });
     }
 
-    public function markPayoutProcessing(Payout $payout): Payout
+    public function markPayoutProcessing(Payout $payout, ?User $actor = null): Payout
     {
-        return $this->transitionPayout($payout, ['PENDING'], 'PROCESSING');
+        return $this->transitionPayout($payout, ['PENDING'], 'PROCESSING', actor: $actor);
     }
 
-    public function markPayoutSuccess(Payout $payout, ?string $adminRemark = null, ?User $actor = null): Payout
+    /**
+     * Record the manual bank transfer for a payout and close the settlements it
+     * pays. The UTR (bank reference) is stored once and may not be reused on
+     * another payout, so one transfer can never be claimed twice.
+     */
+    public function markPayoutSuccess(Payout $payout, ?string $adminRemark = null, ?User $actor = null, ?string $utr = null): Payout
     {
-        return DB::transaction(function () use ($payout, $adminRemark, $actor) {
+        $utr = BankDetails::normalizeUtr($utr);
+
+        return DB::transaction(function () use ($payout, $adminRemark, $actor, $utr) {
             $locked = Payout::whereKey($payout->id)->whereIn('status', ['PENDING', 'PROCESSING'])->lockForUpdate()->first();
 
             if (! $locked) {
-                if ($payout->status === 'SUCCESS') {
-                    // Replays are idempotent: the financial effects and the
-                    // original remark are left untouched.
-                    return $payout->fresh();
+                $current = Payout::whereKey($payout->id)->lockForUpdate()->first();
+
+                if ($current?->status === 'SUCCESS') {
+                    // Replays are idempotent: the financial effects, the
+                    // original remark and any recorded UTR are left untouched.
+                    // The one exception is a payout paid before UTRs were
+                    // captured, which may have its bank reference added once.
+                    // A recorded UTR is final: a different one must fail loudly
+                    // rather than report success while keeping the old value.
+                    if ($utr !== null && $current->utr !== null && $current->utr !== $utr) {
+                        throw new RuntimeException('This payout already has UTR '.$current->utr.' recorded. A recorded UTR cannot be changed.');
+                    }
+
+                    if ($utr !== null && $current->utr === null) {
+                        $this->guardUniqueUtr($utr, $current);
+                        $current->update(['utr' => $utr]);
+
+                        app(AuditService::class)->log(
+                            action: 'payout.utr_recorded',
+                            entityType: Payout::class,
+                            entityId: $current->id,
+                            oldValues: ['utr' => null],
+                            newValues: ['status' => 'SUCCESS', 'utr' => $utr],
+                            description: 'UTR recorded on paid payout '.$current->payout_number,
+                            meta: ['payout_number' => $current->payout_number],
+                            actor: $actor,
+                        );
+                    }
+
+                    return $current->fresh();
                 }
                 throw new RuntimeException('Payout cannot be marked as SUCCESS from current state');
+            }
+
+            if ($utr !== null) {
+                $this->guardUniqueUtr($utr, $locked);
             }
 
             $previousStatus = $locked->status;
@@ -505,9 +544,13 @@ class WithdrawalService
             $processedAt = now();
 
             $updates = [
-                'status' => 'SUCCESS',
                 'processed_at' => $processedAt,
+                'paid_by' => $actor?->id ?? auth('sanctum')->id(),
             ];
+
+            if ($utr !== null) {
+                $updates['utr'] = $utr;
+            }
 
             // Only touch the remark when the admin supplied one; a request with
             // no note must not erase a remark that is already on the record.
@@ -515,11 +558,11 @@ class WithdrawalService
                 $updates['admin_remark'] = $adminRemark;
             }
 
-            $locked->update($updates);
+            $locked->transitionStatus('SUCCESS', $updates, 'Marked paid', $actor?->id, $utr !== null ? ['utr' => $utr] : []);
 
-            if ($locked->party_type === 'driver' && $locked->driver_id) {
-                $this->markDriverEarningsPaid($locked);
-            }
+            // Close the settlements this payout pays (vendors) or generate the
+            // settlement record for the earnings it covers (drivers/partners).
+            $allocations = app(SettlementService::class)->recordPayout($locked, $actor);
 
             // Same transaction as the status change, so the audit trail can
             // never claim a payout was paid without the matching remark.
@@ -532,12 +575,14 @@ class WithdrawalService
                     'status' => 'SUCCESS',
                     'processed_at' => $processedAt->toIso8601String(),
                     'admin_remark' => $adminRemark,
+                    'utr' => $utr,
                 ],
                 description: 'Payout '.$locked->payout_number.' marked as paid',
                 meta: [
                     'payout_number' => $locked->payout_number,
                     'party_type' => $locked->party_type,
                     'amount' => (string) $locked->amount,
+                    'settlements' => $allocations,
                 ],
                 actor: $actor,
             );
@@ -546,45 +591,9 @@ class WithdrawalService
         });
     }
 
-    /**
-     * Mark the driver's pending earnings as paid up to the settled payout
-     * amount, oldest first. The payout/balance math nets in-flight payouts on
-     * its own, so this only makes the per-earning status truthful for audits;
-     * it never changes the withdrawable figure. Replays settle nothing extra
-     * because the rows are already paid.
-     */
-    private function markDriverEarningsPaid(Payout $payout): void
+    public function markPayoutFailed(Payout $payout, ?string $reason = null, ?User $actor = null): Payout
     {
-        $remaining = Money::fromMajor((string) $payout->amount);
-
-        $earnings = DriverEarning::where('driver_id', $payout->driver_id)
-            ->where('status', DriverEarning::STATUS_PENDING)
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($earnings as $earning) {
-            if ($remaining->paise() <= 0) {
-                break;
-            }
-
-            $amount = Money::fromMajor((string) $earning->earning_amount);
-            $meta = $earning->meta ?? [];
-            $meta['settled_by_payout_id'] = $payout->id;
-            $meta['settled_at'] = now()->toIso8601String();
-
-            $earning->update([
-                'status' => DriverEarning::STATUS_PAID,
-                'meta' => $meta,
-            ]);
-
-            $remaining = $remaining->sub($amount);
-        }
-    }
-
-    public function markPayoutFailed(Payout $payout, ?string $reason = null): Payout
-    {
-        return DB::transaction(function () use ($payout, $reason) {
+        return DB::transaction(function () use ($payout, $reason, $actor) {
             $locked = Payout::whereKey($payout->id)->whereIn('status', ['PENDING', 'PROCESSING'])->lockForUpdate()->first();
 
             if (! $locked) {
@@ -603,10 +612,13 @@ class WithdrawalService
                 }
             }
 
-            $locked->update([
-                'status' => 'FAILED',
+            $previousStatus = $locked->status;
+
+            $locked->transitionStatus('FAILED', [
                 'failure_reason' => $reason,
-            ]);
+            ], $reason, $actor?->id);
+
+            $this->auditTransition($locked, $previousStatus, 'FAILED', $actor, ['failure_reason' => $reason]);
 
             return $locked->fresh();
         });
@@ -638,8 +650,10 @@ class WithdrawalService
             throw new RuntimeException('Insufficient balance');
         }
 
-        if ($bank && empty($bank->bank_account_number) && empty($bank->bank_ifsc)) {
-            throw new RuntimeException('Add bank details before requesting a withdrawal');
+        // Both the account number and a well-formed IFSC are required: a payout
+        // queued against half-typed details only fails when the transfer bounces.
+        if ($bank && ($problem = BankDetails::problem($bank->bank_account_number, $bank->bank_ifsc)) !== null) {
+            throw new RuntimeException($problem);
         }
 
         $idempotencyKey ??= 'WDL_'.strtoupper(Str::uuid()->toString());
@@ -675,9 +689,9 @@ class WithdrawalService
         }
     }
 
-    private function transitionPayout(Payout $payout, array $fromStatuses, string $toStatus, ?string $failureReason = null): Payout
+    private function transitionPayout(Payout $payout, array $fromStatuses, string $toStatus, ?string $failureReason = null, ?User $actor = null): Payout
     {
-        return DB::transaction(function () use ($payout, $fromStatuses, $toStatus, $failureReason) {
+        return DB::transaction(function () use ($payout, $fromStatuses, $toStatus, $failureReason, $actor) {
             $locked = Payout::whereKey($payout->id)->whereIn('status', $fromStatuses)->lockForUpdate()->first();
 
             if (! $locked) {
@@ -687,12 +701,53 @@ class WithdrawalService
                 throw new RuntimeException('Payout cannot be moved to '.$toStatus.' from current state');
             }
 
-            $locked->update([
-                'status' => $toStatus,
+            $previousStatus = $locked->status;
+
+            $locked->transitionStatus($toStatus, [
                 'failure_reason' => $failureReason,
-            ]);
+            ], $failureReason, $actor?->id);
+
+            $this->auditTransition($locked, $previousStatus, $toStatus, $actor);
 
             return $locked->fresh();
         });
+    }
+
+    /**
+     * One bank transfer cannot be claimed by two payouts. The unique index is
+     * the race-proof backstop; this check gives the admin a readable message.
+     */
+    private function guardUniqueUtr(string $utr, Payout $payout): void
+    {
+        $duplicate = Payout::where('utr', $utr)->whereKeyNot($payout->id)->first(['id', 'payout_number']);
+
+        if ($duplicate) {
+            throw new RuntimeException('This UTR is already recorded on payout '.$duplicate->payout_number);
+        }
+    }
+
+    /**
+     * Attribute a payout status change to the admin who made it, in the same
+     * transaction as the change itself.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function auditTransition(Payout $payout, string $from, string $to, ?User $actor, array $extra = []): void
+    {
+        app(AuditService::class)->log(
+            action: 'payout.'.strtolower($to),
+            entityType: Payout::class,
+            entityId: $payout->id,
+            oldValues: ['status' => $from],
+            newValues: ['status' => $to] + $extra,
+            description: 'Payout '.$payout->payout_number.' moved from '.$from.' to '.$to,
+            level: $to === 'FAILED' ? 'warning' : 'info',
+            meta: [
+                'payout_number' => $payout->payout_number,
+                'party_type' => $payout->party_type,
+                'amount' => (string) $payout->amount,
+            ],
+            actor: $actor,
+        );
     }
 }

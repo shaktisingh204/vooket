@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Infrastructure\Interfaces\PaymentGatewayInterface;
 use App\Infrastructure\Providers\Payments\MockPaymentProvider;
 use App\Jobs\BroadcastOrderTracking;
@@ -404,8 +405,7 @@ class PaymentService
                 }
             }
 
-            $locked->update([
-                'status' => 'SUCCESS',
+            $locked->transitionStatus('SUCCESS', [
                 'provider_payment_id' => $providerPaymentId,
                 'provider_order_id' => $providerOrderId ?: $locked->provider_order_id,
                 'provider_reference' => $providerPaymentId,
@@ -551,8 +551,7 @@ class PaymentService
                 return $payment->fresh() ?? $payment;
             }
 
-            $locked->update([
-                'status' => 'FAILED',
+            $locked->transitionStatus('FAILED', [
                 'failure_reason' => $reason,
                 'failed_at' => now(),
             ]);
@@ -1040,10 +1039,22 @@ class PaymentService
         }
     }
 
-    private function assertGatewayUsable(): void
+    /**
+     * Refuse any gateway operation (payment, top-up, verification, webhook,
+     * refund) while payments resolve to the mock gateway outside
+     * local/testing. Public so RefundService applies the same rule: a mock
+     * "refund" would mark the refund COMPLETED without moving any money.
+     */
+    public function assertGatewayUsable(?string $message = null): void
     {
-        if ($this->isMock($this->gateway()) && ! in_array(app()->environment(), ['local', 'testing'], true)) {
-            throw new RuntimeException('Mock payment gateway is only allowed in local/testing environments');
+        if ($this->isMock($this->gateway()) && ! app()->environment(['local', 'testing'])) {
+            // Never "pay" through the mock gateway outside local/testing, and
+            // never fail quietly either: every refused attempt is logged.
+            Log::critical('Online payment refused: no payment gateway is configured (mock gateway outside local/testing).', [
+                'environment' => app()->environment(),
+            ]);
+
+            throw $message === null ? new OnlinePaymentUnavailableException : new OnlinePaymentUnavailableException($message);
         }
     }
 

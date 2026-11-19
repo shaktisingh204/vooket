@@ -8,6 +8,8 @@ import type {
   EarningRow,
   EarningsOverview,
   HoursRow,
+  MenuSection,
+  PlatformCategories,
   SupportTicket,
   VendorDashboard,
   VendorOrder,
@@ -85,13 +87,18 @@ export const ordersApi = {
   },
 };
 
-export type ProductListParams = { page?: number; search?: string | null; per_page?: number };
+/** stock: 'low' = tracked stock at/below its low-stock threshold, 'out' = sold out. */
+export type ProductListParams = { page?: number; search?: string | null; per_page?: number; stock?: 'low' | 'out' | null };
 
 export const productsApi = {
   list: (params: ProductListParams = {}) => list<VendorProduct>('/vendor/products', params),
   get: (id: number) => api<VendorProduct>(`/vendor/products/${id}`),
   create: (body: Record<string, unknown>) => http.post<VendorProduct>('/vendor/products', body),
   update: (id: number, body: Record<string, unknown>) => http.put<VendorProduct>(`/vendor/products/${id}`, body),
+  /** Soft-deletes the product; customers no longer see it. */
+  remove: (id: number) => http.delete(`/vendor/products/${id}`),
+  /** Removes the product photo (and the stored file). */
+  removeImage: (id: number) => http.delete<VendorProduct>(`/vendor/products/${id}/image`),
   /** Sets the vendor's manual switch to `available` (omitted: flip). */
   toggle: (id: number, available?: boolean) =>
     http.post<VendorProduct>(
@@ -108,6 +115,22 @@ export const productsApi = {
     form.append('image', { uri, name, type: mimeType || 'image/jpeg' } as unknown as Blob);
     return upload<{ image: string; url?: string }>('/vendor/products/upload-image', form);
   },
+};
+
+/** The vendor's own menu sections (vendor_categories) and platform listing. */
+export const menuSectionsApi = {
+  list: (trashed = false) => api<MenuSection[]>(`/vendor/categories?all=1${trashed ? '&trashed=1' : ''}`),
+  create: (body: { name: string; description?: string | null; sort_order?: number }) =>
+    http.post<MenuSection>('/vendor/categories', body),
+  update: (id: number, body: { name?: string; description?: string | null; is_active?: boolean }) =>
+    http.put<MenuSection>(`/vendor/categories/${id}`, body),
+  /** `force` keeps the section's products (they move to "no section"). */
+  remove: (id: number, force = false) => http.delete(`/vendor/categories/${id}${force ? '?force=1' : ''}`),
+  restore: (id: number) => http.post<MenuSection>(`/vendor/categories/${id}/restore`),
+  reorder: (items: { id: number; sort_order: number }[]) => http.post('/vendor/categories/reorder', { items }),
+  platform: () => api<PlatformCategories>('/vendor/categories/platform'),
+  syncPlatform: (categoryIds: number[]) =>
+    http.post<{ selected_category_ids: number[] }>('/vendor/categories/platform', { category_ids: categoryIds }),
 };
 
 export const earningsApi = {

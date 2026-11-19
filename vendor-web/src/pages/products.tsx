@@ -500,12 +500,14 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
           <Field label="Unit type">
             <Select value={form.unit_type} onChange={(e) => set('unit_type', e.target.value)}>
               <option value="">None</option>
-              <option value="gms">Grams (g)</option>
+              <option value="item">Item</option>
+              <option value="piece">Piece</option>
+              <option value="g">Grams (g)</option>
               <option value="kg">Kilograms (kg)</option>
-              <option value="ltr">Litres (l)</option>
-              <option value="pcs">Pieces</option>
-              <option value="packet">Packet</option>
-              <option value="serving">Serving</option>
+              <option value="ml">Millilitres (ml)</option>
+              <option value="l">Litres (l)</option>
+              <option value="pack">Pack</option>
+              <option value="dozen">Dozen</option>
             </Select>
           </Field>
           <Field label="Unit label">

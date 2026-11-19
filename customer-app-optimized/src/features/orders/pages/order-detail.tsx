@@ -27,8 +27,15 @@ import { TrackingCard } from '@/features/orders/components/TrackingCard';
 import { TrackingHeader } from '@/features/orders/components/TrackingHeader';
 import { DeliveryPartnerPanel } from '@/features/orders/components/DeliveryPartnerPanel';
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
+import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
 import { formatEta, isTrackingActive } from '@/shared/utils/orderTracking';
-import { isTerminalStatus, orderStatusHeading } from '@/shared/utils/orderStatus';
+import {
+  buildGroceryOrderSteps,
+  effectiveGroceryStatus,
+  isTerminalStatus,
+  orderStatusHeading,
+} from '@/shared/utils/orderStatus';
+import { StatusTracker } from '@/features/orders/components/StatusTracker';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
@@ -40,6 +47,9 @@ import { formatCurrency, isOrderPaid, isOrderPastVendorAcceptance } from '@/shar
 import { resolveOrderSupportModule } from '@/shared/utils/support';
 import { colors, withAlpha } from '@/shared/theme';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
+
+/** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
+const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
 
 export default function OrderDetailScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -108,7 +118,7 @@ export default function OrderDetailScreen() {
     onSuccess: (result) => {
       router.push(applyReorderResult(result, order?.order_type, queryClient) as never);
     },
-    onError: () => toast('Could not reorder', 'error'),
+    onError: (err) => toast(err instanceof Error && err.message ? err.message : 'Could not reorder', 'error'),
   });
 
   const rate = useMutation({
@@ -160,9 +170,21 @@ export default function OrderDetailScreen() {
   // has since prohibited. `useRealtimeOrder` always fetches on mount.
   const statusFresh = Boolean(liveOrder) || initialQuery.isFetchedAfterMount;
   const cancellable = !isCancelled && !pastVendorAcceptance && statusFresh;
-  const canReorder = !pastVendorAcceptance && statusFresh;
+  // Reorder is offered on a finished order (delivered, cancelled, rejected or
+  // failed) — the usual "order this again" — and, as before, while the order
+  // has not yet been accepted by the vendor.
+  const isFinished = FINISHED_ORDER_STATUSES.includes(String(order.status).toUpperCase());
+  const canReorder = statusFresh && (isFinished || !pastVendorAcceptance);
 
-  const heading = orderStatusHeading(order.status, order.order_type);
+  // Grocery: a partner assigned mid-preparation keeps the order
+  // PARTNER_ASSIGNED, so progress is read from the picking/packing stamps.
+  const groceryStatus = order.order_type === 'grocery' ? effectiveGroceryStatus(order) : order.status;
+  const heading = orderStatusHeading(
+    order.order_type === 'grocery' && (groceryStatus === 'PICKING' || groceryStatus === 'PACKING')
+      ? groceryStatus
+      : order.status,
+    order.order_type
+  );
   const restaurantName =
     order.restaurant?.name ??
     order.store?.name ??
@@ -299,6 +321,15 @@ export default function OrderDetailScreen() {
           restaurantLogo={restaurantLogo}
           onPressLink={restaurantLink ? () => router.push(restaurantLink as never) : undefined}
         />
+
+        {/* Grocery progress: picking and packing are their own steps, so the
+            customer sees the store working through the order. */}
+        {order.order_type === 'grocery' && !isCancelled && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Order progress</Text>
+            <StatusTracker steps={buildGroceryOrderSteps(groceryStatus)} tone="grocery" />
+          </View>
+        )}
 
         {order.order_type === 'grocery' && <DeliveryScheduleCard order={order} />}
 
@@ -709,8 +740,10 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
   const buttonPressed = isFood ? colors.food[700] : isGrocery ? colors.grocery[600] : colors.ink[800];
   const buttonText = isGrocery ? colors.ink[900] : '#fff';
   const iconColor = isFood ? colors.food[700] : isGrocery ? colors.grocery[800] : colors.brand[700];
+  const onlinePayments = useOnlinePayments();
   const pay = useMutation({
     mutationFn: async () => {
+      if (!onlinePayments.available) throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
       const checkout = await createUsableCheckout(
         (idempotencyKey) =>
           repositories.payments.initiate({
@@ -733,6 +766,28 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Payment could not be completed.', 'error'),
   });
+
+  // "Pay online to skip cash" is optional for a cash order: without a payment
+  // gateway there is nothing to offer, so the card is not shown at all.
+  if (!onlinePayments.available && order.payment_method === 'cash_on_delivery') return null;
+
+  if (!onlinePayments.available) {
+    return (
+      <View style={styles.card}>
+        <View style={styles.payHead}>
+          <View style={[styles.payIcon, { backgroundColor: withAlpha(iconColor, 0.1) }]}>
+            <CreditCard size={20} color={iconColor} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.payTitle}>Payment pending</Text>
+            <Text style={styles.payDesc}>
+              Order total {formatCurrency(order.total_amount)} · {ONLINE_PAYMENT_UNAVAILABLE_MESSAGE}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.card}>

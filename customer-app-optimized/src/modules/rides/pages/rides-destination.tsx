@@ -12,11 +12,12 @@ import {
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Clock, Heart, MapPin, Navigation, X } from 'lucide-react-native';
+import { ArrowLeft, Briefcase, Clock, Heart, Home, MapPin, Navigation, Plus, X } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { repositories } from '@/shared/repositories';
 import type { PlaceResult } from '@/shared/types/models';
 import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
+import { useRidePlaces, type RidePlace } from '@/modules/rides/hooks/useRidePlaces';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { Screen } from '@/shared/components/Screen';
 import { toast } from '@/shared/stores/toastStore';
@@ -70,10 +71,8 @@ export default function RidesDestinationScreen() {
     return () => clearTimeout(t);
   }, [activeField]);
 
-  const savedPlaces = useQuery({
-    queryKey: ['saved-places'],
-    queryFn: () => repositories.rides.getSavedPlaces().catch(() => [] as any[]),
-  });
+  // §3.1: profile address book (Home/Work/Other) + ride-only starred places.
+  const ridePlaces = useRidePlaces();
 
   const rideHistory = useQuery({
     queryKey: ['ride-history'],
@@ -179,7 +178,7 @@ export default function RidesDestinationScreen() {
   };
 
   const findSavedId = (p: { latitude: number; longitude: number }) => {
-    const saved = savedPlaces.data ?? [];
+    const saved = ridePlaces.savedPlaces;
     return saved.find((s) => {
       const slat = normalizeCoords(s.latitude);
       const slng = normalizeCoords(s.longitude);
@@ -248,7 +247,7 @@ export default function RidesDestinationScreen() {
 
   const hasResults = results.length > 0;
   const showingResults = searched || hasResults || searching;
-  const saved = (savedPlaces.data ?? []) as any[];
+  const saved = ridePlaces.places;
 
   const renderResult = ({ item }: { item: PlaceResult }) => {
     const lat = normalizeCoords(item.latitude);
@@ -304,15 +303,16 @@ export default function RidesDestinationScreen() {
     );
   };
 
-  const renderSaved = ({ item }: { item: any }) => {
-    const lat = normalizeCoords(item.latitude);
-    const lng = normalizeCoords(item.longitude);
-    if (lat == null || lng == null) return null;
+  const renderSaved = ({ item }: { item: RidePlace }) => {
+    const Icon = item.kind === 'home' ? Home : item.kind === 'work' ? Briefcase : MapPin;
     return (
       <View style={styles.savedRow}>
-        <Pressable style={styles.savedLeft} onPress={() => commit({ latitude: lat, longitude: lng, label: item.label })}>
+        <Pressable
+          style={styles.savedLeft}
+          onPress={() => commit({ latitude: item.latitude, longitude: item.longitude, label: item.label })}
+        >
           <View style={styles.savedIcon}>
-            <MapPin size={16} color={colors.neutral[500]} />
+            <Icon size={16} color={colors.neutral[500]} />
           </View>
           <View style={styles.savedText}>
             <Text style={styles.savedLabel} numberOfLines={1}>
@@ -323,10 +323,51 @@ export default function RidesDestinationScreen() {
             </Text>
           </View>
         </Pressable>
-        <Pressable onPress={() => toggleFavorite({ latitude: lat, longitude: lng, label: item.label, address: item.address })} hitSlop={8} style={styles.favBtn}>
-          <Heart size={16} color="#fb7185" fill="#fb7185" />
-        </Pressable>
+        {/* Address-book entries are edited in the profile; only ride-starred places un-star here. */}
+        {item.source === 'saved' && (
+          <Pressable
+            onPress={() =>
+              toggleFavorite({ latitude: item.latitude, longitude: item.longitude, label: item.label, address: item.address })
+            }
+            hitSlop={8}
+            style={styles.favBtn}
+          >
+            <Heart size={16} color="#fb7185" fill="#fb7185" />
+          </Pressable>
+        )}
       </View>
+    );
+  };
+
+  /** Home / Work quick picks from the profile address book. */
+  const renderShortcut = (kind: 'home' | 'work') => {
+    const place = kind === 'home' ? ridePlaces.home : ridePlaces.work;
+    const Icon = kind === 'home' ? Home : Briefcase;
+    const title = kind === 'home' ? 'Home' : 'Work';
+    return (
+      <Pressable
+        key={kind}
+        accessibilityRole="button"
+        accessibilityLabel={place ? `Use ${title}: ${place.address}` : `Add a ${title} address`}
+        style={styles.shortcut}
+        onPress={() =>
+          place
+            ? commit({ latitude: place.latitude, longitude: place.longitude, label: place.label })
+            : router.push('/profile/addresses' as never)
+        }
+      >
+        <View style={styles.shortcutIcon}>
+          {place ? <Icon size={16} color={colors.brand[600]} /> : <Plus size={16} color={colors.neutral[400]} />}
+        </View>
+        <View style={styles.savedText}>
+          <Text style={styles.savedLabel} numberOfLines={1}>
+            {place ? title : `Add ${title}`}
+          </Text>
+          <Text style={styles.savedAddress} numberOfLines={1}>
+            {place ? place.address : 'Save it in your address book'}
+          </Text>
+        </View>
+      </Pressable>
     );
   };
 
@@ -380,6 +421,13 @@ export default function RidesDestinationScreen() {
           />
         ) : (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            {!!user && (
+              <View style={styles.shortcutRow}>
+                {renderShortcut('home')}
+                {renderShortcut('work')}
+              </View>
+            )}
+
             {recentDestinations.length > 0 && (
               <View style={styles.block}>
                 <View style={styles.blockHeader}>
@@ -404,7 +452,7 @@ export default function RidesDestinationScreen() {
                 <View style={styles.card}>
                   <FlatList
                     data={saved}
-                    keyExtractor={(item) => String(item.id)}
+                    keyExtractor={(item) => item.key}
                     renderItem={renderSaved}
                     scrollEnabled={false}
                     ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -647,6 +695,30 @@ const styles = StyleSheet.create({
   },
   favBtn: {
     padding: 8,
+  },
+  shortcutRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  shortcut: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    backgroundColor: '#fff',
+  },
+  shortcutIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.neutral[100],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   separator: {
     height: 1,

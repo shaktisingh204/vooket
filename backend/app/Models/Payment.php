@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GuardsFinancialRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Payment extends Model
 {
+    use GuardsFinancialRecord;
     use HasFactory;
 
     protected $fillable = [
@@ -32,6 +34,27 @@ class Payment extends Model
         'failed_at',
         'failure_reason',
     ];
+
+    public function writeOnceAmountColumns(): array
+    {
+        return ['amount', 'amount_paise', 'currency'];
+    }
+
+    /**
+     * A failed checkout can still be captured late; a refund that the gateway
+     * later reports as failed puts the payment back to SUCCESS.
+     */
+    public function statusTransitions(): array
+    {
+        return [
+            'INITIATED' => ['PENDING', 'SUCCESS', 'FAILED'],
+            'PENDING' => ['SUCCESS', 'FAILED'],
+            'FAILED' => ['SUCCESS'],
+            'SUCCESS' => ['PARTIALLY_REFUNDED', 'REFUNDED'],
+            'PARTIALLY_REFUNDED' => ['REFUNDED', 'SUCCESS'],
+            'REFUNDED' => ['PARTIALLY_REFUNDED', 'SUCCESS'],
+        ];
+    }
 
     protected function casts(): array
     {

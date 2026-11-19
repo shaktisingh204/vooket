@@ -6,6 +6,7 @@ import { Badge, Card, Empty, Loading, Screen, Segmented, colors, styles } from '
 import { errorMessage } from '@/lib/api';
 import { ORDER_POLL_MS } from '@/lib/config';
 import { isNewOrder, money, shortDate, statusColor, statusLabel } from '@/lib/orderStatus';
+import { customizationSummary, itemLineTotal, itemTitle } from '@/lib/orderItems';
 import type { VendorOrder } from '@/lib/types';
 import { ordersApi } from '@/repositories/vendor';
 import { useAlertStore } from '@/store/alertStore';
@@ -27,6 +28,23 @@ function OrderCard({ order, pickPack }: { order: VendorOrder; pickPack: boolean 
           {order.user?.name ?? 'Customer'}
           {itemCount ? ` · ${itemCount} item${itemCount > 1 ? 's' : ''}` : ''} · {money(order.total_amount)}
         </Text>
+        {(order.items ?? []).slice(0, 4).map((it, idx) => {
+          const opts = customizationSummary(it);
+          return (
+            <View key={it.id ?? idx} style={{ marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Text style={[styles.text, { fontSize: 13, flex: 1 }]} numberOfLines={1}>
+                  {itemTitle(it)}
+                </Text>
+                <Text style={[styles.text, { fontSize: 13 }]}>{money(itemLineTotal(it))}</Text>
+              </View>
+              {opts ? <Text style={[styles.muted, { fontSize: 12 }]}>{opts}</Text> : null}
+            </View>
+          );
+        })}
+        {(order.items?.length ?? 0) > 4 ? (
+          <Text style={[styles.muted, { fontSize: 12, marginTop: 2 }]}>+{(order.items?.length ?? 0) - 4} more</Text>
+        ) : null}
         <Text style={[styles.muted, { marginTop: 2, fontSize: 12 }]}>
           {order.timing_type === 'scheduled' && order.scheduled_at ? `Scheduled ${shortDate(order.scheduled_at)}` : shortDate(order.created_at)}
           {order.payment_method ? ` · ${order.payment_method.toUpperCase()}` : ''}

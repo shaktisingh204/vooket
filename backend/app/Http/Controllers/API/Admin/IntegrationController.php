@@ -6,6 +6,7 @@ use App\Http\Controllers\API\BaseController;
 use App\Http\Requests\API\Admin\UpdateIntegrationSettingRequest;
 use App\Infrastructure\Interfaces\TestableProvider;
 use App\Models\IntegrationSetting;
+use App\Services\Integration\GoLiveChecker;
 use App\Services\Integration\IntegrationAuditor;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\IntegrationManager;
@@ -17,6 +18,7 @@ class IntegrationController extends BaseController
         protected IntegrationConfigResolver $resolver,
         protected IntegrationManager $manager,
         protected IntegrationAuditor $auditor,
+        protected GoLiveChecker $goLive,
     ) {}
 
     /**
@@ -25,21 +27,40 @@ class IntegrationController extends BaseController
     public function index()
     {
         $resolved = $this->resolver->resolveAll();
+        $paymentsBlocker = $this->goLive->paymentsBlocker();
 
-        $data = collect($resolved)->map(function ($row) {
+        $data = collect($resolved)->map(function ($row) use ($paymentsBlocker) {
             $credentials = [];
             foreach ($this->resolver->definition($row['service'])['env_map'] ?? [] as $key => $envName) {
                 $credentials[$key] = SecretMasker::mask($row['credentials'][$key] ?? null);
             }
 
-            return array_merge($row, ['credentials' => $credentials]);
+            return array_merge($row, [
+                'credentials' => $credentials,
+                // Non-null when this service blocks go-live (a mock payment
+                // gateway in production), so the card can say so loudly.
+                'go_live_blocker' => $row['service'] === 'payments' ? $paymentsBlocker : null,
+            ]);
         })->values();
 
         return $this->success($data);
     }
 
+    /**
+     * Go-live readiness: payment gateway, THIRD_PARTY_MODE and APP_DEBUG.
+     * `ready` is false while any check is critical (production only).
+     */
+    public function goLive()
+    {
+        return $this->success($this->goLive->report());
+    }
+
     public function show(string $service)
     {
+        if (! $this->resolver->isAdminVisible($service)) {
+            return $this->error('Unknown integration service: '.$service, null, 404);
+        }
+
         try {
             $resolved = $this->resolver->resolve($service);
         } catch (\InvalidArgumentException $e) {
@@ -78,6 +99,10 @@ class IntegrationController extends BaseController
 
     public function update(UpdateIntegrationSettingRequest $request, string $service)
     {
+        if (! $this->resolver->isAdminVisible($service)) {
+            return $this->error('Unknown integration service: '.$service, null, 404);
+        }
+
         try {
             $this->resolver->definition($service);
         } catch (\InvalidArgumentException $e) {
@@ -136,6 +161,10 @@ class IntegrationController extends BaseController
 
     public function test(string $service)
     {
+        if (! $this->resolver->isAdminVisible($service)) {
+            return $this->error('Unknown integration service: '.$service, null, 404);
+        }
+
         $provider = $this->manager->providerFor($service);
 
         if (! $provider instanceof TestableProvider) {
@@ -163,6 +192,10 @@ class IntegrationController extends BaseController
 
     public function reset(string $service)
     {
+        if (! $this->resolver->isAdminVisible($service)) {
+            return $this->error('Unknown integration service: '.$service, null, 404);
+        }
+
         IntegrationSetting::query()->where('service', $service)->delete();
 
         $this->resolver->clear($service);

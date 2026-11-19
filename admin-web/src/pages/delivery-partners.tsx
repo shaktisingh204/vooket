@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { Search, Eye } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, Eye, UserPlus } from 'lucide-react';
 import { settingsApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -17,6 +17,9 @@ import { ReviewModal } from '@/components/review/review-modal';
 import { toast } from '@/components/ui/toast';
 import { Switch } from '@/components/ui/controls';
 import { approvalStatus } from '@/components/people/status';
+import { OnboardPartnerModal } from '@/components/people/onboard-partner-modal';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
 import { formatNumber } from '@/lib/utils';
 import type { AdminDeliveryPartner } from '@/typings/models';
 
@@ -40,6 +43,9 @@ const BLOCKED = new Set(['pending', 'rejected', 'suspended']);
 
 export function DeliveryPartnersPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const canOnboard = hasPermission(useAuthStore((s) => s.profile), 'delivery_partners.create');
+  const [onboarding, setOnboarding] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -70,10 +76,26 @@ export function DeliveryPartnersPage() {
         title="Delivery partners"
         description="Separate pools for food delivery and grocery delivery"
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Refresh
+            </Button>
+            {canOnboard && (
+              <Button size="sm" onClick={() => setOnboarding(true)}>
+                <UserPlus className="h-4 w-4" /> Add partner
+              </Button>
+            )}
+          </div>
         }
+      />
+      <OnboardPartnerModal
+        kind="delivery_partner"
+        open={onboarding}
+        onOpenChange={setOnboarding}
+        onCreated={(id) => {
+          void qc.invalidateQueries({ queryKey: ['admin-delivery-partners'] });
+          navigate(`/delivery-partners/${id}`);
+        }}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

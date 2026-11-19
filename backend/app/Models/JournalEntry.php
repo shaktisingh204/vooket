@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,13 @@ use Illuminate\Database\Eloquent\Model;
 class JournalEntry extends Model
 {
     use HasFactory;
+
+    /**
+     * Posted journal records are immutable: corrections are booked as
+     * reversing entries (JournalService::reverseEntry), never by editing or
+     * deleting history.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'entry_number',
@@ -24,22 +32,6 @@ class JournalEntry extends Model
         'meta',
         'posted_at',
     ];
-
-    /**
-     * Posted journal records are immutable: corrections are booked as
-     * reversing entries (JournalService::reverseEntry), never by editing or
-     * deleting history.
-     */
-    protected static function booted(): void
-    {
-        static::updating(function (): void {
-            throw new \LogicException('Journal entry records are immutable; post a reversing entry instead.');
-        });
-
-        static::deleting(function (): void {
-            throw new \LogicException('Journal entry records are immutable; post a reversing entry instead.');
-        });
-    }
 
     protected function casts(): array
     {

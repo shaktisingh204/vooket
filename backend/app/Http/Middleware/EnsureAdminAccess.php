@@ -56,6 +56,7 @@ class EnsureAdminAccess
         'delivery-fee-rules' => 'delivery_config',
         'fare-rules' => 'pricing',
         'tax-rules' => 'taxes',
+        'commission-rules' => 'commissions',
         'integrations' => 'integrations',
         'drivers' => 'drivers',
         'delivery-partners' => 'delivery_partners',

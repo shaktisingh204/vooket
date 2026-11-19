@@ -56,8 +56,8 @@ export function CheckoutPage() {
   // reconciled before anything is placed.
   useSyncCartAddress(type, cart.data);
 
-  const applyCoupon = useApplyCoupon();
-  const removeCoupon = useRemoveCoupon();
+  const applyCoupon = useApplyCoupon(type);
+  const removeCoupon = useRemoveCoupon(type);
   const setDeliveryAddress = useSetDeliveryAddress();
   const setLocation = useAppStore((s) => s.setLocation);
 

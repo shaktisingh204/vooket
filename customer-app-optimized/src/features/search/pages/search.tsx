@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -20,6 +20,8 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { carryProduct } from '@/shared/utils/routeState';
 import { AiAssistantEntry, trackAiEvent } from '@/features/ai';
+import { useVoiceInput } from '@/features/ai/voice';
+import { VoiceListeningSheet } from '@/features/ai/components/VoiceListening';
 import { colors } from '@/shared/theme';
 
 type Scope = 'all' | 'food' | 'grocery';
@@ -41,7 +43,7 @@ const SORTS: { value: Sort; label: string }[] = [
 ];
 
 export default function SearchScreen() {
-  const params = useLocalSearchParams<{ type?: string; q?: string }>();
+  const params = useLocalSearchParams<{ type?: string; q?: string; voice?: string }>();
   const typeParam: Scope = params.type === 'grocery' ? 'grocery' : params.type === 'food' ? 'food' : 'all';
   const qParam = params.q ?? '';
   const router = useRouter();
@@ -186,6 +188,21 @@ export default function SearchScreen() {
     setSortOpen(false);
   };
 
+  // Voice search (§7.1): the mic fills the query live and searches the
+  // final phrase. Opened from a home search bar mic (?voice=1) it starts
+  // listening straight away; without voice support the keyboard stays.
+  const voice = useVoiceInput({ onFinal: (text) => runSearch(text) });
+  const voiceAutoStarted = useRef(false);
+  useEffect(() => {
+    if (params.voice !== '1' || voiceAutoStarted.current) return;
+    voiceAutoStarted.current = true;
+    void voice.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.voice]);
+  useEffect(() => {
+    if (voice.listening && voice.transcript) setQuery(voice.transcript);
+  }, [voice.listening, voice.transcript]);
+
   // AI activity tracking (C12): every submitted search, fire-and-forget.
   useEffect(() => {
     const q = submitted.trim();
@@ -233,6 +250,8 @@ export default function SearchScreen() {
           onSubmit={() => runSearch(query)}
           onClear={() => { setQuery(''); setSubmitted(''); }}
           scope={scope}
+          onMic={() => void voice.start()}
+          autoFocus={params.voice !== '1'}
         />
       }
       contentStyle={grocery ? styles.contentGrocery : styles.content}
@@ -385,6 +404,14 @@ export default function SearchScreen() {
           </View>
         )}
       </ScrollView>
+      <VoiceListeningSheet
+        visible={voice.listening}
+        transcript={voice.transcript}
+        hint={grocery ? 'Try “milk, bread and eggs”' : 'Try “paneer biryani” or “pizza near me”'}
+        accent={grocery ? colors.ink[900] : colors.food[600]}
+        onDone={voice.stop}
+        onCancel={voice.cancel}
+      />
     </Screen>
   );
 }
@@ -403,12 +430,16 @@ function SearchTopBar({
   onSubmit,
   onClear,
   scope,
+  onMic,
+  autoFocus = true,
 }: {
   query: string;
   setQuery: (v: string) => void;
   onSubmit: () => void;
   onClear: () => void;
   scope: Scope;
+  onMic: () => void;
+  autoFocus?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -430,7 +461,7 @@ function SearchTopBar({
           style={styles.pillInput}
           autoCapitalize="none"
           autoCorrect={false}
-          autoFocus
+          autoFocus={autoFocus}
         />
         {query.length > 0 && (
           <Pressable onPress={onClear} hitSlop={8} style={styles.pillIcon} accessibilityLabel="Clear">
@@ -438,7 +469,9 @@ function SearchTopBar({
           </Pressable>
         )}
         {grocery && <View style={styles.pillDivider} />}
-        <Mic size={20} color={iconColor} />
+        <Pressable onPress={onMic} hitSlop={8} style={styles.pillIcon} accessibilityRole="button" accessibilityLabel="Search by voice">
+          <Mic size={20} color={iconColor} />
+        </Pressable>
       </View>
     </View>
   );

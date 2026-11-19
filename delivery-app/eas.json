@@ -10,25 +10,30 @@
     },
     "preview": {
       "distribution": "internal",
-      "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://vooketapi.expertshub.in/api/v1"
-      },
       "android": {
         "buildType": "apk"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://vooketapi.expertshub.in/api/v1",
+        "EXPO_PUBLIC_REVERB_HOST": "vooketapi.expertshub.in",
+        "EXPO_PUBLIC_REVERB_PORT": "443",
+        "EXPO_PUBLIC_REVERB_SCHEME": "https"
+      }
     },
     "production": {
       "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "environment": "production",
       "env": {
         "APP_ENV": "production",
         "EXPO_PUBLIC_API_BASE_URL": "https://vooketapi.expertshub.in/api/v1",
         "EXPO_PUBLIC_REVERB_HOST": "vooketapi.expertshub.in",
         "EXPO_PUBLIC_REVERB_PORT": "443",
         "EXPO_PUBLIC_REVERB_SCHEME": "https"
-      },
-      "android": {
-        "buildType": "app-bundle"
       }
     }
   },

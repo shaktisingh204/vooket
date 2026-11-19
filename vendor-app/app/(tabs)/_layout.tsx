@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/components/ui';
 import { NewOrderBanner } from '@/components/NewOrderBanner';
 import { useNewOrderAlerts } from '@/hooks/useNewOrderAlerts';
-import { useAuthStore, usesPickPackFlow } from '@/store/authStore';
+import { isDarkStoreStaff, useAuthStore, usesPickPackFlow } from '@/store/authStore';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const icon = (name: IconName) =>
@@ -17,6 +17,8 @@ export default function TabsLayout() {
   const user = useAuthStore((s) => s.user);
   useNewOrderAlerts(user?.vendor?.status === 'approved' ? user.vendor.id : undefined);
   const grocery = usesPickPackFlow(user);
+  // Earnings, settlements and payouts are owner-only (the API answers 403 for staff).
+  const staff = isDarkStoreStaff(user);
 
   return (
     <View style={{ flex: 1 }}>
@@ -30,7 +32,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline') }} />
         <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: icon('receipt-outline') }} />
         <Tabs.Screen name="products" options={{ title: grocery ? 'Products' : 'Menu', tabBarIcon: icon('fast-food-outline') }} />
-        <Tabs.Screen name="earnings" options={{ title: 'Earnings', tabBarIcon: icon('wallet-outline') }} />
+        <Tabs.Screen name="earnings" options={{ title: 'Earnings', tabBarIcon: icon('wallet-outline'), href: staff ? null : undefined }} />
         <Tabs.Screen name="more" options={{ title: 'Account', tabBarIcon: icon('person-circle-outline') }} />
       </Tabs>
       <NewOrderBanner />

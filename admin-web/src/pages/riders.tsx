@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { Search, Eye } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, Eye, UserPlus } from 'lucide-react';
 import { settingsApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -17,6 +17,9 @@ import { ReviewModal } from '@/components/review/review-modal';
 import { toast } from '@/components/ui/toast';
 import { Switch } from '@/components/ui/controls';
 import { approvalStatus } from '@/components/people/status';
+import { OnboardPartnerModal } from '@/components/people/onboard-partner-modal';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
 import { formatDate, formatNumber } from '@/lib/utils';
 import type { AdminDriver } from '@/typings/models';
 
@@ -32,6 +35,9 @@ const BLOCKED = new Set(['pending', 'rejected', 'suspended']);
 
 export function RidersPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const canOnboard = hasPermission(useAuthStore((s) => s.profile), 'drivers.create');
+  const [onboarding, setOnboarding] = useState(false);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -60,10 +66,26 @@ export function RidersPage() {
         title="Riders"
         description="Ride-hailing drivers across the app"
         actions={
-          <Button variant="outline" size="sm" onClick={() => void refetch()}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Refresh
+            </Button>
+            {canOnboard && (
+              <Button size="sm" onClick={() => setOnboarding(true)}>
+                <UserPlus className="h-4 w-4" /> Add rider
+              </Button>
+            )}
+          </div>
         }
+      />
+      <OnboardPartnerModal
+        kind="driver"
+        open={onboarding}
+        onOpenChange={setOnboarding}
+        onCreated={(id) => {
+          void qc.invalidateQueries({ queryKey: ['admin-drivers'] });
+          navigate(`/riders/${id}`);
+        }}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

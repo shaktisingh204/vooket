@@ -1,4 +1,4 @@
-import type { Restaurant } from '@/shared/types/catalog';
+import type { DeliveryEta, Restaurant } from '@/shared/types/catalog';
 import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 /**
@@ -73,5 +73,25 @@ export function deliveryEtaText(restaurant: Restaurant): string | null {
 export function deliveryDistanceKm(restaurant: Restaurant): number | null {
   const km = restaurant.delivery_eta?.travel_distance_km;
 
+  return typeof km === 'number' && Number.isFinite(km) && km > 0 ? km : null;
+}
+
+/**
+ * Minute range from a server `delivery_eta` payload ("30–35 min"), or null
+ * when the server could not estimate (closed, no location, no route). Used by
+ * the cart and the grocery header so neither works out its own estimate.
+ */
+export function serverEtaLabel(eta: DeliveryEta | null | undefined): string | null {
+  if (!eta || (eta.status !== 'estimated' && eta.status !== 'partner_assigned')) return null;
+  const min = eta.min_minutes;
+  const max = eta.max_minutes;
+  if (min == null) return null;
+  if (max == null || max <= min) return `${min} min`;
+  return `${min}–${max} min`;
+}
+
+/** Routed distance (km) from a server `delivery_eta` payload, or null. */
+export function serverEtaDistanceKm(eta: DeliveryEta | null | undefined): number | null {
+  const km = eta?.travel_distance_km;
   return typeof km === 'number' && Number.isFinite(km) && km > 0 ? km : null;
 }

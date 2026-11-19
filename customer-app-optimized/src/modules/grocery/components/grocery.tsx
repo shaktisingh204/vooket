@@ -29,7 +29,8 @@ import {
 } from 'lucide-react-native';
 import type { Banner, Category, Offer, Product, Store } from '@/shared/types/catalog';
 import { discountPercent, formatCurrency } from '@/shared/utils/utils';
-import { estimateDeliveryMinutes, formatDistanceKm } from '@/shared/utils/geo';
+import { formatDistanceKm } from '@/shared/utils/geo';
+import { serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
 import { bannerRoute } from '@/shared/utils/banner';
 import { getBranding } from '@/shared/utils/branding';
 import { carryProduct } from '@/shared/utils/routeState';
@@ -59,16 +60,17 @@ const GUTTER = 16;
 /* ------------------------------------------------------------------ */
 
 /**
- * Real nearest-store ETA for the Grocery top band — native port of the web
- * `GroceryEtaRow`. Delivery time comes from `estimateDeliveryMinutes` and the
- * distance from `formatDistanceKm`, both fed by the unchanged
- * `useActiveGroceryStore` hook. The hook only mounts where this renders.
+ * Nearest-store ETA for the Grocery top band. Delivery time and distance are
+ * the server's quote for the selected location (`store.delivery_eta`, routed
+ * store → customer leg + packing + rider pickup), attached by
+ * `GET /grocery/stores`; the app never works out its own estimate. The
+ * straight-line distance is only shown when the server sent no route.
  */
 export function GroceryEtaRow({ tone = 'onLight' }: { tone?: 'onLight' | 'onDark' }) {
   const { activeStore, distanceKm, isLoading } = useActiveGroceryStore();
-  const eta = estimateDeliveryMinutes(distanceKm);
-  const distance = formatDistanceKm(distanceKm);
-  const etaText = activeStore && eta !== null ? `Delivery in ${eta} min` : 'Delivery times';
+  const eta = serverEtaLabel(activeStore?.delivery_eta);
+  const distance = formatDistanceKm(serverEtaDistanceKm(activeStore?.delivery_eta) ?? distanceKm);
+  const etaText = activeStore && eta !== null ? `Delivery in ${eta}` : 'Delivery times';
   const onDark = tone === 'onDark';
   const secondary = onDark ? 'rgba(255,255,255,0.85)' : colors.grocery[800];
 

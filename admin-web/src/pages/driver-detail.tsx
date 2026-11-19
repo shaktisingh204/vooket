@@ -1,8 +1,10 @@
-import { useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Car, CircleDollarSign, Clock, ExternalLink, Wallet } from 'lucide-react';
+import { Car, CircleDollarSign, Clock, Wallet } from 'lucide-react';
 import { peopleApi } from '@/repositories/management';
-import { kycDocumentsApi, settingsApi } from '@/repositories/admin';
+import { settingsApi } from '@/repositories/admin';
+import { KycDocumentList } from '@/components/review/kyc-document-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, RideHistory } from '@/components/people/history';
+import { DriverVehicleModal } from '@/components/people/driver-vehicle-modal';
 import { approvalStatus } from '@/components/people/status';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
@@ -23,6 +26,8 @@ export function DriverDetailPage() {
   const qc = useQueryClient();
   const profile = useAuthStore((s) => s.profile);
   const canUpdate = hasPermission(profile, 'drivers.update') || hasPermission(profile, 'drivers.approve');
+  const canEditVehicle = hasPermission(profile, 'drivers.update');
+  const [editVehicle, setEditVehicle] = useState(false);
 
   const { data: driver, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-driver', driverId],
@@ -89,6 +94,13 @@ export function DriverDetailPage() {
       </div>
 
       <Card className="mb-4">
+        {canEditVehicle && (
+          <div className="mb-3 flex justify-end">
+            <Button size="sm" variant="outline" onClick={() => setEditVehicle(true)}>
+              Edit vehicle
+            </Button>
+          </div>
+        )}
         <InfoGrid
           rows={[
             ['Approval', <StatusBadge key="a" status={approval} />],
@@ -105,6 +117,14 @@ export function DriverDetailPage() {
             ],
             ['Vehicle', [driver.vehicle_number, driver.vehicle_model, driver.vehicle_color].filter(Boolean).join(' · ') || '—'],
             ['Vehicle type', driver.vehicle_type?.name ?? '—'],
+            [
+              'Registered vehicles',
+              (driver.vehicles ?? []).length === 0
+                ? '—'
+                : (driver.vehicles ?? [])
+                    .map((v) => [v.registration_number, [v.make, v.model].filter(Boolean).join(' '), v.color, v.year].filter(Boolean).join(' · '))
+                    .join(' | '),
+            ],
             ['Licence', driver.license_number ?? '—'],
             ['Rating', driver.rating ? `${Number(driver.rating).toFixed(1)} (${driver.rating_count ?? 0})` : '—'],
             ['Rejection / suspension reason', driver.rejection_reason ?? '—'],
@@ -116,37 +136,31 @@ export function DriverDetailPage() {
 
       <Card className="mb-4">
         <p className="mb-3 text-sm font-semibold text-neutral-900">Documents ({documents.length})</p>
-        {documents.length === 0 ? (
-          <p className="text-sm text-neutral-400">No documents uploaded.</p>
-        ) : (
-          <div className="space-y-2">
-            {documents.map((doc, i) => (
-              <div key={doc.id ?? i} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm capitalize text-neutral-900">{doc.type.replace(/_/g, ' ')}</p>
-                  <p className="truncate text-xs text-neutral-400">{doc.filename}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <StatusBadge status={doc.status} />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void kycDocumentsApi
-                        .open('driver', driver.id, doc.id ?? i)
-                        .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
-                    }
-                  >
-                    View <ExternalLink className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <KycDocumentList
+          owner="driver"
+          ownerId={driver.id}
+          documents={documents}
+          canReview={hasPermission(profile, 'drivers.update')}
+          onChanged={() => void qc.invalidateQueries({ queryKey: ['admin-driver', driverId] })}
+        />
       </Card>
 
-      <RideHistory title="Recent rides" rides={driver.recent_rides ?? []} />
+      <RideHistory
+        title="Recent rides"
+        rides={driver.recent_rides ?? []}
+        action={
+          <Link
+            to={`/rides?${new URLSearchParams({
+              driver_id: String(driver.id),
+              driver_name: driver.user?.name ?? `Rider #${driver.id}`,
+            }).toString()}`}
+            className="text-sm font-semibold text-brand-600 hover:underline"
+          >
+            View all rides →
+          </Link>
+        }
+      />
+      <DriverVehicleModal driver={driver} open={editVehicle} onOpenChange={setEditVehicle} />
     </>
   );
 }

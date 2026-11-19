@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Infrastructure\Interfaces\AiProviderInterface;
+use App\Models\Cart;
 use App\Models\FeatureFlag;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -12,6 +13,8 @@ use App\Models\Ride;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Ai\ActivityTracker;
+use App\Services\Ai\OfferSuggestionService;
+use App\Services\Ai\RidePatternService;
 use App\Services\Ai\SmartSearch;
 use App\Services\Delivery\FoodServiceabilityService;
 use App\Services\Delivery\GroceryServiceabilityService;
@@ -41,6 +44,37 @@ class AiRecommendationService
     ];
 
     private const COMMUTE_KEYWORDS = ['station', 'railway', 'metro', 'airport', 'terminal', 'bus stand', 'junction'];
+
+    /** Grocery units in the last 7 days that count as a big shop. */
+    private const STOCKED_UP_MIN_UNITS = 10;
+
+    /** Staple (stemmed grocery token) => ready-made dishes built on it. */
+    private const STAPLE_DISHES = [
+        'rice' => ['biryani', 'pulao', 'fried rice', 'khichdi', 'rice'],
+        'dal' => ['dal', 'khichdi', 'dalma'],
+        'lentil' => ['dal', 'khichdi'],
+        'atta' => ['roti', 'paratha', 'naan'],
+        'flour' => ['roti', 'paratha'],
+        'egg' => ['egg', 'omelette', 'bhurji'],
+        'milk' => ['chai', 'coffee', 'shake', 'lassi'],
+        'bread' => ['sandwich', 'toast', 'burger'],
+        'paneer' => ['paneer'],
+        'chicken' => ['chicken'],
+        'fish' => ['fish', 'machha'],
+        'mutton' => ['mutton'],
+        'noodle' => ['noodle', 'chowmein'],
+        'potato' => ['aloo', 'sabzi'],
+        'onion' => ['sabzi', 'curry'],
+        'tomato' => ['curry', 'sabzi'],
+        'vegetable' => ['sabzi', 'veg curry'],
+        'oil' => ['curry', 'thali'],
+    ];
+
+    /** Quick, home-style meals that stand in for cooking. */
+    private const QUICK_MEAL_KEYWORDS = ['thali', 'meal', 'combo', 'bowl', 'khichdi', 'dal', 'roti', 'sabzi'];
+
+    /** Dishes a stocked-up kitchen can easily make. */
+    private const HOME_STYLE_KEYWORDS = ['dal', 'daal', 'rice', 'roti', 'chapati', 'phulka', 'sabzi', 'sabji', 'thali', 'khichdi', 'paratha', 'rajma', 'chole', 'poha', 'upma', 'dalma', 'tiffin', 'homestyle', 'home style', 'ghar'];
 
     public function __construct(
         private AiProviderInterface $ai,
@@ -169,10 +203,12 @@ class AiRecommendationService
      * @param  array{latitude: float, longitude: float}|null  $location
      * @return array{items: list<Product>, reason: string, meal_period: string}
      */
-    public function recommend(?User $user, string $vertical, int $limit = 10, ?int $storeId = null, ?array $location = null): array
+    public function recommend(?User $user, string $vertical, int $limit = 10, ?int $storeId = null, ?array $location = null, bool $vegOnly = false): array
     {
         $vertical = in_array($vertical, ['food', 'grocery'], true) ? $vertical : 'food';
         $period = $this->mealPeriod();
+        // §7.1 explicit preference: Veg Mode limits food picks to veg dishes.
+        $vegOnly = $vegOnly && $vertical === 'food';
 
         if (! $this->isEnabled()) {
             return ['items' => [], 'reason' => 'Recommendations are currently disabled.', 'meal_period' => $period];
@@ -266,14 +302,43 @@ class AiRecommendationService
             }
         }
 
+        // 6b. Cross-vertical: grocery purchase cycles. Staples due for a
+        // restock mean the kitchen is running low, so ready meals built on
+        // those staples (and quick home-style meals) are boosted; a recent
+        // big grocery shop means the customer is stocked up to cook, so
+        // cook-at-home style dishes are damped further down.
+        $groceryCycle = $user && $vertical === 'food' ? $this->groceryCycleSignal($user, $history) : null;
+        if ($groceryCycle && $groceryCycle['state'] === 'running_low') {
+            foreach ($this->restockMealKeywords($groceryCycle['due']) as $word => $staple) {
+                $this->availableProducts('food')
+                    ->where('name', 'like', '%'.$word.'%')
+                    ->limit(10)
+                    ->pluck('id')
+                    ->each(fn ($id) => $add((int) $id, 2.5, $staple !== null
+                        ? "Low on {$staple} at home? Get it ready-made"
+                        : 'Quick meal while you restock'));
+            }
+        }
+
         $commute = $user ? $this->morningCommuteRide($user) : null;
 
-        // 7. Time of day (food) / commute breakfast boost.
-        $mealWords = self::MEAL_KEYWORDS[$period];
-        $timeReason = $commute && $period === 'breakfast'
-            ? 'Grab breakfast before your commute'
-            : ucfirst($period).' picks for right now';
-        $timeBoost = $commute && $period === 'breakfast' ? 2 : 1;
+        // Cross-vertical: ride habits shape delivery timing. When the
+        // customer usually gets home within the next 90 minutes, meal picks
+        // are framed (and boosted) as arriving when they do.
+        $timing = $user && $vertical === 'food' ? $this->ridePatterns()->deliveryTiming($user) : null;
+        $arrivingHome = (bool) ($timing['arriving_home_soon'] ?? false);
+
+        // 7. Time of day (food) / commute breakfast boost. Arriving home soon
+        // picks dishes for the meal they will be eating when they get in.
+        $mealWords = self::MEAL_KEYWORDS[$arrivingHome
+            ? $this->mealPeriod(now(config('services.ai.timezone', 'Asia/Kolkata'))->setTime((int) $timing['returns_home_hour'], 0))
+            : $period];
+        $timeReason = match (true) {
+            $commute && $period === 'breakfast' => 'Grab breakfast before your commute',
+            $arrivingHome => 'Arrives as you get home',
+            default => ucfirst($period).' picks for right now',
+        };
+        $timeBoost = ($commute && $period === 'breakfast') || $arrivingHome ? 2 : 1;
         if ($vertical === 'food') {
             $this->availableProducts('food')
                 ->where(function ($q) use ($mealWords) {
@@ -291,6 +356,7 @@ class AiRecommendationService
             ? $this->orderable(
                 $this->availableProducts($vertical)
                     ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
+                    ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
                     ->whereIn('id', array_keys($scores))
                     ->get(),
                 $location,
@@ -306,23 +372,127 @@ class AiRecommendationService
             }
         }
 
+        if ($groceryCycle && $groceryCycle['state'] === 'stocked_up') {
+            foreach ($candidates as $p) {
+                if ($this->isHomeStyleDish((string) $p->name)) {
+                    $scores[$p->id] *= 0.4;
+                }
+            }
+        }
+
         $ranked = $candidates->sortByDesc(fn (Product $p) => $scores[$p->id] ?? 0)->take($limit)->values();
         $ranked->each(function (Product $p) use ($reasons, $scores) {
             $p->setAttribute('recommendation_reason', $reasons[$p->id] ?? null);
             $p->setAttribute('recommendation_score', round($scores[$p->id] ?? 0, 2));
         });
 
-        $reason = $ranked->isEmpty() ? 'Popular near you' : ($history->isEmpty() ? $timeReason : 'Based on your orders and activity');
+        $reason = match (true) {
+            $ranked->isEmpty() => 'Popular near you',
+            $history->isEmpty() => $timeReason,
+            ($groceryCycle['state'] ?? null) === 'running_low' => 'Running low on groceries? Quick meals for now',
+            default => 'Based on your orders and activity',
+        };
 
         // Cold start / top-up: popular in the last 30 days, then featured.
         if ($ranked->count() < $limit) {
-            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location);
+            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location, $vegOnly);
             $ranked = $ranked->concat($popular)->values();
         }
 
         $this->withCardRelations($ranked);
 
-        return ['items' => $ranked->all(), 'reason' => $reason, 'meal_period' => $period];
+        return [
+            'items' => $ranked->all(),
+            'reason' => $reason,
+            'meal_period' => $period,
+            'grocery_cycle' => $groceryCycle['state'] ?? null,
+        ];
+    }
+
+    /**
+     * Where the customer is in their grocery purchase cycle (§7.1
+     * cross-vertical): "running_low" when staples they buy regularly are
+     * due for a restock, "stocked_up" after a big recent grocery shop
+     * (at least {@see self::STOCKED_UP_MIN_UNITS} units in the last week and
+     * well above their usual weekly volume), otherwise "neutral".
+     *
+     * @param  Collection<int, object>|null  $history  purchaseHistory() rows, when already loaded
+     * @return array{state: 'running_low'|'stocked_up'|'neutral', due: list<string>, recent_units: int, usual_weekly_units: float}
+     */
+    public function groceryCycleSignal(User $user, ?Collection $history = null): array
+    {
+        $grocery = ($history ?? $this->purchaseHistory($user))->where('order_type', 'grocery');
+        $now = Carbon::now();
+        $weekAgo = $now->copy()->subDays(7);
+
+        $recentUnits = (int) $grocery->filter(fn ($row) => Carbon::parse($row->ordered_at)->gte($weekAgo))->sum('quantity');
+        $older = $grocery->filter(fn ($row) => Carbon::parse($row->ordered_at)->lt($weekAgo));
+        $usualWeekly = 0.0;
+        if ($older->isNotEmpty()) {
+            $oldest = Carbon::parse($older->min('ordered_at'));
+            $weeks = max(1.0, $oldest->diffInDays($weekAgo) / 7);
+            $usualWeekly = round($older->sum('quantity') / $weeks, 1);
+        }
+
+        $stockedUp = $recentUnits >= self::STOCKED_UP_MIN_UNITS
+            && ($usualWeekly <= 0 || $recentUnits >= 1.5 * $usualWeekly);
+
+        $due = $stockedUp ? [] : collect($this->getReplenishmentSuggestions($user))
+            ->map(fn (array $s) => (string) $s['product']->name)
+            ->values()
+            ->all();
+
+        return [
+            'state' => $stockedUp ? 'stocked_up' : ($due ? 'running_low' : 'neutral'),
+            'due' => $due,
+            'recent_units' => $recentUnits,
+            'usual_weekly_units' => $usualWeekly,
+        ];
+    }
+
+    /**
+     * Food-name keywords to boost while staples are running low: dishes made
+     * from each due staple (keyword => staple name), then generic quick
+     * home-style meals (keyword => null).
+     *
+     * @param  list<string>  $dueStaples
+     * @return array<string, string|null>
+     */
+    private function restockMealKeywords(array $dueStaples): array
+    {
+        $keywords = [];
+
+        foreach ($dueStaples as $staple) {
+            foreach (SmartSearch::tokens($staple) as $token) {
+                foreach (SmartSearch::synonyms($token) as $variant) {
+                    foreach (self::STAPLE_DISHES[$variant] ?? [] as $word) {
+                        $keywords[$word] ??= mb_strtolower($token);
+                    }
+                }
+            }
+        }
+
+        foreach (self::QUICK_MEAL_KEYWORDS as $word) {
+            $keywords[$word] ??= null;
+        }
+
+        return array_slice($keywords, 0, 16, true);
+    }
+
+    /**
+     * Dishes a customer could just as well cook from a stocked kitchen.
+     */
+    public function isHomeStyleDish(string $name): bool
+    {
+        $text = SmartSearch::normalize($name);
+
+        foreach (self::HOME_STYLE_KEYWORDS as $word) {
+            if (preg_match('/\b'.preg_quote($word, '/').'\b/u', $text) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -330,8 +500,10 @@ class AiRecommendationService
      * @param  array{latitude: float, longitude: float}|null  $location
      * @return Collection<int, Product>
      */
-    public function popular(string $vertical, int $limit, array $exclude = [], ?int $storeId = null, ?array $location = null): Collection
+    public function popular(string $vertical, int $limit, array $exclude = [], ?int $storeId = null, ?array $location = null, bool $vegOnly = false): Collection
     {
+        $vegOnly = $vegOnly && $vertical === 'food';
+
         $counts = OrderItem::query()
             ->whereHas('order', fn ($q) => $q->where('order_type', $vertical)->where('created_at', '>=', now()->subDays(30))->whereNotIn('status', self::EXCLUDED_ORDER_STATUSES))
             ->selectRaw('product_id, COUNT(*) as c')
@@ -342,6 +514,7 @@ class AiRecommendationService
 
         $items = $this->orderable($this->availableProducts($vertical)
             ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
+            ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
             ->whereNotIn('id', $exclude ?: [0])
             ->where(fn ($q) => $q->whereIn('id', $counts->keys()->all() ?: [0])->orWhere('is_featured', true))
             ->limit(100)
@@ -354,6 +527,7 @@ class AiRecommendationService
             $items = $items->concat(
                 $this->orderable($this->availableProducts($vertical)
                     ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
+                    ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
                     ->whereNotIn('id', array_merge($exclude, $items->pluck('id')->all()) ?: [0])
                     ->latest('id')
                     ->limit(min(100, ($limit - $items->count()) * 4))
@@ -388,16 +562,7 @@ class AiRecommendationService
      */
     public function frequentlyBoughtTogether(int $productId, int $limit = 6): array
     {
-        $orderIds = OrderItem::where('product_id', $productId)->latest('id')->limit(500)->pluck('order_id')->unique();
-
-        $together = OrderItem::whereIn('order_id', $orderIds)
-            ->where('product_id', '!=', $productId)
-            ->selectRaw('product_id, COUNT(*) as count')
-            ->groupBy('product_id')
-            ->orderByDesc('count')
-            ->limit($limit * 2)
-            ->pluck('product_id')
-            ->all();
+        $together = array_keys($this->coOccurrence([$productId], $limit * 2));
 
         return $this->availableProducts()
             ->whereIn('id', $together ?: [0])
@@ -406,6 +571,198 @@ class AiRecommendationService
             ->take($limit)
             ->values()
             ->all();
+    }
+
+    /**
+     * "Frequently bought together" across all customers: for the given
+     * products, how many past orders (excluding cancelled/failed ones) also
+     * contained each other product, strongest first.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, int> product id => number of shared orders
+     */
+    public function coOccurrence(array $productIds, int $limit = 20, ?int $restaurantId = null, ?int $storeId = null): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+
+        $orderIds = OrderItem::query()
+            ->whereIn('product_id', $productIds)
+            ->whereHas('order', fn ($q) => $q->whereNotIn('status', self::EXCLUDED_ORDER_STATUSES))
+            ->latest('id')
+            ->limit(1000)
+            ->pluck('order_id')
+            ->unique()
+            ->values();
+
+        if ($orderIds->isEmpty()) {
+            return [];
+        }
+
+        return OrderItem::query()
+            ->whereIn('order_items.order_id', $orderIds)
+            ->whereNotIn('order_items.product_id', $productIds)
+            ->when($restaurantId || $storeId, fn ($q) => $q
+                ->join('products', 'products.id', '=', 'order_items.product_id')
+                ->when($restaurantId, fn ($p) => $p->where('products.restaurant_id', $restaurantId))
+                ->when($storeId, fn ($p) => $p->where('products.store_id', $storeId)))
+            ->selectRaw('order_items.product_id as product_id, COUNT(DISTINCT order_items.order_id) as together')
+            ->groupBy('order_items.product_id')
+            ->orderByDesc('together')
+            ->limit($limit)
+            ->pluck('together', 'product_id')
+            ->map(fn ($count) => (int) $count)
+            ->all();
+    }
+
+    /**
+     * AI cart suggestions ("frequently bought together" for the cart).
+     *
+     * Ranks products from the cart's own restaurant/store by how often other
+     * customers ordered them with what is already in the cart, boosts items
+     * this customer adds habitually, and tops up with the outlet's popular
+     * items from categories the cart does not have yet (drinks with a main,
+     * and so on). Items already in the cart, unavailable items and outlets
+     * that cannot deliver right now are never suggested.
+     *
+     * @param  array{latitude: float, longitude: float}|null  $location
+     * @return array{items: list<Product>, reason: string, source: string}
+     */
+    public function cartSuggestions(User $user, string $cartType, int $limit = 10, ?array $location = null): array
+    {
+        $cartType = $cartType === 'grocery' ? 'grocery' : 'food';
+
+        if (! $this->isEnabled()) {
+            return ['items' => [], 'reason' => 'Recommendations are currently disabled.', 'source' => 'disabled'];
+        }
+
+        $cart = Cart::query()
+            ->where('user_id', $user->id)
+            ->where('cart_type', $cartType)
+            ->with('items.product:id,name,restaurant_id,store_id,category_id')
+            ->first();
+
+        $products = $cart?->items->pluck('product')->filter() ?? collect();
+        if ($products->isEmpty()) {
+            return ['items' => [], 'reason' => 'Add items to your cart to see suggestions.', 'source' => 'empty'];
+        }
+
+        $inCart = $products->pluck('id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $restaurantId = $cartType === 'food' ? ($products->first()->restaurant_id ?: null) : null;
+        $storeId = $cartType === 'grocery' ? ($products->pluck('store_id')->filter()->first() ?: null) : null;
+        $names = $products->pluck('name', 'id');
+
+        /** @var array<int, float> $scores */
+        $scores = [];
+        /** @var array<int, string> $reasons */
+        $reasons = [];
+
+        // 1. Frequently bought together with the cart's items.
+        $together = $this->coOccurrence($inCart, 30, $restaurantId, $storeId);
+        foreach ($together as $productId => $count) {
+            $scores[$productId] = 2 + min(6, $count);
+        }
+        if ($together) {
+            // Name the cart item each suggestion pairs with most strongly.
+            $pairs = OrderItem::query()
+                ->whereIn('product_id', $inCart)
+                ->whereIn('order_id', OrderItem::query()->whereIn('product_id', array_keys($together))->select('order_id'))
+                ->get(['order_id', 'product_id']);
+            $partners = OrderItem::query()
+                ->whereIn('order_id', $pairs->pluck('order_id')->unique())
+                ->whereIn('product_id', array_keys($together))
+                ->get(['order_id', 'product_id']);
+            $cartItemsByOrder = $pairs->groupBy('order_id');
+            foreach ($partners->groupBy('product_id') as $productId => $rows) {
+                $partner = $rows->flatMap(fn ($row) => $cartItemsByOrder->get($row->order_id, collect())->pluck('product_id'))
+                    ->countBy()->sortDesc()->keys()->first();
+                $reasons[(int) $productId] = $partner && isset($names[$partner])
+                    ? 'Often ordered with '.$names[$partner]
+                    : 'Frequently bought together';
+            }
+        }
+
+        // 2. Items this customer adds habitually from the same outlet.
+        $history = $this->purchaseHistory($user)->where('order_type', $cartType)->whereNotIn('product_id', $inCart);
+        foreach ($history->groupBy('product_id') as $productId => $rows) {
+            $times = $rows->pluck('order_id')->unique()->count();
+            $scores[(int) $productId] = ($scores[(int) $productId] ?? 0) + 1 + min(3, $times);
+            if (! isset($reasons[(int) $productId]) || $times > 1) {
+                $reasons[(int) $productId] = $times > 1 ? 'You usually add this' : 'You ordered this before';
+            }
+        }
+
+        $source = $together ? 'frequently_bought_together' : 'personal';
+
+        // A cart holds one vendor's items, so every suggestion must come from
+        // that vendor too (an outlet id alone is missing on some products).
+        $vendorId = $cart->vendor_id ? (int) $cart->vendor_id : null;
+        $outletScope = fn ($q) => $q
+            ->when($vendorId, fn ($p) => $p->where('products.vendor_id', $vendorId))
+            ->when($restaurantId, fn ($p) => $p->where('products.restaurant_id', $restaurantId))
+            ->when($storeId, fn ($p) => $p->where('products.store_id', $storeId));
+
+        $ranked = $scores
+            ? $this->orderable(
+                $this->availableProducts($cartType)
+                    ->where($outletScope)
+                    ->whereIn('id', array_keys($scores))
+                    ->whereNotIn('id', $inCart)
+                    ->get(),
+                $location,
+            )->sortByDesc(fn (Product $p) => $scores[$p->id] ?? 0)->take($limit)->values()
+            : collect();
+
+        // 3. Top up: the outlet's popular items from categories the cart lacks.
+        if ($ranked->count() < $limit && ($vendorId || $restaurantId || $storeId)) {
+            $cartCategories = $products->pluck('category_id')->filter()->unique()->all();
+            $popularity = OrderItem::query()
+                ->whereHas('order', fn ($q) => $q->where('order_type', $cartType)
+                    ->where('created_at', '>=', now()->subDays(60))
+                    ->whereNotIn('status', self::EXCLUDED_ORDER_STATUSES))
+                ->selectRaw('product_id, COUNT(*) as c')
+                ->groupBy('product_id')
+                ->orderByDesc('c')
+                ->limit(500)
+                ->pluck('c', 'product_id');
+
+            $topUp = $this->orderable(
+                $this->availableProducts($cartType)
+                    ->where($outletScope)
+                    ->whereNotIn('id', array_merge($inCart, $ranked->pluck('id')->all()))
+                    ->limit(60)
+                    ->get(),
+                $location,
+            )->sortByDesc(fn (Product $p) => [
+                $p->category_id && ! in_array($p->category_id, $cartCategories, false) ? 1 : 0,
+                (int) ($popularity[$p->id] ?? 0),
+                (int) $p->is_featured,
+            ])->take($limit - $ranked->count())->each(function (Product $p) use (&$reasons, $cartCategories, $cartType) {
+                $reasons[$p->id] = $p->category_id && ! in_array($p->category_id, $cartCategories, false)
+                    ? ($cartType === 'food' ? 'Complete your meal' : 'Goes well with your basket')
+                    : 'Popular here';
+            });
+
+            if ($topUp->isNotEmpty()) {
+                $source = $ranked->isEmpty() ? 'popular' : $source;
+                $ranked = $ranked->concat($topUp)->values();
+            }
+        }
+
+        $ranked->each(function (Product $p) use ($reasons, $scores) {
+            $p->setAttribute('recommendation_reason', $reasons[$p->id] ?? 'Popular here');
+            $p->setAttribute('recommendation_score', round($scores[$p->id] ?? 0, 2));
+        });
+        $this->withCardRelations($ranked);
+
+        $reason = match ($source) {
+            'frequently_bought_together' => 'Customers who ordered these also added',
+            'personal' => 'Based on what you usually add',
+            default => $cartType === 'food' ? 'Complete your meal' : 'You might also need',
+        };
+
+        return ['items' => $ranked->all(), 'reason' => $reason, 'source' => $ranked->isEmpty() ? 'none' : $source];
     }
 
     /**
@@ -500,7 +857,7 @@ class AiRecommendationService
     /**
      * @param  array{latitude: float, longitude: float}|null  $location
      */
-    public function getProactiveSuggestions(User $user, ?array $location = null): array
+    public function getProactiveSuggestions(User $user, ?array $location = null, bool $vegOnly = false): array
     {
         if (! $this->isEnabled()) {
             return [];
@@ -527,7 +884,7 @@ class AiRecommendationService
                 'type' => 'commute',
                 'title' => 'Heading out?',
                 'body' => 'You often ride to '.$commute->destination_address.' in the morning. Book a ride and grab breakfast on the way.',
-                'items' => array_slice($this->recommend($user, 'food', 4, null, $location)['items'], 0, 4),
+                'items' => array_slice($this->recommend($user, 'food', 4, null, $location, $vegOnly)['items'], 0, 4),
                 'action' => [
                     'type' => 'book_ride',
                     'destination' => [
@@ -536,6 +893,56 @@ class AiRecommendationService
                         'longitude' => (float) $commute->destination_longitude,
                     ],
                 ],
+            ];
+        }
+
+        // Personalised ride: a trip the customer usually takes around now, or
+        // the way back from their last ride.
+        $patterns = $this->ridePatterns();
+        $ride = collect($patterns->rideSuggestions($user, $location, 3))
+            ->first(fn (array $s) => in_array($s['type'], ['usual_time', 'return_trip'], true));
+        if ($ride && ! ($commute && $period === 'breakfast')) {
+            $cards[] = [
+                'type' => 'ride_suggestion',
+                'title' => $ride['type'] === 'return_trip' ? 'Heading back?' : 'Ride to '.$ride['label'].'?',
+                'body' => $ride['reason'].'. Book in one tap.',
+                'items' => [],
+                'action' => [
+                    'type' => 'book_ride',
+                    'label' => 'Book ride',
+                    'destination' => ['address' => $ride['address'], 'latitude' => $ride['latitude'], 'longitude' => $ride['longitude']],
+                ],
+            ];
+        }
+
+        // Cross-vertical: delivery timing from ride habits.
+        $timing = $patterns->deliveryTiming($user);
+        if ($timing && ($timing['away_now'] || $timing['arriving_home_soon'])) {
+            $cards[] = [
+                'type' => 'delivery_timing',
+                'title' => $timing['away_now'] ? 'Out right now?' : 'Almost home?',
+                'body' => $timing['message'],
+                'items' => [],
+                'action' => $timing['away_now']
+                    ? ['type' => 'browse', 'vertical' => 'grocery', 'label' => 'Schedule groceries']
+                    : ['type' => 'browse', 'vertical' => 'food', 'label' => 'Order dinner'],
+                'preferred_window' => $timing['preferred_window'],
+            ];
+        }
+
+        // Offers the customer can actually redeem.
+        $offer = app(OfferSuggestionService::class)->suggestionsFor($user, null, null, 1)[0] ?? null;
+        if ($offer) {
+            $offerVertical = in_array($offer['service'], ['food', 'grocery'], true) ? $offer['service'] : 'food';
+            $cards[] = [
+                'type' => 'offer',
+                'title' => $offer['name'] ?: 'Offer for you',
+                'body' => $offer['message'],
+                'items' => [],
+                'code' => $offer['code'],
+                'action' => $offer['service'] === 'rides'
+                    ? ['type' => 'book_ride', 'label' => 'Book a ride']
+                    : ['type' => 'browse', 'vertical' => $offerVertical, 'label' => 'Use '.$offer['code']],
             ];
         }
 
@@ -555,7 +962,7 @@ class AiRecommendationService
             ];
         }
 
-        $meal = $this->recommend($user, 'food', 6, null, $location);
+        $meal = $this->recommend($user, 'food', 6, null, $location, $vegOnly);
         if ($meal['items']) {
             $cards[] = [
                 'type' => 'meal_time',
@@ -621,5 +1028,15 @@ class AiRecommendationService
     public function aiProvider(): AiProviderInterface
     {
         return $this->ai;
+    }
+
+    /**
+     * Ride habits. A fresh instance per call: it caches the customer's ride
+     * history, which must not outlive one computation (controllers, and so
+     * this service, can be reused across requests).
+     */
+    public function ridePatterns(): RidePatternService
+    {
+        return app(RidePatternService::class);
     }
 }

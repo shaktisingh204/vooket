@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\DeliveryConfigurationException;
 use App\Exceptions\DeliveryGateException;
 use App\Exceptions\DeliverySlotException;
+use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\OrderRuleException;
 use App\Models\DeliveryPartner;
 use App\Models\Order;
@@ -16,6 +17,7 @@ use App\Models\Ride;
 use App\Models\Store;
 use App\Models\SupportTicket;
 use App\Services\DeliveryOtpService;
+use App\Services\Integration\GoLiveChecker;
 use App\Services\OrderService;
 use App\Services\PreparationInstructionService;
 use App\Services\RefundService;
@@ -141,6 +143,14 @@ class OrderController extends BaseController
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        // Never create an order the customer cannot pay: without a real
+        // payment gateway an online order would sit unpaid until it expires.
+        if ($request->input('payment_method') === 'online' && ! app(GoLiveChecker::class)->onlinePaymentsAvailable()) {
+            $unavailable = new OnlinePaymentUnavailableException;
+
+            return $this->error($unavailable->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
         }
 
         if ($request->input('order_type') === 'grocery'

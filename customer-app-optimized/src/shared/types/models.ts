@@ -1,4 +1,4 @@
-import type { Address, Product, ProductVariant, Restaurant, Store } from './catalog';
+import type { Address, DeliveryEta, Product, ProductVariant, Restaurant, Store } from './catalog';
 
 export type ServiceType = 'food' | 'grocery' | 'rides';
 
@@ -52,6 +52,8 @@ export interface Cart {
   items_count: number;
   expires_at?: string | null;
   items: CartItem[];
+  /** Server distance/ETA quote from the outlet to the cart's delivery address (GET /cart). */
+  delivery_eta?: DeliveryEta | null;
 }
 
 export type OrderType = 'food' | 'grocery';
@@ -139,6 +141,11 @@ export interface Order {
   refund_amount?: string;
   refund_status?: string | null;
   refunded_at?: string | null;
+  /** Grocery preparation stamps (kept even while a partner holds the order). */
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
+  ready_at?: string | null;
   created_at: string;
   updated_at?: string;
   items?: OrderItem[];
@@ -197,6 +204,35 @@ export interface PaymentCheckoutPayload {
   method: string;
   key_id: string | null;
   mock: boolean;
+  /** Gateway customer for saved cards; null when saved cards are off. */
+  customer_id?: string | null;
+}
+
+/** One row of the combined payment history (GET /payments/history). */
+export interface PaymentHistoryEntry {
+  id: string;
+  source: 'order' | 'ride' | 'wallet';
+  source_id: number;
+  service: string | null;
+  reference: string | null;
+  title: string;
+  amount: number;
+  direction: 'credit' | 'debit';
+  payment_method: string | null;
+  payment_status: string | null;
+  status: string | null;
+  occurred_at: string | null;
+}
+
+export interface SavedCard {
+  id: string;
+  network: string | null;
+  issuer: string | null;
+  last4: string | null;
+  type: string | null;
+  expiry_month: number | null;
+  expiry_year: number | null;
+  created_at: number | null;
 }
 
 export interface PaymentVerifyResult {
@@ -255,6 +291,16 @@ export interface RideEstimate {
   tax_amount: string;
   estimated_fare: string;
   fare_rule_id: number;
+  discount_amount?: string | number;
+  /** Present when the estimate was requested with a coupon code. */
+  coupon?: RideCouponPreview;
+}
+
+export interface RideCouponPreview {
+  code: string;
+  applied: boolean;
+  discount: number;
+  message: string | null;
 }
 
 export interface Ride {
@@ -332,7 +378,14 @@ export interface AppConfig {
   captcha?: { enabled: boolean; site_key?: string | null };
   analytics?: { enabled: boolean; key?: string | null };
   media?: { enabled: boolean; cloud_name?: string | null };
-  payments?: { enabled?: boolean; provider?: string | null; mode?: string | null; key_id?: string | null };
+  payments?: {
+    enabled?: boolean;
+    provider?: string | null;
+    mode?: string | null;
+    key_id?: string | null;
+    /** False when no real payment gateway is configured: hide card/UPI checkout and top-ups. */
+    online_available?: boolean;
+  };
   google?: { enabled?: boolean; provider?: string | null; client_id?: string | null };
   branding?: {
     name?: string;

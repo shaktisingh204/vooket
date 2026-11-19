@@ -63,7 +63,8 @@ export interface VendorDashboard {
       business_name: string;
       vendor_type: VendorType;
       status: string;
-      commission_rate: number;
+      /** null for store staff (money is owner-only). */
+      commission_rate: number | null;
       is_active: boolean;
       rating: number;
     };
@@ -73,15 +74,16 @@ export interface VendorDashboard {
     active_orders: number;
     delivered_orders: number;
     cancelled_orders: number;
-    today_revenue: number;
-    total_revenue: number;
+    /** null for store staff (money is owner-only). */
+    today_revenue: number | null;
+    total_revenue: number | null;
     total_products: number;
     active_products: number;
     out_of_stock: number;
     stores_count: number;
     restaurants_count: number;
   };
-  revenue_series: { date: string; orders: number; revenue: number }[];
+  revenue_series: { date: string; orders: number; revenue: number | null }[];
   status_distribution: { status: string; total: number }[];
   recent_orders: {
     id: number;
@@ -98,7 +100,7 @@ export interface VendorDashboard {
     product_name: string;
     product_image: string | null;
     sold: number;
-    revenue: number;
+    revenue: number | null;
   }[];
 }
 
@@ -349,8 +351,22 @@ export interface VendorOrderItem {
   line_total: string;
   line_signature?: string | null;
   selected_options?: VendorOrderItemOption[] | null;
+  /** Backend-normalised options + add-ons (covers legacy stored shapes). */
+  customizations?: OrderItemCustomization[];
+  /** Chosen variant (size/pack) snapshot, when the line has one. */
+  variant_name?: string | null;
+  refunded_amount?: string | null;
+  special_instructions?: string | null;
   meta?: Record<string, unknown> | null;
   product?: { id: number; name: string; image?: string | null };
+}
+
+/** A customer-chosen option or add-on; `price` is per unit and already in `unit_price`. */
+export interface OrderItemCustomization {
+  group_name: string | null;
+  option_name: string;
+  price: number;
+  kind: 'option' | 'addon';
 }
 
 export interface SelectedPreparationInstruction {

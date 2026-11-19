@@ -31,6 +31,7 @@ class PayoutAdminRemarkTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $response = $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", [
+            'utr' => $this->utr(),
             'admin_remark' => self::REMARK,
         ]);
 
@@ -68,7 +69,7 @@ class PayoutAdminRemarkTest extends TestCase
         $otherPayout = $this->makeVendorPayout($otherVendor, 300, 'WD_OTHER_VENDOR');
 
         Sanctum::actingAs($admin, ['*']);
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK])
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK, 'utr' => $this->utr()])
             ->assertOk();
 
         // A fresh fetch (and therefore a page refresh / new session) keeps it.
@@ -100,6 +101,7 @@ class PayoutAdminRemarkTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", [
+            'utr' => $this->utr(),
             'admin_remark' => self::REMARK,
         ])
             ->assertOk()
@@ -120,7 +122,7 @@ class PayoutAdminRemarkTest extends TestCase
         $otherPayout = $this->makePartnerPayout($otherPartner, 45, 'WD_OTHER_PARTNER');
 
         Sanctum::actingAs($admin, ['*']);
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK])
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK, 'utr' => $this->utr()])
             ->assertOk();
 
         Sanctum::actingAs($partnerUser, ['*']);
@@ -175,6 +177,7 @@ class PayoutAdminRemarkTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", [
+            'utr' => $this->utr(),
             'admin_remark' => str_repeat('a', 1001),
         ])
             ->assertStatus(422)
@@ -193,7 +196,9 @@ class PayoutAdminRemarkTest extends TestCase
 
         Sanctum::actingAs($admin, ['*']);
 
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK])
+        $utr = $this->utr();
+
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => self::REMARK, 'utr' => $utr])
             ->assertOk();
 
         $wallet = Wallet::where('user_id', $vendor->user_id)->where('wallet_type', 'vendor')->firstOrFail();
@@ -201,7 +206,7 @@ class PayoutAdminRemarkTest extends TestCase
 
         // Replay with a different note: the payout stays paid, the original
         // remark is not overwritten and no second debit is recorded.
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => 'Second attempt'])
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['admin_remark' => 'Second attempt', 'utr' => $utr])
             ->assertOk()
             ->assertJsonPath('data.admin_remark', self::REMARK);
 
@@ -228,7 +233,7 @@ class PayoutAdminRemarkTest extends TestCase
             ->assertJsonPath('data.status', 'FAILED')
             ->assertJsonPath('data.failure_reason', 'Bank rejected');
 
-        $this->postJson("/api/v1/admin/payouts/{$paidPayout->id}/paid", ['admin_remark' => self::REMARK])
+        $this->postJson("/api/v1/admin/payouts/{$paidPayout->id}/paid", ['admin_remark' => self::REMARK, 'utr' => $this->utr()])
             ->assertOk();
 
         $this->getJson('/api/v1/admin/payouts?party_type=vendor')
@@ -249,7 +254,7 @@ class PayoutAdminRemarkTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         // Existing clients may keep posting an empty body.
-        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid")
+        $this->postJson("/api/v1/admin/payouts/{$payout->id}/paid", ['utr' => $this->utr()])
             ->assertOk()
             ->assertJsonPath('data.status', 'SUCCESS')
             ->assertJsonPath('data.admin_remark', null);
@@ -354,6 +359,11 @@ class PayoutAdminRemarkTest extends TestCase
             'idempotency_key' => 'TEST_PARTNER_'.Str::random(12),
             'meta' => ['service' => 'delivery_partner'],
         ]);
+    }
+
+    private function utr(): string
+    {
+        return 'UTR'.strtoupper(Str::random(13));
     }
 
     private function makeAdmin(): User

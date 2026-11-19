@@ -18,6 +18,10 @@ export interface Offer {
   drop: string;
   earning: number | null;
   distanceKm: number | null;
+  /** Ride offers: estimated trip duration in minutes. */
+  durationMin?: number | null;
+  /** Ride offers: customer's fare, shown next to the driver's net earning. */
+  fare?: number | null;
   cashToCollect: number | null;
   note?: string | null;
 }
@@ -52,8 +56,11 @@ function fromRideRequest(req: RideRequest): Offer {
     title: `Ride · ${ride?.vehicle_type?.name ?? 'Trip'} · #${ride?.ride_number ?? req.ride_id}`,
     pickup: ride?.pickup_address ?? '—',
     drop: ride?.destination_address ?? '—',
-    earning: toNum(ride?.estimated_fare) || null,
+    // Net of commission when the server sent it; the gross fare is shown separately.
+    earning: req.estimated_earning ? toNum(req.estimated_earning.earning) : toNum(ride?.estimated_fare) || null,
+    fare: toNum(ride?.estimated_fare) || null,
     distanceKm: ride?.distance_km != null ? toNum(ride.distance_km) : null,
+    durationMin: ride?.duration_min != null ? toNum(ride.duration_min) : null,
     cashToCollect: (ride?.payment_method ?? 'cash') === 'cash' ? toNum(ride?.estimated_fare) : null,
     note: req.distance_km != null ? `${toNum(req.distance_km).toFixed(1)} km to pickup` : null,
   };

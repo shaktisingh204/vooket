@@ -1,8 +1,9 @@
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bike, CircleDollarSign, Clock, ExternalLink, Wallet } from 'lucide-react';
+import { Bike, CircleDollarSign, Clock, Wallet } from 'lucide-react';
 import { peopleApi } from '@/repositories/management';
-import { kycDocumentsApi, settingsApi } from '@/repositories/admin';
+import { settingsApi } from '@/repositories/admin';
+import { KycDocumentList } from '@/components/review/kyc-document-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -110,35 +111,30 @@ export function DeliveryPartnerDetailPage() {
 
       <Card className="mb-4">
         <p className="mb-3 text-sm font-semibold text-neutral-900">Documents ({documents.length})</p>
-        {documents.length === 0 ? (
-          <p className="text-sm text-neutral-400">No documents uploaded.</p>
-        ) : (
-          <div className="space-y-2">
-            {documents.map((doc, i) => (
-              <div key={doc.id ?? i} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm capitalize text-neutral-900">{doc.type.replace(/_/g, ' ')}</p>
-                  <p className="truncate text-xs text-neutral-400">{doc.filename}</p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    // A partner's documents are addressed by their position in the list.
-                    void kycDocumentsApi
-                      .open('delivery_partner', partner.id, i)
-                      .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document.', 'error'))
-                  }
-                >
-                  View <ExternalLink className="h-3 w-3" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
+        <KycDocumentList
+          owner="delivery_partner"
+          ownerId={partner.id}
+          documents={documents}
+          canReview={hasPermission(profile, 'delivery_partners.update')}
+          onChanged={() => void qc.invalidateQueries({ queryKey: ['admin-delivery-partner', partnerId] })}
+        />
       </Card>
 
-      <OrderHistory title="Recent deliveries" orders={partner.recent_deliveries ?? []} />
+      <OrderHistory
+        title="Recent deliveries"
+        orders={partner.recent_deliveries ?? []}
+        action={
+          <Link
+            to={`/orders?${new URLSearchParams({
+              delivery_partner_id: String(partner.id),
+              delivery_partner_name: partner.user?.name ?? `Partner #${partner.id}`,
+            }).toString()}`}
+            className="text-sm font-semibold text-brand-600 hover:underline"
+          >
+            View all deliveries →
+          </Link>
+        }
+      />
     </>
   );
 }

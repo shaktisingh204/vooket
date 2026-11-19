@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/controls';
+import { LocationPicker } from '@/components/maps/LocationPicker';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api';
 import { vendorsApi } from '@/repositories/admin';
@@ -209,12 +210,15 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
           <Field label="Address" className="sm:col-span-2">
             <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
           </Field>
-          <Field label="Latitude">
-            <Input type="number" step="any" value={form.latitude} onChange={(e) => set('latitude', e.target.value)} />
-          </Field>
-          <Field label="Longitude">
-            <Input type="number" step="any" value={form.longitude} onChange={(e) => set('longitude', e.target.value)} />
-          </Field>
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-neutral-700">Location on map</span>
+            <LocationPicker
+              latitude={form.latitude}
+              longitude={form.longitude}
+              onChange={(p) => setForm((f) => ({ ...f, latitude: p.latitude, longitude: p.longitude }))}
+              onAddress={(address) => set('address', address)}
+            />
+          </div>
           <Field label="Outlet phone">
             <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </Field>

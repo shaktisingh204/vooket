@@ -20,11 +20,24 @@
 return [
     'mode' => env('THIRD_PARTY_MODE', 'mock'),
 
+    /*
+    | Go-live guard (App\Services\Integration\GoLiveChecker). In production a
+    | mock payment gateway, THIRD_PARTY_MODE=mock or APP_DEBUG=true fails the
+    | /up health check, `php artisan go-live:check` and the admin Integrations
+    | go-live panel. Set GO_LIVE_ALLOW_CASH_ONLY=true only for a deliberate
+    | cash/wallet-only launch: online payment then stays switched off (apps
+    | show "online payment not configured") but the health check passes.
+    */
+    'go_live' => [
+        'allow_cash_only' => filter_var(env('GO_LIVE_ALLOW_CASH_ONLY', false), FILTER_VALIDATE_BOOL),
+    ],
+
     'provider' => [
         'maps' => env('MAPS_PROVIDER', 'google'),
         'search' => env('SEARCH_PROVIDER', 'mysql'),
         'payments' => env('PAYMENT_PROVIDER', 'razorpay'),
-        'settlements' => env('SETTLEMENT_PROVIDER', 'razorpay_route'),
+        // Automated payouts are excluded (§10.3); the no-op mock is the default.
+        'settlements' => env('SETTLEMENT_PROVIDER', 'mock'),
         'otp' => env('OTP_PROVIDER', 'msg91'),
         'push' => env('PUSH_PROVIDER', 'firebase'),
         'email' => env('EMAIL_PROVIDER', 'brevo'),

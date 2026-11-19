@@ -7,8 +7,10 @@ use App\Listeners\DispatchOrder;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Order;
+use App\Models\Ride;
 use App\Models\User;
 use App\Observers\OrderCouponReleaseObserver;
+use App\Observers\RideCouponReleaseObserver;
 use App\Services\Tracking\OrderTrackingService;
 use App\Support\PhoneNumber;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -36,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Event::listen(OrderReady::class, DispatchOrder::class);
         Order::observe(OrderCouponReleaseObserver::class);
+        Ride::observe(RideCouponReleaseObserver::class);
 
         $this->configureHttpClient();
 

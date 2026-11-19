@@ -6,6 +6,7 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +35,9 @@ class DashboardController extends BaseController
             'total_orders' => Order::where('vendor_id', $vendor->id)->count(),
             'today_orders' => Order::where('vendor_id', $vendor->id)->whereDate('created_at', today())->count(),
             'pending_orders' => Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereIn('status', ['PENDING', 'pending', 'PLACED', 'placed'])->count(),
-            'active_orders' => Order::where('vendor_id', $vendor->id)->visibleToVendor()->whereIn('status', ['CONFIRMED', 'confirmed', 'PREPARING', 'preparing', 'READY', 'ready', 'OUT_FOR_DELIVERY', 'out_for_delivery'])->count(),
+            'active_orders' => $this->vendorOrders($vendor->id)->whereIn('status', self::caseless(self::ACTIVE_STATUSES))->count(),
+            ...$this->preparationCounts($vendor->id),
+            'low_stock' => $this->lowStockCount($vendor->id),
             'delivered_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['DELIVERED', 'delivered'])->count(),
             'cancelled_orders' => Order::where('vendor_id', $vendor->id)->whereIn('status', ['CANCELLED', 'cancelled'])->count(),
             'today_revenue' => $this->netEarnings($vendor->id, today()),
@@ -82,6 +85,25 @@ class DashboardController extends BaseController
 
         $topProducts = OrderItemSummary::forVendor($vendor->id)->top(5);
 
+        // Store staff run orders and stock but never see the store's money
+        // (earnings, settlements and payouts are owner-only routes), so the
+        // revenue figures on the shared dashboard are withheld from them.
+        $canViewEarnings = (int) $vendor->user_id === (int) $request->user()->id;
+        $counts['can_view_earnings'] = $canViewEarnings;
+
+        if (! $canViewEarnings) {
+            $counts['today_revenue'] = null;
+            $counts['total_revenue'] = null;
+            $counts['vendor']['commission_rate'] = null;
+            $revenueSeries = array_map(fn (array $day): array => [...$day, 'revenue' => null], $revenueSeries);
+            $recentOrders = $recentOrders->map(fn (array $order): array => [...$order, 'net_vendor_payout' => null]);
+            $topProducts = $topProducts->map(function ($product) {
+                $product->revenue = null;
+
+                return $product;
+            });
+        }
+
         return $this->success([
             'counts' => $counts,
             'revenue_series' => $revenueSeries,
@@ -89,6 +111,86 @@ class DashboardController extends BaseController
             'recent_orders' => $recentOrders,
             'top_products' => $topProducts,
         ]);
+    }
+
+    /**
+     * Accepted orders that have not reached a terminal state yet.
+     *
+     * @var list<string>
+     */
+    private const ACTIVE_STATUSES = [
+        'ACCEPTED', 'CONFIRMED', 'PREPARING', 'PICKING', 'PROCESSING', 'PACKING', 'PACKED', 'READY',
+        'PARTNER_ASSIGNED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED',
+    ];
+
+    /**
+     * @param  list<string>  $statuses
+     * @return list<string>
+     */
+    private static function caseless(array $statuses): array
+    {
+        return [...$statuses, ...array_map('strtolower', $statuses)];
+    }
+
+    private function vendorOrders(int $vendorId): Builder
+    {
+        return Order::where('vendor_id', $vendorId)->visibleToVendor();
+    }
+
+    /**
+     * Orders still in the vendor's hands, split by stage. Once a partner is
+     * assigned the order keeps PARTNER_ASSIGNED while the vendor works on it,
+     * so the stage is read from the step timestamps for those orders.
+     *
+     * to_start_orders  accepted, no preparation step recorded yet
+     * preparing_orders food in the kitchen (PREPARING)
+     * picking_orders   grocery being picked (PICKING / PROCESSING)
+     * packing_orders   grocery being packed (PACKING / PACKED, not ready yet)
+     * in_preparation   everything above: the "in kitchen / picking & packing" tile
+     * ready_orders     ready and waiting for the delivery partner to pick up
+     *
+     * @return array{to_start_orders: int, preparing_orders: int, picking_orders: int, packing_orders: int, in_preparation: int, ready_orders: int}
+     */
+    private function preparationCounts(int $vendorId): array
+    {
+        $held = fn (): Builder => $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['PARTNER_ASSIGNED']))->whereNull('ready_at');
+
+        $toStart = $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['ACCEPTED', 'CONFIRMED']))->count()
+            + $held()->whereNull('preparing_at')->whereNull('picking_at')->whereNull('packing_at')->whereNull('packed_at')->count();
+
+        $preparing = $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['PREPARING']))->count()
+            + $held()->whereNotNull('preparing_at')->whereNull('picking_at')->whereNull('packing_at')->whereNull('packed_at')->count();
+
+        $picking = $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['PICKING', 'PROCESSING']))->count()
+            + $held()->whereNotNull('picking_at')->whereNull('packing_at')->whereNull('packed_at')->count();
+
+        $packing = $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['PACKING', 'PACKED']))->count()
+            + $held()->where(fn (Builder $query) => $query->whereNotNull('packing_at')->orWhereNotNull('packed_at'))->count();
+
+        $ready = $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['READY']))->count()
+            + $this->vendorOrders($vendorId)->whereIn('status', self::caseless(['PARTNER_ASSIGNED']))->whereNotNull('ready_at')->count();
+
+        return [
+            'to_start_orders' => $toStart,
+            'preparing_orders' => $preparing,
+            'picking_orders' => $picking,
+            'packing_orders' => $packing,
+            'in_preparation' => $toStart + $preparing + $picking + $packing,
+            'ready_orders' => $ready,
+        ];
+    }
+
+    /**
+     * Live products whose tracked, sellable stock (on hand minus reserved) has
+     * fallen to the product's low-stock threshold but is not sold out yet.
+     */
+    private function lowStockCount(int $vendorId): int
+    {
+        return Product::where('vendor_id', $vendorId)
+            ->where('is_active', true)
+            ->where('in_stock', true)
+            ->whereHas('inventory', fn ($query) => $query->lowStock())
+            ->count();
     }
 
     protected function netEarnings(int $vendorId, $date = null): float

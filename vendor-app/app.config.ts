@@ -10,6 +10,35 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 const bundleId = process.env.VENDOR_APP_BUNDLE_ID?.trim() || 'com.superbasket.vendor';
 const easProjectId = process.env.EAS_PROJECT_ID?.trim();
 const owner = process.env.EXPO_OWNER?.trim();
+/** Google Maps SDK key for the store-location map on Android (iOS uses Apple Maps). */
+const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
+
+/**
+ * Preview and production builds read their public API and realtime settings
+ * from eas.json (API URL, Reverb host/port/scheme) and from the EAS
+ * environment (EXPO_PUBLIC_REVERB_APP_KEY, plaintext; it is public). A build
+ * without the API URL cannot reach any server, so it fails; a missing Reverb
+ * value only disables live updates (the app polls), so it warns in the build
+ * log. See docs/DEPLOYMENT.md, "Mobile builds (EAS)".
+ */
+const easBuildProfile = process.env.EAS_BUILD_PROFILE;
+if (easBuildProfile === 'preview' || easBuildProfile === 'production') {
+  if (!process.env.EXPO_PUBLIC_API_BASE_URL?.trim()) {
+    throw new Error(`EXPO_PUBLIC_API_BASE_URL is not set for the "${easBuildProfile}" EAS build profile.`);
+  }
+  const missingRealtime = [
+    'EXPO_PUBLIC_REVERB_APP_KEY',
+    'EXPO_PUBLIC_REVERB_HOST',
+    'EXPO_PUBLIC_REVERB_PORT',
+    'EXPO_PUBLIC_REVERB_SCHEME',
+  ].filter((name) => !process.env[name]?.trim());
+  if (missingRealtime.length > 0) {
+    console.warn(
+      `[${easBuildProfile} build] ${missingRealtime.join(', ')} not set: realtime updates are disabled and the app falls back to polling. ` +
+        `Run: eas env:create --environment ${easBuildProfile} --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext`
+    );
+  }
+}
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -27,6 +56,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       NSCameraUsageDescription: 'Take photos of your products to show them to customers.',
       NSPhotoLibraryUsageDescription: 'Choose product photos to show them to customers.',
+      NSLocationWhenInUseUsageDescription: 'Use your current location to pin your store on the map.',
       UIBackgroundModes: ['remote-notification', 'audio'],
     },
   },
@@ -40,7 +70,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
-    permissions: ['POST_NOTIFICATIONS', 'VIBRATE', 'CAMERA'],
+    permissions: ['POST_NOTIFICATIONS', 'VIBRATE', 'CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],
+    ...(googleMapsAndroidApiKey ? { config: { googleMaps: { apiKey: googleMapsAndroidApiKey } } } : {}),
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
   web: {
@@ -73,12 +104,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         cameraPermission: 'Take photos of your products to show them to customers.',
       },
     ],
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission: 'Use your current location to pin your store on the map.',
+      },
+    ],
   ],
   experiments: {
     typedRoutes: false,
   },
   extra: {
     router: {},
+    // Android's Google Maps SDK aborts without a key, so the app only mounts
+    // the map there when one was configured (address search still works).
+    androidMapsEnabled: !!googleMapsAndroidApiKey,
     ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
   },
   ...(owner ? { owner } : {}),

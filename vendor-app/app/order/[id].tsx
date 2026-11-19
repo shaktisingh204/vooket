@@ -6,6 +6,7 @@ import { Badge, Button, Card, Empty, Field, Loading, Row, Screen, colors, styles
 import { errorMessage } from '@/lib/api';
 import { ORDER_POLL_MS } from '@/lib/config';
 import { isNewOrder, money, orderActions, shortDate, statusColor, statusLabel, type OrderAction } from '@/lib/orderStatus';
+import { groupedCustomizations, itemCustomizations, itemLineTotal, itemTitle } from '@/lib/orderItems';
 import { ordersApi } from '@/repositories/vendor';
 import { useAlertStore } from '@/store/alertStore';
 import { useAuthStore, usesPickPackFlow } from '@/store/authStore';
@@ -114,7 +115,21 @@ export default function OrderDetailScreen() {
           <Text style={styles.h2}>{pickPack ? 'Items to pick' : 'Items'}</Text>
           {(o.items ?? []).map((it, idx) => (
             <View key={it.id ?? idx} style={{ paddingVertical: 6, borderBottomWidth: idx < (o.items?.length ?? 0) - 1 ? 1 : 0, borderColor: colors.border }}>
-              <Row label={`${it.quantity} × ${it.product_name}${it.variant_name ? ` (${it.variant_name})` : ''}`} value={money(it.total_price ?? Number(it.unit_price ?? 0) * it.quantity)} />
+              <Row label={itemTitle(it)} value={money(itemLineTotal(it))} />
+              {groupedCustomizations(it).map((g, gi) => (
+                <Text key={gi} style={[styles.text, { fontSize: 13, marginTop: 2, paddingLeft: 12 }]}>
+                  {g.group ? <Text style={styles.bold}>{g.group}: </Text> : null}
+                  {g.options.map((c) => `${c.option_name}${c.price > 0 ? ` (+${money(c.price)})` : ''}`).join(', ')}
+                </Text>
+              ))}
+              {it.quantity > 1 ? (
+                <Text style={[styles.muted, { fontSize: 12, paddingLeft: 12 }]}>
+                  {money(it.unit_price)} each{itemCustomizations(it).some((c) => c.price > 0) ? ' incl. options' : ''}
+                </Text>
+              ) : null}
+              {Number(it.refunded_amount ?? 0) > 0 ? (
+                <Text style={[styles.muted, { fontSize: 12, paddingLeft: 12 }]}>Refunded {money(it.refunded_amount)}</Text>
+              ) : null}
               {it.special_instructions ? <Text style={[styles.muted, { fontSize: 12 }]}>Note: {it.special_instructions}</Text> : null}
             </View>
           ))}

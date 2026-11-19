@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\WriteOnceRecord;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class PaymentTransaction extends Model
 {
     use HasFactory;
+
+    /**
+     * The payment event trail is append-only.
+     */
+    use WriteOnceRecord;
 
     protected $fillable = [
         'payment_id',

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '@/api/client';
 import { driverApi } from '@/api/driver';
@@ -169,7 +170,22 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       {settlementPending ? (
         <>
           {payment?.settlement === 'pending' && payment.shortfall > 0 ? (
-            <Muted>Wallet short by {money(payment.shortfall)} for settlement.</Muted>
+            <>
+              <Muted>Wallet short by {money(payment.shortfall)} for settlement.</Muted>
+              <Button
+                title={`Add ${money(Math.ceil(payment.shortfall))} to wallet`}
+                variant="secondary"
+                onPress={() =>
+                  router.push({
+                    pathname: '/wallet-topup',
+                    params: {
+                      amount: String(Math.ceil(payment.shortfall)),
+                      reason: 'Add money to settle the cash you collected, then tap Settle cash from wallet.',
+                    },
+                  })
+                }
+              />
+            </>
           ) : null}
           <Button title="Settle cash from wallet" loading={settleM.isPending} onPress={() => settleM.mutate()} />
         </>

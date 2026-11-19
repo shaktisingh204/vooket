@@ -35,7 +35,7 @@ import { FoodHero } from '@/modules/food/components/foodHero';
 import { repositories } from '@/shared/repositories';
 import { useDiscoveryHome } from '@/shared/hooks/useDiscoveryHome';
 import { useAppStore } from '@/shared/stores/appStore';
-import { haversineKm } from '@/shared/utils/geo';
+import { serverOutletDistanceKm } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { AiAssistantEntry, AiRecommendedRail, AiSuggestionCards } from '@/features/ai';
 import { colors } from '@/modules/food/styles/theme';
@@ -112,7 +112,8 @@ export default function FoodHomeScreen() {
   const [filters, setFilters] = useState<FoodFilters>(DEFAULT_FOOD_FILTERS);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const distanceFor = (restaurant: Restaurant): number | null => haversineKm(origin, restaurant);
+  // §7.3: the server's distance for this location (same number partner/admin see).
+  const distanceFor = (restaurant: Restaurant): number | null => serverOutletDistanceKm(restaurant);
 
   const allRestaurants = useMemo(
     () => restaurants.data?.pages.flatMap((page) => page.data) ?? [],

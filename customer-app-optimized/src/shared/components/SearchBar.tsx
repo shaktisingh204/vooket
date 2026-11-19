@@ -30,6 +30,8 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
   const accent = colors.food[600];
 
   const goSearch = () => router.push(`/search?type=${service}` as never);
+  // The mic opens search already listening (voice search, §7.1).
+  const goVoiceSearch = () => router.push(`/search?type=${service}&voice=1` as never);
 
   return (
     <Pressable
@@ -48,7 +50,8 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
       <Pressable
         onPress={(e) => {
           e.stopPropagation();
-          onMic?.();
+          if (onMic) onMic();
+          else goVoiceSearch();
         }}
         style={[
           styles.mic,

@@ -11,8 +11,10 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Role;
+use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\CommissionReversalService;
 use App\Services\CommissionService;
 use App\Services\OrderService;
 use App\Support\Money;
@@ -66,6 +68,21 @@ class AdminDashboardMetricsTest extends TestCase
         $this->assertSame($expectedCommission, (float) $topVendor['commission']);
     }
 
+    public function test_grocery_store_tile_excludes_dark_stores(): void
+    {
+        $vendor = $this->makeVendor();
+        Store::create(['vendor_id' => $vendor->id, 'name' => 'Corner Grocery', 'slug' => 'corner-'.uniqid()]);
+        Store::create(['vendor_id' => $vendor->id, 'name' => 'Hub Dark Store', 'slug' => 'hub-'.uniqid(), 'is_dark_store' => true]);
+        $vendor->forceFill(['is_dark_store' => true])->save();
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        $counts = $this->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.counts');
+
+        $this->assertSame(1, (int) $counts['total_stores']);
+        $this->assertSame(1, (int) $counts['total_dark_stores']);
+    }
+
     public function test_reversed_commission_is_excluded_from_platform_revenue(): void
     {
         $customer = $this->makeCustomer();
@@ -74,7 +91,12 @@ class AdminDashboardMetricsTest extends TestCase
         $this->makeCartWithProduct($customer, $vendor, $product);
         $this->checkoutAndPay($customer);
 
-        Commission::query()->update(['status' => 'reversed']);
+        $reversals = app(CommissionReversalService::class);
+        Commission::all()->each(fn (Commission $commission) => $reversals->book(
+            $commission,
+            'test:full-refund',
+            (int) round((float) $commission->commission_amount * 100),
+        ));
 
         Sanctum::actingAs($this->makeAdmin(), ['*']);
 
