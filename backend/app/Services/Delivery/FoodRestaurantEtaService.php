@@ -87,7 +87,7 @@ class FoodRestaurantEtaService
                     'longitude' => $restaurant->longitude,
                 ]);
 
-                if ($restaurant->is_open_now && $origin !== null) {
+                if ($restaurant->is_open !== false && $restaurant->is_open_now && $origin !== null) {
                     $origins[$index] = $origin;
                 }
             }
@@ -176,7 +176,9 @@ class FoodRestaurantEtaService
             'computed_at' => now()->toIso8601String(),
         ];
 
-        if (! $restaurant->is_open_now) {
+        // Closed by the vendor's toggle or by the weekly hours (same rule as
+        // GroceryStoreEtaService), so a switched-off listing never shows a time.
+        if ($restaurant->is_open === false || ! $restaurant->is_open_now) {
             return array_replace($base, ['status' => self::STATUS_CLOSED, 'reason' => 'closed']);
         }
 

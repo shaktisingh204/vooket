@@ -27,9 +27,10 @@ class IntegrationController extends BaseController
     public function index()
     {
         $resolved = $this->resolver->resolveAll();
-        $paymentsBlocker = $this->goLive->paymentsBlocker();
+        $blockers = $this->goLive->blockersByService();
+        $blockers['payments'] = $this->goLive->paymentsBlocker();
 
-        $data = collect($resolved)->map(function ($row) use ($paymentsBlocker) {
+        $data = collect($resolved)->map(function ($row) use ($blockers) {
             $credentials = [];
             foreach ($this->resolver->definition($row['service'])['env_map'] ?? [] as $key => $envName) {
                 $credentials[$key] = SecretMasker::mask($row['credentials'][$key] ?? null);
@@ -38,8 +39,9 @@ class IntegrationController extends BaseController
             return array_merge($row, [
                 'credentials' => $credentials,
                 // Non-null when this service blocks go-live (a mock payment
-                // gateway in production), so the card can say so loudly.
-                'go_live_blocker' => $row['service'] === 'payments' ? $paymentsBlocker : null,
+                // gateway, or SMS / push / email / maps without keys in
+                // production), so the card can say so loudly.
+                'go_live_blocker' => $blockers[$row['service']] ?? null,
             ]);
         })->values();
 
@@ -47,7 +49,8 @@ class IntegrationController extends BaseController
     }
 
     /**
-     * Go-live readiness: payment gateway, THIRD_PARTY_MODE and APP_DEBUG.
+     * Go-live readiness: payment gateway, THIRD_PARTY_MODE, APP_DEBUG and the
+     * SMS / push / email / maps keys.
      * `ready` is false while any check is critical (production only).
      */
     public function goLive()

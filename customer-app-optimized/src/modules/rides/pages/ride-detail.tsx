@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
+import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -81,7 +82,11 @@ export default function RideDetailScreen() {
     queryFn: () => repositories.user.getAppConfig(),
     staleTime: 5 * 60 * 1000,
   });
-  const mapsApiKey = appConfig?.maps?.enabled === true && appConfig?.maps?.public_key ? appConfig.maps.public_key : null;
+  // nativeMapsAvailable(): an Android build without a Maps key hides the map.
+  const mapsApiKey =
+    nativeMapsAvailable() && appConfig?.maps?.enabled === true && appConfig?.maps?.public_key
+      ? appConfig.maps.public_key
+      : null;
 
   const ride = liveRide ?? initialQuery.data;
   const liveTrackingStatuses = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS'];
@@ -170,6 +175,10 @@ export default function RideDetailScreen() {
   const cashCollected = Boolean(ride.cash_collected);
   const cashSettled = Boolean(ride.cash_settled);
   const pendingOnlinePayment = !rideFinished && ride.payment_method === 'online' && !paymentSatisfied;
+  // A completed ride with money still owed (unpaid online, or a final fare
+  // above what was paid): the customer settles it here.
+  const paymentDueAfterTrip = Boolean(ride.payment_summary?.payable_now);
+  const excessCredited = ride.payment_summary?.excess_credited ?? 0;
 
   const focus = driverPoint ?? pickupPoint ?? destinationPoint;
   const serverRoute = decodePolyline(trackingQuery.data?.route?.polyline);
@@ -364,6 +373,9 @@ export default function RideDetailScreen() {
             {ride.discount_amount && parseFloat(ride.discount_amount) > 0 && (
               <FareRow label={ride.coupon_code ? `Coupon (${ride.coupon_code})` : "Discount"} value={ride.discount_amount} positive />
             )}
+            {ride.final_fare && Math.abs(parseFloat(ride.final_fare) - parseFloat(ride.estimated_fare)) >= 0.01 && (
+              <FareRow label="Estimated at booking" value={ride.estimated_fare} />
+            )}
             <View style={styles.fareTotalRow}>
               <Text style={styles.fareTotalLabel}>{ride.final_fare ? 'Final fare' : 'Estimated fare'}</Text>
               <Text style={styles.fareTotalValue}>{formatCurrency(ride.final_fare ?? ride.estimated_fare)}</Text>
@@ -395,7 +407,16 @@ export default function RideDetailScreen() {
           </View>
         )}
 
-        {pendingOnlinePayment && <RidePayNowCard ride={ride} />}
+        {excessCredited > 0 && (
+          <View style={styles.greenBanner}>
+            <BadgeCheck size={20} color="#047857" />
+            <Text style={styles.greenText}>
+              {formatCurrency(excessCredited)} credited to your wallet (final fare was lower than you paid)
+            </Text>
+          </View>
+        )}
+
+        {(pendingOnlinePayment || paymentDueAfterTrip) && <RidePayNowCard ride={ride} afterTrip={paymentDueAfterTrip} />}
 
         <View style={styles.actions}>
           <Pressable style={styles.helpBtn} onPress={() => setSupportOpen(true)}>
@@ -477,9 +498,25 @@ function FareRow({ label, value, positive }: { label: string; value: string | nu
   );
 }
 
-function RidePayNowCard({ ride }: { ride: Ride }) {
+/**
+ * Pay what is owed on a ride. During an online trip the fare is paid by
+ * Razorpay checkout (or in cash to the driver). After completion the amount
+ * due (the whole fare, or the difference when the final fare came out above
+ * what was paid) can be paid online or from the wallet.
+ */
+function RidePayNowCard({ ride, afterTrip }: { ride: Ride; afterTrip: boolean }) {
   const queryClient = useQueryClient();
   const onlinePayments = useOnlinePayments();
+  const due = ride.payment_summary?.amount_due ?? parseFloat(ride.final_fare ?? ride.estimated_fare);
+  // Keyed by the amount due: once a first checkout was captured, paying a
+  // later difference must open a new checkout rather than replay the old one.
+  const dueKey = `ride:pay:${ride.id}:${Math.round(due * 100)}`;
+  const refreshRide = () => {
+    queryClient.invalidateQueries({ queryKey: ['ride', ride.id] });
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['wallet'] });
+  };
+
   const pay = useMutation({
     mutationFn: async () => {
       if (!onlinePayments.available) throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
@@ -491,20 +528,39 @@ function RidePayNowCard({ ride }: { ride: Ride }) {
             payment_method: 'card',
             idempotency_key: idempotencyKey,
           }),
-        `ride:pay:${ride.id}`
+        dueKey
       );
       return completeOrderPayment(checkout);
     },
     onSuccess: (result) => {
       if (result.status === 'paid') {
         toast('Payment successful!');
-        queryClient.invalidateQueries({ queryKey: ['ride', ride.id] });
+        refreshRide();
       } else {
         toast('Payment cancelled. You can pay again.', 'error');
       }
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Payment could not be completed.', 'error'),
   });
+
+  const payWallet = useMutation({
+    mutationFn: () => repositories.rides.payDueFromWallet(ride.id),
+    onSuccess: (result) => {
+      toast(result.already_paid ? 'This ride is already paid.' : 'Paid from your wallet.');
+      queryClient.setQueryData(['ride', ride.id], result.ride);
+      refreshRide();
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Wallet payment failed.', 'error'),
+  });
+
+  const busy = pay.isPending || payWallet.isPending;
+  const description = afterTrip
+    ? `Amount due ${formatCurrency(due)} · Pay online or from your wallet.`
+    : `Trip fare ${formatCurrency(due)} · ${
+        onlinePayments.available
+          ? 'Pay online now, or pay the driver in cash at the end of the trip.'
+          : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE
+      }`;
 
   return (
     <View style={styles.card}>
@@ -513,19 +569,31 @@ function RidePayNowCard({ ride }: { ride: Ride }) {
           <CreditCardIcon />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>Payment pending</Text>
-          <Text style={styles.payDesc}>
-            Trip fare {formatCurrency(ride.estimated_fare)} ·{' '}
-            {onlinePayments.available
-              ? 'Complete payment to finish your trip.'
-              : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE}
-          </Text>
+          <Text style={styles.cardTitle}>{afterTrip ? 'Payment due' : 'Payment pending'}</Text>
+          <Text style={styles.payDesc}>{description}</Text>
         </View>
       </View>
       {onlinePayments.available && (
-        <Pressable style={[styles.payNowBtn, pay.isPending && { opacity: 0.6 }]} onPress={() => pay.mutate()} disabled={pay.isPending}>
+        <Pressable
+          style={[styles.payNowBtn, busy && { opacity: 0.6 }]}
+          onPress={() => pay.mutate()}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={`Pay ${formatCurrency(due)} online`}
+        >
           {pay.isPending ? <Loader size={16} color="#fff" /> : <CreditCardIcon />}
-          <Text style={styles.payNowText}>{pay.isPending ? 'Processing…' : 'Pay now'}</Text>
+          <Text style={styles.payNowText}>{pay.isPending ? 'Processing…' : `Pay ${formatCurrency(due)} now`}</Text>
+        </Pressable>
+      )}
+      {afterTrip && (
+        <Pressable
+          style={[styles.outlineBtn, { alignItems: 'center' }, busy && { opacity: 0.6 }]}
+          onPress={() => payWallet.mutate()}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={`Pay ${formatCurrency(due)} from wallet`}
+        >
+          <Text style={styles.outlineBtnText}>{payWallet.isPending ? 'Paying…' : 'Pay from wallet'}</Text>
         </Pressable>
       )}
     </View>

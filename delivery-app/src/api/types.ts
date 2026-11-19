@@ -237,6 +237,8 @@ export interface Ride {
   created_at?: string | null;
   vehicle_type?: VehicleType | null;
   user?: RideCustomer | null;
+  /** Server ETA, the same number the rider's tracking screen shows. */
+  live_eta?: LiveEta | null;
 }
 
 export interface RideRequest {
@@ -338,6 +340,17 @@ export interface DeliveryOrder {
   vendor?: VendorLite | null;
   address?: Address | null;
   user?: RideCustomer | null;
+  /** Server ETA, the same number the customer's tracking screen shows. */
+  live_eta?: LiveEta | null;
+}
+
+/** Server-calculated ETA (backend LiveEtaService). `minutes` is null when the job is not moving. */
+export interface LiveEta {
+  minutes: number | null;
+  distance_km: number | null;
+  stage: 'to_pickup' | 'to_customer' | 'to_destination' | null;
+  source: string | null;
+  arrives_at: string | null;
 }
 
 export interface DispatchOfferMeta {
@@ -627,6 +640,12 @@ export interface DeliveryPaymentState {
   available: number;
   shortfall: number;
   wallet_balance: number;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  /** Ride fare the rider owes (the final fare once known). */
+  fare?: number;
+  /** Unpaid part of the fare after online, wallet and collected cash. */
+  amount_due?: number;
 }
 
 export interface CashConfirmResponse {

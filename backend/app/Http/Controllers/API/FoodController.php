@@ -22,10 +22,14 @@ class FoodController extends BaseController
 
     public function restaurants(Request $request)
     {
-        $query = Restaurant::where('is_open', true)
+        // Restaurants the vendor has switched off are still listed (the app
+        // badges them "Closed" from `is_open` / `is_open_now`) but sort after
+        // the open ones. Ordering stays blocked server-side by OrderRulesService.
+        $query = Restaurant::query()
             ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->with(['vendor:id,business_name,logo,cover_image'])
-            ->withAvg('reviews as avg_rating', 'rating');
+            ->withAvg('reviews as avg_rating', 'rating')
+            ->orderByDesc('is_open');
 
         // Zone-based visibility: an unresolvable or unserviceable location
         // yields no restaurants at all (the backend never falls back to a full

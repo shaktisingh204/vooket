@@ -37,6 +37,7 @@ export interface AdminRideDetail extends AdminRide {
   cancelled_at: string | null;
   otp_verified: boolean;
   cash_collected: boolean;
+  live_eta?: LiveEta | null;
   status_history: { status: string; notes: string | null; changed_by: number | null; created_at: string | null }[];
   payments: {
     id: number;
@@ -48,6 +49,59 @@ export interface AdminRideDetail extends AdminRide {
     failure_reason: string | null;
     created_at: string | null;
   }[];
+  refunds?: AdminRideRefund[];
+  refund_summary?: AdminRideRefundSummary;
+  sos_incidents?: AdminRideSos[];
+  support_tickets?: AdminRideTicket[];
+}
+
+export interface AdminRideRefund {
+  id: number;
+  refund_number: string;
+  amount: string;
+  status: string;
+  reason: string | null;
+  notes: string | null;
+  destination: string | null;
+  ticket_id: number | null;
+  created_at: string | null;
+  processed_at: string | null;
+}
+
+/** Server-calculated refund position of a ride (or a ride ticket). */
+export interface AdminRideRefundSummary {
+  original_paid_amount: number;
+  previously_refunded_amount: number;
+  pending_refund_amount?: number;
+  remaining_refundable_amount: number;
+  paid_via?: string;
+  allowed_destinations: string[];
+  can_approve_refund: boolean;
+  approval_block_reason: string | null;
+}
+
+export interface AdminRideSos {
+  id: number;
+  status: string;
+  ride_status: string | null;
+  message: string | null;
+  admin_notes?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  created_at: string | null;
+  acknowledged_at?: string | null;
+  resolved_at: string | null;
+}
+
+export interface AdminRideTicket {
+  id: number;
+  ticket_number: string;
+  subject: string;
+  status: string;
+  priority: string;
+  ticket_type: string;
+  raised_by: { id: number; name: string | null; user_type: string | null } | null;
+  created_at: string | null;
 }
 
 export interface AdminPayment {
@@ -135,6 +189,7 @@ export interface AdminLiveOrder {
   updated_at: string | null;
   user: { id: number; name: string | null } | null;
   vendor: { id: number; business_name: string } | null;
+  live_eta?: LiveEta | null;
 }
 
 export interface AdminLiveRide {
@@ -149,6 +204,7 @@ export interface AdminLiveRide {
   updated_at: string | null;
   user: { id: number; name: string | null } | null;
   driver: { id: number; name: string | null } | null;
+  live_eta?: LiveEta | null;
 }
 
 export interface AdminLiveSnapshot {
@@ -159,4 +215,13 @@ export interface AdminLiveSnapshot {
   orders: AdminLiveOrder[];
   rides: AdminLiveRide[];
   generated_at?: string;
+}
+
+/** Server ETA, identical to the customer tracking ETA (LiveEtaService). */
+export interface LiveEta {
+  minutes: number | null;
+  distance_km: number | null;
+  stage: 'to_pickup' | 'to_customer' | 'to_destination' | null;
+  source: string | null;
+  arrives_at: string | null;
 }

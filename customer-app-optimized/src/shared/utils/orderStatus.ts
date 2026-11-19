@@ -177,6 +177,24 @@ export function effectiveGroceryStatus(order: {
   return 'ACCEPTED';
 }
 
+/**
+ * Food counterpart of effectiveGroceryStatus(). A partner assigned while the
+ * kitchen is still working keeps the order PARTNER_ASSIGNED, so the bare
+ * status would tick Preparing and Ready before they happened. The
+ * `preparing_at` / `ready_at` stamps decide instead.
+ */
+export function effectiveFoodStatus(order: {
+  status: OrderStatus | string;
+  preparing_at?: string | null;
+  ready_at?: string | null;
+}): OrderStatus | string {
+  if (String(order.status).toUpperCase() !== 'PARTNER_ASSIGNED') return order.status;
+  if (order.ready_at) return 'PARTNER_ASSIGNED';
+  if (order.preparing_at) return 'PREPARING';
+  // Partner assigned before the kitchen started preparing.
+  return 'ACCEPTED';
+}
+
 export interface OrderProgress {
   currentKey: FoodTrackingStepKey;
   currentLabel: string;

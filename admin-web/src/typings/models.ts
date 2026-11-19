@@ -122,6 +122,8 @@ export interface AdminOrder {
   wallet_used?: string;
   round_off?: string;
   delivery_partner?: { id: number; name?: string | null; phone?: string | null } | null;
+  /** Server ETA, identical to the customer tracking ETA. */
+  live_eta?: import('./ops').LiveEta | null;
   manual_assignable?: boolean;
   active_dispatch_offer?: AdminDispatchOffer | null;
   commission_fee?: string | null;

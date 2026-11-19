@@ -2,9 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ArrowLeft,
-  Award,
   Bell,
-  Bike,
   ChevronRight,
   CircleUser,
   Coins,
@@ -12,14 +10,12 @@ import {
   LogOut,
   MapPin,
   Settings,
-  ShieldCheck,
   Ticket,
   Trash2,
   Wallet as WalletIcon,
 } from 'lucide-react-native';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { avatarSource } from '@/features/profile/services/accountApi';
-import { toast } from '@/shared/stores/toastStore';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
 import type { ProfileVariantProps } from './GroceryProfile';
@@ -66,9 +62,8 @@ function RRow({
 
 /**
  * The Rides module's profile screen — Rapido's flat menu list: the account row
- * on top, then the ride-centric rows down to Log out, and the cream
- * "Become a Captain" promo strip at the bottom. Every row maps to a real
- * destination or action in this app.
+ * on top, then the ride-centric rows down to Log out. Every row maps to a
+ * real destination or action in this app.
  */
 export function RidesProfile({
   brand,
@@ -110,20 +105,10 @@ export function RidesProfile({
         <RRow icon={MapPin} label="Saved addresses" to="/profile/addresses" />
         <RRow icon={WalletIcon} label="Payment" to="/profile/payments" />
         <RRow icon={CircleUser} label="My Rides" to="/orders" />
-        <RRow icon={ShieldCheck} label="Safety" onClick={() => toast('Safety features coming soon')} />
-        <RRow
-          icon={Award}
-          label="Refer and Earn"
-          subtitle="Get ₹50"
-          onClick={() => toast('Refer & earn coming soon')}
-        />
+        {/* Safety, Refer & earn, Pass and the Captain signup strip are not
+            built yet, so they stay off the menu instead of showing a
+            "coming soon" toast. */}
         <RRow icon={Ticket} label="My Rewards" onClick={onOpenCoupons} />
-        <RRow
-          icon={Award}
-          label={`${brand} Pass`}
-          iconColor="#f59e0b"
-          onClick={() => toast(`${brand} Pass coming soon`)}
-        />
         <RRow
           icon={Coins}
           label={`${brand} Money`}
@@ -138,15 +123,6 @@ export function RidesProfile({
         <RRow icon={Settings} label="Settings" to="/profile/settings" />
         <RRow icon={LogOut} label="Log out" tone="danger" onClick={onLogout} />
       </View>
-
-      {/* Rapido's cream promo strip — become a delivery captain. */}
-      <Pressable style={styles.promo} onPress={() => toast('Captain signup coming soon')}>
-        <View style={styles.rowText}>
-          <Text style={styles.promoTitle}>Earn money with {brand}</Text>
-          <Text style={styles.promoSub}>Become a Captain!</Text>
-        </View>
-        <Bike size={38} color={colors.ink[700]} />
-      </Pressable>
 
       <Pressable style={styles.deleteBtn} onPress={onDeleteAccount}>
         <Trash2 size={16} color={colors.danger} />
@@ -217,27 +193,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.success,
-  },
-  promo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#FFFDF5',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.neutral[100],
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  promoTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.ink[900],
-  },
-  promoSub: {
-    fontSize: 13,
-    color: colors.neutral[500],
-    marginTop: 1,
   },
   deleteBtn: {
     flexDirection: 'row',

@@ -11,7 +11,7 @@ class GoLiveCheckCommand extends Command
                             {--strict : Also fail on warnings}
                             {--json : Print the report as JSON}';
 
-    protected $description = 'Check go-live readiness (payment gateway, THIRD_PARTY_MODE, APP_DEBUG). Exits non-zero when a check blocks go-live.';
+    protected $description = 'Check go-live readiness (payment gateway, THIRD_PARTY_MODE, APP_DEBUG, SMS/OTP, push, email and maps keys). Exits non-zero when a check blocks go-live.';
 
     public function handle(GoLiveChecker $checker): int
     {
@@ -37,6 +37,17 @@ class GoLiveCheckCommand extends Command
 
         $this->line('Environment: '.$report['environment']);
         $this->line('Online payments available: '.($report['online_payments_available'] ? 'yes' : 'no'));
+
+        $blocking = collect($report['checks'])->where('status', GoLiveChecker::STATUS_CRITICAL);
+
+        if ($blocking->isNotEmpty()) {
+            $this->newLine();
+            $this->error('Blocking go-live:');
+
+            foreach ($blocking as $check) {
+                $this->line("  - {$check['label']}: {$check['message']}");
+            }
+        }
 
         if ($failed) {
             $this->error($report['ready']

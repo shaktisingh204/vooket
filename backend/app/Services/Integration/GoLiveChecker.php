@@ -15,7 +15,9 @@ use RuntimeException;
  *
  *  - whether online payment can be offered at all (apps and order placement),
  *  - which go-live problems are critical (fail the /up health check,
- *    `php artisan go-live:check` and the admin Integrations go-live panel).
+ *    `php artisan go-live:check` and the admin Integrations go-live panel):
+ *    a mock payment gateway, THIRD_PARTY_MODE=mock, APP_DEBUG=true, and any
+ *    of SMS/OTP, push, email (SMTP) or maps running without keys.
  *
  * Problems are only "critical" in production; elsewhere they are warnings.
  */
@@ -26,6 +28,39 @@ class GoLiveChecker
     public const STATUS_WARNING = 'warning';
 
     public const STATUS_CRITICAL = 'critical';
+
+    /**
+     * Integrations the platform cannot run without in production. Each one
+     * silently falls back to its mock (OTP codes only in the log, no push,
+     * no email, straight-line distances) when its keys are missing, so a
+     * missing key fails go-live instead of degrading quietly.
+     *
+     * Keys are integration service slugs (IntegrationConfigResolver).
+     *
+     * @var array<string, array{label: string, impact: string, fix: string}>
+     */
+    public const REQUIRED_SERVICES = [
+        'otp' => [
+            'label' => 'SMS / OTP (MSG91)',
+            'impact' => 'Login and delivery OTP codes are not sent to phones (the mock only writes them to the log)',
+            'fix' => 'Add the MSG91 Auth Key and OTP Template ID under Admin → Integrations → MSG91 OTP / SMS (or MSG91_AUTH_KEY / MSG91_TEMPLATE_ID with OTP_PROVIDER=msg91).',
+        ],
+        'push' => [
+            'label' => 'Push notifications (Firebase)',
+            'impact' => 'No push notifications reach customers, vendors, partners or drivers',
+            'fix' => 'Add the Firebase project ID, service account email and private key under Admin → Integrations → Push Notifications (or FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY with PUSH_PROVIDER=firebase).',
+        ],
+        'smtp' => [
+            'label' => 'Email (SMTP)',
+            'impact' => 'Password reset and other emails are not sent',
+            'fix' => 'Add the SMTP host, port, username, password and sender under Admin → Integrations → SMTP / Email (or the SMTP_* variables).',
+        ],
+        'maps' => [
+            'label' => 'Maps (Google)',
+            'impact' => 'Distances, fares and ETAs fall back to straight-line estimates and addresses cannot be searched',
+            'fix' => 'Add the Google Maps server key under Admin → Integrations → Google Maps (or GOOGLE_MAPS_API_KEY with MAPS_PROVIDER=google).',
+        ],
+    ];
 
     public function __construct(
         private IntegrationConfigResolver $resolver,
@@ -70,11 +105,33 @@ class GoLiveChecker
         $production = app()->isProduction();
         $failing = $production ? self::STATUS_CRITICAL : self::STATUS_WARNING;
 
-        return [
+        $checks = [
             $this->paymentsCheck($production, $failing),
             $this->thirdPartyModeCheck($failing),
             $this->debugCheck($production),
         ];
+
+        foreach (array_keys(self::REQUIRED_SERVICES) as $service) {
+            $checks[] = $this->requiredServiceCheck($service, $failing);
+        }
+
+        return $checks;
+    }
+
+    /**
+     * Go-live blocker per integration service (the admin Integrations cards):
+     * the critical check's message, keyed by service slug. Empty outside
+     * production.
+     *
+     * @return array<string, string>
+     */
+    public function blockersByService(): array
+    {
+        return collect($this->checks())
+            ->where('status', self::STATUS_CRITICAL)
+            ->filter(fn (array $check) => $check['key'] === 'payments' || array_key_exists($check['key'], self::REQUIRED_SERVICES))
+            ->mapWithKeys(fn (array $check) => [$check['key'] => $check['message']])
+            ->all();
     }
 
     /**
@@ -186,6 +243,58 @@ class GoLiveChecker
         return $check + [
             'status' => app()->environment(['local', 'testing']) ? self::STATUS_WARNING : $failing,
             'message' => 'THIRD_PARTY_MODE=mock suppresses every real provider (payments, OTP SMS, push, email). Set THIRD_PARTY_MODE=live.',
+        ];
+    }
+
+    /**
+     * A required integration (SMS, push, email, maps) is OK only when it
+     * resolves to its real provider. The message names every missing key and
+     * says where to add it.
+     *
+     * @return array{key: string, label: string, status: string, message: string}
+     */
+    private function requiredServiceCheck(string $service, string $failing): array
+    {
+        $spec = self::REQUIRED_SERVICES[$service];
+        $check = ['key' => $service, 'label' => $spec['label']];
+        $definition = $this->resolver->definition($service);
+        $resolved = $this->resolver->resolve($service);
+
+        if ($resolved['provider'] !== $definition['mock_provider']) {
+            $message = "Configured ({$resolved['provider']}, {$resolved['environment']}).";
+
+            if ($service === 'maps' && blank($resolved['credentials']['browser_key'] ?? null)) {
+                return $check + [
+                    'status' => self::STATUS_WARNING,
+                    'message' => $message.' The browser (public) key is missing, so the admin, vendor and partner web maps cannot load. Add GOOGLE_MAPS_BROWSER_KEY.',
+                ];
+            }
+
+            return $check + ['status' => self::STATUS_OK, 'message' => $message];
+        }
+
+        $required = $definition['required']['live'] ?? $definition['required']['test'] ?? [];
+        $missing = collect($required)
+            ->filter(fn (string $key) => blank($resolved['credentials'][$key] ?? null))
+            ->map(fn (string $key) => $definition['labels'][$key] ?? $key)
+            ->values()
+            ->all();
+
+        // The resolver's own reasons explain switches (THIRD_PARTY_MODE=mock,
+        // integration disabled, unknown provider); missing keys are listed in
+        // full above instead of only the first one it stopped at.
+        $reasons = collect($resolved['reasons'] ?? [])
+            ->reject(fn (string $reason) => str_ends_with($reason, 'is not configured.'))
+            ->map(fn (string $reason) => rtrim($reason, '.').'.')
+            ->values()
+            ->all();
+
+        $why = trim(($missing !== [] ? 'Missing: '.implode(', ', $missing).'. ' : '').implode(' ', $reasons));
+        $why = $why === '' ? 'The provider is set to mock.' : $why;
+
+        return $check + [
+            'status' => app()->environment(['local', 'testing']) ? self::STATUS_WARNING : $failing,
+            'message' => "Not configured, running on the mock provider. {$why} Impact: {$spec['impact']}. Fix: {$spec['fix']}",
         ];
     }
 

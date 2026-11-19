@@ -50,6 +50,13 @@ export const ridesAdminApi = {
   get: (id: number) => api<AdminRideDetail>(`/admin/rides/${id}`),
   cancel: (id: number, reason: string, refund = false) =>
     apiClient.post<AdminRideDetail>(`/admin/rides/${id}/cancel`, refund ? { reason, refund: true } : { reason }),
+  /** Refund a completed/cancelled ride; the key makes a retried submit return the same refund. */
+  refund: (id: number, body: { amount: number; reason: string; destination?: string }, idempotencyKey: string) =>
+    apiClient.post<{ refund: { id: number; refund_number: string; amount: string; status: string; destination: string | null }; ride: AdminRideDetail | null }>(
+      `/admin/rides/${id}/refund`,
+      body,
+      { 'Idempotency-Key': idempotencyKey },
+    ),
 };
 
 export const paymentsAdminApi = {

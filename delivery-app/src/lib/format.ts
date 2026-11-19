@@ -40,3 +40,21 @@ export function secondsLeft(expiresAt?: string | null, fallbackSeconds = 30, rec
   }
   return Math.max(0, fallbackSeconds - Math.round((Date.now() - receivedAt) / 1000));
 }
+
+const ETA_STAGE: Record<string, string> = {
+  to_pickup: 'to pickup',
+  to_customer: 'to customer',
+  to_destination: 'to drop',
+};
+
+/**
+ * Server ETA as shown to the customer: "6 min to customer", "Arrived", or
+ * null when the server has no ETA (job not moving yet).
+ */
+export function formatEta(eta?: { minutes: number | null; stage: string | null; distance_km?: number | null } | null): string | null {
+  if (!eta || eta.minutes === null || eta.minutes === undefined) return null;
+  if (eta.minutes === 0) return 'Arrived';
+  const stage = eta.stage ? (ETA_STAGE[eta.stage] ?? '') : '';
+  const distance = eta.distance_km !== null && eta.distance_km !== undefined ? ` · ${eta.distance_km} km` : '';
+  return `${eta.minutes} min${stage ? ` ${stage}` : ''}${distance}`;
+}

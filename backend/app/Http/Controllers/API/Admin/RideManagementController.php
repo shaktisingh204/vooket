@@ -4,16 +4,21 @@ namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
 use App\Models\Driver;
+use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\RideStatusHistory;
+use App\Models\SosIncident;
+use App\Models\SupportTicket;
 use App\Services\AuditService;
 use App\Services\RefundService;
+use App\Services\Tracking\LiveEtaService;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
  * Admin ride management: list / filter / detail / force-cancel.
@@ -100,6 +105,8 @@ class RideManagementController extends BaseController
             'cancelled_at' => $ride->cancelled_at?->toISOString(),
             'otp_verified' => (bool) $ride->otp_verified,
             'cash_collected' => (bool) $ride->cash_collected,
+            // Same server ETA the customer's tracking screen shows.
+            'live_eta' => app(LiveEtaService::class)->forRide($ride),
             'status_history' => $ride->statusHistory->sortBy('id')->values()->map(fn ($h) => [
                 'status' => $h->status,
                 'notes' => $h->notes,
@@ -116,7 +123,122 @@ class RideManagementController extends BaseController
                 'failure_reason' => $p->failure_reason,
                 'created_at' => $p->created_at?->toISOString(),
             ]),
+            'refunds' => Refund::where('refundable_type', Ride::class)
+                ->where('refundable_id', $ride->id)
+                ->latest('id')
+                ->get()
+                ->map(fn (Refund $r) => [
+                    'id' => $r->id,
+                    'refund_number' => $r->refund_number,
+                    'amount' => (string) $r->amount,
+                    'status' => $r->status,
+                    'reason' => $r->reason,
+                    'notes' => $r->notes,
+                    'destination' => $r->meta['destination'] ?? null,
+                    'ticket_id' => $r->meta['ticket_id'] ?? null,
+                    'created_at' => $r->created_at?->toISOString(),
+                    'processed_at' => $r->processed_at?->toISOString(),
+                ])->values(),
+            'refund_summary' => $this->refunds->rideRefundSummary($ride),
+            'sos_incidents' => SosIncident::where('ride_id', $ride->id)
+                ->latest('id')
+                ->get()
+                ->map(fn (SosIncident $s) => [
+                    'id' => $s->id,
+                    'status' => $s->status,
+                    'ride_status' => $s->ride_status,
+                    'message' => $s->message,
+                    'admin_notes' => $s->admin_notes,
+                    'latitude' => $s->latitude,
+                    'longitude' => $s->longitude,
+                    'created_at' => $s->created_at?->toISOString(),
+                    'acknowledged_at' => $s->acknowledged_at?->toISOString(),
+                    'resolved_at' => $s->resolved_at?->toISOString(),
+                ])->values(),
+            'support_tickets' => SupportTicket::where('reference_type', 'ride')
+                ->where('reference_id', $ride->id)
+                ->with('user:id,name,user_type')
+                ->latest('id')
+                ->get()
+                ->map(fn (SupportTicket $t) => [
+                    'id' => $t->id,
+                    'ticket_number' => $t->ticket_number,
+                    'subject' => $t->subject,
+                    'status' => $t->status,
+                    'priority' => $t->priority,
+                    'ticket_type' => $t->ticket_type,
+                    'raised_by' => $t->user ? ['id' => $t->user->id, 'name' => $t->user->name, 'user_type' => $t->user->user_type] : null,
+                    'created_at' => $t->created_at?->toISOString(),
+                ])->values(),
         ]));
+    }
+
+    /**
+     * Admin refund of a completed or cancelled ride (e.g. a complaint taken
+     * by phone, or an overcharge found later). Online rides are refunded
+     * against the captured payment; wallet and cash rides are credited to
+     * the customer's wallet. The total never exceeds the fare.
+     *
+     * An `Idempotency-Key` header makes a retried request return the same
+     * refund instead of issuing a second one.
+     */
+    public function refund(Request $request, int $id): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'amount' => 'required|numeric|gt:0',
+            'reason' => 'required|string|min:3|max:1000',
+            'destination' => 'sometimes|in:wallet,original_payment',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $ride = Ride::find($id);
+        if (! $ride) {
+            return $this->error('Ride not found', null, 404);
+        }
+
+        $header = (string) $request->header('Idempotency-Key', '');
+        $key = $header !== '' && preg_match('/^[A-Za-z0-9_\-:.]{8,100}$/', $header)
+            ? 'ADMIN_RIDE_REFUND_'.$ride->id.'_'.$header
+            : 'ADMIN_RIDE_REFUND_'.$ride->id.'_'.Str::uuid()->toString();
+
+        try {
+            $refund = $this->refunds->refundRide(
+                $ride,
+                $request->user(),
+                Money::fromMajor((float) $request->input('amount')),
+                'admin_ride_refund',
+                (string) $request->input('reason'),
+                (string) $request->input('destination', 'wallet'),
+                $key,
+                ['source' => 'admin_ride_refund'],
+            );
+        } catch (\Throwable $e) {
+            return $this->error($this->safeMessage($e), null, 422);
+        }
+
+        $this->audit->log(
+            'admin.ride.refunded',
+            Ride::class,
+            $ride->id,
+            [],
+            ['refund_id' => $refund->id, 'amount' => (string) $refund->amount, 'status' => $refund->status],
+            "Admin refunded ride {$ride->ride_number}",
+            'warning'
+        );
+
+        return $this->success([
+            'refund' => [
+                'id' => $refund->id,
+                'refund_number' => $refund->refund_number,
+                'amount' => (string) $refund->amount,
+                'status' => $refund->status,
+                'destination' => $refund->meta['destination'] ?? null,
+            ],
+            'ride' => $this->show($ride->id)->getData(true)['data'] ?? null,
+        ], 'Ride refund issued', 201);
     }
 
     /** Payment statuses that mean the customer's online payment was captured. */

@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Bell,
   ChevronRight,
   CircleUser,
-  Crown,
   FileText,
   Leaf,
   LifeBuoy,
@@ -132,14 +131,7 @@ function FoodProfile({
           </View>
         </View>
 
-        {/* Membership banner — black and gold, as the reference's. */}
-        <Pressable style={styles.goldBanner} onPress={() => toast(`${brand} Gold coming soon`)}>
-          <View style={styles.goldCrown}>
-            <Crown size={18} color={colors.ink[950]} />
-          </View>
-          <Text style={styles.goldLabel}>Join {brand} Gold</Text>
-          <ChevronRight size={20} color={colors.zGold} />
-        </Pressable>
+        {/* No Gold membership banner: memberships are not built yet. */}
 
         {/* Money + coupons mini-cards. */}
         <View style={styles.miniRow}>
@@ -238,6 +230,24 @@ export default function ProfileScreen() {
     queryKey: ['notifications'],
     queryFn: () => repositories.user.getNotifications(),
     enabled: notifOpen && isAuthenticated,
+  });
+
+  // Mark-as-read updates the cached inbox in place so the dot clears at once.
+  const queryClient = useQueryClient();
+  type InboxItem = NonNullable<typeof notifications.data>[number];
+  const setReadInCache = (match: (n: InboxItem) => boolean) =>
+    queryClient.setQueryData<InboxItem[]>(['notifications'], (list) =>
+      list?.map((n) => (match(n) ? { ...n, is_read: true } : n)),
+    );
+  const markRead = useMutation({
+    mutationFn: (id: number) => repositories.user.markNotificationRead(id),
+    onSuccess: (_data, id) => setReadInCache((n) => n.id === id),
+    onError: () => toast('Could not mark the notification as read.', 'error'),
+  });
+  const markAllRead = useMutation({
+    mutationFn: () => repositories.user.markAllNotificationsRead(),
+    onSuccess: () => setReadInCache(() => true),
+    onError: () => toast('Could not mark notifications as read.', 'error'),
   });
 
   const coupons = useQuery({
@@ -345,11 +355,33 @@ export default function ProfileScreen() {
         )}
         {notifications.data && notifications.data.length > 0 && (
           <View style={styles.notifList}>
+            {notifications.data.some((n) => !n.is_read) && (
+              <Pressable
+                style={styles.markAllBtn}
+                onPress={() => markAllRead.mutate()}
+                disabled={markAllRead.isPending}
+                accessibilityRole="button"
+              >
+                <Text style={styles.markAllText}>{markAllRead.isPending ? 'Marking…' : 'Mark all as read'}</Text>
+              </Pressable>
+            )}
             {notifications.data.map((n) => (
-              <View key={n.id} style={styles.notifCard}>
-                <Text style={styles.notifTitle}>{n.title}</Text>
+              <Pressable
+                key={n.id}
+                style={[styles.notifCard, !n.is_read && styles.notifUnread]}
+                onPress={() => {
+                  if (!n.is_read) markRead.mutate(n.id);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !n.is_read }}
+                accessibilityHint={n.is_read ? undefined : 'Marks this notification as read'}
+              >
+                <View style={styles.notifHead}>
+                  {!n.is_read && <View style={styles.unreadDot} />}
+                  <Text style={[styles.notifTitle, { flex: 1 }]}>{n.title}</Text>
+                </View>
                 <Text style={styles.notifBody}>{n.body}</Text>
-              </View>
+              </Pressable>
             ))}
           </View>
         )}
@@ -464,30 +496,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: colors.food[600],
-  },
-
-  goldBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 20,
-    backgroundColor: colors.ink[900],
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  goldCrown: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.zGold,
-  },
-  goldLabel: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.zGold,
   },
 
   miniRow: {
@@ -647,6 +655,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.ink[50],
     borderRadius: 16,
     padding: 12,
+  },
+  notifUnread: {
+    backgroundColor: withAlpha(colors.food[600], 0.08),
+  },
+  notifHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.food[600],
+  },
+  markAllBtn: {
+    alignSelf: 'flex-end',
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  markAllText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.food[600],
   },
   notifTitle: {
     fontSize: 14,

@@ -22,6 +22,7 @@ use App\Services\DeliveryService;
 use App\Services\Dispatch\ManualVendorDispatchService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\OrderStateMachine;
+use App\Services\Tracking\LiveEtaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -271,6 +272,8 @@ class OrderManagementController extends BaseController
                 'name' => $order->deliveryPartner->user?->name,
                 'phone' => $order->deliveryPartner->user?->phone,
             ] : null,
+            // Same server ETA the customer's tracking screen shows.
+            'live_eta' => app(LiveEtaService::class)->forOrder($order),
             'active_dispatch_offer' => $activeOffer ? [
                 'id' => $activeOffer->id,
                 'status' => $activeOffer->status,

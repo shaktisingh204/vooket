@@ -157,15 +157,16 @@ export default function Wallet() {
           {settlements.isLoading ? <Loading /> : null}
           <ErrorText>{settlements.error ? errorMessage(settlements.error) : null}</ErrorText>
           {!settlements.isLoading && !(settlements.data?.rows ?? []).length ? (
-            <Empty text="No settlements yet. One is created each time a payout is transferred to your bank." />
+            <Empty text="No settlements yet. One is created when a settlement period closes and each time a payout is transferred to your bank." />
           ) : null}
           {(settlements.data?.rows ?? []).map((st) => (
             <Card key={st.id}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Label>{st.settlement_number}</Label>
-                <Badge text={titleCase(st.status)} tone={isPaid(st.status) ? 'ok' : 'warn'} />
+                <Badge text={st.status.toLowerCase() === 'processing' ? 'Unpaid' : titleCase(st.status)} tone={isPaid(st.status) ? 'ok' : 'warn'} />
               </Row>
-              <KV k="Settled" v={money(st.net_payable)} strong />
+              <KV k={isPaid(st.status) ? 'Settled' : 'Payable'} v={money(st.net_payable)} strong />
+              {!isPaid(st.status) && toNum(st.amount_paid) > 0 ? <KV k="Paid so far" v={money(st.amount_paid)} /> : null}
               {toNum(st.total_commission) > 0 ? <KV k="Commission" v={money(st.total_commission)} /> : null}
               <KV k="Earnings covered" v={String(st.settlement_items_count ?? 0)} />
               <Muted>

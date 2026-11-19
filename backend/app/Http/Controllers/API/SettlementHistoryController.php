@@ -13,9 +13,10 @@ use Illuminate\Support\Facades\Validator;
 /**
  * Settlement history for ride drivers and delivery partners.
  *
- * A settlement record is generated each time the admin marks one of their
- * payouts paid (SettlementService), itemising the earnings it covered and the
- * bank reference (UTR) of the transfer. Every query is scoped to the caller's
+ * An unpaid (`processing`) settlement is generated when a settlement period
+ * closes (`settlements:generate`), and a paid one each time the admin marks
+ * one of their payouts paid (SettlementService), itemising the earnings it
+ * covered and the bank reference (UTR) of the transfer. Every query is scoped to the caller's
  * own profile, so another party's settlement is a 404.
  */
 class SettlementHistoryController extends BaseController

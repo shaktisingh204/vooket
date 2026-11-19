@@ -1,6 +1,7 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\AuditTrailServiceProvider;
 use App\Providers\GoLiveServiceProvider;
 use App\Providers\NotificationServiceProvider;
 use App\Providers\RealtimeServiceProvider;
@@ -12,4 +13,5 @@ return [
     SuperAppServiceProvider::class,
     RealtimeServiceProvider::class,
     GoLiveServiceProvider::class,
+    AuditTrailServiceProvider::class,
 ];

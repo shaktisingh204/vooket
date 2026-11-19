@@ -47,6 +47,8 @@ export interface RegisterPayload {
   country_code?: string;
   /** 6-digit code sent with sendOtp(phone, 'verify'); proves the phone. */
   otp?: string;
+  /** Client-only flag, never sent. False when the server says sign-up needs no OTP. */
+  otpRequired?: boolean;
 }
 
 export interface ResetPasswordPayload {
@@ -141,11 +143,21 @@ export const useAuthStore = create<AuthState>((set) => ({
       });
       return;
     }
+    // `otpRequired: false` comes from the server's public config
+    // (otp.registration_required). The server still enforces its own switch,
+    // so skipping the OTP here only works when the server allows it.
+    const { otpRequired = true, ...fields } = payload;
     const otpToken = useAuthStore.getState().otpToken;
-    if (!otpToken || !payload.otp) {
-      throw new Error('Please verify your phone number with the OTP first.');
+    let body: Omit<RegisterPayload, 'otpRequired'> & { otp_token?: string } = fields;
+    if (otpRequired || fields.otp) {
+      if (!otpToken || !fields.otp) {
+        throw new Error('Please verify your phone number with the OTP first.');
+      }
+      body = { ...fields, otp_token: otpToken };
+    } else {
+      delete body.otp;
     }
-    const data = await auth.register({ ...payload, otp_token: otpToken });
+    const data = await auth.register(body);
     await persistToken(data.token);
     resetQueryCache();
     set({ user: data.user, isAuthenticated: true, initialized: true, otpToken: null });

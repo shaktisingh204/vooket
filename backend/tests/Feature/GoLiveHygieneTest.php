@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ConfiguresGoLiveIntegrations;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ use Tests\TestCase;
  */
 class GoLiveHygieneTest extends TestCase
 {
-    use RefreshDatabase;
+    use ConfiguresGoLiveIntegrations, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -52,6 +53,7 @@ class GoLiveHygieneTest extends TestCase
     {
         $this->goProduction(mode: 'live');
         $this->configureRazorpay();
+        $this->configureGoLiveIntegrations();
 
         $this->get('/up')->assertOk();
         $this->artisan('go-live:check')->assertSuccessful();
@@ -73,6 +75,7 @@ class GoLiveHygieneTest extends TestCase
     {
         $this->goProduction(mode: 'live');
         config(['integrations.go_live.allow_cash_only' => true]);
+        $this->configureGoLiveIntegrations();
 
         $this->get('/up')->assertOk();
 
@@ -217,6 +220,7 @@ class GoLiveHygieneTest extends TestCase
     public function test_admin_integrations_flag_the_payment_blocker_and_report_go_live_status(): void
     {
         $this->goProduction(mode: 'live');
+        $this->configureGoLiveIntegrations();
         $admin = $this->admin(['integrations.view']);
 
         $list = $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/integrations')->assertOk();

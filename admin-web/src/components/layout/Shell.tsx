@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Settings,
   CircleDollarSign,
+  Landmark,
   PlugZap,
   RadioTower,
   MapPinned,
@@ -82,6 +83,7 @@ const navSections = [
     items: [
       { to: '/reports', label: 'Reports', icon: ChartColumn },
       { to: '/payouts', label: 'Payouts', icon: CircleDollarSign },
+      { to: '/settlements', label: 'Settlements', icon: Landmark },
       { to: '/tax-rules', label: 'Tax rules', icon: Percent },
       { to: '/commission-rules', label: 'Commission rules', icon: Scale },
       { to: '/payments', label: 'Payments', icon: CreditCard },

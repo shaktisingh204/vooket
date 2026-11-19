@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,15 @@ use Illuminate\Support\Carbon;
  */
 class DeliverySlot extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
+
+    /**
+     * Slot create/edit/delete is audited (`delivery_slot.*`); the booking
+     * counter moves with every order and is not.
+     *
+     * @var list<string>
+     */
+    protected array $auditExclude = ['booked_orders'];
 
     protected $fillable = [
         'store_id',

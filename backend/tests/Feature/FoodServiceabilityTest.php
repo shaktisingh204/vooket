@@ -431,6 +431,40 @@ class FoodServiceabilityTest extends TestCase
         );
     }
 
+    public function test_closed_restaurants_are_listed_after_open_ones_with_a_closed_eta(): void
+    {
+        $zone = $this->zone();
+        // The closed outlet sits right on the customer, the open one further
+        // away: open-first ordering must still win over distance.
+        $closed = $this->restaurant('Shut Kitchen', $zone, self::CUSTOMER_LAT, self::CUSTOMER_LNG, isOpen: false);
+        $open = $this->restaurant('Open Kitchen', $zone, 26.9050, 75.7800);
+
+        $response = $this->getJson('/api/v1/food/restaurants?'.http_build_query([
+            'latitude' => self::CUSTOMER_LAT,
+            'longitude' => self::CUSTOMER_LNG,
+        ]))->assertOk();
+        $rows = collect($response->json('data.data'))->keyBy('id');
+
+        $this->assertSame([$open->id, $closed->id], $rows->keys()->all());
+        $this->assertFalse($rows[$closed->id]['is_open']);
+        $this->assertSame('closed', $rows[$closed->id]['delivery_eta']['status']);
+        $this->assertNull($rows[$closed->id]['delivery_eta']['min_minutes']);
+        $this->assertTrue($rows[$open->id]['is_open']);
+    }
+
+    public function test_closed_restaurants_of_unapproved_vendors_or_outside_the_zone_stay_hidden(): void
+    {
+        $zone = $this->zone();
+        $pending = $this->restaurant('Pending Kitchen', $zone, isOpen: false);
+        $pending->vendor->update(['status' => 'pending']);
+        $outside = $this->restaurant('Far Shut Kitchen', $zone, 26.9124, 75.7873 + 0.5, isOpen: false);
+
+        $ids = $this->listings()['ids'];
+
+        $this->assertNotContains($pending->id, $ids);
+        $this->assertNotContains($outside->id, $ids);
+    }
+
     public function test_hiding_a_restaurant_for_an_unserviceable_location_does_not_delete_it(): void
     {
         $zone = $this->zone();

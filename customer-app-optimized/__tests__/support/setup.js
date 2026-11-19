@@ -21,7 +21,26 @@ jest.mock('react-native-maps', () => {
   const React = require('react');
   const { View } = require('react-native');
   const Stub = (props) => React.createElement(View, props, props.children);
-  return { __esModule: true, default: Stub, Marker: Stub, Polyline: Stub, Circle: Stub, PROVIDER_GOOGLE: 'google' };
+  // MapView is driven imperatively (camera moves), so its ref exposes no-op
+  // versions of the methods screens call.
+  const MapView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({
+      animateToRegion: jest.fn(),
+      animateCamera: jest.fn(),
+      fitToCoordinates: jest.fn(),
+      getCamera: jest.fn(async () => ({ center: { latitude: 0, longitude: 0 }, zoom: 15 })),
+    }));
+    return React.createElement(View, props, props.children);
+  });
+  return {
+    __esModule: true,
+    default: MapView,
+    Marker: Stub,
+    Polyline: Stub,
+    Circle: Stub,
+    PROVIDER_GOOGLE: 'google',
+    PROVIDER_DEFAULT: undefined,
+  };
 });
 
 jest.mock('pusher-js/react-native', () => {

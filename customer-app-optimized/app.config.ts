@@ -146,6 +146,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     router: {},
+    // Read by src/shared/utils/nativeMaps.ts: an Android build without a
+    // Maps key hides the map screens' MapView instead of showing a blank map.
+    googleMapsAndroid: Boolean(googleMapsAndroidApiKey),
     eas: {
       projectId: '89bdffed-fe1e-4493-aad6-e56952aadbd5',
     },

@@ -392,6 +392,7 @@ export default function RideConfirmPickupScreen() {
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <Pressable
+            testID="confirm-pickup"
             onPress={onConfirm}
             disabled={bookMutation.isPending || !pickupDraft || !drop || !selectedVehicle}
             style={[styles.confirmBtn, (bookMutation.isPending || !pickupDraft || !drop || !selectedVehicle) && styles.confirmBtnDisabled]}

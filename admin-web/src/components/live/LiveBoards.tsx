@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/state';
 import { OrderStatusBadge } from '@/components/ui/status';
 import { formatCurrency, formatNumber, timeFromNow } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { LiveEtaChip } from './LiveEta';
 
 const LIVE_EVENTS = ['order.status', 'order.new', 'order.cancelled', 'ride.status', 'offer.new'];
 
@@ -77,6 +78,7 @@ export function LiveBoards() {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    <LiveEtaChip eta={o.live_eta} />
                     <span className="text-xs font-medium text-neutral-700">{formatCurrency(o.total_amount)}</span>
                     <OrderStatusBadge status={o.status} />
                   </div>
@@ -115,7 +117,10 @@ export function LiveBoards() {
                       {r.user?.name ?? '—'} · driver {r.driver?.name ?? 'searching…'}
                     </p>
                   </div>
-                  <OrderStatusBadge status={r.status} />
+                  <div className="flex shrink-0 items-center gap-2">
+                    <LiveEtaChip eta={r.live_eta} />
+                    <OrderStatusBadge status={r.status} />
+                  </div>
                 </li>
               ))}
             </ul>

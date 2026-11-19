@@ -28,6 +28,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/delivery-partners': 'delivery_partners',
   '/vendors': 'vendors',
   '/payouts': 'payouts',
+  '/settlements': 'settlements',
   '/payments': 'transactions',
   '/refunds': 'transactions',
   '/reports': 'reports',

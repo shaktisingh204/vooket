@@ -6,14 +6,17 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\Ride;
+use App\Models\SosIncident;
 use App\Models\SupportMessage;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketAttachment;
 use App\Services\RefundService;
 use App\Support\Money;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class SupportTicketController extends BaseController
 {
@@ -34,10 +37,23 @@ class SupportTicketController extends BaseController
 
     public function index(Request $request)
     {
-        $query = SupportTicket::query()->with(['user', 'attachments']);
+        $query = SupportTicket::query()
+            ->with(['user:id,name,phone,email', 'assignedTo:id,name', 'attachments'])
+            ->withCount(['messages' => fn ($q) => $q->where('is_internal', false)]);
 
         if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
+            // A comma list (e.g. "open,in_progress") filters on several statuses.
+            $statuses = array_values(array_filter(array_map('trim', explode(',', (string) $request->input('status')))));
+            $query->whereIn('status', $statuses);
+        }
+
+        if ($request->filled('reference_type')) {
+            $referenceType = (string) $request->input('reference_type');
+            if ($referenceType === 'none') {
+                $query->whereNull('reference_type');
+            } else {
+                $query->where('reference_type', $referenceType);
+            }
         }
 
         if ($request->filled('priority')) {
@@ -61,16 +77,23 @@ class SupportTicketController extends BaseController
         }
 
         if ($request->filled('assigned_to')) {
-            $query->where('assigned_to', $request->input('assigned_to'));
+            $query->where('assigned_to', $request->integer('assigned_to'));
         }
 
         if ($request->filled('search')) {
-            $s = $request->input('search');
-            $query->where(function ($q) use ($s) {
-                $q->where('ticket_number', 'like', "%{$s}%")
-                    ->orWhere('subject', 'like', "%{$s}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$s}%")->orWhere('phone', 'like', "%{$s}%"))
-                    ->orWhere('reference_id', $s);
+            $s = (string) $request->input('search');
+            $like = '%'.$s.'%';
+            $orderIds = Order::where('order_number', 'like', $like)->limit(50)->pluck('id');
+            $rideIds = Ride::where('ride_number', 'like', $like)->limit(50)->pluck('id');
+            $query->where(function ($q) use ($s, $like, $orderIds, $rideIds) {
+                $q->where('ticket_number', 'like', $like)
+                    ->orWhere('subject', 'like', $like)
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)->orWhere('phone', 'like', $like))
+                    ->orWhere(fn ($r) => $r->where('reference_type', 'order')->whereIn('reference_id', $orderIds))
+                    ->orWhere(fn ($r) => $r->where('reference_type', 'ride')->whereIn('reference_id', $rideIds));
+                if (ctype_digit($s)) {
+                    $q->orWhere('reference_id', (int) $s);
+                }
             });
         }
 
@@ -81,12 +104,53 @@ class SupportTicketController extends BaseController
             $query->whereDate('created_at', '<=', $request->input('to'));
         }
 
-        return $this->success($query->latest()->paginate($request->integer('per_page', 20)));
+        $perPage = min(max($request->integer('per_page', 20), 1), 100);
+        $paginator = $query->latest('id')->paginate($perPage);
+
+        // Label each ticket with its linked order / ride (number + status)
+        // in two queries rather than one per row.
+        $items = collect($paginator->items());
+        $orders = Order::whereIn('id', $items->where('reference_type', 'order')->pluck('reference_id')->filter()->unique())
+            ->get(['id', 'order_number', 'status', 'order_type'])->keyBy('id');
+        $rides = Ride::whereIn('id', $items->where('reference_type', 'ride')->pluck('reference_id')->filter()->unique())
+            ->get(['id', 'ride_number', 'status'])->keyBy('id');
+
+        $paginator->setCollection($items->map(function (SupportTicket $ticket) use ($orders, $rides) {
+            $row = $ticket->toArray();
+            $row['reference'] = self::referenceLabel($ticket, $orders, $rides);
+
+            return $row;
+        }));
+
+        return $this->success($paginator);
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @param  Collection<int, Ride>  $rides
+     * @return array<string, mixed>|null
+     */
+    private static function referenceLabel(SupportTicket $ticket, $orders, $rides): ?array
+    {
+        if ($ticket->reference_type === 'order' && ($order = $orders->get($ticket->reference_id))) {
+            return ['type' => 'order', 'id' => $order->id, 'number' => $order->order_number, 'status' => $order->status, 'service' => $order->order_type];
+        }
+        if ($ticket->reference_type === 'ride' && ($ride = $rides->get($ticket->reference_id))) {
+            return ['type' => 'ride', 'id' => $ride->id, 'number' => $ride->ride_number, 'status' => $ride->status, 'service' => 'ride'];
+        }
+
+        return null;
     }
 
     public function show(SupportTicket $supportTicket)
     {
-        $supportTicket->load(['user', 'messages.user', 'attachments']);
+        $supportTicket->load([
+            'user',
+            'assignedTo:id,name',
+            'messages' => fn ($q) => $q->orderBy('created_at')->orderBy('id'),
+            'messages.user:id,name,user_type',
+            'attachments',
+        ]);
 
         $order = null;
         $ride = null;
@@ -102,7 +166,12 @@ class SupportTicketController extends BaseController
                 'deliveryPartnerEarnings',
             ])->find($supportTicket->reference_id);
         } elseif ($supportTicket->reference_type === 'ride' && $supportTicket->reference_id) {
-            $ride = Ride::find($supportTicket->reference_id);
+            $ride = Ride::with([
+                'user:id,name,email,phone',
+                'driver.user:id,name,phone',
+                'vehicleType:id,name',
+                'earning',
+            ])->find($supportTicket->reference_id);
         }
 
         $payment = $order?->payments?->first();
@@ -125,7 +194,44 @@ class SupportTicketController extends BaseController
         $metaForAdmin = $supportTicket->meta ?? [];
 
         $payload['order'] = $order ? $order->toArray() : null;
-        $payload['ride'] = $ride ? $ride->toArray() : null;
+        $payload['ride'] = $ride ? array_merge(RideManagementController::rideShape($ride), [
+            'cancel_reason' => $ride->cancel_reason,
+            'cancelled_at' => $ride->cancelled_at?->toISOString(),
+            'sos_incidents' => SosIncident::where('ride_id', $ride->id)->latest('id')->get()->map(fn (SosIncident $s) => [
+                'id' => $s->id,
+                'status' => $s->status,
+                'ride_status' => $s->ride_status,
+                'message' => $s->message,
+                'created_at' => $s->created_at?->toISOString(),
+                'resolved_at' => $s->resolved_at?->toISOString(),
+            ])->values(),
+        ]) : null;
+        if ($ride) {
+            $rideSummary = $this->refundService->rideRefundSummary($ride);
+            $ownerMismatch = (int) $ride->user_id !== (int) $supportTicket->user_id;
+            if ($ownerMismatch) {
+                $rideSummary['can_approve_refund'] = false;
+                $rideSummary['approval_block_reason'] = 'This ticket was not raised by the ride\'s customer.';
+            }
+            $rideRemaining = (float) $rideSummary['remaining_refundable_amount'];
+            $rideSuggested = $rideRemaining;
+            if (is_numeric($requested) && (float) $requested > 0 && (float) $requested <= $rideRemaining) {
+                $rideSuggested = (float) $requested;
+            }
+            $originalPaid = (float) $rideSummary['original_paid_amount'];
+            $previouslyRefunded = (float) $rideSummary['previously_refunded_amount'];
+            $remaining = $rideRemaining;
+            $suggested = $rideSuggested;
+            $canApprove = (bool) $rideSummary['can_approve_refund'];
+            $blockReason = $rideSummary['approval_block_reason'];
+        }
+
+        // One refund per ticket (approveRefund answers 409 for a second one).
+        if (! empty($metaForAdmin['refund_id'])) {
+            $canApprove = false;
+            $blockReason = 'A refund has already been processed for this ticket.';
+        }
+
         $payload['refund_summary'] = [
             'original_paid_amount' => $originalPaid,
             'previously_refunded_amount' => $previouslyRefunded,
@@ -135,6 +241,9 @@ class SupportTicketController extends BaseController
             'requested_refund_amount' => $metaForAdmin['requested_refund_amount'] ?? null,
             'can_approve_refund' => $canApprove,
             'approval_block_reason' => $blockReason,
+            'allowed_destinations' => $ride
+                ? ($rideSummary['allowed_destinations'] ?? ['wallet'])
+                : ['wallet', 'original_payment', 'bank'],
         ];
         $payload['financial_review'] = [
             'transaction_summary' => [
@@ -233,9 +342,14 @@ class SupportTicketController extends BaseController
         if ($request->filled('status') && $request->input('status') === 'closed' && ! $supportTicket->closed_at) {
             $data['closed_at'] = now();
         }
-        if ($request->filled('status') && in_array($request->input('status'), ['open', 'in_progress'], true) && $supportTicket->resolved_at) {
-            // reopening
-            $data['resolved_at'] = null;
+        if ($request->filled('status') && in_array($request->input('status'), ['open', 'in_progress'], true)) {
+            // Reopening clears the resolution / closure timestamps.
+            if ($supportTicket->resolved_at) {
+                $data['resolved_at'] = null;
+            }
+            if ($supportTicket->closed_at) {
+                $data['closed_at'] = null;
+            }
         }
 
         $supportTicket->update($data);
@@ -321,14 +435,8 @@ class SupportTicketController extends BaseController
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
-        if ($supportTicket->reference_type !== 'order' || ! $supportTicket->reference_id) {
-            // Ride refunds not wired to existing refund service; reject for now.
-            return $this->error('Refund approval is only supported for linked orders', null, 422);
-        }
-
-        $order = Order::find($supportTicket->reference_id);
-        if (! $order) {
-            return $this->error('Linked order not found', null, 404);
+        if (! in_array($supportTicket->reference_type, ['order', 'ride'], true) || ! $supportTicket->reference_id) {
+            return $this->error('Refund approval needs a ticket linked to an order or a ride', null, 422);
         }
 
         // Duplicate approval guard: if refund already linked and completed, block.
@@ -337,16 +445,27 @@ class SupportTicketController extends BaseController
             return $this->error('A refund has already been processed for this ticket', null, 409);
         }
 
+        if ($supportTicket->reference_type === 'ride') {
+            return $this->approveRideRefund($request, $supportTicket, $meta);
+        }
+
+        $order = Order::find($supportTicket->reference_id);
+        if (! $order) {
+            return $this->error('Linked order not found', null, 404);
+        }
+
         try {
             $amount = Money::fromMajor((float) $request->input('amount'));
             $destination = $request->input('destination', $meta['refund_destination'] ?? 'wallet');
 
+            // refunds.reason is a short code column (30 chars); the admin's
+            // free-text reason is kept in the notes and on the ticket.
             $refund = $this->refundService->refundDeliveredOrder(
                 $order,
                 $request->user(),
                 $amount,
-                $request->input('reason'),
-                $request->input('notes'),
+                'support_ticket',
+                Str::limit(trim($request->input('reason').' '.($request->input('notes') ?? '')), 2000, ''),
                 $destination,
                 $supportTicket->id,
             );
@@ -380,6 +499,68 @@ class SupportTicketController extends BaseController
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);
         }
+    }
+
+    /**
+     * Refund a ride complaint through RefundService::refundRide. Only the
+     * ride's own customer can be refunded from their ticket (a driver's
+     * ticket about the same ride cannot move money to anyone). One refund
+     * per ticket: the idempotency key is bound to the ticket.
+     */
+    private function approveRideRefund(Request $request, SupportTicket $supportTicket, array $meta)
+    {
+        $ride = Ride::find($supportTicket->reference_id);
+        if (! $ride) {
+            return $this->error('Linked ride not found', null, 404);
+        }
+
+        if ((int) $ride->user_id !== (int) $supportTicket->user_id) {
+            return $this->error('This ticket was not raised by the ride\'s customer', null, 422);
+        }
+
+        try {
+            $destination = (string) $request->input('destination', $meta['refund_destination'] ?? 'wallet');
+            $refund = $this->refundService->refundRide(
+                $ride,
+                $request->user(),
+                Money::fromMajor((float) $request->input('amount')),
+                'support_ticket',
+                Str::limit(trim($request->input('reason').' '.($request->input('notes') ?? '')), 2000, ''),
+                $destination === 'bank' ? 'wallet' : $destination,
+                'SUPPORT_RIDE_REFUND_'.$supportTicket->id,
+                ['source' => 'support_ticket', 'ticket_id' => $supportTicket->id],
+            );
+        } catch (\Throwable $e) {
+            return $this->error($this->safeMessage($e), null, 422);
+        }
+
+        $meta['refund_id'] = $refund->id;
+        $meta['refund_amount'] = $refund->amount;
+        $meta['refund_destination'] = $refund->meta['destination'] ?? $destination;
+        $meta['admin_decision_reason'] = $request->input('reason');
+
+        $completed = $refund->status === 'COMPLETED';
+        $supportTicket->update([
+            'status' => $completed ? 'resolved' : 'in_progress',
+            'meta' => $meta,
+            'resolved_at' => $completed ? now() : $supportTicket->resolved_at,
+        ]);
+
+        try {
+            AuditLog::create([
+                'user_id' => $request->user()?->id,
+                'role' => 'admin',
+                'action' => 'support_ticket.refund_approved',
+                'entity_type' => 'SupportTicket',
+                'entity_id' => $supportTicket->id,
+                'new_values' => ['refund_id' => $refund->id, 'amount' => $refund->amount, 'ride_id' => $ride->id],
+                'description' => 'Ride refund approved from support ticket',
+                'level' => 'info',
+            ]);
+        } catch (\Throwable $ignored) {
+        }
+
+        return $this->success($refund, 'Refund processed', 201);
     }
 
     public function reconcile(Request $request, SupportTicket $supportTicket)

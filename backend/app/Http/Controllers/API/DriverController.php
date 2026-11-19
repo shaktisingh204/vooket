@@ -24,6 +24,7 @@ use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
 use App\Services\SettlementService;
+use App\Services\Tracking\LiveEtaService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
 use App\Support\BankDetails;
@@ -301,6 +302,16 @@ class DriverController extends BaseController
                 return $this->error('Driver profile not found', null, 404);
             }
 
+            // Location is accepted only while the driver is online or still on
+            // an active ride; an offline, idle driver's fixes are refused so
+            // they are neither stored nor broadcast (same rule as partners).
+            if (! $driver->is_online && ! Ride::query()
+                ->where('driver_id', $driver->id)
+                ->whereIn('status', RideService::DRIVER_ACTIVE_STATUSES)
+                ->exists()) {
+                return $this->error('Go online to share your location', null, 409);
+            }
+
             // Server-side floor on the update rate: a fix arriving sooner than
             // ride.location_min_interval_seconds after the last stored one is
             // acknowledged but ignored. The conditional update keeps this
@@ -456,6 +467,11 @@ class DriverController extends BaseController
 
         if ($ride) {
             $ride->setAttribute('payment', $this->rideService->paymentState($ride));
+
+            // The same server ETA the customer's tracking screen shows.
+            $ride->setRelation('driver', $driver);
+            $ride->setAttribute('live_eta', app(LiveEtaService::class)->forRide($ride));
+            $ride->unsetRelation('driver');
         }
 
         return $this->success($ride, $ride ? 'Active trip' : 'No active trip');

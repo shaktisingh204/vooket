@@ -349,6 +349,17 @@ export interface Product {
   restaurant?: Pick<Restaurant, 'id' | 'name' | 'slug' | 'logo' | 'is_open'> | null;
 }
 
+/**
+ * A dish returned by Food search (`GET /discovery/search` → `dishes`): a food
+ * item plus the serviceable restaurant that sells it.
+ */
+export interface DishSearchResult extends Omit<Product, 'restaurant'> {
+  restaurant: Pick<Restaurant, 'id' | 'vendor_id' | 'name' | 'slug' | 'logo' | 'cover_image' | 'cuisine_type' | 'is_open'> & {
+    is_open_now?: boolean;
+    delivery_eta?: DeliveryEta | null;
+  };
+}
+
 export interface ProductCategory {
   id: number;
   name: string;

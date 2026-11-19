@@ -23,6 +23,7 @@ use App\Http\Controllers\API\Admin\ReportController;
 use App\Http\Controllers\API\Admin\RideManagementController;
 use App\Http\Controllers\API\Admin\RoleController;
 use App\Http\Controllers\API\Admin\SettingsController;
+use App\Http\Controllers\API\Admin\SettlementController as AdminSettlementController;
 use App\Http\Controllers\API\Admin\SmtpTestController;
 use App\Http\Controllers\API\Admin\SosIncidentController;
 use App\Http\Controllers\API\Admin\TaxRuleController;
@@ -256,6 +257,9 @@ Route::prefix('v1')->group(function () {
             // No customer verify-otp: only the assigned driver starts the trip
             // (POST /driver/rides/{rideId}/verify-customer-otp).
             Route::post('/{id}/rate', [RideController::class, 'rate']);
+            // Pay the amount still due on a completed ride from the wallet
+            // (online: POST /payments/initiate with payable_type=ride).
+            Route::post('/{id}/pay', [RideController::class, 'pay'])->middleware('throttle:20,1');
             Route::post('/{id}/sos', [RideController::class, 'sos']);
             Route::get('/{id}/tracking', [RideController::class, 'tracking'])->middleware('throttle:tracking');
             Route::get('/{id}/receipt', [RideReceiptController::class, 'show']);
@@ -441,6 +445,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/rides', [RideManagementController::class, 'index']);
         Route::get('/rides/{id}', [RideManagementController::class, 'show'])->whereNumber('id');
         Route::post('/rides/{id}/cancel', [RideManagementController::class, 'cancel'])->whereNumber('id');
+        Route::post('/rides/{id}/refund', [RideManagementController::class, 'refund'])->whereNumber('id')->middleware('throttle:20,1');
         Route::get('/payments', [PaymentManagementController::class, 'index']);
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
 
@@ -473,6 +478,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/payouts/{payout}/processing', [PayoutController::class, 'processing']);
         Route::post('/payouts/{payout}/paid', [PayoutController::class, 'paid']);
         Route::post('/payouts/{payout}/failed', [PayoutController::class, 'failed']);
+
+        // Settlement register (settlements.view) and settlement cycle (settlements.update)
+        Route::get('/settlements', [AdminSettlementController::class, 'index']);
+        Route::get('/settlements/cycle', [AdminSettlementController::class, 'cycle']);
+        Route::put('/settlements/cycle', [AdminSettlementController::class, 'updateCycle']);
+        Route::get('/settlements/{id}', [AdminSettlementController::class, 'show'])->whereNumber('id');
 
         // Vendors (approval workflow)
         Route::get('/vendors', [VendorManagementController::class, 'index']);

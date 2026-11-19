@@ -19,6 +19,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { OrderStatusTimeline } from '@/components/orders/OrderStatusTimeline';
+import { LiveEtaChip } from '@/components/live/LiveEta';
 import { DateRangeFilter } from '@/components/ui/date-range-filter';
 import { cn, formatCurrency, formatDateTime } from '@/lib/utils';
 import type { Paginated } from '@/typings/api';
@@ -891,8 +892,11 @@ function ItemDetailRow({
             </div>
             {partner ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-neutral-700">
-                  <span className="font-semibold text-neutral-900">{partner.name ?? 'Partner'}</span> is delivering this order.
+                <p className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
+                  <span>
+                    <span className="font-semibold text-neutral-900">{partner.name ?? 'Partner'}</span> is delivering this order.
+                  </span>
+                  <LiveEtaChip eta={detail?.live_eta} />
                 </p>
                 {!TERMINAL_ORDER_STATUSES.includes(order.status.toUpperCase()) && (
                   <span className="flex gap-2">

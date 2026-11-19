@@ -25,6 +25,42 @@ describe('Admin dashboard', () => {
     expect(api.calls).toContainEqual(expect.objectContaining({ path: '/admin/dashboard', query: { days: '7' } }));
   });
 
+  it('shows the server ETA on the live order and ride boards', async () => {
+    mockApi({
+      'GET /admin/dashboard': dashboard,
+      'GET /admin/dashboard/live': {
+        ...liveSnapshot,
+        orders: [
+          {
+            id: 7, order_number: 'ORD_LIVE1', order_type: 'food', status: 'OUT_FOR_DELIVERY', total_amount: 230,
+            created_at: null, updated_at: null, user: { id: 1, name: 'Asha' }, vendor: { id: 2, business_name: 'Spice Villa' },
+            live_eta: { minutes: 6, distance_km: 2.4, stage: 'to_customer', source: 'google', arrives_at: null },
+          },
+          {
+            id: 8, order_number: 'ORD_WAIT1', order_type: 'food', status: 'PREPARING', total_amount: 120,
+            created_at: null, updated_at: null, user: null, vendor: null,
+            live_eta: { minutes: null, distance_km: null, stage: null, source: null, arrives_at: null },
+          },
+        ],
+        rides: [
+          {
+            id: 9, ride_number: 'RIDE_LIVE1', status: 'driver_arrived', estimated_fare: 150, pickup_address: 'A',
+            destination_address: 'B', vehicle_type: 'Auto', created_at: null, updated_at: null, user: null, driver: null,
+            live_eta: { minutes: 0, distance_km: null, stage: 'to_pickup', source: 'arrived', arrives_at: null },
+          },
+        ],
+      },
+      'GET /admin/orders': page([]),
+    });
+    renderApp('/');
+
+    expect(await screen.findByText(/ETA 6 min to customer/)).toBeInTheDocument();
+    expect(screen.getByText(/2\.4 km/)).toBeInTheDocument();
+    expect(screen.getByText(/ETA Arrived/)).toBeInTheDocument();
+    // A waiting order has no ETA, so no chip is rendered for it.
+    expect(screen.getAllByText(/^ETA /)).toHaveLength(2);
+  });
+
   it('shows a retryable error when the dashboard API fails', async () => {
     mockApi({
       'GET /admin/dashboard': respond(500, { success: false, message: 'Server error' }),

@@ -580,6 +580,21 @@ function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => voi
           <ChevronRight size={16} color={colors.neutral[300]} />
         </View>
       </View>
+
+      {ride.payment_summary?.payable_now && (
+        <View style={styles.rideDueRow}>
+          <Text style={styles.rideDueText}>Payment due {formatCurrency(ride.payment_summary.amount_due)}</Text>
+          <Pressable
+            onPress={onClick}
+            hitSlop={8}
+            style={styles.rideDueBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Pay ${formatCurrency(ride.payment_summary.amount_due)} for ride ${ride.ride_number}`}
+          >
+            <Text style={styles.rideDueBtnText}>Pay now</Text>
+          </Pressable>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -888,6 +903,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.neutral[500],
+  },
+  rideDueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[100],
+  },
+  rideDueText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#b45309',
+  },
+  rideDueBtn: {
+    borderRadius: 999,
+    backgroundColor: colors.ink[900],
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  rideDueBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#fff',
   },
   receiptLink: {
     flexDirection: 'row',

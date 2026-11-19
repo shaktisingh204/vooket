@@ -27,6 +27,7 @@ use App\Services\KycDocumentService;
 use App\Services\OrderStateMachine;
 use App\Services\PaymentService;
 use App\Services\SettlementService;
+use App\Services\Tracking\LiveEtaService;
 use App\Services\Tracking\OrderTrackingService;
 use App\Services\Tracking\PartnerLocationService;
 use App\Services\WalletService;
@@ -35,6 +36,7 @@ use App\Support\BankDetails;
 use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class DeliveryPartnerController extends BaseController
@@ -197,8 +199,33 @@ class DeliveryPartnerController extends BaseController
                 );
             }
 
-            $goingOnline = $requested ?? ! $partner->is_online;
-            $partner->update(['is_online' => $goingOnline]);
+            // Lock the partner row so the toggle serialises with acceptOffer
+            // (DeliveryService locks the same row): a partner cannot go
+            // offline while holding an assigned or in-transit order.
+            // Returns null when the switch is refused.
+            $goingOnline = DB::transaction(function () use ($partner, $requested): ?bool {
+                $locked = DeliveryPartner::query()->lockForUpdate()->find($partner->id);
+                $goingOnline = $requested ?? ! $locked->is_online;
+
+                if (! $goingOnline && $locked->is_online) {
+                    $hasActiveDelivery = Order::query()
+                        ->where('delivery_partner_id', $locked->id)
+                        ->whereIn('status', OrderTrackingService::ACTIVE_TRACKING_STATUSES)
+                        ->exists();
+
+                    if ($hasActiveDelivery) {
+                        return null;
+                    }
+                }
+
+                $locked->update(['is_online' => $goingOnline]);
+
+                return $goingOnline;
+            });
+
+            if ($goingOnline === null) {
+                return $this->error('Finish your current delivery before going offline.', null, 409);
+            }
 
             if ($goingOnline) {
                 $this->dispatchNearbyOrders($partner->fresh());
@@ -370,6 +397,15 @@ class DeliveryPartnerController extends BaseController
             'ready_for_pickup',
             OrderStateMachine::isReadyForPickup($order)
         ));
+
+        // The same server ETA the customer's tracking screen shows, so the
+        // partner never sees a different number from the customer.
+        $liveEta = app(LiveEtaService::class);
+        $orders->each(function (Order $order) use ($partner, $liveEta): void {
+            $order->setRelation('deliveryPartner', $partner);
+            $order->setAttribute('live_eta', $liveEta->forOrder($order));
+            $order->unsetRelation('deliveryPartner');
+        });
 
         $batchService = app(GroceryBatchService::class);
         $batch = $batchService->activeBatch($partner);

@@ -141,6 +141,8 @@ export interface Order {
   refund_amount?: string;
   refund_status?: string | null;
   refunded_at?: string | null;
+  /** Food kitchen stamp (kept even while a partner holds the order). */
+  preparing_at?: string | null;
   /** Grocery preparation stamps (kept even while a partner holds the order). */
   picking_at?: string | null;
   packing_at?: string | null;
@@ -303,6 +305,17 @@ export interface RideCouponPreview {
   message: string | null;
 }
 
+/** What the customer still owes on a ride, or got credited back. */
+export interface RidePaymentSummary {
+  fare: number;
+  /** Unpaid part of the final fare (0 once covered). */
+  amount_due: number;
+  /** Paid above the final fare and credited to the wallet. */
+  excess_credited: number;
+  /** True for a completed ride with an amount due: show "Pay now". */
+  payable_now: boolean;
+}
+
 export interface Ride {
   id: number;
   ride_number: string;
@@ -354,6 +367,8 @@ export interface Ride {
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;
+  /** Server-computed money position against the final fare (see RidePaymentService). */
+  payment_summary?: RidePaymentSummary;
   vehicle_type?: VehicleType | null;
   driver?: {
     id: number;
@@ -387,6 +402,11 @@ export interface AppConfig {
     online_available?: boolean;
   };
   google?: { enabled?: boolean; provider?: string | null; client_id?: string | null };
+  otp?: {
+    enabled?: boolean;
+    /** Server switch AUTH_REGISTRATION_REQUIRE_OTP. Only an explicit false skips the sign-up OTP step. */
+    registration_required?: boolean;
+  };
   branding?: {
     name?: string;
     logo?: string | null;

@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '@/api/client';
 import { driverApi } from '@/api/driver';
 import type { DeliveryPaymentState, Ride } from '@/api/types';
-import { money, titleCase, toNum } from '@/lib/format';
+import { formatEta, money, titleCase, toNum } from '@/lib/format';
 import { callPhone, openNavigation } from '@/services/navigation';
 import { Badge, Button, Card, ErrorText, Field, KV, Label, Muted, Row, colors } from './ui';
 
@@ -17,6 +17,10 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => setRide(initial), [initial]);
+  // A reload (e.g. after completion was refused) brings the server's payment state.
+  useEffect(() => {
+    if (initial.payment) setPayment(initial.payment);
+  }, [initial]);
 
   const status = (ride.status ?? '').toUpperCase();
   const fare = toNum(ride.final_fare ?? ride.estimated_fare);
@@ -26,8 +30,20 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
   const cashCollected = Boolean(ride.cash_collected);
   const cashSettled = Boolean(ride.cash_settled);
   const settlementPending = cashCollected && !cashSettled;
-  const canComplete = (paid && (!cashCollected || cashSettled)) || (walletRide && !cashCollected);
-  const showCollect = !paid && !cashCollected && cashRide && ['DRIVER_ARRIVED', 'IN_PROGRESS'].includes(status);
+  const onlineRide = ride.payment_method === 'online';
+  // Server figure of what the rider still owes on the fare, when known.
+  const amountDue = payment?.amount_due;
+  // An online ride the rider has not paid: the driver may collect cash
+  // instead, or complete and the rider pays the amount due in the app.
+  const onlineUnpaid = onlineRide && !paid && !cashCollected;
+  // The final fare came out above the cash already collected and settled.
+  const cashDifference = cashCollected && cashSettled && (amountDue ?? 0) > 0;
+  const canComplete =
+    !cashDifference && ((paid && (!cashCollected || cashSettled)) || (walletRide && !cashCollected) || onlineUnpaid);
+  const showCollect =
+    ['DRIVER_ARRIVED', 'IN_PROGRESS'].includes(status) &&
+    ((!paid && !cashCollected && (cashRide || onlineRide)) || (cashDifference && status === 'IN_PROGRESS'));
+  const collectAmount = cashDifference ? (amountDue ?? 0) : (amountDue ?? fare);
 
   const statusM = useMutation({
     mutationFn: (next: 'arriving' | 'arrived' | 'in_progress' | 'completed') => driverApi.updateTripStatus(ride.id, next),
@@ -100,15 +116,27 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       <KV k="Pickup" v={ride.pickup_address ?? '—'} />
       <KV k="Drop" v={ride.destination_address ?? '—'} />
       {ride.distance_km != null ? <KV k="Distance" v={`${toNum(ride.distance_km).toFixed(1)} km`} /> : null}
+      {/* Freshest server ETA from the last poll (the same number the rider sees). */}
+      {formatEta(initial.live_eta) ? <KV k="ETA" v={formatEta(initial.live_eta)} strong /> : null}
 
       <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: paid ? colors.okSoft : colors.warnSoft }}>
         <Text style={{ fontWeight: '800', fontSize: 20, color: colors.ink }}>
-          {paid ? `Paid ${money(fare)}` : cashRide ? `Collect ${money(fare)} cash` : `Fare ${money(fare)}`}
+          {cashDifference
+            ? `Collect ${money(collectAmount)} more cash`
+            : paid
+              ? `Paid ${money(fare)}`
+              : cashRide
+                ? `Collect ${money(fare)} cash`
+                : `Fare ${money(fare)}`}
         </Text>
         <Muted>
           {titleCase(ride.payment_method ?? 'cash')}
           {cashCollected ? (cashSettled ? ' · collected & settled' : ' · collected, settle pending') : ''}
         </Muted>
+        {onlineUnpaid ? (
+          <Muted>Not paid online yet. Collect cash, or complete the trip and the rider pays in the app.</Muted>
+        ) : null}
+        {cashDifference ? <Muted>The final fare is {money(fare)}. Collect the difference before completing.</Muted> : null}
       </View>
 
       <ErrorText>{error}</ErrorText>
@@ -165,7 +193,12 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       ) : null}
 
       {showCollect ? (
-        <Button title={`Cash ${money(fare)} collected`} loading={collectM.isPending} onPress={() => collectM.mutate()} />
+        <Button
+          title={cashDifference ? `Extra cash ${money(collectAmount)} collected` : `Cash ${money(collectAmount)} collected`}
+          variant={onlineUnpaid ? 'secondary' : undefined}
+          loading={collectM.isPending}
+          onPress={() => collectM.mutate()}
+        />
       ) : null}
       {settlementPending ? (
         <>
@@ -194,7 +227,11 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       {status === 'IN_PROGRESS' ? (
         <>
           <Button title="Complete trip" disabled={!canComplete} loading={statusM.isPending} onPress={() => statusM.mutate('completed')} />
-          {!canComplete ? <Muted style={{ marginTop: 4 }}>Collect and settle the fare before completing.</Muted> : null}
+          {!canComplete ? (
+            <Muted style={{ marginTop: 4 }}>
+              {cashDifference ? 'Collect and settle the fare difference before completing.' : 'Collect and settle the fare before completing.'}
+            </Muted>
+          ) : null}
         </>
       ) : null}
     </Card>

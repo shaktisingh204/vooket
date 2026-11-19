@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, LocateFixed, MapPin, Search, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
@@ -66,6 +67,7 @@ interface Props {
 export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBack, onDone }: Props) {
   const queryClient = useQueryClient();
   const grocery = module === 'grocery';
+  const mapsAvailable = nativeMapsAvailable();
 
   const [step, setStep] = useState<'map' | 'details'>('map');
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(
@@ -323,6 +325,14 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
       </View>
 
       <View style={styles.mapWrap}>
+        {/* Android build without a Maps key: no blank map, just the search
+            and "Use current location" that already set the pin. */}
+        {!mapsAvailable ? (
+          <View style={styles.mapOff}>
+            <MapPin size={22} color={colors.neutral[400]} />
+            <Text style={styles.mapOffText}>Search for your area above or use your current location.</Text>
+          </View>
+        ) : (
         <MapView
           provider={PROVIDER_DEFAULT}
           style={styles.map}
@@ -340,12 +350,15 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
         >
           {coords && <Marker coordinate={coords} pinColor={grocery ? colors.success : colors.food[600]} />}
         </MapView>
+        )}
 
-        <View style={styles.tooltip} pointerEvents="none">
-          <Text style={styles.tooltipText} numberOfLines={1}>
-            {grocery ? 'Move the pin to adjust your location' : 'Move pin to your exact delivery location'}
-          </Text>
-        </View>
+        {mapsAvailable && (
+          <View style={styles.tooltip} pointerEvents="none">
+            <Text style={styles.tooltipText} numberOfLines={1}>
+              {grocery ? 'Move the pin to adjust your location' : 'Move pin to your exact delivery location'}
+            </Text>
+          </View>
+        )}
 
         <Pressable
           style={[styles.gpsPill, { borderColor: accent }]}
@@ -693,6 +706,19 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
+  },
+  mapOff: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 24,
+  },
+  mapOffText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.neutral[500],
+    textAlign: 'center',
   },
   tooltip: {
     position: 'absolute',

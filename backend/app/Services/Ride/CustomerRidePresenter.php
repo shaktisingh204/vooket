@@ -35,6 +35,10 @@ class CustomerRidePresenter
     {
         $payload = $ride->makeVisible('otp')->toArray();
 
+        // What the customer still owes on the trip (or got credited back),
+        // so ride detail and history can offer "Pay now".
+        $payload['payment_summary'] = app(RidePaymentService::class)->customerSummary($ride);
+
         if ($ride->relationLoaded('driver')) {
             $payload['driver'] = $ride->driver ? $this->driver($ride->driver, $ride) : null;
         }

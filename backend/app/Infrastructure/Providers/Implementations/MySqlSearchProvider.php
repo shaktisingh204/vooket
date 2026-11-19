@@ -38,13 +38,50 @@ class MySqlSearchProvider implements SearchProviderInterface
         $terms = SmartSearch::likeTerms($query) ?: [SmartSearch::normalize($query)];
         $approvedVendor = OrderRulesService::approvedVendor();
 
+        // Optional Food serviceability rule (zone + search radius) applied to
+        // the restaurant query *before* ranking, so the ranked page is drawn
+        // from outlets that can deliver to the customer instead of being
+        // filled by out-of-zone matches and then emptied by a post-filter.
+        $restaurantScope = $options['restaurant_scope'] ?? null;
+        $scopeRestaurants = function (Builder $restaurants) use ($restaurantScope, $approvedVendor): Builder {
+            $restaurants->where('restaurants.is_open', true)->whereHas('vendor', $approvedVendor);
+            if (is_callable($restaurantScope)) {
+                $restaurantScope($restaurants);
+            }
+
+            return $restaurants;
+        };
+
         if ($type === 'all' || $type === 'food') {
             $results['food'] = $this->rankedSearch(
-                Restaurant::query()->where('restaurants.is_open', true)->whereHas('vendor', $approvedVendor),
+                $scopeRestaurants(Restaurant::query()),
                 $query,
                 $terms,
                 ['name', 'cuisine_type'],
                 fn ($r) => trim($r->name.' '.$r->cuisine_type),
+            );
+
+            // Dishes: active, available food items sold by an open restaurant
+            // of an approved vendor that owns that restaurant (same rule as the
+            // menu and the food product detail endpoint).
+            $results['dishes'] = $this->rankedSearch(
+                Product::query()
+                    ->where('products.type', 'food')
+                    ->where('products.is_active', true)
+                    ->where('products.is_available', true)
+                    ->whereNotNull('products.restaurant_id')
+                    ->whereHas('vendor', $approvedVendor)
+                    ->whereHas('restaurant', fn (Builder $r) => $scopeRestaurants(
+                        $r->whereColumn('restaurants.vendor_id', 'products.vendor_id')
+                    )),
+                $query,
+                $terms,
+                ['name'],
+                fn ($p) => (string) $p->name,
+                30,
+                fn (Builder $q) => $q->withOptionGroups()->with([
+                    'restaurant.vendor:id,logo,cover_image,zone_id',
+                ]),
             );
         }
 

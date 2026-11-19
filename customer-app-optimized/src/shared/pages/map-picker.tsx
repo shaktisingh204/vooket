@@ -8,6 +8,7 @@ import { toast } from '@/shared/stores/toastStore';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { colors } from '@/shared/theme';
+import { MAP_UNAVAILABLE_MESSAGE, nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 
 const DELHI = { latitude: 28.6139, longitude: 77.209, latitudeDelta: 0.05, longitudeDelta: 0.05 };
 
@@ -29,6 +30,13 @@ export default function MapPickerScreen() {
   return (
     <Screen header={<AppHeader variant="dark" title="Set location" />} bottomNav={false} scroll={false} padded={false}>
       <View style={styles.wrap}>
+        {!nativeMapsAvailable() ? (
+          <View style={styles.mapOff}>
+            <MapPin size={22} color={colors.neutral[400]} />
+            <Text style={styles.mapOffText}>{MAP_UNAVAILABLE_MESSAGE}</Text>
+            <Text style={styles.mapOffText}>Go back and search for the address instead.</Text>
+          </View>
+        ) : (
         <MapView
           provider={PROVIDER_DEFAULT}
           style={styles.map}
@@ -46,11 +54,14 @@ export default function MapPickerScreen() {
         >
           {selected && <Marker coordinate={selected} pinColor={colors.brand[600]} />}
         </MapView>
+        )}
 
-        <View style={styles.banner}>
-          <MapPin size={16} color={colors.brand[700]} />
-          <Text style={styles.bannerText}>Tap anywhere on the map to set a delivery location.</Text>
-        </View>
+        {nativeMapsAvailable() && (
+          <View style={styles.banner}>
+            <MapPin size={16} color={colors.brand[700]} />
+            <Text style={styles.bannerText}>Tap anywhere on the map to set a delivery location.</Text>
+          </View>
+        )}
 
         <View style={styles.footer}>
           {selected && (
@@ -74,6 +85,20 @@ export default function MapPickerScreen() {
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+  },
+  mapOff: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 24,
+    paddingBottom: 120,
+  },
+  mapOffText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.neutral[500],
+    textAlign: 'center',
   },
   map: {
     ...StyleSheet.absoluteFillObject,

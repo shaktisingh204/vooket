@@ -17,6 +17,7 @@ import { mapsRouteUrl, pointCoords, rideOrigin, rideDestination } from '@/lib/ma
 import { useMapsKey } from '@/hooks/useMapsKey';
 import { RouteMap } from '@/components/jobs/RouteMap';
 import { AddMoneyModal } from '@/components/wallet/AddMoneyModal';
+import { LiveEtaPill, useActiveOrderEta, useActiveRideEta } from '@/components/jobs/LiveEta';
 import { isActiveBatchJob } from '@/typings/models';
 import type { ActiveBatchJob, DeliveryOrder, DeliveryPaymentState } from '@/typings/models';
 
@@ -92,6 +93,7 @@ function DriverActiveJob() {
   });
 
   const ride = activeRide ?? hydratedRide ?? null;
+  const rideEta = useActiveRideEta(ride?.id ?? 0);
   const paymentState = livePaymentState ?? hydratedRide?.payment ?? null;
 
   useEffect(() => {
@@ -231,7 +233,10 @@ function DriverActiveJob() {
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Active ride</p>
           <p className="font-bold text-neutral-900">{ride.ride_number}</p>
         </div>
-        <StatusBadge status={ride.status} />
+        <div className="flex items-center gap-2">
+          <LiveEtaPill eta={rideEta} />
+          <StatusBadge status={ride.status} />
+        </div>
       </div>
 
       <Stepper steps={DRIVER_STEPS} current={status} />
@@ -565,6 +570,7 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
   const [paymentState, setPaymentState] = useState<DeliveryPaymentState | null>(null);
   const [addMoneyOpen, setAddMoneyOpen] = useState(false);
   const otpRequested = useRef(false);
+  const orderEta = useActiveOrderEta(order.id);
   const mapsApiKey = useMapsKey();
 
   // A stop's own update is folded back into the active job. On a batch this
@@ -765,7 +771,10 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
           </p>
           <p className="font-bold text-neutral-900">{order.order_number}</p>
         </div>
-        <StatusBadge status={order.status} />
+        <div className="flex items-center gap-2">
+          <LiveEtaPill eta={orderEta} />
+          <StatusBadge status={order.status} />
+        </div>
       </div>
 
       <Stepper steps={ORDER_STEPS} current={status} />

@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronUp, RefreshCw, Search, XCircle } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronUp, RefreshCw, RotateCcw, Search, XCircle } from 'lucide-react';
 import { ridesAdminApi } from '@/repositories/ops';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -12,9 +12,12 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/pagination';
 import { RideStatusBadge, StatusBadge } from '@/components/ui/status';
+import { LiveEtaChip } from '@/components/live/LiveEta';
 import { toast } from '@/components/ui/toast';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
-import type { AdminRide } from '@/typings/ops';
+import { hasPermission } from '@/lib/permissions';
+import { useAuthStore } from '@/store/authStore';
+import type { AdminRide, AdminRideDetail } from '@/typings/ops';
 
 const RIDE_STATUSES = [
   'ACTIVE',
@@ -36,11 +39,12 @@ export function RidesPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
+  const [params, setParams] = useSearchParams();
+  // `?search=RIDE_…` deep-links from a support ticket to its ride.
+  const [query, setQuery] = useState(() => params.get('search') ?? '');
+  const [search, setSearch] = useState(() => params.get('search') ?? '');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [cancelFor, setCancelFor] = useState<AdminRide | null>(null);
-  const [params, setParams] = useSearchParams();
   const driverId = Number(params.get('driver_id')) || null;
   const driverName = params.get('driver_name');
 
@@ -245,6 +249,7 @@ function RideDetail({ id }: { id: number }) {
               <p className="mt-2 text-xs text-neutral-500">
                 {data.distance_km ?? '—'} km · {data.duration_min ?? '—'} min · OTP {data.otp_verified ? 'verified' : 'not verified'}
               </p>
+              <LiveEtaChip eta={data.live_eta} className="mt-2" />
               {data.cancelled_at && (
                 <p className="mt-2 text-xs text-rose-600">
                   Cancelled by {data.cancelled_by_type ?? '—'} {formatDateTime(data.cancelled_at)}: {data.cancel_reason ?? '—'}
@@ -290,10 +295,187 @@ function RideDetail({ id }: { id: number }) {
                 Driver: {data.driver?.name ?? '—'} {data.driver?.phone ? `(${data.driver.phone})` : ''}
               </p>
             </div>
+            <RideIssues ride={data} />
           </div>
         )}
       </TCell>
     </TRow>
+  );
+}
+
+/** SOS incidents, support tickets and refunds for one ride, plus the admin refund action. */
+function RideIssues({ ride }: { ride: AdminRideDetail }) {
+  const profile = useAuthStore((s) => s.profile);
+  const canRefund = hasPermission(profile, 'rides.refund');
+  const [refundOpen, setRefundOpen] = useState(false);
+  const sos = ride.sos_incidents ?? [];
+  const tickets = ride.support_tickets ?? [];
+  const refunds = ride.refunds ?? [];
+  const summary = ride.refund_summary;
+
+  return (
+    <>
+      <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm" aria-label="SOS incidents">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">SOS incidents ({sos.length})</p>
+        {sos.length === 0 ? (
+          <p className="text-neutral-400">No SOS raised on this ride</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {sos.map((s) => (
+              <li key={s.id} className="text-xs">
+                <span className="flex items-center gap-2">
+                  <StatusBadge status={s.status} />
+                  <span className="text-neutral-400">{formatDateTime(s.created_at)}</span>
+                </span>
+                {s.message && <p className="text-neutral-600">{s.message}</p>}
+                {s.admin_notes && <p className="text-neutral-500">Note: {s.admin_notes}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {sos.length > 0 && (
+          <Link to="/sos-incidents" className="mt-2 inline-block text-xs font-medium text-blue-700 hover:underline">
+            Open SOS queue
+          </Link>
+        )}
+      </div>
+      <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm" aria-label="Support tickets">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Support tickets ({tickets.length})</p>
+        {tickets.length === 0 ? (
+          <p className="text-neutral-400">No tickets raised about this ride</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {tickets.map((t) => (
+              <li key={t.id} className="text-xs">
+                <Link to={`/support-tickets?ticket=${t.id}`} className="font-semibold text-blue-700 hover:underline">
+                  {t.ticket_number}
+                </Link>{' '}
+                · {label(t.status)} · {t.priority}
+                <p className="text-neutral-600">{t.subject}</p>
+                <p className="text-neutral-400">
+                  {t.raised_by?.name ?? '—'}
+                  {t.raised_by?.user_type ? ` (${t.raised_by.user_type})` : ''} · {formatDateTime(t.created_at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm" aria-label="Refunds">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Refunds ({refunds.length})</p>
+        {refunds.length === 0 ? (
+          <p className="text-neutral-400">No refunds</p>
+        ) : (
+          refunds.map((r) => (
+            <div key={r.id} className="mb-2 flex items-center justify-between gap-2 text-xs">
+              <span>
+                {r.refund_number} · {r.destination ?? '—'}
+                {r.ticket_id ? ` · ticket #${r.ticket_id}` : ''}
+                {r.notes && <span className="block text-neutral-500">{r.notes}</span>}
+              </span>
+              <span className="flex items-center gap-2">
+                {formatCurrency(r.amount)} <StatusBadge status={r.status.toLowerCase()} />
+              </span>
+            </div>
+          ))
+        )}
+        {summary && (
+          <p className="mt-2 text-xs text-neutral-500">
+            Paid {formatCurrency(summary.original_paid_amount)} · refunded {formatCurrency(summary.previously_refunded_amount)} · refundable{' '}
+            {formatCurrency(summary.remaining_refundable_amount)}
+          </p>
+        )}
+        {summary && !summary.can_approve_refund && summary.approval_block_reason && (
+          <p className="mt-1 text-xs text-neutral-400">{summary.approval_block_reason}</p>
+        )}
+        {summary?.can_approve_refund && canRefund && (
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => setRefundOpen(true)}>
+            <RotateCcw className="h-3.5 w-3.5" /> Refund ride
+          </Button>
+        )}
+      </div>
+      {refundOpen && summary && <RefundRideModal ride={ride} onClose={() => setRefundOpen(false)} />}
+    </>
+  );
+}
+
+const DESTINATION_LABEL: Record<string, string> = {
+  wallet: 'Customer wallet',
+  original_payment: 'Original payment method',
+};
+
+function newIdempotencyKey(): string {
+  return `ride-refund-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function RefundRideModal({ ride, onClose }: { ride: AdminRideDetail; onClose: () => void }) {
+  const qc = useQueryClient();
+  const summary = ride.refund_summary!;
+  const destinations = summary.allowed_destinations.length > 0 ? summary.allowed_destinations : ['wallet'];
+  const [amount, setAmount] = useState(String(summary.remaining_refundable_amount));
+  const [reason, setReason] = useState('');
+  const [destination, setDestination] = useState(destinations[0]);
+  // One key per modal: a double submit or retry returns the same refund.
+  const [idempotencyKey] = useState(newIdempotencyKey);
+  const amountNum = Number(amount);
+  const invalid = !Number.isFinite(amountNum) || amountNum <= 0 || amountNum > summary.remaining_refundable_amount + 1e-9;
+
+  const mutation = useMutation({
+    mutationFn: () => ridesAdminApi.refund(ride.id, { amount: amountNum, reason: reason.trim(), destination }, idempotencyKey),
+    onSuccess: () => {
+      toast(`Refund issued for ride ${ride.ride_number}`);
+      void qc.invalidateQueries({ queryKey: ['admin-ride', ride.id] });
+      void qc.invalidateQueries({ queryKey: ['admin-rides'] });
+      onClose();
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Refund failed', 'error'),
+  });
+
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Refund ride ${ride.ride_number}`}
+      description={`Up to ${formatCurrency(summary.remaining_refundable_amount)} can be refunded. The driver earning is kept.`}
+    >
+      <label htmlFor="ride-refund-amount" className="mb-1 block text-sm font-medium text-neutral-700">
+        Amount
+      </label>
+      <Input id="ride-refund-amount" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <label htmlFor="ride-refund-destination" className="mb-1 mt-3 block text-sm font-medium text-neutral-700">
+        Refund to
+      </label>
+      <select
+        id="ride-refund-destination"
+        className="h-10 w-full rounded-lg border border-ink-200 bg-white px-3 text-sm"
+        value={destination}
+        onChange={(e) => setDestination(e.target.value)}
+      >
+        {destinations.map((d) => (
+          <option key={d} value={d}>
+            {DESTINATION_LABEL[d] ?? d}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="ride-refund-reason" className="mb-1 mt-3 block text-sm font-medium text-neutral-700">
+        Reason
+      </label>
+      <textarea
+        id="ride-refund-reason"
+        className="min-h-[80px] w-full rounded-lg border border-ink-200 p-3 text-sm"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="e.g. Driver took a longer route; customer overcharged"
+      />
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+        <Button disabled={invalid || reason.trim().length < 3 || mutation.isPending} onClick={() => mutation.mutate()}>
+          {mutation.isPending ? 'Refunding…' : 'Issue refund'}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

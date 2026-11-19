@@ -445,18 +445,34 @@ export const webhooksApi = {
   deliveries: (id: number) => api<WebhookDelivery[]>(`/webhooks/subscriptions/${id}/deliveries`),
 };
 
+export interface SupportTicketListParams {
+  page?: number;
+  per_page?: number;
+  status?: string;
+  priority?: string;
+  reference_type?: string;
+  search?: string;
+}
+
+export interface SupportTicketUpdate {
+  status?: string;
+  priority?: string;
+  admin_notes?: string;
+  internal_note?: string;
+  reply?: string;
+  refund_id?: number;
+}
+
 export const supportTicketsApi = {
-  list: (params: { page?: number; per_page?: number; status?: string; search?: string } = {}) => {
+  list: (params: SupportTicketListParams = {}) => {
     const qs = new URLSearchParams();
-    if (params.page) qs.set('page', String(params.page));
-    if (params.per_page) qs.set('per_page', String(params.per_page));
-    if (params.status) qs.set('status', params.status);
-    if (params.search) qs.set('search', params.search);
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
     return api<any>(`/admin/support-tickets${qs.toString() ? `?${qs.toString()}` : ''}`);
   },
   get: (id: number) => api<any>(`/admin/support-tickets/${id}`),
-  update: (id: number, body: { status?: string; admin_notes?: string; refund_id?: number }) =>
-    apiClient.put(`/admin/support-tickets/${id}`, body),
+  update: (id: number, body: SupportTicketUpdate) => apiClient.put(`/admin/support-tickets/${id}`, body),
   refund: (id: number, body: { amount: number; reason: string; destination?: string; notes?: string }) =>
     apiClient.post(`/admin/support-tickets/${id}/refund`, body),
 };

@@ -137,6 +137,41 @@ class AuthHardeningTest extends TestCase
         $this->assertSame(0, User::where('phone', '9000001199')->count());
     }
 
+    public function test_public_config_publishes_the_registration_otp_switch_and_the_server_enforces_it(): void
+    {
+        config(['auth.registration.require_phone_otp' => true]);
+
+        $this->getJson('/api/v1/app-config')->assertOk()
+            ->assertJsonPath('data.otp.registration_required', true);
+
+        // A client that ignores the switch still cannot skip the OTP.
+        $this->postJson('/api/v1/auth/register', $this->customerPayload('9000001106'))
+            ->assertStatus(422)->assertJsonValidationErrors(['otp', 'otp_token']);
+        $this->assertSame(0, User::where('phone', '9000001106')->count());
+
+        config(['auth.registration.require_phone_otp' => false]);
+
+        $this->getJson('/api/v1/app-config')->assertOk()
+            ->assertJsonPath('data.otp.registration_required', false);
+
+        // Demo mode: sign-up without an OTP works, but the phone is not
+        // marked verified because nothing proved it.
+        $this->postJson('/api/v1/auth/register', $this->customerPayload('9000001106'))->assertCreated();
+        $user = User::where('phone', '9000001106')->firstOrFail();
+        $this->assertNull($user->phone_verified_at);
+        $this->assertFalse((bool) $user->is_verified);
+    }
+
+    public function test_registration_otp_is_required_when_the_switch_is_unset(): void
+    {
+        config(['auth.registration' => []]);
+
+        $this->getJson('/api/v1/app-config')->assertOk()
+            ->assertJsonPath('data.otp.registration_required', true);
+        $this->postJson('/api/v1/auth/register', $this->customerPayload('9000001107'))
+            ->assertStatus(422)->assertJsonValidationErrors(['otp', 'otp_token']);
+    }
+
     public function test_partner_and_vendor_registration_require_a_phone_otp(): void
     {
         config(['auth.registration.require_phone_otp' => true]);

@@ -17,6 +17,7 @@ use App\Models\RideRequest;
 use App\Models\RideStatusHistory;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Models\WalletTransaction;
 use App\Models\Zone;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\IntegrationManager;
@@ -24,6 +25,7 @@ use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\RouteEstimator;
 use App\Services\Maps\ZoneService;
 use App\Services\Ride\RideDispatchService;
+use App\Services\Ride\RidePaymentService;
 use App\Support\CashFloatPolicy;
 use App\Support\Money;
 use Carbon\CarbonInterface;
@@ -199,6 +201,14 @@ class RideService
 
                     return $existing->fresh('vehicleType');
                 }
+            }
+
+            // A completed online ride left unpaid must be settled first, so
+            // unpaid trips cannot be stacked.
+            $unpaid = $this->ridePayments()->unpaidCompletedRide($user);
+
+            if ($unpaid) {
+                throw new RideActionException('Please pay ₹'.number_format($this->ridePayments()->summary($unpaid)['amount_due'], 2).' due for ride '.$unpaid->ride_number.' before booking a new ride.', 422);
             }
 
             [$pickupZone, $destinationZone] = $this->assertRideServiceable($data);
@@ -1175,13 +1185,7 @@ class RideService
                 throw new \InvalidArgumentException('Ride start OTP must be verified before the ride can be completed.');
             }
 
-            $route = $ride->route ?? [];
-            $source = $route['source'] ?? null;
-            $finalFare = round((float) ($ride->final_fare ?? $ride->estimated_fare), 2);
-
-            if ($source === 'live') {
-                $finalFare = $this->finalFareFromLiveRoute($ride, $route, $finalFare);
-            }
+            $finalFare = $this->currentFare($ride);
 
             $updates = [
                 'status' => Ride::STATUS_COMPLETED,
@@ -1189,43 +1193,81 @@ class RideService
                 'final_fare' => $finalFare,
             ];
 
-            if ($ride->payment_method === Ride::PAYMENT_METHOD_WALLET) {
-                try {
-                    $this->walletService->debit(
-                        $ride->user,
-                        'customer',
-                        $finalFare,
-                        'DEBIT',
-                        Ride::class,
-                        $ride->id,
-                        "Ride fare ({$ride->ride_number})",
-                        "ride:{$ride->id}",
-                        ['ride_number' => $ride->ride_number]
-                    );
-                    $updates['payment_status'] = Ride::PAYMENT_STATUS_PAID;
-                } catch (RuntimeException) {
-                    // The wallet can no longer cover the fare (spent since
-                    // booking, or the live route cost more). Switch the ride
-                    // to cash so the driver can collect it, and commit that
-                    // switch: throwing here would roll it back and leave the
-                    // trip stuck in progress.
-                    return $this->switchShortWalletRideToCash($ride, $finalFare);
+            // Every money check below runs against the final fare.
+            $ride->final_fare = $finalFare;
+            $ridePayments = $this->ridePayments();
+
+            if ($ride->payment_method === Ride::PAYMENT_METHOD_WALLET && ! $ride->cash_collected) {
+                // Only what is still owed is debited (normally the whole fare).
+                $walletDue = Money::fromMajor($ridePayments->summary($ride)['amount_due']);
+
+                if ($walletDue->paise() > 0) {
+                    try {
+                        $this->walletService->debit(
+                            $ride->user,
+                            'customer',
+                            $walletDue->major(),
+                            'DEBIT',
+                            Ride::class,
+                            $ride->id,
+                            "Ride fare ({$ride->ride_number})",
+                            "ride:{$ride->id}",
+                            ['ride_number' => $ride->ride_number]
+                        );
+                    } catch (RuntimeException) {
+                        // The wallet can no longer cover the fare (spent since
+                        // booking, or the live route cost more). Switch the ride
+                        // to cash so the driver can collect it, and commit that
+                        // switch: throwing here would roll it back and leave the
+                        // trip stuck in progress.
+                        return $this->switchShortWalletRideToCash($ride, $finalFare, (float) $walletDue->major());
+                    }
                 }
             }
 
-            // The trip may only reach COMPLETED once the customer's payment is
-            // satisfied: a verified online capture, collected cash settled
-            // against the driver wallet, or a successful wallet debit. Cash and
-            // online rides paid by the customer before completion are already
-            // reconciled here; an unpaid ride is rejected with a clear message.
-            $ride->fill($updates);
+            // The trip may only reach COMPLETED once the cash side is
+            // satisfied: collected cash settled against the driver wallet and
+            // covering the final fare, or no cash owed at all. An online ride
+            // may complete with an amount due: the customer pays it from the
+            // app afterwards (and cannot book again until they do).
+            $summary = $ridePayments->summary($ride);
+            $due = Money::fromMajor($summary['amount_due']);
 
-            if (! $ride->isPaymentSettled()) {
+            if ($ride->cash_collected) {
+                if (! $ride->cash_settled) {
+                    throw new RuntimeException('Ride payment must be completed before the ride can be marked as completed.');
+                }
+
+                if ($due->paise() > 0) {
+                    // The final fare came out above the cash collected: keep
+                    // the final fare so the driver's next cash collection
+                    // asks for exactly the difference.
+                    $ride->update(['final_fare' => $finalFare]);
+
+                    return ['reason' => 'cash_difference', 'amount' => (float) $due->major(), 'fare' => $finalFare];
+                }
+            } elseif ($due->paise() > 0 && $ride->payment_method !== Ride::PAYMENT_METHOD_ONLINE) {
                 throw new RuntimeException('Ride payment must be completed before the ride can be marked as completed.');
             }
 
-            $updates['payment_status'] = Ride::PAYMENT_STATUS_PAID;
+            if ($due->paise() > 0) {
+                $meta = $ride->meta ?? [];
+                $meta['payment_due'] = [
+                    'amount' => (float) $due->major(),
+                    'final_fare' => $finalFare,
+                    'paid' => $summary['paid'],
+                    'at' => now()->toISOString(),
+                ];
+                $updates['meta'] = $meta;
+                $updates['payment_status'] = $summary['paid'] > 0 ? 'partial_paid' : Ride::PAYMENT_STATUS_PENDING;
+            } else {
+                $updates['payment_status'] = Ride::PAYMENT_STATUS_PAID;
+            }
+
             $ride->update($updates);
+
+            // A final fare below what was already paid is credited back.
+            $ridePayments->creditExcess($ride);
 
             if (! RideStatusHistory::where('ride_id', $ride->id)->where('status', Ride::STATUS_COMPLETED)->exists()) {
                 RideStatusHistory::create([
@@ -1338,6 +1380,13 @@ class RideService
             return $ride->fresh(['vehicleType', 'driver.vehicleType']);
         });
 
+        if (is_array($result) && ($result['reason'] ?? null) === 'cash_difference') {
+            throw new RideActionException(
+                'The final fare is ₹'.number_format($result['fare'], 2).'. Collect ₹'.number_format($result['amount'], 2).' more in cash, then complete the trip.',
+                409
+            );
+        }
+
         if (is_array($result)) {
             throw new RideActionException(
                 'The customer\'s wallet balance does not cover this fare. Collect ₹'.number_format($result['amount'], 2).' in cash, then complete the trip.',
@@ -1349,6 +1398,29 @@ class RideService
     }
 
     /**
+     * The fare the trip costs right now: recomputed from the live routed
+     * distance when one was recorded, otherwise the stored final fare or the
+     * booking estimate. Completion and the driver's cash collection both use
+     * it, so the driver collects exactly the fare the trip completes at.
+     */
+    public function currentFare(Ride $ride): float
+    {
+        $route = $ride->route ?? [];
+        $fare = round((float) ($ride->final_fare ?? $ride->estimated_fare), 2);
+
+        if (($route['source'] ?? null) === 'live') {
+            $fare = $this->finalFareFromLiveRoute($ride, $route, $fare);
+        }
+
+        return $fare;
+    }
+
+    private function ridePayments(): RidePaymentService
+    {
+        return app(RidePaymentService::class);
+    }
+
+    /**
      * A wallet ride whose wallet is short at completion becomes a cash ride
      * for the full fare. The change is returned (not thrown) so the
      * surrounding transaction commits it; the driver then collects the cash
@@ -1356,8 +1428,9 @@ class RideService
      *
      * @return array{wallet_shortfall: true, amount: float}
      */
-    private function switchShortWalletRideToCash(Ride $ride, float $finalFare): array
+    private function switchShortWalletRideToCash(Ride $ride, float $finalFare, ?float $due = null): array
     {
+        $due ??= $finalFare;
         $meta = $ride->meta ?? [];
         $meta['wallet_shortfall'] = [
             'fare' => $finalFare,
@@ -1380,7 +1453,7 @@ class RideService
             'changed_by' => $ride->driver?->user_id,
         ]);
 
-        return ['wallet_shortfall' => true, 'amount' => $finalFare];
+        return ['wallet_shortfall' => true, 'amount' => $due];
     }
 
     /**
@@ -1415,22 +1488,51 @@ class RideService
                 throw new RuntimeException('Cash can only be collected while the ride is in progress');
             }
 
-            $remaining = Money::fromMajor($locked->payableAmount())->sub($this->paymentService->paidForPayable($locked));
+            // Once the trip is running the driver collects the fare the trip
+            // will complete at (the live-route final fare), not the estimate.
+            if ($locked->status === Ride::STATUS_IN_PROGRESS) {
+                $fare = $this->currentFare($locked);
+
+                if (abs($fare - (float) $locked->payableAmount()) >= 0.005) {
+                    $locked->update(['final_fare' => $fare]);
+                }
+            }
+
+            $alreadyCollected = $locked->cash_collected ? Money::fromMajor($locked->cash_collected_amount ?? 0) : Money::zero();
+            $remaining = Money::fromMajor($locked->payableAmount())
+                ->sub($this->paymentService->paidForPayable($locked))
+                ->sub($alreadyCollected);
 
             if ($remaining->paise() <= 0) {
-                throw new RuntimeException('No cash to collect for this ride');
+                if (! $locked->cash_collected) {
+                    throw new RuntimeException('No cash to collect for this ride');
+                }
+
+                // Replay of a collection already recorded: no new effect.
+                if (! CashFloatPolicy::floatRequired() && ! $locked->cash_settled) {
+                    return $this->settleCashCollection($locked, $driver);
+                }
+
+                return [
+                    'ride' => $locked->fresh(),
+                    'payment' => $this->paymentState($locked->fresh(), $alreadyCollected),
+                ];
             }
 
-            if (! $locked->cash_collected) {
-                $locked->update([
-                    'cash_collected' => true,
-                    'cash_collected_amount' => $remaining->major(),
-                    'cash_collected_at' => now(),
-                    'cash_collected_via' => 'cash',
-                    'payment_method' => Ride::PAYMENT_METHOD_CASH,
-                    'payment_status' => Ride::PAYMENT_STATUS_PAID,
-                ]);
-            }
+            $collectedTotal = $alreadyCollected->add($remaining);
+
+            $locked->update([
+                'cash_collected' => true,
+                'cash_collected_amount' => $collectedTotal->major(),
+                'cash_collected_at' => $locked->cash_collected_at ?? now(),
+                'cash_collected_via' => 'cash',
+                'payment_method' => Ride::PAYMENT_METHOD_CASH,
+                'payment_status' => Ride::PAYMENT_STATUS_PAID,
+                // A further collection (the final fare came out above the
+                // cash already taken) has to be settled as well.
+                'cash_settled' => $alreadyCollected->paise() > 0 ? false : $locked->cash_settled,
+                'cash_settled_at' => $alreadyCollected->paise() > 0 ? null : $locked->cash_settled_at,
+            ]);
 
             $this->journalService->post(
                 sourceType: Ride::class,
@@ -1440,7 +1542,7 @@ class RideService
                     ['account' => 'driver_cash_receivable', 'direction' => 'debit', 'amount' => $remaining, 'memo' => 'Cash collected for ride #'.$locked->ride_number],
                     ['account' => 'ride_revenue_clearing', 'direction' => 'credit', 'amount' => $remaining, 'memo' => 'Cash collected for ride #'.$locked->ride_number],
                 ],
-                idempotencyKey: 'ride:cash-collection:'.$locked->ride_number,
+                idempotencyKey: 'ride:cash-collection:'.$locked->ride_number.($alreadyCollected->paise() > 0 ? ':'.$collectedTotal->paise() : ''),
                 description: 'Cash collected for ride #'.$locked->ride_number,
                 meta: ['method' => 'cash', 'role' => 'driver']
             );
@@ -1505,9 +1607,22 @@ class RideService
                 ];
             }
 
-            $amount = Money::fromMajor($locked->cash_collected_amount ?? $locked->payableAmount());
+            // Only cash not yet settled: a later collection of a fare
+            // difference settles just that difference.
+            $alreadySettled = $this->cashSettledForRide($locked, $driver);
+            $amount = Money::fromMajor($locked->cash_collected_amount ?? $locked->payableAmount())->sub($alreadySettled);
 
             if ($amount->paise() <= 0) {
+                if ($alreadySettled->paise() > 0) {
+                    $locked->update(['cash_settled' => true, 'cash_settled_at' => $locked->cash_settled_at ?? now()]);
+
+                    return [
+                        'ride' => $locked->refresh(),
+                        'payment' => $this->paymentState($locked->refresh(), Money::zero(), true),
+                        'settled' => true,
+                    ];
+                }
+
                 throw new RuntimeException('Nothing to settle for this ride');
             }
 
@@ -1535,7 +1650,7 @@ class RideService
                 Ride::class,
                 $locked->id,
                 "Cash settlement for ride #{$locked->ride_number}",
-                'ride-cash-settlement:'.$locked->ride_number,
+                'ride-cash-settlement:'.$locked->ride_number.($alreadySettled->paise() > 0 ? ':'.Money::fromMajor($locked->cash_collected_amount)->paise() : ''),
                 ['service' => 'ride', 'ride_number' => $locked->ride_number, 'method' => 'cash'],
                 $overdraftPaise
             );
@@ -1554,11 +1669,27 @@ class RideService
     }
 
     /**
+     * Cash already settled against the driver wallet for a ride (the sum of
+     * its SETTLEMENT debits).
+     */
+    private function cashSettledForRide(Ride $ride, Driver $driver): Money
+    {
+        return WalletTransaction::where('user_id', $driver->user_id)
+            ->where('reference_type', Ride::class)
+            ->where('reference_id', $ride->id)
+            ->where('type', 'SETTLEMENT')
+            ->where('direction', 'debit')
+            ->where('status', 'completed')
+            ->get()
+            ->reduce(fn (Money $carry, WalletTransaction $row) => $carry->add(Money::fromMajor($row->amount)), Money::zero());
+    }
+
+    /**
      * Driver-facing payment state for a ride, mirroring the food/grocery
      * cash settlement payload so the partner UI can reuse the same wallet
      * shortfall/top-up treatment.
      *
-     * @return array{amount: float, collected_at: string|null, settlement: string, settled_at: string|null, required: float, available: float, shortfall: float, wallet_balance: float, payment_method: string|null, payment_status: string|null}
+     * @return array{amount: float, collected_at: string|null, settlement: string, settled_at: string|null, required: float, available: float, shortfall: float, wallet_balance: float, payment_method: string|null, payment_status: string|null, fare: float, amount_due: float}
      */
     public function paymentState(Ride $ride, ?Money $amount = null, ?bool $settled = null, ?Money $available = null): array
     {
@@ -1570,9 +1701,18 @@ class RideService
         }
 
         $required = $amount ?? Money::fromMajor($ride->cash_collected_amount ?? $ride->payableAmount());
+
+        // Collected cash partly settled already (a fare difference collected
+        // later): only the unsettled part is still required.
+        if ($amount === null && $ride->cash_collected && ! $ride->cash_settled && $ride->driver) {
+            $required = $required->sub($this->cashSettledForRide($ride, $ride->driver));
+            $required = $required->isNegative() ? Money::zero() : $required;
+        }
+
         $isSettled = $settled ?? (bool) $ride->cash_settled;
         $availableAmount = (float) ($available?->major() ?? $balance);
         $shortfall = $isSettled ? 0.0 : (float) max(0, round($required->major() - $availableAmount, 2));
+        $summary = $this->ridePayments()->summary($ride);
 
         return [
             'amount' => (float) $required->major(),
@@ -1585,6 +1725,10 @@ class RideService
             'wallet_balance' => $balance,
             'payment_method' => $ride->payment_method,
             'payment_status' => $ride->payment_status,
+            // The customer's side: the fare and what is still unpaid on it
+            // (online, wallet and cash already collected all count).
+            'fare' => $summary['fare'],
+            'amount_due' => $summary['amount_due'],
         ];
     }
 

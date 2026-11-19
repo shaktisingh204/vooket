@@ -10,6 +10,7 @@ use App\Models\Settlement;
 use App\Models\SettlementItem;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Support\Money;
+use App\Support\SettlementCycle;
 
 /**
  * Server-authoritative commission calculation for orders.
@@ -286,25 +287,28 @@ class CommissionService
             ->first();
 
         if (! $orderLine) {
-            // One open settlement per vendor per day. period_* are DATE
-            // columns, so match them by date: comparing against a 23:59:59
-            // timestamp never matches on MySQL and opened one per order.
-            $day = $settledOn->copy()->toDateString();
+            // One open settlement per vendor per settlement period (daily or
+            // weekly, see SettlementCycle). period_* are DATE columns, so
+            // match them by date: comparing against a 23:59:59 timestamp
+            // never matches on MySQL and opened one per order.
+            $period = SettlementCycle::periodFor($settledOn);
+            $periodStart = $period['start']->toDateString();
+            $periodEnd = $period['end']->toDateString();
             $settlement = Settlement::where('party_type', $partyType)
                 ->where('vendor_id', $order->vendor_id)
                 ->where('status', 'processing')
-                ->where('period_type', 'daily')
-                ->whereDate('period_start', $day)
-                ->whereDate('period_end', $day)
+                ->where('period_type', $period['type'])
+                ->whereDate('period_start', $periodStart)
+                ->whereDate('period_end', $periodEnd)
                 ->orderBy('id')
                 ->first()
                 ?? Settlement::create([
                     'party_type' => $partyType,
                     'vendor_id' => $order->vendor_id,
                     'status' => 'processing',
-                    'period_type' => 'daily',
-                    'period_start' => $day,
-                    'period_end' => $day,
+                    'period_type' => $period['type'],
+                    'period_start' => $periodStart,
+                    'period_end' => $periodEnd,
                     'settlement_number' => 'STL_'.date('YmdHis').'_'.strtoupper(substr(md5(microtime(true)), 0, 6)),
                     'gross_earnings' => 0,
                     'total_commission' => 0,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { decodePolyline } from '@/shared/utils/polyline';
+import { MAP_UNAVAILABLE_MESSAGE, nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { NearbyDriver } from '@/shared/types/models';
 
@@ -121,6 +122,19 @@ export function RideMap({
     onPendingChange?.(point);
   };
 
+  // Android build without a Maps key: a plain panel instead of a blank map.
+  // Pickup and destination are still set through the address search.
+  if (!nativeMapsAvailable()) {
+    return (
+      <View style={styles.wrap}>
+        <View style={styles.state}>
+          <Text style={styles.stateText}>{MAP_UNAVAILABLE_MESSAGE}</Text>
+          <Text style={styles.stateText}>Search for an address to set your pickup and destination.</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.wrap}>
       <MapView
@@ -206,6 +220,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.neutral[500],
+    textAlign: 'center',
+    paddingHorizontal: 24,
   },
   driverDot: {
     width: 12,

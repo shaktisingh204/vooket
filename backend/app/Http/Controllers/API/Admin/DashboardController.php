@@ -17,6 +17,7 @@ use App\Models\Store;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Services\Tracking\LiveEtaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -153,13 +154,13 @@ class DashboardController extends BaseController
      * Live operations snapshot polled by the admin dashboard when the
      * realtime (Reverb) connection is unavailable.
      */
-    public function live(): JsonResponse
+    public function live(LiveEtaService $eta): JsonResponse
     {
         $activeOrders = Order::query()->whereNotIn(DB::raw('UPPER(status)'), self::TERMINAL_ORDER_STATUSES);
         $activeRides = Ride::query()->whereIn('status', RideManagementController::ACTIVE_STATUSES);
 
         $orders = (clone $activeOrders)
-            ->with(['user:id,name,phone', 'vendor:id,business_name,vendor_type'])
+            ->with(['user:id,name,phone', 'vendor:id,business_name,vendor_type', 'deliveryPartner'])
             ->latest('id')
             ->limit(25)
             ->get()
@@ -173,6 +174,8 @@ class DashboardController extends BaseController
                 'updated_at' => $o->updated_at?->toISOString(),
                 'user' => $o->user ? ['id' => $o->user->id, 'name' => $o->user->name] : null,
                 'vendor' => $o->vendor ? ['id' => $o->vendor->id, 'business_name' => $o->vendor->business_name] : null,
+                // Same server ETA the customer's tracking screen shows.
+                'live_eta' => $eta->forOrder($o),
             ]);
 
         $rides = (clone $activeRides)
@@ -192,6 +195,7 @@ class DashboardController extends BaseController
                 'updated_at' => $r->updated_at?->toISOString(),
                 'user' => $r->user ? ['id' => $r->user->id, 'name' => $r->user->name] : null,
                 'driver' => $r->driver ? ['id' => $r->driver->id, 'name' => $r->driver->user?->name] : null,
+                'live_eta' => $eta->forRide($r),
             ]);
 
         return $this->success([

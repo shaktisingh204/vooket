@@ -6,8 +6,11 @@ use App\Models\DeliveryPartnerEarning;
 use App\Models\DriverEarning;
 use App\Models\Payout;
 use App\Models\Settlement;
+use App\Models\SettlementItem;
 use App\Models\User;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +24,16 @@ use Illuminate\Support\Str;
  * is applied to those settlements oldest first: each fully covered settlement
  * becomes `paid`, a partly covered one keeps its running `amount_paid`.
  *
- * Drivers and delivery partners accrue earning rows rather than settlements,
- * so marking their payout paid generates the settlement record: a `paid`
- * settlement itemising the earnings the payout covered (oldest first), which
- * are then marked paid themselves.
+ * Vendor settlements follow the configured settlement cycle (SettlementCycle:
+ * one per day or per week).
+ *
+ * Drivers and delivery partners accrue earning rows rather than settlements.
+ * When a settlement period closes, `settlements:generate` itemises their
+ * still-unpaid earnings on a `processing` settlement each. Marking their
+ * payout paid pays those open settlements first (oldest first) and puts the
+ * rest (earnings from the still-open period, or unitemised wallet balance) on
+ * a `paid` settlement generated for the payout. The earnings covered are
+ * marked paid themselves.
  *
  * Every application is recorded in `settlement_payouts`, which is also what
  * makes a replay a no-op.
@@ -289,6 +298,7 @@ class SettlementService
             $payout,
             $actor,
             $earnings,
+            applyToStatements: ! $legacy,
             sourceType: 'driver_earning',
             amountOf: fn (DriverEarning $earning) => (string) $earning->earning_amount,
             grossOf: fn (DriverEarning $earning) => (string) $earning->trip_fare,
@@ -325,6 +335,7 @@ class SettlementService
             $payout,
             $actor,
             $earnings,
+            applyToStatements: true,
             sourceType: 'delivery_partner_earning',
             amountOf: fn (DeliveryPartnerEarning $earning) => (string) $earning->amount,
             grossOf: fn (DeliveryPartnerEarning $earning) => (string) $earning->amount,
@@ -361,6 +372,7 @@ class SettlementService
         Payout $payout,
         ?User $actor,
         Collection $earnings,
+        bool $applyToStatements,
         string $sourceType,
         \Closure $amountOf,
         \Closure $grossOf,
@@ -376,6 +388,15 @@ class SettlementService
         $items = [];
         $periodStart = null;
         $periodEnd = null;
+
+        // Earnings already itemised on an open (unpaid) settlement generated
+        // at the close of their period are paid through that settlement.
+        [$statements, $statementOf] = $applyToStatements
+            ? $this->openEarningStatements($payout, $sourceType)
+            : [collect(), []];
+
+        /** @var array<int, Money> $statementAllocations */
+        $statementAllocations = [];
 
         foreach ($earnings as $earning) {
             if ($remaining->paise() <= 0) {
@@ -397,13 +418,22 @@ class SettlementService
             $paidSoFar = $alreadyPaid->add($apply);
             $fullyPaid = $paidSoFar->compareTo($earned) >= 0;
 
+            $markPaid($earning, $paidSoFar, $fullyPaid);
+
+            // Paid through its open settlement, which already carries the
+            // earning's gross and commission.
+            if (isset($statementOf[$earning->id])) {
+                $statementId = $statementOf[$earning->id];
+                $statementAllocations[$statementId] = ($statementAllocations[$statementId] ?? Money::zero())->add($apply);
+
+                continue;
+            }
+
             // Gross and commission follow the share of the earning this payout
             // covers, so a split earning is not counted twice across payouts.
             $share = $earned->paise() > 0 ? $apply->paise() / $earned->paise() : 0;
             $gross = $gross->add(Money::fromPaise((int) round(Money::fromMajor($grossOf($earning))->paise() * $share)));
             $commission = $commission->add(Money::fromPaise((int) round(Money::fromMajor($commissionOf($earning))->paise() * $share)));
-
-            $markPaid($earning, $paidSoFar, $fullyPaid);
 
             $earnedAt = Carbon::parse($earning->created_at);
             $periodStart = $periodStart === null || $earnedAt->lt($periodStart) ? $earnedAt : $periodStart;
@@ -424,6 +454,38 @@ class SettlementService
         }
 
         $paidAt = $payout->processed_at ?? now();
+        $statementTotal = Money::zero();
+
+        foreach ($statements as $statement) {
+            $applied = $statementAllocations[$statement->id] ?? null;
+
+            if ($applied === null || $applied->paise() <= 0) {
+                continue;
+            }
+
+            $statementTotal = $statementTotal->add($applied);
+            $statement->payouts()->attach($payout->id, ['amount' => $applied->major()]);
+            $statement->recalculateTotals();
+
+            if (Money::fromMajor((string) $statement->amount_paid)->compareTo(Money::fromMajor((string) $statement->net_payable)) >= 0) {
+                $statement->transitionStatus(
+                    self::STATUS_PAID,
+                    ['paid_at' => $paidAt, 'payout_id' => $payout->id],
+                    reason: 'Paid by payout '.$payout->payout_number,
+                    actorId: $actor?->id ?? $payout->paid_by,
+                    context: ['payout_id' => $payout->id],
+                );
+            }
+        }
+
+        // What is left of the payout after the open settlements: the current
+        // period's earnings plus any unitemised balance.
+        $newSettlementAmount = $payoutAmount->sub($statementTotal);
+
+        if ($newSettlementAmount->paise() <= 0) {
+            return;
+        }
+
         $periodStart ??= Carbon::parse($payout->created_at ?? $paidAt);
         $periodEnd ??= Carbon::parse($paidAt);
 
@@ -435,8 +497,8 @@ class SettlementService
             'gross_earnings' => $gross->major(),
             'total_commission' => $commission->major(),
             'total_adjustments' => $remaining->major(),
-            'net_payable' => $payoutAmount->major(),
-            'amount_paid' => $payoutAmount->major(),
+            'net_payable' => $newSettlementAmount->major(),
+            'amount_paid' => $newSettlementAmount->major(),
             'status' => self::STATUS_PAID,
             'period_start' => $periodStart->toDateString(),
             'period_end' => $periodEnd->toDateString(),
@@ -447,8 +509,9 @@ class SettlementService
             'payout_id' => $payout->id,
             'breakdown' => [
                 'earnings_count' => count($items),
-                'earnings_total' => $payoutAmount->sub($remaining)->major(),
+                'earnings_total' => $newSettlementAmount->sub($remaining)->major(),
                 'unitemised_amount' => $remaining->major(),
+                'paid_to_open_settlements' => $statementTotal->major(),
             ],
             'notes' => 'Generated when payout '.$payout->payout_number.' was marked paid',
         ]);
@@ -468,7 +531,272 @@ class SettlementService
             $settlement->settlementItems()->create($item);
         }
 
-        $settlement->payouts()->attach($payout->id, ['amount' => $payoutAmount->major()]);
+        $settlement->payouts()->attach($payout->id, ['amount' => $newSettlementAmount->major()]);
+    }
+
+    /**
+     * Generate the unpaid settlement records of drivers and delivery partners
+     * for a settlement period that has closed (`settlements:generate`).
+     *
+     * Each party with earnings up to the period end that are not yet on an
+     * open settlement gets one `processing` settlement itemising what is
+     * still unpaid of each earning. Earnings from before the period that were
+     * never settled (a missed run, or earnings from before the cycle existed)
+     * are carried into it, so nothing is dropped. Re-running for the same
+     * period is a no-op: those earnings are already itemised.
+     *
+     * A payout marked paid later pays these settlements first, oldest first
+     * (generateEarningsSettlement).
+     *
+     * @param  array{type: string, start: CarbonInterface, end: CarbonInterface}  $period
+     * @return array{driver: int, delivery_partner: int}
+     */
+    public function generateEarningStatements(array $period): array
+    {
+        $cutoff = CarbonImmutable::instance($period['end'])->endOfDay();
+        $created = ['driver' => 0, 'delivery_partner' => 0];
+
+        foreach (['driver', 'delivery_partner'] as $partyType) {
+            $spec = $this->earningSpec($partyType);
+
+            $subjectIds = ($spec['query'])()
+                ->where('created_at', '<=', $cutoff)
+                ->whereNotExists($this->openStatementItemFor($partyType, $spec['source_type'], $spec['table']))
+                ->distinct()
+                ->orderBy($spec['column'])
+                ->pluck($spec['column']);
+
+            foreach ($subjectIds as $subjectId) {
+                if ($subjectId !== null && $this->generateStatementFor($partyType, (int) $subjectId, $period, $cutoff)) {
+                    $created[$partyType]++;
+                }
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * Earnings of drivers or delivery partners that are not on any open
+     * settlement yet: what has accrued in the current period (or is waiting
+     * for the next generation run).
+     *
+     * @return array{amount: string, count: int}
+     */
+    public function unsettledEarnings(string $partyType): array
+    {
+        $spec = $this->earningSpec($partyType);
+        $total = Money::zero();
+        $count = 0;
+
+        $rows = ($spec['query'])()
+            ->whereNotExists($this->openStatementItemFor($partyType, $spec['source_type'], $spec['table']))
+            ->select(['id', $spec['amount_column'], 'meta'])
+            ->cursor();
+
+        foreach ($rows as $earning) {
+            $outstanding = $this->earningOutstanding((string) $earning->{$spec['amount_column']}, $earning->meta);
+
+            if ($outstanding->paise() > 0) {
+                $total = $total->add($outstanding);
+                $count++;
+            }
+        }
+
+        return ['amount' => $total->major(), 'count' => $count];
+    }
+
+    /**
+     * @param  array{type: string, start: CarbonInterface, end: CarbonInterface}  $period
+     */
+    private function generateStatementFor(string $partyType, int $subjectId, array $period, CarbonImmutable $cutoff): bool
+    {
+        $spec = $this->earningSpec($partyType);
+
+        return DB::transaction(function () use ($partyType, $subjectId, $period, $cutoff, $spec) {
+            $earnings = ($spec['query'])()
+                ->where($spec['column'], $subjectId)
+                ->where('created_at', '<=', $cutoff)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($earnings->isEmpty()) {
+                return false;
+            }
+
+            $alreadyOpen = SettlementItem::where('source_type', $spec['source_type'])
+                ->whereIn('source_id', $earnings->pluck('id'))
+                ->whereHas('settlement', fn ($query) => $query
+                    ->where('party_type', $partyType)
+                    ->where('status', self::STATUS_PROCESSING))
+                ->pluck('source_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $net = Money::zero();
+            $gross = Money::zero();
+            $commission = Money::zero();
+            $items = [];
+            $periodStart = CarbonImmutable::instance($period['start'])->startOfDay();
+
+            foreach ($earnings as $earning) {
+                if (in_array((int) $earning->id, $alreadyOpen, true)) {
+                    continue;
+                }
+
+                $earned = Money::fromMajor((string) $earning->{$spec['amount_column']});
+                $outstanding = $this->earningOutstanding((string) $earning->{$spec['amount_column']}, $earning->meta);
+
+                if ($outstanding->paise() <= 0) {
+                    continue;
+                }
+
+                $share = $earned->paise() > 0 ? $outstanding->paise() / $earned->paise() : 0;
+                $itemGross = Money::fromPaise((int) round(Money::fromMajor(($spec['gross'])($earning))->paise() * $share));
+                $itemCommission = Money::fromPaise((int) round(Money::fromMajor(($spec['commission'])($earning))->paise() * $share));
+
+                $net = $net->add($outstanding);
+                $gross = $gross->add($itemGross);
+                $commission = $commission->add($itemCommission);
+
+                $earnedOn = CarbonImmutable::parse($earning->created_at)->startOfDay();
+                $periodStart = $earnedOn->lt($periodStart) ? $earnedOn : $periodStart;
+
+                $isPartlyPaid = $outstanding->compareTo($earned) < 0;
+                $items[] = [
+                    'source_type' => $spec['source_type'],
+                    'source_id' => $earning->id,
+                    'amount' => $outstanding->major(),
+                    'direction' => 'credit',
+                    'description' => ($spec['describe'])($earning).($isPartlyPaid ? ' (unpaid remainder)' : ''),
+                    'meta' => ($spec['item_meta'])($earning) + [
+                        'earning_amount' => $earned->major(),
+                        'gross' => $itemGross->major(),
+                        'commission' => $itemCommission->major(),
+                    ],
+                ];
+            }
+
+            if ($items === []) {
+                return false;
+            }
+
+            $settlement = Settlement::create([
+                'settlement_number' => 'STL_'.now()->format('YmdHis').'_'.strtoupper(Str::random(6)),
+                'party_type' => $partyType,
+                $spec['column'] => $subjectId,
+                'gross_earnings' => $gross->major(),
+                'total_commission' => $commission->major(),
+                'net_payable' => $net->major(),
+                'amount_paid' => '0.00',
+                'status' => self::STATUS_PROCESSING,
+                'period_start' => $periodStart->toDateString(),
+                'period_end' => CarbonImmutable::instance($period['end'])->toDateString(),
+                'period_type' => $period['type'],
+                'breakdown' => [
+                    'earnings_count' => count($items),
+                    'cycle_period_start' => CarbonImmutable::instance($period['start'])->toDateString(),
+                ],
+                'notes' => 'Generated at the close of the '.$period['type'].' settlement period',
+            ]);
+
+            foreach ($items as $item) {
+                $settlement->settlementItems()->create($item);
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * Open (unpaid) earning settlements of the payout's party, oldest first,
+     * and which settlement each earning is itemised on.
+     *
+     * @return array{0: Collection<int, Settlement>, 1: array<int, int>}
+     */
+    private function openEarningStatements(Payout $payout, string $sourceType): array
+    {
+        $column = $this->subjectColumn($payout->party_type);
+
+        $statements = Settlement::where($column, $payout->{$column})
+            ->where('party_type', $payout->party_type)
+            ->where('status', self::STATUS_PROCESSING)
+            ->orderBy('period_start')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($statements->isEmpty()) {
+            return [$statements, []];
+        }
+
+        $statementOf = SettlementItem::whereIn('settlement_id', $statements->pluck('id'))
+            ->where('source_type', $sourceType)
+            ->orderBy('id')
+            ->get(['settlement_id', 'source_id'])
+            ->mapWithKeys(fn (SettlementItem $item) => [(int) $item->source_id => (int) $item->settlement_id])
+            ->all();
+
+        return [$statements, $statementOf];
+    }
+
+    /**
+     * Correlated sub-query: the earning row is itemised on an open settlement.
+     */
+    private function openStatementItemFor(string $partyType, string $sourceType, string $table): \Closure
+    {
+        return fn ($query) => $query->select(DB::raw(1))
+            ->from('settlement_items')
+            ->join('settlements', 'settlements.id', '=', 'settlement_items.settlement_id')
+            ->where('settlement_items.source_type', $sourceType)
+            ->whereColumn('settlement_items.source_id', "{$table}.id")
+            ->where('settlements.party_type', $partyType)
+            ->where('settlements.status', self::STATUS_PROCESSING);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $meta
+     */
+    private function earningOutstanding(string $amount, ?array $meta): Money
+    {
+        $outstanding = Money::fromMajor($amount)->sub(Money::fromMajor((string) (($meta ?? [])['paid_amount'] ?? '0')));
+
+        return $outstanding->isNegative() ? Money::zero() : $outstanding;
+    }
+
+    /**
+     * How each party's unpaid earning rows are read.
+     *
+     * @return array{query: \Closure, table: string, column: string, source_type: string, amount_column: string, gross: \Closure, commission: \Closure, describe: \Closure, item_meta: \Closure}
+     */
+    private function earningSpec(string $partyType): array
+    {
+        return match ($partyType) {
+            'driver' => [
+                'query' => fn () => DriverEarning::query()->where('status', DriverEarning::STATUS_PENDING),
+                'table' => 'driver_earnings',
+                'column' => 'driver_id',
+                'source_type' => 'driver_earning',
+                'amount_column' => 'earning_amount',
+                'gross' => fn (DriverEarning $earning) => (string) $earning->trip_fare,
+                'commission' => fn (DriverEarning $earning) => (string) $earning->commission_amount,
+                'describe' => fn (DriverEarning $earning) => 'Ride earning #'.$earning->ride_id,
+                'item_meta' => fn (DriverEarning $earning) => ['ride_id' => $earning->ride_id],
+            ],
+            'delivery_partner' => [
+                'query' => fn () => DeliveryPartnerEarning::query()->whereNotIn('status', ['reversed', 'paid']),
+                'table' => 'delivery_partner_earnings',
+                'column' => 'delivery_partner_id',
+                'source_type' => 'delivery_partner_earning',
+                'amount_column' => 'amount',
+                'gross' => fn (DeliveryPartnerEarning $earning) => (string) $earning->amount,
+                'commission' => fn () => '0',
+                'describe' => fn (DeliveryPartnerEarning $earning) => 'Delivery earning '.($earning->earning_number ?? '#'.$earning->id),
+                'item_meta' => fn (DeliveryPartnerEarning $earning) => ['order_id' => $earning->order_id],
+            ],
+            default => throw new \InvalidArgumentException('Unknown earning party: '.$partyType),
+        };
     }
 
     /**

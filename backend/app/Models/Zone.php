@@ -2,13 +2,23 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Zone extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsAuditTrail;
+
+    /**
+     * Create, edit, enable/disable and delete are written to the audit trail
+     * (`zone.created` / `zone.updated` / `zone.deleted`). The editor stamp
+     * alone is not a change worth an entry.
+     *
+     * @var list<string>
+     */
+    protected array $auditExclude = ['updated_by'];
 
     protected $fillable = [
         'name',

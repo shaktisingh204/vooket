@@ -3,7 +3,7 @@ import { apiClient } from '@/shared/services/client';
 import type { MetaWithServiceability, Paginated, Serviceability } from '@/shared/types/api';
 import type {
   Category, Product, ProductCategory, Restaurant, Store, User, Address,
-  Banner, Offer, Wallet, WalletTransaction,
+  Banner, Offer, Wallet, WalletTransaction, DishSearchResult,
 } from '@/shared/types/catalog';
 import type {
   Cart, Coupon, Order, OrderTracking, PaymentCheckoutPayload, PaymentVerifyResult,
@@ -495,6 +495,10 @@ export const rides = {
   getTracking(id: number): Promise<RideTracking> {
     return apiClient.get(`/rides/${id}/tracking`);
   },
+  /** Pay the amount still due on a completed ride from the wallet (online goes through payments.initiate). */
+  payDueFromWallet(id: number): Promise<{ ride: Ride; amount: number; already_paid: boolean }> {
+    return apiClient.post(`/rides/${id}/pay`, { payment_method: 'wallet' });
+  },
   /** C5 ride receipt. */
   getReceipt(id: number): Promise<RideReceipt> {
     return apiClient.get(`/rides/${id}/receipt`);
@@ -637,6 +641,14 @@ export const user = {
     const result = await apiClient.get<Paginated<NotificationItem> | NotificationItem[]>(`/notifications`);
     return unwrapArray(result);
   },
+  /** POST /notifications/{id}/read — the server only touches the caller's own rows. */
+  markNotificationRead(id: number): Promise<NotificationItem> {
+    return apiClient.post(`/notifications/${id}/read`);
+  },
+  /** POST /notifications/read-all. */
+  markAllNotificationsRead(): Promise<null> {
+    return apiClient.post(`/notifications/read-all`);
+  },
   async getCoupons(service?: 'food' | 'grocery' | 'rides'): Promise<Coupon[]> {
     const result = await apiClient.get<Paginated<Coupon> | Coupon[]>(service ? `/coupons?service=${service}` : `/coupons`);
     return unwrapArray(result);
@@ -686,11 +698,15 @@ export const search = {
       {
         restaurants?: Restaurant[]; stores?: Store[]; products?: Product[];
         categories?: Category[]; food?: Restaurant[]; grocery?: Store[];
+        dishes?: DishSearchResult[];
       },
       MetaWithServiceability
     >(`/discovery/search?${qs.toString()}`);
     return {
       restaurants: (data.restaurants ?? data.food ?? []) as Restaurant[],
+      // Food dishes with their restaurant, already limited by the backend to
+      // open, approved outlets that deliver to the sent location.
+      dishes: (data.dishes ?? []).filter((d) => d && d.restaurant != null),
       stores: (data.stores ?? data.grocery ?? []) as Store[],
       products: (data.products ?? []) as Product[],
       categories: (data.categories ?? []) as Category[],

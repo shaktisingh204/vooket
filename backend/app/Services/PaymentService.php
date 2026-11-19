@@ -15,6 +15,7 @@ use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Models\WebhookEvent;
 use App\Services\Integration\WebhookNotifier;
+use App\Services\Ride\RidePaymentService;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -940,6 +941,10 @@ class PaymentService
             $ride = Ride::find((int) $payment->payable_id);
             if ($ride && (int) $ride->user_id === (int) $payment->user_id) {
                 $this->syncPayableCoverage($ride);
+
+                // A completed ride paid after the trip: settle its amount due
+                // and credit anything paid above the final fare.
+                app(RidePaymentService::class)->reconcileCompletedRide($ride->fresh());
             }
         }
     }

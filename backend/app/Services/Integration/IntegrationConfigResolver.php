@@ -4,6 +4,7 @@ namespace App\Services\Integration;
 
 use App\Models\AppSetting;
 use App\Models\IntegrationSetting;
+use App\Services\AuthService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
@@ -443,6 +444,10 @@ class IntegrationConfigResolver
             ],
             'otp' => [
                 'enabled' => (bool) $this->resolve('otp')['enabled'],
+                // Mirrors AUTH_REGISTRATION_REQUIRE_OTP (default true). The
+                // customer app hides the sign-up OTP step only when this is
+                // explicitly false; the server still enforces it either way.
+                'registration_required' => AuthService::registrationRequiresPhoneOtp(),
             ],
             'google' => [
                 'enabled' => (bool) $google['enabled'] && $google['provider'] === 'google',

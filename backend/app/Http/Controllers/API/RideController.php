@@ -12,6 +12,7 @@ use App\Models\VehicleType;
 use App\Services\Integration\GoLiveChecker;
 use App\Services\Maps\ZoneService;
 use App\Services\Ride\CustomerRidePresenter;
+use App\Services\Ride\RidePaymentService;
 use App\Services\Ride\SosIncidentService;
 use App\Services\RideService;
 use App\Services\Tracking\RideTrackingService;
@@ -295,6 +296,41 @@ class RideController extends BaseController
         } catch (\Exception $e) {
             return $this->error($this->safeMessage($e), null, 400);
         }
+    }
+
+    /**
+     * Pay what is still due on a completed ride from the customer wallet.
+     * Online payment of the same amount goes through POST /payments/initiate
+     * (payable_type=ride), which charges exactly the amount due. A replay
+     * after the ride is paid debits nothing.
+     */
+    public function pay(Request $request, $id, RidePaymentService $ridePayments)
+    {
+        $validator = Validator::make($request->all(), [
+            'payment_method' => 'required|in:wallet',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $ride = Ride::where('user_id', $request->user()->id)->find($id);
+
+        if (! $ride) {
+            return $this->error('Ride not found', null, 404);
+        }
+
+        try {
+            $result = $ridePayments->payDueFromWallet($ride, $request->user());
+        } catch (RideActionException $e) {
+            return $this->error($e->getMessage(), null, $e->status());
+        }
+
+        return $this->success([
+            'ride' => $this->customerRide($result['ride']->load(['driver.user', 'driver.vehicleType', 'vehicleType'])),
+            'amount' => $result['amount'],
+            'already_paid' => $result['already_paid'],
+        ], $result['already_paid'] ? 'Ride is already paid' : 'Ride paid from wallet');
     }
 
     public function rate(Request $request, $id)

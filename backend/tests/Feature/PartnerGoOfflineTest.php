@@ -133,6 +133,90 @@ class PartnerGoOfflineTest extends TestCase
         $this->assertSame(DispatchLog::STATUS_EXPIRED, $offer->fresh()->status);
     }
 
+    public function test_partner_cannot_go_offline_mid_delivery(): void
+    {
+        $partner = $this->makePartner();
+        $order = $this->makeOrder();
+        $order->update(['status' => 'PICKED_UP', 'delivery_partner_id' => $partner->id]);
+
+        // Both the plain toggle and an explicit {online: false} are refused.
+        $this->postJson('/api/v1/delivery-partner/availability', [], $this->headers($partner->user))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Finish your current delivery before going offline.');
+        $this->postJson('/api/v1/delivery-partner/availability', ['online' => false], $this->headers($partner->user))
+            ->assertStatus(409);
+        $this->assertTrue((bool) $partner->fresh()->is_online);
+
+        // Logout keeps them online too, like a driver mid-ride.
+        $this->postJson('/api/v1/auth/logout', [], $this->headers($partner->user))->assertOk();
+        $this->assertTrue((bool) $partner->fresh()->is_online);
+
+        // Once the order is delivered the switch works again.
+        $order->update(['status' => 'DELIVERED']);
+        $this->postJson('/api/v1/delivery-partner/availability', ['online' => false], $this->headers($partner->user))
+            ->assertOk()
+            ->assertJsonPath('data.is_online', false);
+    }
+
+    public function test_another_partners_active_delivery_does_not_block_going_offline(): void
+    {
+        $busy = $this->makePartner();
+        $idle = $this->makePartner();
+        $this->makeOrder()->update(['status' => 'OUT_FOR_DELIVERY', 'delivery_partner_id' => $busy->id]);
+
+        $this->postJson('/api/v1/delivery-partner/availability', ['online' => false], $this->headers($idle->user))
+            ->assertOk()
+            ->assertJsonPath('data.is_online', false);
+        $this->assertTrue((bool) $busy->fresh()->is_online);
+    }
+
+    public function test_offline_partner_with_an_active_delivery_can_go_offline_idempotently(): void
+    {
+        // Already offline (e.g. an admin assignment): an explicit offline call
+        // is a no-op success, never a 409.
+        $partner = $this->makePartner();
+        $partner->update(['is_online' => false]);
+        $this->makeOrder()->update(['status' => 'PARTNER_ASSIGNED', 'delivery_partner_id' => $partner->id]);
+
+        $this->postJson('/api/v1/delivery-partner/availability', ['online' => false], $this->headers($partner->user))
+            ->assertOk()
+            ->assertJsonPath('data.is_online', false);
+    }
+
+    public function test_offline_idle_driver_location_is_refused_and_not_stored(): void
+    {
+        $vt = $this->vehicleType();
+        $a = $this->driverNear($vt);
+        $a['driver']->update(['is_online' => false, 'last_location_at' => now()->subHour()]);
+
+        $this->postJson('/api/v1/driver/location', ['latitude' => 26.95, 'longitude' => 75.80], $this->headers($a['user']))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Go online to share your location');
+
+        $this->assertEqualsWithDelta(26.9124, (float) $a['driver']->fresh()->latitude, 0.0001);
+    }
+
+    public function test_driver_location_is_accepted_online_and_during_an_active_ride(): void
+    {
+        $vt = $this->vehicleType();
+        $a = $this->driverNear($vt);
+        $a['driver']->update(['last_location_at' => now()->subHour()]);
+
+        $this->postJson('/api/v1/driver/location', ['latitude' => 26.9130, 'longitude' => 75.7880], $this->headers($a['user']))
+            ->assertOk()
+            ->assertJsonPath('data.accepted', true);
+
+        // Offline but still on a trip: the customer must keep seeing them move.
+        $rideId = $this->book($vt);
+        $offer = RideRequest::where('ride_id', $rideId)->where('status', 'pending')->firstOrFail();
+        $this->postJson("/api/v1/driver/requests/{$offer->id}/accept", [], $this->headers($a['user']))->assertOk();
+        $a['driver']->fresh()->update(['is_online' => false, 'last_location_at' => now()->subHour()]);
+
+        $this->postJson('/api/v1/driver/location', ['latitude' => 26.9140, 'longitude' => 75.7890], $this->headers($a['user']))
+            ->assertOk()
+            ->assertJsonPath('data.accepted', true);
+    }
+
     private function headers(User $user): array
     {
         return ['Authorization' => 'Bearer '.$user->createToken('test')->plainTextToken];

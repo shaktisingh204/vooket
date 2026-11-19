@@ -13,6 +13,7 @@ use App\Models\Store;
 use App\Models\User;
 use App\Models\UserActivityEvent;
 use App\Models\Vendor;
+use App\Models\Zone;
 use App\Services\Ai\ActivityTracker;
 use App\Services\Integration\IntegrationManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,6 +68,32 @@ class AiEngineTest extends TestCase
             'status' => $status,
             'is_active' => true,
         ]);
+    }
+
+    /**
+     * Put the shared restaurant inside a Food zone and return the matching
+     * location query: food search results only include serviceable outlets.
+     */
+    private function servedLocation(): string
+    {
+        $zone = Zone::create([
+            'name' => 'Search Zone',
+            'code' => 'SRCH-'.Str::upper(Str::random(6)),
+            'type' => 'multi',
+            'country' => 'IN',
+            'food_enabled' => true,
+            'grocery_enabled' => true,
+            'ride_enabled' => true,
+            'priority' => 10,
+            'center_latitude' => 12.97,
+            'center_longitude' => 77.59,
+            'radius_km' => 10,
+            'is_active' => true,
+        ]);
+        $this->foodVendor->update(['zone_id' => $zone->id]);
+        $this->restaurant->update(['latitude' => 12.97, 'longitude' => 77.59]);
+
+        return '&latitude=12.97&longitude=77.59';
     }
 
     private function food(string $name, array $overrides = []): Product
@@ -345,14 +372,15 @@ class AiEngineTest extends TestCase
 
     public function test_smart_search_tolerates_typos_and_synonyms(): void
     {
+        $location = $this->servedLocation();
         $this->food('Paneer Tikka');
         $this->food('Fresh Curd Bowl');
         $this->food('Chocolate Shake');
 
-        $typo = $this->getJson('/api/v1/discovery/search?q=panner')->assertOk()->json('data.products');
+        $typo = $this->getJson('/api/v1/discovery/search?q=panner'.$location)->assertOk()->json('data.products');
         $this->assertContains('Paneer Tikka', collect($typo)->pluck('name'));
 
-        $synonym = $this->getJson('/api/v1/discovery/search?q=dahi')->assertOk()->json('data.products');
+        $synonym = $this->getJson('/api/v1/discovery/search?q=dahi'.$location)->assertOk()->json('data.products');
         $this->assertContains('Fresh Curd Bowl', collect($synonym)->pluck('name'));
         $this->assertNotContains('Chocolate Shake', collect($synonym)->pluck('name'));
     }

@@ -293,13 +293,16 @@ class DiscoveryController extends BaseController
             app(ActivityTracker::class)->record($searcher->id, 'search', 'query', null, in_array($type, ['food', 'grocery', 'rides'], true) ? $type : null, ['query' => mb_substr($query, 0, 100)]);
         }
 
+        // Restaurant and dish results obey the same zone rules as the listings:
+        // an outlet outside the resolved Food zone never surfaces in search
+        // either. The rule is handed to the provider so ranking only considers
+        // serviceable outlets, and re-checked below for any provider.
+        $resolved = $this->serviceability->resolveFromRequest($request);
+
         $results = $this->search->search($query, [
             'type' => in_array($type, ['food', 'grocery', 'rides']) ? $type : 'all',
+            'restaurant_scope' => fn ($restaurants) => $this->serviceability->constrain($restaurants, $resolved),
         ]);
-
-        // Restaurant results obey the same zone rules as the listings: an outlet
-        // outside the resolved Food zone never surfaces in search either.
-        $resolved = $this->serviceability->resolveFromRequest($request);
 
         $restaurants = $results['food'] ?? [];
 
@@ -308,6 +311,30 @@ class DiscoveryController extends BaseController
                 ->map(fn (Restaurant $restaurant) => $restaurant->loadMissing('vendor:id,business_name,logo,cover_image,zone_id'))
                 ->filter(fn (Restaurant $restaurant) => $this->serviceability->restaurantIsServiceable($restaurant, $resolved))
                 ->values();
+        }
+
+        $dishes = $results['dishes'] ?? [];
+
+        if ($dishes instanceof Collection) {
+            $dishes = $dishes
+                ->filter(fn (Product $dish) => $dish->restaurant instanceof Restaurant
+                    && $this->serviceability->restaurantIsServiceable($dish->restaurant, $resolved))
+                ->values();
+
+            // One batched ETA pass for every outlet a dish card names.
+            $this->eta->attach(
+                $dishes->pluck('restaurant')->unique(fn (Restaurant $restaurant) => spl_object_id($restaurant))->values(),
+                FoodRestaurantEtaService::destinationFrom($request),
+            );
+
+            // The owning vendor is only loaded for the zone check; it is an
+            // internal record and never part of the public dish payload.
+            $dishes->each(function (Product $dish): void {
+                $dish->makeHidden(['cost_price']);
+                $dish->restaurant->makeHidden('vendor');
+            });
+        } else {
+            $dishes = collect();
         }
 
         // Grocery results obey the Grocery zone rules of the same coordinates:
@@ -336,11 +363,17 @@ class DiscoveryController extends BaseController
             $products = $products
                 ->map(fn (Product $product) => $product->loadMissing('store'))
                 ->filter(fn (Product $product) => $this->groceryServiceability->productIsServiceable($product, $groceryResolved))
+                // A food item listed here obeys the Food zone of its restaurant,
+                // exactly like the `dishes` group.
+                ->filter(fn (Product $product) => $product->type !== 'food'
+                    || $product->restaurant_id === null
+                    || $this->foodProductIsServiceable($product, $resolved))
                 ->values();
         }
 
         return $this->success([
             'restaurants' => $restaurants,
+            'dishes' => $dishes,
             'stores' => $stores,
             'products' => $products,
             'categories' => [],
@@ -348,6 +381,26 @@ class DiscoveryController extends BaseController
             'serviceability' => $this->serviceability->payload($resolved),
             'grocery_serviceability' => $this->groceryServiceability->payload($groceryResolved),
         ]);
+    }
+
+    /**
+     * Whether a food item's restaurant can deliver to the resolved Food location.
+     *
+     * @param  array<string, mixed>  $resolved
+     */
+    private function foodProductIsServiceable(Product $product, array $resolved): bool
+    {
+        if (! ($resolved['serviceable'] ?? false)) {
+            return false;
+        }
+
+        $restaurant = $product->restaurant()->with('vendor:id,zone_id')->first();
+
+        if (! $restaurant instanceof Restaurant) {
+            return false;
+        }
+
+        return $this->serviceability->restaurantIsServiceable($restaurant, $resolved);
     }
 
     public function ridesPromos()

@@ -11,13 +11,16 @@ import { useActiveGroceryStore } from '@/modules/grocery/hooks/useActiveGroceryS
 import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { coordsKey } from '@/shared/utils/geo';
-import type { Category, Product, Restaurant, Store } from '@/shared/types/catalog';
+import type { Category, DishSearchResult, Product, Restaurant, Store } from '@/shared/types/catalog';
 import { ProductGridCard } from '@/shared/components/cards';
 import { Screen } from '@/shared/components/Screen';
 import { ServiceabilityNotice } from '@/shared/components/ServiceabilityNotice';
 import { GroceryServiceabilityNotice } from '@/shared/components/GroceryServiceabilityNotice';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
-import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
+import { EmptyState, Loader, RatingStars, VegMark } from '@/shared/components/ui/primitives';
+import { AddToCartControl } from '@/shared/components/product/AddToCart';
+import { serverEtaLabel } from '@/shared/utils/deliveryEta';
+import { formatCurrency } from '@/shared/utils/utils';
 import { carryProduct } from '@/shared/utils/routeState';
 import { AiAssistantEntry, trackAiEvent } from '@/features/ai';
 import { useVoiceInput } from '@/features/ai/voice';
@@ -152,6 +155,7 @@ export default function SearchScreen() {
       else if (sort === 'price_high') products.sort((a, b) => parseFloat(b.price) - parseFloat(a.price));
       return {
         restaurants: [] as Restaurant[],
+        dishes: [] as DishSearchResult[],
         stores: [] as Store[],
         products,
         categories: [] as Category[],
@@ -160,23 +164,31 @@ export default function SearchScreen() {
 
     if (!data) return null;
     let restaurants = [...data.restaurants];
+    let dishes = [...data.dishes];
     let stores = [...data.stores];
-    let products = [...data.products];
+    // Food items are answered by the zone-aware `dishes` group (with their
+    // restaurant and add-to-cart), so the generic product grid keeps grocery.
+    let products = data.products.filter((p) => p.type !== 'food');
     if (scope === 'all') {
       const q = submitted.toLowerCase();
       products = products.filter((p) => p.name.toLowerCase().includes(q) || (p.description ?? '').toLowerCase().includes(q));
     }
     if (scope === 'food') stores = [];
-    if (scope === 'grocery') restaurants = [];
+    if (scope === 'grocery') {
+      restaurants = [];
+      dishes = [];
+    }
     if (sort === 'rating') {
       restaurants.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
       stores.sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
     } else if (sort === 'price_low') {
       products.sort((a, b) => parseFloat(a.price) - parseFloat(b.price));
+      dishes.sort((a, b) => parseFloat(a.price) - parseFloat(b.price));
     } else if (sort === 'price_high') {
       products.sort((a, b) => parseFloat(b.price) - parseFloat(a.price));
+      dishes.sort((a, b) => parseFloat(b.price) - parseFloat(a.price));
     }
-    return { restaurants, stores, products, categories: data.categories };
+    return { restaurants, dishes, stores, products, categories: data.categories };
   }, [data, scope, sort, submitted, storeScopedGrocery, storeSearch.products]);
 
   const runSearch = (q: string) => {
@@ -209,7 +221,9 @@ export default function SearchScreen() {
     if (q) trackAiEvent('search', 'search', null, { query: q, scope });
   }, [submitted, scope]);
 
-  const totalResults = results ? results.restaurants.length + results.stores.length + results.products.length : 0;
+  const totalResults = results
+    ? results.restaurants.length + results.dishes.length + results.stores.length + results.products.length
+    : 0;
   const hasTyped = submitted.trim().length > 0;
 
   // The backend resolves the delivery location for search too. When it reports
@@ -378,6 +392,13 @@ export default function SearchScreen() {
                 ))}
               </ResultGroup>
             )}
+            {scope !== 'grocery' && results.dishes.length > 0 && (
+              <ResultGroup title="Dishes">
+                {results.dishes.map((d) => (
+                  <DishResultCard key={`d-${d.id}`} dish={d} />
+                ))}
+              </ResultGroup>
+            )}
             {scope !== 'food' && results.stores.length > 0 && (
               <ResultGroup title="Stores">
                 {results.stores.map((s) => (
@@ -398,7 +419,7 @@ export default function SearchScreen() {
                 </View>
               </ResultGroup>
             )}
-            {results.restaurants.length === 0 && results.stores.length === 0 && results.products.length === 0 && (
+            {totalResults === 0 && (
               <EmptyState title="No results found" message={`Nothing matched “${submitted}”. Try a different search.`} />
             )}
           </View>
@@ -550,6 +571,59 @@ function FoodResultCard({ r }: { r: Restaurant }) {
       </View>
       <ChevronRight size={16} color={colors.neutral[300]} />
     </Pressable>
+  );
+}
+
+/**
+ * A dish hit: the dish (photo, veg mark, price) with the restaurant that sells
+ * it, so the customer can add it straight to the food cart or open its outlet.
+ * The add control is the shared one, so customisable dishes open the option
+ * sheet and a cart from another restaurant raises the replacement dialog.
+ */
+function DishResultCard({ dish }: { dish: DishSearchResult }) {
+  const router = useRouter();
+  const restaurant = dish.restaurant;
+  const closedNow = restaurant.is_open_now === false;
+  const eta = serverEtaLabel(restaurant.delivery_eta);
+  const outletLine = [restaurant.name, eta].filter(Boolean).join(' · ');
+
+  const openDish = () => {
+    carryProduct(dish, 'food');
+    router.push(`/product/${dish.id}?service=food` as never);
+  };
+
+  return (
+    <View style={styles.resultCard}>
+      <Pressable onPress={openDish} accessibilityRole="button" accessibilityLabel={`Open ${dish.name}`}>
+        <ProductImage src={dish.image} size={64} />
+      </Pressable>
+      <View style={styles.resultBody}>
+        <Pressable onPress={openDish}>
+          <View style={styles.dishNameRow}>
+            {dish.is_veg != null && <VegMark isVeg={dish.is_veg} size={12} />}
+            <Text style={styles.resultName} numberOfLines={1}>
+              {dish.name}
+            </Text>
+          </View>
+          <Text style={styles.dishPrice}>{formatCurrency(dish.price)}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push(`/restaurant/${restaurant.id}` as never)}
+          hitSlop={4}
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${restaurant.name}`}
+        >
+          <Text style={styles.resultSub} numberOfLines={1}>
+            {outletLine}
+          </Text>
+        </Pressable>
+      </View>
+      {closedNow ? (
+        <Text style={styles.closedText}>Closed now</Text>
+      ) : (
+        <AddToCartControl productId={dish.id} type="food" size="add" product={dish} />
+      )}
+    </View>
   );
 }
 
@@ -848,6 +922,22 @@ const styles = StyleSheet.create({
   },
   resultRating: {
     marginTop: 2,
+  },
+  dishNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dishPrice: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.ink[800],
+    marginTop: 2,
+  },
+  closedText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.neutral[500],
   },
   storeNameRow: {
     flexDirection: 'row',

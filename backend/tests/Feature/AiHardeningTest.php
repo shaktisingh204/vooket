@@ -80,6 +80,32 @@ class AiHardeningTest extends TestCase
         ], $overrides));
     }
 
+    /**
+     * Put the shared restaurant inside a Food zone and return the matching
+     * location query: food search results only include serviceable outlets.
+     */
+    private function servedLocation(): string
+    {
+        $zone = Zone::create([
+            'name' => 'Search Zone',
+            'code' => 'SRCH-'.Str::upper(Str::random(6)),
+            'type' => 'multi',
+            'country' => 'IN',
+            'food_enabled' => true,
+            'grocery_enabled' => true,
+            'ride_enabled' => true,
+            'priority' => 10,
+            'center_latitude' => 12.97,
+            'center_longitude' => 77.59,
+            'radius_km' => 10,
+            'is_active' => true,
+        ]);
+        $this->foodVendor->update(['zone_id' => $zone->id]);
+        $this->restaurant->update(['latitude' => 12.97, 'longitude' => 77.59]);
+
+        return '&latitude=12.97&longitude=77.59';
+    }
+
     private function food(string $name, array $overrides = []): Product
     {
         return Product::create(array_merge([
@@ -156,6 +182,7 @@ class AiHardeningTest extends TestCase
 
     public function test_search_hides_inactive_unavailable_unapproved_and_closed_rows(): void
     {
+        $location = $this->servedLocation();
         $visible = $this->food('Paneer Tikka');
         $inactive = $this->food('Paneer Draft', ['is_active' => false]);
         $soldOut = $this->food('Paneer Soldout', ['is_available' => false]);
@@ -167,7 +194,7 @@ class AiHardeningTest extends TestCase
         $rejectedRestaurant = Restaurant::create(['vendor_id' => $rejected->id, 'name' => 'Paneer Rejected', 'slug' => 'pr-'.Str::random(5), 'is_open' => true]);
         $rejectedItem = $this->food('Paneer Rejected Dish', ['vendor_id' => $rejected->id, 'restaurant_id' => $rejectedRestaurant->id]);
 
-        $data = $this->getJson('/api/v1/discovery/search?q=paneer')->assertOk()->json('data');
+        $data = $this->getJson('/api/v1/discovery/search?q=paneer'.$location)->assertOk()->json('data');
 
         $productIds = collect($data['products'])->pluck('id');
         $this->assertContains($visible->id, $productIds);

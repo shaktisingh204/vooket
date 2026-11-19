@@ -4,10 +4,12 @@ namespace App\Services\Dispatch;
 
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
+use App\Models\Order;
 use App\Models\Ride;
 use App\Models\User;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
+use App\Services\Tracking\OrderTrackingService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,8 +26,8 @@ class PartnerPresenceService
 
     /**
      * Go offline on every partner profile the user holds. A driver in the
-     * middle of a ride stays online: the trip is still theirs and is never
-     * abandoned by a logout.
+     * middle of a ride, or a delivery partner with an order in hand, stays
+     * online: the job is still theirs and is never abandoned by a logout.
      *
      * @return array{driver: bool, delivery_partner: bool} which profiles were taken offline
      */
@@ -80,9 +82,33 @@ class PartnerPresenceService
             return false;
         }
 
-        $partner->update(['is_online' => false]);
-        $this->orderDispatch->withdrawPartnerOffers($partner);
+        // Same rule as the driver: a partner holding an assigned or
+        // in-transit order stays online so the delivery is never abandoned.
+        $changed = DB::transaction(function () use ($partner): bool {
+            $locked = DeliveryPartner::query()->lockForUpdate()->find($partner->id);
 
-        return true;
+            if (! $locked || ! $locked->is_online) {
+                return false;
+            }
+
+            $hasActiveDelivery = Order::query()
+                ->where('delivery_partner_id', $locked->id)
+                ->whereIn('status', OrderTrackingService::ACTIVE_TRACKING_STATUSES)
+                ->exists();
+
+            if ($hasActiveDelivery) {
+                return false;
+            }
+
+            $locked->update(['is_online' => false]);
+
+            return true;
+        });
+
+        if ($changed) {
+            $this->orderDispatch->withdrawPartnerOffers($partner);
+        }
+
+        return $changed;
     }
 }

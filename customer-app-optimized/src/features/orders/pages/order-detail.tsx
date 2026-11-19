@@ -22,6 +22,7 @@ import { repositories } from '@/shared/repositories';
 import { applyReorderResult } from '@/features/orders/utils/reorder';
 import { useRealtimeOrder, useRealtimeTracking } from '@/shared/utils/realtime';
 import { OrderTrackingMap } from '@/features/orders/components/OrderTrackingMap';
+import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { OrderTrackingPromo } from '@/features/orders/components/OrderTrackingPromo';
 import { TrackingCard } from '@/features/orders/components/TrackingCard';
 import { TrackingHeader } from '@/features/orders/components/TrackingHeader';
@@ -31,6 +32,8 @@ import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/
 import { formatEta, isTrackingActive } from '@/shared/utils/orderTracking';
 import {
   buildGroceryOrderSteps,
+  buildOrderSteps,
+  effectiveFoodStatus,
   effectiveGroceryStatus,
   isTerminalStatus,
   orderStatusHeading,
@@ -80,8 +83,11 @@ export default function OrderDetailScreen() {
     queryFn: () => repositories.user.getAppConfig(),
     staleTime: 5 * 60 * 1000,
   });
+  // nativeMapsAvailable(): an Android build without a Maps key hides the map.
   const mapsApiKey =
-    appConfig?.maps?.enabled === true && appConfig?.maps?.public_key ? appConfig.maps.public_key : null;
+    nativeMapsAvailable() && appConfig?.maps?.enabled === true && appConfig?.maps?.public_key
+      ? appConfig.maps.public_key
+      : null;
 
   const order = liveOrder ?? initialQuery.data;
 
@@ -179,6 +185,8 @@ export default function OrderDetailScreen() {
   // Grocery: a partner assigned mid-preparation keeps the order
   // PARTNER_ASSIGNED, so progress is read from the picking/packing stamps.
   const groceryStatus = order.order_type === 'grocery' ? effectiveGroceryStatus(order) : order.status;
+  // Food: same idea, read from the preparing/ready stamps.
+  const foodStatus = order.order_type === 'grocery' ? order.status : effectiveFoodStatus(order);
   const heading = orderStatusHeading(
     order.order_type === 'grocery' && (groceryStatus === 'PICKING' || groceryStatus === 'PACKING')
       ? groceryStatus
@@ -328,6 +336,16 @@ export default function OrderDetailScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Order progress</Text>
             <StatusTracker steps={buildGroceryOrderSteps(groceryStatus)} tone="grocery" />
+          </View>
+        )}
+
+        {/* Food progress: placed, accepted, preparing, ready, partner,
+            picked up, on the way, delivered. Scheduled orders show "Placed"
+            until the restaurant accepts. */}
+        {order.order_type !== 'grocery' && !['CANCELLED', 'REJECTED', 'FAILED'].includes(String(order.status).toUpperCase()) && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Order progress</Text>
+            <StatusTracker steps={buildOrderSteps(foodStatus)} tone="food" />
           </View>
         )}
 

@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
+import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { decodePolyline } from '@/shared/utils/polyline';
 import { colors } from '@/shared/theme';
 import type { OrderTracking } from '@/shared/types/models';
@@ -44,7 +45,7 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
   const fallbackLeg = routePoints.length < 2 && pickup && drop ? [pickup, drop] : null;
   const focus = partnerLoc ?? pickup ?? drop;
 
-  if (!mapsApiKey || !focus) {
+  if (!mapsApiKey || !focus || !nativeMapsAvailable()) {
     return (
       <View style={[styles.fallback, style]}>
         <Text style={styles.fallbackText}>Live map is unavailable right now.</Text>

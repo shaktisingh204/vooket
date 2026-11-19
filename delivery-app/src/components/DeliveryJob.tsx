@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { errorMessage, type LocalFile } from '@/api/client';
 import { partnerApi } from '@/api/partner';
 import { isActiveBatchJob, type ActiveBatchJob, type DeliveryOrder, type DeliveryPaymentState } from '@/api/types';
-import { formatAddress, money, titleCase, toNum } from '@/lib/format';
+import { formatAddress, formatEta, money, titleCase, toNum } from '@/lib/format';
 import { callPhone, openNavigation } from '@/services/navigation';
 import { Badge, Button, Card, ErrorText, Field, KV, Label, Muted, Row, colors } from './ui';
 
@@ -187,6 +187,8 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
       <View style={{ height: 8 }} />
       <KV k="Customer" v={current.user?.name ?? current.address?.contact_name ?? '—'} />
       <Muted>{customerAddress}</Muted>
+      {/* Freshest server ETA from the last poll (the same number the customer sees). */}
+      {formatEta(order.live_eta) ? <KV k="ETA" v={formatEta(order.live_eta)} strong /> : null}
       {current.customer_note ? <Muted style={{ marginTop: 4 }}>Note: {current.customer_note}</Muted> : null}
 
       <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: cashDue || settlementPending ? colors.warnSoft : colors.okSoft }}>

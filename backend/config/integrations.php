@@ -22,7 +22,8 @@ return [
 
     /*
     | Go-live guard (App\Services\Integration\GoLiveChecker). In production a
-    | mock payment gateway, THIRD_PARTY_MODE=mock or APP_DEBUG=true fails the
+    | mock payment gateway, THIRD_PARTY_MODE=mock, APP_DEBUG=true, or missing
+    | SMS/OTP, push, email (SMTP) or maps keys fails the
     | /up health check, `php artisan go-live:check` and the admin Integrations
     | go-live panel. Set GO_LIVE_ALLOW_CASH_ONLY=true only for a deliberate
     | cash/wallet-only launch: online payment then stays switched off (apps

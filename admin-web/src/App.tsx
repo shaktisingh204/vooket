@@ -14,6 +14,7 @@ import { CategoriesPage } from '@/pages/categories';
 import { OrdersPage } from '@/pages/orders';
 import { SupportTicketsPage } from '@/pages/support-tickets';
 import { PayoutsPage } from '@/pages/payouts';
+import { SettlementsPage } from '@/pages/settlements';
 import { DispatchLogsPage } from '@/pages/dispatch-logs';
 import { CouponsPage } from '@/pages/coupons';
 import { BannersPage } from '@/pages/banners';
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/support-tickets" element={<SupportTicketsPage />} />
         <Route path="/payouts" element={<PayoutsPage />} />
+        <Route path="/settlements" element={<SettlementsPage />} />
         <Route path="/dispatch-logs" element={<DispatchLogsPage />} />
         <Route path="/coupons" element={<CouponsPage />} />
         <Route path="/banners" element={<BannersPage />} />

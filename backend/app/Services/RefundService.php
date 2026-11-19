@@ -1014,10 +1014,19 @@ class RefundService
     }
 
     /**
-     * Ride refund helper: reimburses a paid (completed or cancelled) ride
-     * through the chosen destination. Driver earnings for a completed ride
-     * are not rewritten; a recovery receivable is recorded instead when the
-     * ride was already completed.
+     * Ride refund helper: reimburses a paid (completed or cancelled) ride.
+     *
+     * A ride paid online is refunded against its captured payment through
+     * the chosen destination. A ride paid from the wallet or in cash has no
+     * gateway payment, so it is always credited to the customer's wallet.
+     * The total refunded for a ride never exceeds its fare: every open or
+     * completed refund of the ride counts against it.
+     *
+     * Driver earnings for a completed ride are not rewritten; a recovery note
+     * is recorded on the refund instead.
+     *
+     * `$idempotencyKey` defaults to one refund per ride (the admin cancel
+     * flow); support tickets and repeat admin refunds pass their own key.
      */
     public function refundRide(
         Ride $ride,
@@ -1025,39 +1034,69 @@ class RefundService
         Money $amount,
         string $reason,
         ?string $notes = null,
-        string $destination = self::DESTINATION_ORIGINAL
+        string $destination = self::DESTINATION_ORIGINAL,
+        ?string $idempotencyKey = null,
+        array $extraMeta = [],
     ): Refund {
-        $refund = DB::transaction(function () use ($ride, $amount, $reason, $notes, $destination) {
+        $refund = DB::transaction(function () use ($ride, $admin, $amount, $reason, $notes, $destination, $idempotencyKey, $extraMeta) {
             $locked = Ride::whereKey($ride->id)->lockForUpdate()->first();
 
             if (! $locked) {
                 throw new RuntimeException('Ride not found');
             }
 
-            // Prefer the captured payment: a ride can also carry earlier
-            // failed or abandoned attempts.
-            $payment = $this->paymentForRefund($locked);
+            $idempotencyKey ??= 'RIDE_REFUND_'.$locked->id;
 
-            if (! $payment) {
-                throw new RuntimeException('No online payment found for this ride; cash rides are settled through cash reconciliation');
+            $existing = Refund::where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            if ($existing) {
+                return $existing;
             }
 
-            if (! in_array(strtoupper((string) $payment->status), ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED'], true)) {
-                throw new RuntimeException('Payment is not refundable');
+            if (! in_array(strtoupper((string) $locked->status), [Ride::STATUS_COMPLETED, Ride::STATUS_CANCELLED], true)) {
+                throw new RuntimeException('Only a completed or cancelled ride can be refunded');
             }
 
-            $payable = Money::fromMajor((float) ($locked->final_fare ?? $locked->estimated_fare));
-            if ($amount->isNegative() || $amount->isZero() || $amount->compareTo($payable) > 0) {
+            $fare = Money::fromMajor($locked->payableAmount());
+            if ($amount->isNegative() || $amount->isZero() || $amount->compareTo($fare) > 0) {
                 throw new RuntimeException('Refund amount must be between 0 and the ride fare');
             }
 
-            $destination = $this->normalizeDestination($destination);
-            $idempotencyKey = 'RIDE_REFUND_'.$locked->id;
+            // Prefer the captured payment: a ride can also carry earlier
+            // failed or abandoned attempts.
+            $payment = $this->paymentForRefund($locked);
+            $captured = $payment && in_array(strtoupper((string) $payment->status), ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED'], true);
 
-            $refund = Refund::where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            $method = strtolower((string) $locked->payment_method);
+            $settledOffline = in_array($method, ['wallet', 'cash'], true)
+                && in_array(strtoupper((string) $locked->payment_status), [Ride::PAYMENT_STATUS_PAID, 'PARTIALLY_REFUNDED'], true);
 
-            if (! $refund) {
-                $refund = Refund::create([
+            if (! $captured && ! $settledOffline) {
+                throw new RuntimeException($payment
+                    ? 'Payment is not refundable'
+                    : 'This ride has no settled payment to refund');
+            }
+
+            if ($amount->compareTo($this->rideRefundableAmount($locked)) > 0) {
+                throw new RuntimeException('Refund amount exceeds the refundable balance');
+            }
+
+            if ($captured && $amount->compareTo($this->refundableAmount($payment)) > 0) {
+                throw new RuntimeException('Refund amount exceeds the refundable balance');
+            }
+
+            $meta = array_merge($extraMeta, [
+                'source' => $extraMeta['source'] ?? 'ride_refund',
+                'ride_id' => $locked->id,
+                'ride_number' => $locked->ride_number,
+                'destination' => $captured ? $this->normalizeDestination($destination) : self::DESTINATION_WALLET,
+                'initiated_by' => $admin->id,
+            ]);
+            if (strtoupper((string) $locked->status) === Ride::STATUS_COMPLETED && $locked->earning) {
+                $meta['driver_recovery_note'] = 'Driver earning for ride '.$locked->ride_number.' is retained; recovery must be settled out of band.';
+            }
+
+            if ($captured) {
+                return Refund::create([
                     'refund_number' => 'REF_'.date('YmdHis').'_'.strtoupper(Str::random(5)),
                     'payment_id' => $payment->id,
                     'user_id' => $locked->user_id,
@@ -1065,29 +1104,150 @@ class RefundService
                     'refundable_id' => $payment->payable_id,
                     'amount' => $amount->major(),
                     'currency' => $payment->currency ?: 'INR',
-                    'reason' => $reason,
+                    'reason' => Str::limit($reason, 30, ''),
                     'notes' => $notes,
                     'status' => 'REQUESTED',
                     'idempotency_key' => $idempotencyKey,
-                    'meta' => [
-                        'source' => 'ride_refund',
-                        'ride_id' => $locked->id,
-                        'ride_number' => $locked->ride_number,
-                        'destination' => $destination,
-                    ],
+                    'meta' => $meta,
                 ]);
             }
 
-            $meta = $refund->meta ?? [];
-            if (strtoupper((string) $locked->status) === 'COMPLETED' && $locked->driverEarning) {
-                $meta['driver_recovery_note'] = 'Driver earning for ride '.$locked->ride_number.' is retained; recovery must be settled out of band.';
+            // Wallet- or cash-paid ride: no gateway payment exists, so the
+            // customer is reimbursed to the wallet inside this transaction.
+            $beneficiary = $locked->user;
+            if (! $beneficiary) {
+                throw new RuntimeException('Refund beneficiary not found');
             }
-            $refund->update(['meta' => $meta]);
+
+            $meta['paid_via'] = $method;
+
+            $refund = Refund::create([
+                'refund_number' => 'REF_'.date('YmdHis').'_'.strtoupper(Str::random(5)),
+                'payment_id' => null,
+                'user_id' => $locked->user_id,
+                'refundable_type' => Ride::class,
+                'refundable_id' => $locked->id,
+                'amount' => $amount->major(),
+                'currency' => 'INR',
+                'reason' => Str::limit($reason, 30, ''),
+                'notes' => $notes,
+                'status' => 'REQUESTED',
+                'idempotency_key' => $idempotencyKey,
+                'meta' => $meta,
+            ]);
+
+            $refund->transitionStatus('PROCESSING');
+
+            $this->walletService->credit(
+                $beneficiary,
+                'customer',
+                $refund->amount,
+                'REFUND',
+                Refund::class,
+                $refund->id,
+                'Refund for '.$refund->refund_number,
+                'refund:wallet:'.$refund->id,
+                [
+                    'refund_id' => $refund->id,
+                    'ride_id' => $locked->id,
+                    'destination' => self::DESTINATION_WALLET,
+                    'payable' => 'Ride',
+                ]
+            );
+
+            $refund->transitionStatus('COMPLETED', [
+                'processed_at' => now(),
+                'meta' => array_merge($refund->meta ?? [], ['gateway_refunded' => false]),
+            ]);
+
+            $completed = (float) Refund::where('refundable_type', Ride::class)
+                ->where('refundable_id', $locked->id)
+                ->where('status', 'COMPLETED')
+                ->sum('amount');
+            $locked->update([
+                'payment_status' => $completed + 0.005 >= $locked->payableAmount() ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+            ]);
 
             return $refund;
         });
 
         return $this->processAfterCommit($refund);
+    }
+
+    /**
+     * What can still be refunded on a ride: its fare minus every refund of
+     * the ride that is open or completed (failed/rejected ones free it up).
+     */
+    public function rideRefundableAmount(Ride $ride): Money
+    {
+        $fare = Money::fromMajor($ride->payableAmount())->paise();
+        $open = 0;
+
+        foreach (Refund::where('refundable_type', Ride::class)
+            ->where('refundable_id', $ride->id)
+            ->whereNotIn('status', ['FAILED', 'REJECTED'])
+            ->get() as $refund) {
+            $open += Money::fromMajor($refund->amount)->paise();
+        }
+
+        return Money::fromPaise(max(0, $fare - $open));
+    }
+
+    /**
+     * Server-side refund position of a ride for the admin panel: what was
+     * paid, what has been refunded, what remains and whether a refund can be
+     * issued right now (with the reason when it cannot).
+     *
+     * @return array<string, mixed>
+     */
+    public function rideRefundSummary(Ride $ride): array
+    {
+        $payment = Payment::where('payable_type', Ride::class)
+            ->where('payable_id', $ride->id)
+            ->whereIn('status', ['SUCCESS', 'PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'])
+            ->whereNull('duplicate_of_payment_id')
+            ->orderByDesc('id')
+            ->first();
+
+        $method = strtolower((string) $ride->payment_method);
+        $paymentStatus = strtoupper((string) $ride->payment_status);
+        $settledOffline = in_array($method, ['wallet', 'cash'], true)
+            && in_array($paymentStatus, [Ride::PAYMENT_STATUS_PAID, 'PARTIALLY_REFUNDED', 'REFUNDED'], true);
+        $paid = $payment ? (float) $payment->amount : ($settledOffline ? $ride->payableAmount() : 0.0);
+
+        $refunds = Refund::where('refundable_type', Ride::class)->where('refundable_id', $ride->id)->get();
+        $refunded = (float) $refunds->where('status', 'COMPLETED')->sum('amount');
+        $pending = (float) $refunds->whereNotIn('status', ['COMPLETED', 'FAILED', 'REJECTED'])->sum('amount');
+
+        $remaining = $this->rideRefundableAmount($ride)->major();
+        if ($payment) {
+            $remaining = min($remaining, $this->refundableAmount($payment)->major());
+        } elseif (! $settledOffline) {
+            $remaining = 0.0;
+        }
+
+        $blockReason = null;
+        if (! in_array(strtoupper((string) $ride->status), [Ride::STATUS_COMPLETED, Ride::STATUS_CANCELLED], true)) {
+            $blockReason = 'Only a completed or cancelled ride can be refunded.';
+        } elseif (! $payment && ! $settledOffline) {
+            $blockReason = 'This ride has no settled payment to refund.';
+        } elseif ($remaining <= 0) {
+            $blockReason = 'No refundable amount remaining.';
+        }
+
+        return [
+            'original_paid_amount' => round($paid, 2),
+            'previously_refunded_amount' => round($refunded, 2),
+            'pending_refund_amount' => round($pending, 2),
+            'remaining_refundable_amount' => round(max(0.0, $remaining), 2),
+            'paid_via' => $payment ? 'online' : $method,
+            // Wallet and cash rides can only be refunded to the wallet.
+            'allowed_destinations' => $payment
+                ? [self::DESTINATION_WALLET, self::DESTINATION_ORIGINAL]
+                : [self::DESTINATION_WALLET],
+            'can_approve_refund' => $blockReason === null,
+            'approval_block_reason' => $blockReason,
+        ];
     }
 
     /**
