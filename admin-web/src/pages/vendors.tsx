@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, RefreshCw, Eye, LogIn } from 'lucide-react';
 import { vendorsApi, settingsApi } from '@/repositories/admin';
@@ -192,7 +193,7 @@ export function VendorsPage() {
                       <div className="flex items-center gap-3">
                         {v.logo ? <img src={v.logo} alt={v.business_name} className="h-9 w-9 rounded-lg object-cover" /> : <Avatar name={v.business_name} />}
                         <div>
-                          <p className="font-semibold text-neutral-900">{v.business_name}</p>
+                          <Link to={`/vendors/${v.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">{v.business_name}</Link>
                           <p className="text-xs text-neutral-400">
                             #{v.id} ·{' '}
                             <button

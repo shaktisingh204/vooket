@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { mockApi, respond } from './support/mockApi';
 import { setParams } from './support/router';
 import { renderScreen } from './support/render';
-import { vendorOrder, vendorUser } from './support/fixtures';
+import { penaltiesResponse, vendorOrder, vendorUser } from './support/fixtures';
 
 describe('Vendor order detail', () => {
   beforeEach(() => {
@@ -64,20 +64,117 @@ describe('Vendor order detail', () => {
     alert.mockRestore();
   });
 
-  it('requires a reason before rejecting', async () => {
-    const api = mockApi({ 'GET /vendor/orders/701': vendorOrder('PLACED'), 'PUT /vendor/orders/701/status': vendorOrder('CANCELLED') });
+  it('requires a reason before rejecting and sends its code', async () => {
+    const api = mockApi({
+      'GET /vendor/orders/701': vendorOrder('PLACED'),
+      'GET /vendor/penalties': penaltiesResponse(),
+      'PUT /vendor/orders/701/status': vendorOrder('CANCELLED'),
+    });
     renderScreen(<OrderDetailScreen />);
 
     fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
     expect(screen.getByRole('button', { name: 'Reject order' })).toBeDisabled();
 
-    fireEvent.press(screen.getByText('Item(s) out of stock'));
+    fireEvent.press(screen.getByRole('radio', { name: 'Out of stock' }));
+    // The warning carries the amount from the admin's rules (fixed ₹50).
+    await waitFor(() => expect(screen.getByTestId('penalty-warning')).toHaveTextContent(/penalty of ₹50 may be charged/));
     fireEvent.press(screen.getByRole('button', { name: 'Reject order' }));
 
     await waitFor(() =>
       expect(api.calls).toContainEqual(
-        expect.objectContaining({ method: 'PUT', path: '/vendor/orders/701/status', body: { status: 'cancelled', reason: 'Item(s) out of stock' } }),
+        expect.objectContaining({
+          method: 'PUT',
+          path: '/vendor/orders/701/status',
+          body: { status: 'cancelled', reason: 'Out of stock', reason_code: 'out_of_stock' },
+        }),
       ),
     );
+  });
+
+  it('warns with the capped percentage for store closed', async () => {
+    mockApi({
+      'GET /vendor/orders/701': vendorOrder('ACCEPTED', { subtotal: '2500.00', total_amount: '2600.00' }),
+      'GET /vendor/penalties': penaltiesResponse(),
+    });
+    renderScreen(<OrderDetailScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel order' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Store closed / too busy' }));
+
+    // 10% of ₹2500 is ₹250, capped at the rule's max of ₹200.
+    await waitFor(() => expect(screen.getByTestId('penalty-warning')).toHaveTextContent(/penalty of ₹200 may be charged/));
+  });
+
+  it('needs text for Other and adds details to the customer reason', async () => {
+    const api = mockApi({
+      'GET /vendor/orders/701': vendorOrder('PLACED'),
+      'GET /vendor/penalties': penaltiesResponse(),
+      'PUT /vendor/orders/701/status': vendorOrder('CANCELLED'),
+    });
+    renderScreen(<OrderDetailScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Other' }));
+    await waitFor(() => expect(screen.getByTestId('penalty-warning')).toHaveTextContent(/admin decides the amount/));
+    expect(screen.getByRole('button', { name: 'Reject order' })).toBeDisabled();
+
+    fireEvent.changeText(screen.getByLabelText('Reason for the customer'), 'Gas cylinder ran out');
+    fireEvent.press(screen.getByRole('button', { name: 'Reject order' }));
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({ body: { status: 'cancelled', reason: 'Gas cylinder ran out', reason_code: 'other' } }),
+      ),
+    );
+  });
+
+  it('still lets the vendor reject when the penalty rules cannot be loaded', async () => {
+    const api = mockApi({
+      'GET /vendor/orders/701': vendorOrder('PLACED'),
+      'GET /vendor/penalties': respond(500, { success: false, message: 'Server error' }),
+      'PUT /vendor/orders/701/status': vendorOrder('CANCELLED'),
+    });
+    renderScreen(<OrderDetailScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Store closed / too busy' }));
+    fireEvent.changeText(screen.getByLabelText('Details for the customer (optional)'), 'Kitchen closed early');
+    await waitFor(() => expect(screen.getByTestId('penalty-warning')).toHaveTextContent(/A penalty may be charged to the store/));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reject order' })).toBeEnabled());
+    fireEvent.press(screen.getByRole('button', { name: 'Reject order' }));
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({
+          body: { status: 'cancelled', reason: 'Store closed / too busy: Kitchen closed early', reason_code: 'store_closed' },
+        }),
+      ),
+    );
+  });
+
+  it('dark-store staff get a generic warning and never read the penalty amounts', async () => {
+    useAuthStore.setState({ user: { ...vendorUser, is_vendor_staff: true } as never });
+    const api = mockApi({ 'GET /vendor/orders/701': vendorOrder('PLACED') });
+    renderScreen(<OrderDetailScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Out of stock' }));
+
+    expect(screen.getByTestId('penalty-warning')).toHaveTextContent(/A penalty may be charged to the store/);
+    expect(screen.getByRole('button', { name: 'Reject order' })).toBeEnabled();
+    expect(api.calls.some((c) => c.path === '/vendor/penalties')).toBe(false);
+  });
+
+  it('dark-store owners are never charged, so no penalty amount is quoted', async () => {
+    useAuthStore.setState({ user: { ...vendorUser, vendor: { ...vendorUser.vendor, is_dark_store: true } } as never });
+    const api = mockApi({ 'GET /vendor/orders/701': vendorOrder('PLACED'), 'GET /vendor/penalties': penaltiesResponse() });
+    renderScreen(<OrderDetailScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Out of stock' }));
+
+    expect(screen.getByTestId('penalty-warning')).toHaveTextContent('No penalty applies for this reason.');
+    expect(screen.getByRole('button', { name: 'Reject order' })).toBeEnabled();
+    expect(api.calls.some((c) => c.path === '/vendor/penalties')).toBe(false);
   });
 });

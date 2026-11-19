@@ -1,7 +1,7 @@
 import { api, apiBlob } from '@/lib/api';
 
 export type ReportService = 'food' | 'grocery' | 'ride';
-export type ReportExportType = 'transactions' | 'day' | 'service' | 'vendor' | 'zone';
+export type ReportExportType = 'transactions' | 'day' | 'service' | 'vendor' | 'zone' | 'penalties';
 
 export interface ReportFilters {
   from: string;
@@ -56,6 +56,12 @@ export interface AdminReport {
   vendor_count: number;
   by_zone: ReportZoneRow[];
   series: ReportDayRow[];
+  /**
+   * Vendor penalties charged in the range (count and amount by reason). Raw
+   * shape from the API; read it through `normalizeSummary` from
+   * `@/repositories/penalties`. Absent on servers without penalties.
+   */
+  penalties?: unknown;
 }
 
 export interface ReportFilterOptions {

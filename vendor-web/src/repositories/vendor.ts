@@ -27,6 +27,7 @@ import type {
   ServiceabilityResult,
 } from '@/typings/models';
 import type { Paginated } from '@/typings/api';
+import { normalisePenalties, type PenaltiesPage, type PenaltyReason } from '@/lib/penalties';
 
 type FilterParams = {
   page?: number;
@@ -236,12 +237,14 @@ export const ordersApi = {
   setStatus: (
     id: number,
     status: string,
-    options: { note?: string; reason?: string; expectedStatus?: string } = {},
+    options: { note?: string; reason?: string; reasonCode?: PenaltyReason; expectedStatus?: string } = {},
   ) =>
     apiClient.put<VendorOrder>(`/vendor/orders/${id}/status`, {
       status,
       note: options.note,
       reason: options.reason,
+      // Machine reason for a cancel (out_of_stock | store_closed | other); drives the penalty rules.
+      reason_code: options.reasonCode,
       expected_status: options.expectedStatus,
     }),
   /**
@@ -307,6 +310,14 @@ export const categoriesApi = {
   reorder: (items: { id: number; sort_order: number }[]) => apiClient.post<number[]>('/vendor/categories/reorder', { items }),
   platform: () => api<PlatformCategoryView>('/vendor/categories/platform'),
   syncPlatform: (categoryIds: number[]) => apiClient.post<{ selected_category_ids: number[] }>('/vendor/categories/platform', { category_ids: categoryIds }),
+};
+
+/** Owner only: penalties charged to the store, this month's summary and the policy rules. */
+export const penaltiesApi = {
+  list: async (page = 1): Promise<PenaltiesPage> => {
+    const payload = await apiPayload<unknown>(`/vendor/penalties?page=${page}`);
+    return normalisePenalties(payload.data, payload.meta ?? null);
+  },
 };
 
 export const earningsApi = {

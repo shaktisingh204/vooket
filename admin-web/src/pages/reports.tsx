@@ -12,6 +12,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { reportsApi } from '@/repositories/reports';
+import { normalizeSummary } from '@/repositories/penalties';
+import type { PenaltySummary } from '@/repositories/penalties';
+import { REASON_LABELS } from '@/components/penalties/penalty-meta';
+import { Link } from 'react-router-dom';
 import type { ReportExportType, ReportFilters, ReportMetrics, ReportRow, ReportService } from '@/repositories/reports';
 import { useAuthStore } from '@/store/authStore';
 import { hasPermission } from '@/lib/permissions';
@@ -40,6 +44,7 @@ const EXPORT_TYPES: { value: ReportExportType; label: string }[] = [
   { value: 'service', label: 'By service' },
   { value: 'vendor', label: 'By vendor' },
   { value: 'zone', label: 'By zone' },
+  { value: 'penalties', label: 'Vendor penalties' },
 ];
 
 /** Local calendar date as YYYY-MM-DD (the backend works in calendar days). */
@@ -236,9 +241,53 @@ export function ReportsPage() {
             </CardHeader>
             <MetricsTable rows={data.by_vendor} firstColumn="Vendor" subLabel={(row) => ('vendor_type' in row && row.vendor_type ? String(row.vendor_type) : null)} />
           </Card>
+
+          {data.penalties != null && <PenaltiesCard summary={normalizeSummary(data.penalties)} />}
         </div>
       ) : null}
     </>
+  );
+}
+
+function PenaltiesCard({ summary }: { summary: PenaltySummary }) {
+  return (
+    <Card className="mt-6 px-0 py-0" aria-label="Vendor penalties report">
+      <CardHeader className="px-5 pt-5">
+        <div>
+          <CardTitle>Vendor penalties</CardTitle>
+          <p className="text-xs text-neutral-500">
+            {formatNumber(summary.total_count)} applied · {formatCurrency(summary.total_amount)}
+            {summary.waived_count > 0 ? ` · ${formatNumber(summary.waived_count)} waived (${formatCurrency(summary.waived_amount)})` : ''}
+          </p>
+        </div>
+        <Link to="/vendor-penalties" className="text-xs font-semibold text-brand-700 hover:underline">
+          View all
+        </Link>
+      </CardHeader>
+      <Table>
+        <THead>
+          <THeadRow>
+            <THeadCell>Reason</THeadCell>
+            <THeadCell className="text-right">Count</THeadCell>
+            <THeadCell className="text-right">Amount</THeadCell>
+          </THeadRow>
+        </THead>
+        <TBody>
+          {summary.by_reason.map((row) => (
+            <TRow key={row.reason}>
+              <TCell className="font-medium text-neutral-900">{REASON_LABELS[row.reason]}</TCell>
+              <TCell className="text-right">{formatNumber(row.count)}</TCell>
+              <TCell className="text-right font-semibold">{formatCurrency(row.amount)}</TCell>
+            </TRow>
+          ))}
+          <TRow>
+            <TCell className="font-bold text-neutral-900">Total</TCell>
+            <TCell className="text-right font-bold">{formatNumber(summary.total_count)}</TCell>
+            <TCell className="text-right font-bold">{formatCurrency(summary.total_amount)}</TCell>
+          </TRow>
+        </TBody>
+      </Table>
+    </Card>
   );
 }
 

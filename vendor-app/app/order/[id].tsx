@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, Empty, Field, Loading, Row, Screen, colors, styles } from '@/components/ui';
@@ -7,11 +8,10 @@ import { errorMessage } from '@/lib/api';
 import { ORDER_POLL_MS } from '@/lib/config';
 import { isNewOrder, money, orderActions, shortDate, statusColor, statusLabel, type OrderAction } from '@/lib/orderStatus';
 import { groupedCustomizations, itemCustomizations, itemLineTotal, itemTitle } from '@/lib/orderItems';
-import { ordersApi } from '@/repositories/vendor';
+import { cancellationPayload, penaltyWarning, REJECT_REASONS, type PenaltyReason } from '@/lib/penalties';
+import { ordersApi, penaltiesApi } from '@/repositories/vendor';
 import { useAlertStore } from '@/store/alertStore';
-import { useAuthStore, usesPickPackFlow } from '@/store/authStore';
-
-const REJECT_REASONS = ['Item(s) out of stock', 'Store too busy', 'Closing soon', 'Cannot deliver to this address'];
+import { isDarkStoreStaff, useAuthStore, usesPickPackFlow } from '@/store/authStore';
 
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,10 +19,14 @@ export default function OrderDetailScreen() {
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const pickPack = usesPickPackFlow(user);
+  const staff = isDarkStoreStaff(user);
+  // Dark stores are platform-operated and never charged penalties.
+  const darkStore = !staff && !!user?.vendor?.is_dark_store;
   const realtime = useAlertStore((s) => s.realtime);
   const dismissAlert = useAlertStore((s) => s.dismiss);
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState<PenaltyReason | null>(null);
+  const [details, setDetails] = useState('');
 
   const q = useQuery({
     queryKey: ['orders', 'detail', orderId],
@@ -31,8 +35,17 @@ export default function OrderDetailScreen() {
     refetchInterval: realtime ? false : ORDER_POLL_MS,
   });
 
+  // Penalty rules for the warning in the reject sheet. Money is owner-only:
+  // dark-store staff get a generic warning instead.
+  const penaltyRules = useQuery({
+    queryKey: ['penalties', 1],
+    queryFn: () => penaltiesApi.list(1),
+    enabled: rejectOpen && !staff && !darkStore,
+    staleTime: 5 * 60_000,
+  });
+
   const mutation = useMutation({
-    mutationFn: async (action: OrderAction | { kind: 'reject-confirm'; reason: string }) => {
+    mutationFn: async (action: OrderAction | { kind: 'reject-confirm'; reason: string; reasonCode: PenaltyReason }) => {
       switch (action.kind) {
         case 'accept':
           return ordersApi.accept(orderId);
@@ -43,7 +56,7 @@ export default function OrderDetailScreen() {
         case 'status':
           return ordersApi.setStatus(orderId, action.status);
         case 'reject-confirm':
-          return ordersApi.reject(orderId, action.reason);
+          return ordersApi.reject(orderId, action.reason, action.reasonCode);
         default:
           return undefined;
       }
@@ -51,7 +64,9 @@ export default function OrderDetailScreen() {
     onSuccess: () => {
       dismissAlert(orderId);
       setRejectOpen(false);
-      setReason('');
+      setReasonCode(null);
+      setDetails('');
+      qc.invalidateQueries({ queryKey: ['penalties'] });
       qc.invalidateQueries({ queryKey: ['orders'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -75,6 +90,7 @@ export default function OrderDetailScreen() {
   const rejecting = isNewOrder(o.status);
   const partner = o.deliveryPartner ?? o.delivery_partner;
   const history = o.statusHistory ?? o.status_history ?? [];
+  const rejectPayload = cancellationPayload(reasonCode, details);
 
   const labelFor = (a: OrderAction): string => {
     switch (a.kind) {
@@ -195,20 +211,62 @@ export default function OrderDetailScreen() {
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' }}>
           <View style={{ backgroundColor: '#fff', padding: 16, borderTopLeftRadius: 16, borderTopRightRadius: 16 }}>
             <Text style={styles.h2}>{rejecting ? 'Reject' : 'Cancel'} order #{o.order_number}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {REJECT_REASONS.map((r) => (
-                <Pressable key={r} onPress={() => setReason(r)}>
-                  <Badge text={r} color={reason === r ? colors.primary : colors.muted} />
-                </Pressable>
-              ))}
+            <Text style={[styles.label, { marginBottom: 6 }]}>Why? (required)</Text>
+            <View accessibilityRole="radiogroup" style={{ gap: 8, marginBottom: 12 }}>
+              {REJECT_REASONS.map((r) => {
+                const selected = reasonCode === r.code;
+                return (
+                  <Pressable
+                    key={r.code}
+                    onPress={() => setReasonCode(r.code)}
+                    accessibilityRole="radio"
+                    accessibilityLabel={r.label}
+                    accessibilityState={{ checked: selected }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 10,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: selected ? colors.primary : colors.border,
+                      backgroundColor: selected ? '#fff7f7' : '#fff',
+                    }}
+                  >
+                    <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? colors.primary : colors.muted} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.bold}>{r.label}</Text>
+                      <Text style={[styles.muted, { fontSize: 12 }]}>{r.hint}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
-            <Field label="Reason" value={reason} onChangeText={setReason} placeholder="Tell the customer why" maxLength={250} />
+            <Field
+              label={reasonCode === 'other' ? 'Reason for the customer' : 'Details for the customer (optional)'}
+              value={details}
+              onChangeText={setDetails}
+              placeholder={reasonCode === 'other' ? 'Tell the customer why' : 'e.g. which item is unavailable'}
+              maxLength={200}
+            />
+            <View
+              accessibilityRole="alert"
+              style={{ flexDirection: 'row', gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#fffbeb', marginBottom: 12 }}
+            >
+              <Ionicons name="warning-outline" size={18} color={colors.warn} />
+              <Text testID="penalty-warning" style={{ flex: 1, color: colors.warn, fontSize: 13 }}>
+                {penaltyWarning(reasonCode, o, darkStore ? [] : staff || penaltyRules.isError ? undefined : penaltyRules.data?.rules)}
+              </Text>
+            </View>
             <Button
               title={rejecting ? 'Reject order' : 'Cancel order'}
               variant="danger"
-              disabled={reason.trim().length < 3}
+              disabled={!rejectPayload || (!staff && !darkStore && penaltyRules.isLoading)}
               loading={mutation.isPending}
-              onPress={() => mutation.mutate({ kind: 'reject-confirm', reason: reason.trim() })}
+              onPress={() =>
+                rejectPayload &&
+                mutation.mutate({ kind: 'reject-confirm', reason: rejectPayload.reason, reasonCode: rejectPayload.reason_code })
+              }
             />
             <Button title="Keep order" variant="ghost" onPress={() => setRejectOpen(false)} style={{ marginTop: 8 }} />
           </View>

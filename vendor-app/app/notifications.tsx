@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/api';
 import { shortDate } from '@/lib/orderStatus';
 import type { AppNotification } from '@/lib/accountTypes';
 import type { Paginated } from '@/lib/types';
+import { isPenaltyNotification } from '@/lib/penalties';
 import { notificationsApi } from '@/repositories/account';
 import { isDarkStoreStaff, useAuthStore } from '@/store/authStore';
 
@@ -18,6 +19,7 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const iconFor = (n: AppNotification): IconName => {
   const event = String(n.data?.event ?? '');
+  if (isPenaltyNotification(n)) return 'alert-circle-outline';
   if (event.includes('cancel')) return 'close-circle-outline';
   if (event.includes('order_new')) return 'bag-add-outline';
   if (n.type === 'payout' || event.includes('payout') || event.includes('settlement')) return 'wallet-outline';
@@ -71,6 +73,11 @@ export default function NotificationsScreen() {
 
   const open = (n: AppNotification) => {
     if (!n.is_read) markRead.mutate(n.id);
+    // Penalty charged / waived: open the penalties list (owner only), not the order it refers to.
+    if (isPenaltyNotification(n)) {
+      if (!staff) router.push('/penalties');
+      return;
+    }
     const orderId = orderIdOf(n);
     if (orderId) {
       router.push(`/order/${orderId}`);
@@ -110,7 +117,7 @@ export default function NotificationsScreen() {
               }}
             />
           }
-          ListEmptyComponent={<Empty text="No notifications yet. New orders, cancellations and payout updates appear here." />}
+          ListEmptyComponent={<Empty text="No notifications yet. New orders, cancellations, payout updates and penalties appear here." />}
           onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
           ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={colors.primary} /> : null}
           renderItem={({ item }) => (

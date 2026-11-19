@@ -40,6 +40,9 @@ import { AuditLogsPage } from '@/pages/audit-logs';
 import { CommissionRulesPage } from '@/pages/commission-rules';
 import { DarkStoreProductsPage } from '@/pages/dark-store-products';
 import { ReportsPage } from '@/pages/reports';
+import { VendorDetailPage } from '@/pages/vendor-detail';
+import { VendorPenaltiesPage } from '@/pages/vendor-penalties';
+import { VendorPenaltyRulesPage } from '@/pages/vendor-penalty-rules';
 
 export default function App() {
   return (
@@ -56,6 +59,9 @@ export default function App() {
         <Route path="/users" element={<UsersPage />} />
         <Route path="/users/:id" element={<UserDetailPage />} />
         <Route path="/vendors" element={<VendorsPage />} />
+        <Route path="/vendors/:id" element={<VendorDetailPage />} />
+        <Route path="/vendor-penalties" element={<VendorPenaltiesPage />} />
+        <Route path="/vendor-penalty-rules" element={<VendorPenaltyRulesPage />} />
         <Route path="/riders" element={<RidersPage />} />
         <Route path="/riders/:id" element={<DriverDetailPage />} />
         <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />

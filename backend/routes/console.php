@@ -14,4 +14,5 @@ Schedule::command('grocery:activate-scheduled-orders')->everyMinute()->withoutOv
 Schedule::command('food:release-scheduled-orders')->everyMinute()->withoutOverlapping();
 Schedule::command('food:notify-opened-restaurants')->everyMinute()->withoutOverlapping();
 Schedule::command('orders:expire-unpaid')->everyMinute()->withoutOverlapping();
+Schedule::command('orders:expire-unaccepted')->everyMinute()->withoutOverlapping();
 Schedule::command('settlements:generate')->dailyAt('00:15')->withoutOverlapping();

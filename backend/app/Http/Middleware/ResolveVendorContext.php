@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  * controllers transparently resolves to the staff member's store.
  *
  * Staff operate the store (orders, products, inventory) but may not touch the
- * owner-level areas: money (earnings, settlements, payouts), coupons, the
+ * owner-level areas: money (earnings, penalties, settlements, payouts), coupons, the
  * vendor profile, or the admin-controlled hours/status of a dark store.
  */
 class ResolveVendorContext
@@ -28,6 +28,7 @@ class ResolveVendorContext
      */
     private const OWNER_ONLY_PREFIXES = [
         'earnings',
+        'penalties',
         'settlements',
         'payouts',
         'coupons',

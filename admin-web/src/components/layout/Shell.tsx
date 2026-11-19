@@ -36,6 +36,8 @@ import {
   ScrollText,
   ChartColumn,
   Scale,
+  Gavel,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
@@ -86,6 +88,8 @@ const navSections = [
       { to: '/settlements', label: 'Settlements', icon: Landmark },
       { to: '/tax-rules', label: 'Tax rules', icon: Percent },
       { to: '/commission-rules', label: 'Commission rules', icon: Scale },
+      { to: '/vendor-penalties', label: 'Vendor penalties', icon: Gavel },
+      { to: '/vendor-penalty-rules', label: 'Penalty rules', icon: SlidersHorizontal },
       { to: '/payments', label: 'Payments', icon: CreditCard },
       { to: '/refunds', label: 'Refunds', icon: Undo2 },
     ],

@@ -37,6 +37,8 @@ class EnsureAdminAccess
         'payments' => 'transactions',
         'payouts' => 'payouts',
         'vendors' => 'vendors',
+        'vendor-penalties' => 'vendor_penalties',
+        'vendor-penalty-rules' => 'vendor_penalties',
         'restaurants' => 'restaurants',
         'stores' => 'stores',
         'dark-stores' => 'stores',
@@ -81,6 +83,8 @@ class EnsureAdminAccess
         'adjust-items' => 'adjust',
         'wallet' => 'adjust',
         'export' => 'export',
+        // Waiving a vendor penalty gives money back: a finance adjustment.
+        'waive' => 'adjust',
         // Paying out a refund moves money, so it needs the refund permission
         // rather than the create/update fallback.
         'process' => 'refund',
@@ -158,6 +162,12 @@ class EnsureAdminAccess
         }
 
         $module = self::MODULE_MAP[$first] ?? Str::snake(str_replace('-', '_', $first));
+
+        // Charging a vendor a penalty (POST vendors/{id}/penalties) is a
+        // penalty right, not a general vendor-management one.
+        if ($first === 'vendors' && in_array('penalties', $segments, true)) {
+            $module = 'vendor_penalties';
+        }
 
         foreach ($this->requiredActions($request, $segments) as $action) {
             if (in_array("{$module}.{$action}", $grantedSlugs, true)) {

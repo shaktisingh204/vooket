@@ -52,6 +52,7 @@ export default function AccountScreen() {
             <Item icon="location-outline" label="Store address & map pin" onPress={() => router.push('/store-location')} />
             <Item icon="card-outline" label="Bank details" onPress={() => router.push('/bank-details')} />
             <Item icon="cash-outline" label="Request payout" onPress={() => router.push('/payout-request')} />
+            <Item icon="alert-circle-outline" label="Penalties & policy" onPress={() => router.push('/penalties')} />
           </Card>
         ) : null}
         <Card>

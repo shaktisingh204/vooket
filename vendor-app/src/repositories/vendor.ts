@@ -16,6 +16,7 @@ import type {
   VendorProduct,
   VendorUser,
 } from '@/lib/types';
+import { normalisePenalties, type PenaltiesPage, type PenaltyReason } from '@/lib/penalties';
 
 export type LoginResult = { token: string; user: VendorUser };
 
@@ -61,9 +62,17 @@ export const ordersApi = {
   setStatus: (id: number, status: string, note?: string) =>
     http.put<VendorOrder>(`/vendor/orders/${id}/status`, { status, note }),
   accept: (id: number) => ordersApi.setStatus(id, 'accepted'),
-  /** Reject a new order, or cancel an accepted one (e.g. out of stock); the reason is shown to the customer. */
-  reject: (id: number, reason: string) =>
-    http.put<VendorOrder>(`/vendor/orders/${id}/status`, { status: 'cancelled', reason }),
+  /**
+   * Reject a new order, or cancel an accepted one. `reason` is shown to the
+   * customer; `reason_code` (out_of_stock | store_closed | other) drives the
+   * vendor penalty rules.
+   */
+  reject: (id: number, reason: string, reasonCode?: PenaltyReason) =>
+    http.put<VendorOrder>(`/vendor/orders/${id}/status`, {
+      status: 'cancelled',
+      reason,
+      ...(reasonCode ? { reason_code: reasonCode } : {}),
+    }),
   /** C10 grocery/dark-store picking & packing. Falls back to the generic status endpoint if not deployed. */
   picking: async (id: number) => {
     try {
@@ -137,6 +146,14 @@ export const earningsApi = {
   overview: () => api<EarningsOverview>('/vendor/earnings'),
   /** C8 per-order earnings rows. */
   orders: (page = 1) => list<EarningRow>('/vendor/earnings/orders', { page }),
+};
+
+/** Owner only: penalties charged to the store, this month's summary and the policy rules. */
+export const penaltiesApi = {
+  list: async (page = 1): Promise<PenaltiesPage> => {
+    const payload = await apiPayload<unknown>(`/vendor/penalties?page=${page}`);
+    return normalisePenalties(payload.data, payload.meta ?? null);
+  },
 };
 
 export const pushApi = {

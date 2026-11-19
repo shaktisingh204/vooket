@@ -14,7 +14,9 @@ import {
   Phone,
   AlertTriangle,
 } from 'lucide-react';
-import { GROCERY_FULFILMENT_STEPS, ordersApi } from '@/repositories/vendor';
+import { GROCERY_FULFILMENT_STEPS, ordersApi, penaltiesApi } from '@/repositories/vendor';
+import { cancellationPayload, penaltyWarning, REJECT_REASONS, type PenaltyReason } from '@/lib/penalties';
+import { useAuthStore } from '@/store/authStore';
 import type { GroceryFulfilmentStep } from '@/repositories/vendor';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
@@ -755,7 +757,7 @@ function OrderStepper({ order }: { order: VendorOrder }) {
   );
 }
 
-type StatusVariables = { status: string; reason?: string };
+type StatusVariables = { status: string; reason?: string; reasonCode?: PenaltyReason };
 
 /**
  * One status mutation for the drawer and the row quick action. It always
@@ -770,10 +772,10 @@ const isGroceryFulfilmentStep = (order: VendorOrder, status: string): status is 
 function useOrderStatusMutation(order: VendorOrder, onUpdated?: (updated: VendorOrder) => void, onStale?: () => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ status, reason }: StatusVariables) =>
+    mutationFn: ({ status, reason, reasonCode }: StatusVariables) =>
       isGroceryFulfilmentStep(order, status)
         ? ordersApi.fulfil(order.id, status, { expectedStatus: order.status.toUpperCase() })
-        : ordersApi.setStatus(order.id, status, { reason, expectedStatus: order.status.toUpperCase() }),
+        : ordersApi.setStatus(order.id, status, { reason, reasonCode, expectedStatus: order.status.toUpperCase() }),
     onMutate: async ({ status }) => {
       await qc.cancelQueries({ queryKey: ['vendor-orders'] });
       const previousStatus = order.status;
@@ -792,6 +794,7 @@ function useOrderStatusMutation(order: VendorOrder, onUpdated?: (updated: Vendor
     },
     onSuccess: (updated, { status }) => {
       toast(status === 'cancelled' ? 'Order cancelled. The customer will be refunded.' : 'Order updated');
+      if (status === 'cancelled') void qc.invalidateQueries({ queryKey: ['vendor-penalties'] });
       if (updated) {
         patchOrderInListCaches(qc, order.id, updated);
         onUpdated?.(updated);
@@ -803,19 +806,12 @@ function useOrderStatusMutation(order: VendorOrder, onUpdated?: (updated: Vendor
   });
 }
 
-const CANCEL_REASONS = [
-  'Items out of stock',
-  'Store is too busy to fulfil the order',
-  'Store is closing early',
-  'Cannot meet the special request',
-] as const;
-
-const OTHER_REASON = 'Other';
-
 /**
- * Cancel (or reject) dialog. Rejecting a new order needs no reason; once the
- * store has accepted, the customer must be told why, so a reason is required.
- * The backend releases reserved stock and starts the customer's refund.
+ * Cancel (or reject) dialog. A reason is always required: it is shown to the
+ * customer, and its code (out of stock / store closed / other) decides
+ * whether a vendor penalty applies. The warning quotes the admin's penalty
+ * rules (owner only; staff see a generic warning). The backend releases
+ * reserved stock and starts the customer's refund.
  */
 function CancelOrderDialog({
   order,
@@ -825,20 +821,27 @@ function CancelOrderDialog({
 }: {
   order: VendorOrder;
   pending: boolean;
-  onConfirm: (reason: string | undefined) => void;
+  onConfirm: (reason: string, reasonCode: PenaltyReason) => void;
   onClose: () => void;
 }) {
   const reject = isNewOrder(order);
-  const [choice, setChoice] = useState<string>('');
+  const staff = useAuthStore((s) => s.profile?.is_vendor_staff === true);
+  // Dark stores are platform-operated and never charged penalties.
+  const darkStore = useAuthStore((s) => !!(s.profile?.vendor as { is_dark_store?: boolean } | null | undefined)?.is_dark_store);
+  const [choice, setChoice] = useState<PenaltyReason | null>(null);
   const [details, setDetails] = useState('');
 
-  const reason = (() => {
-    const extra = details.trim();
-    if (choice === OTHER_REASON) return extra;
-    if (!choice) return extra;
-    return extra ? `${choice}: ${extra}` : choice;
-  })();
-  const missingReason = !reject && reason.length === 0;
+  const rulesQ = useQuery({
+    queryKey: ['vendor-penalties', 1],
+    queryFn: () => penaltiesApi.list(1),
+    enabled: !staff && !darkStore,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const payload = cancellationPayload(choice, details);
+  const rulesLoading = !staff && !darkStore && rulesQ.isLoading;
+  const warning = penaltyWarning(choice, order, darkStore ? [] : staff || rulesQ.isError ? undefined : rulesQ.data?.rules);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
@@ -854,19 +857,26 @@ function CancelOrderDialog({
         </p>
 
         <fieldset className="mt-4 space-y-2">
-          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">
-            Reason{reject ? ' (optional)' : ''}
-          </legend>
-          {[...CANCEL_REASONS, OTHER_REASON].map((option) => (
-            <label key={option} className="flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
+          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Reason (required)</legend>
+          {REJECT_REASONS.map((option) => (
+            <label
+              key={option.code}
+              className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                choice === option.code ? 'border-brand-300 bg-brand-50' : 'border-ink-100'
+              }`}
+            >
               <input
                 type="radio"
                 name="cancel-reason"
-                value={option}
-                checked={choice === option}
-                onChange={() => setChoice(option)}
+                className="mt-0.5"
+                value={option.code}
+                checked={choice === option.code}
+                onChange={() => setChoice(option.code)}
               />
-              {option}
+              <span>
+                <span className="block font-medium text-neutral-800">{option.label}</span>
+                <span className="block text-xs text-neutral-500">{option.hint}</span>
+              </span>
             </label>
           ))}
         </fieldset>
@@ -875,10 +885,16 @@ function CancelOrderDialog({
           className="mt-3 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm"
           rows={2}
           maxLength={200}
-          placeholder={choice === OTHER_REASON ? 'Tell the customer why' : 'Details for the customer (optional), e.g. which item'}
+          aria-label={choice === 'other' ? 'Reason for the customer' : 'Details for the customer'}
+          placeholder={choice === 'other' ? 'Tell the customer why (required)' : 'Details for the customer (optional), e.g. which item'}
           value={details}
           onChange={(e) => setDetails(e.target.value)}
         />
+
+        <div role="alert" className="mt-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{rulesLoading ? 'Checking the penalty policy…' : warning}</span>
+        </div>
 
         <div className="mt-4 flex gap-2">
           <Button size="sm" variant="outline" className="flex-1" disabled={pending} onClick={onClose}>
@@ -888,9 +904,9 @@ function CancelOrderDialog({
             size="sm"
             variant="danger"
             className="flex-1"
-            disabled={pending || missingReason}
-            title={missingReason ? 'Choose a reason first' : undefined}
-            onClick={() => onConfirm(reason || undefined)}
+            disabled={pending || !payload || rulesLoading}
+            title={!payload ? (choice === 'other' ? 'Tell the customer why' : 'Choose a reason first') : undefined}
+            onClick={() => payload && onConfirm(payload.reason, payload.reason_code)}
           >
             {pending ? 'Cancelling…' : reject ? 'Reject order' : 'Cancel order'}
           </Button>
@@ -1194,7 +1210,7 @@ function OrderDrawer({
               order={order}
               pending={mutation.isPending}
               onClose={() => setConfirmCancel(false)}
-              onConfirm={(reason) => mutation.mutate({ status: 'cancelled', reason })}
+              onConfirm={(reason, reasonCode) => mutation.mutate({ status: 'cancelled', reason, reasonCode })}
             />
           )}
 

@@ -1,0 +1,249 @@
+import { apiClient, apiPayload } from '@/lib/api';
+
+/**
+ * Vendor penalty charges (backend: vendor_penalty_rules / vendor_penalties).
+ *
+ * A vendor is charged when an order fails on their side: an item is out of
+ * stock, the store is closed while it should be open (including orders that
+ * expire without acceptance inside operating hours), or any other issue an
+ * admin records by hand. Amounts are write-once: a waiver never edits the
+ * amount, it posts a reversing entry, and applied penalties are deducted from
+ * the vendor's next settlement.
+ */
+export type PenaltyReason = 'out_of_stock' | 'store_closed' | 'other';
+export type PenaltyStatus = 'applied' | 'waived' | 'reversed';
+export type PenaltySource = 'auto' | 'admin';
+export type PenaltyChargeType = 'fixed' | 'percent';
+export type PenaltyAppliesTo = 'food' | 'grocery' | 'all';
+
+export const PENALTY_REASONS: PenaltyReason[] = ['out_of_stock', 'store_closed', 'other'];
+
+export interface VendorPenaltyRule {
+  id?: number;
+  reason: PenaltyReason;
+  is_enabled: boolean;
+  charge_type: PenaltyChargeType;
+  /** Rupees for `fixed`, percent of the order value for `percent`. */
+  amount: number;
+  min_amount: number | null;
+  max_amount: number | null;
+  /** Grace: this many penalties per vendor per month are not charged. */
+  free_per_month: number;
+  applies_to: PenaltyAppliesTo;
+  updated_at?: string | null;
+}
+
+export interface VendorPenalty {
+  id: number;
+  vendor_id: number;
+  vendor?: { id: number; business_name: string; vendor_type?: string | null } | null;
+  order_id: number | null;
+  order?: { id: number; order_number: string; status?: string | null; total_amount?: string | number | null } | null;
+  reason: PenaltyReason;
+  description: string | null;
+  amount: number;
+  status: PenaltyStatus;
+  source: PenaltySource;
+  created_by?: number | null;
+  creator?: { id: number; name: string } | null;
+  waived_by?: number | null;
+  waiver?: { id: number; name: string } | null;
+  waived_reason?: string | null;
+  waived_at?: string | null;
+  settlement_id?: number | null;
+  settlement?: { id: number; settlement_number?: string | null; status?: string | null } | null;
+  /** Human reference (PEN_…). */
+  penalty_number?: string | null;
+  /** Recorded at ₹0 because it fell within the rule's free-per-month grace. */
+  is_grace?: boolean;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface PenaltyReasonTotal {
+  reason: PenaltyReason;
+  count: number;
+  amount: number;
+}
+
+/** Totals for the current filter: applied (net) amounts by reason plus waived figures. */
+export interface PenaltySummary {
+  total_count: number;
+  total_amount: number;
+  waived_count: number;
+  waived_amount: number;
+  by_reason: PenaltyReasonTotal[];
+}
+
+export interface PenaltyFilters {
+  page?: number;
+  per_page?: number;
+  vendor_id?: number | null;
+  order_id?: number | null;
+  reason?: PenaltyReason | '' | null;
+  status?: PenaltyStatus | '' | null;
+  source?: PenaltySource | '' | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+export interface PenaltyList {
+  data: VendorPenalty[];
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+  summary: PenaltySummary;
+}
+
+export interface CreatePenaltyPayload {
+  reason: PenaltyReason;
+  amount: number;
+  description: string;
+  order_id?: number | null;
+}
+
+const num = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v));
+
+const isReason = (v: unknown): v is PenaltyReason => PENALTY_REASONS.includes(v as PenaltyReason);
+
+/** Normalise a rule row; the API may send decimals as strings and booleans as 0/1. */
+export function normalizeRule(raw: Record<string, unknown>): VendorPenaltyRule {
+  return {
+    id: raw.id != null ? num(raw.id) : undefined,
+    reason: (isReason(raw.reason) ? raw.reason : 'other') as PenaltyReason,
+    is_enabled: raw.is_enabled === true || raw.is_enabled === 1 || raw.is_enabled === '1' || raw.is_enabled === 'true',
+    charge_type: raw.charge_type === 'percent' ? 'percent' : 'fixed',
+    amount: num(raw.amount),
+    min_amount: numOrNull(raw.min_amount),
+    max_amount: numOrNull(raw.max_amount),
+    free_per_month: num(raw.free_per_month),
+    applies_to: raw.applies_to === 'food' || raw.applies_to === 'grocery' ? raw.applies_to : 'all',
+    updated_at: (raw.updated_at as string | null | undefined) ?? null,
+  };
+}
+
+function normalizePenalty(raw: Record<string, unknown>): VendorPenalty {
+  return {
+    ...(raw as unknown as VendorPenalty),
+    amount: num(raw.amount),
+    is_grace: raw.is_grace === true || raw.is_grace === 1 || raw.is_grace === '1',
+  };
+}
+
+/**
+ * Accepts the summary as `{ by_reason: [...] }`, `{ by_reason: { out_of_stock: {...} } }`
+ * or a bare array, and always returns every reason (zero-filled) in a fixed order.
+ */
+export function normalizeSummary(raw: unknown): PenaltySummary {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const list = Array.isArray(raw) ? raw : src.by_reason;
+  const byReason = new Map<PenaltyReason, PenaltyReasonTotal>();
+  const add = (reason: unknown, row: Record<string, unknown>) => {
+    if (!isReason(reason)) return;
+    byReason.set(reason, { reason, count: num(row.count), amount: num(row.amount ?? row.total ?? row.total_amount) });
+  };
+  if (Array.isArray(list)) {
+    for (const row of list as Record<string, unknown>[]) add(row?.reason, row ?? {});
+  } else if (list && typeof list === 'object') {
+    for (const [reason, row] of Object.entries(list as Record<string, Record<string, unknown>>)) add(reason, row ?? {});
+  }
+  const rows = PENALTY_REASONS.map((reason) => byReason.get(reason) ?? { reason, count: 0, amount: 0 });
+  return {
+    total_count: src.total_count != null ? num(src.total_count) : rows.reduce((s, r) => s + r.count, 0),
+    total_amount: src.total_amount != null ? num(src.total_amount) : rows.reduce((s, r) => s + r.amount, 0),
+    waived_count: num(src.waived_count),
+    waived_amount: num(src.waived_amount),
+    by_reason: rows,
+  };
+}
+
+function query(filters: PenaltyFilters): string {
+  const q = new URLSearchParams();
+  if (filters.page) q.set('page', String(filters.page));
+  if (filters.per_page) q.set('per_page', String(filters.per_page));
+  if (filters.vendor_id) q.set('vendor_id', String(filters.vendor_id));
+  if (filters.order_id) q.set('order_id', String(filters.order_id));
+  if (filters.reason) q.set('reason', filters.reason);
+  if (filters.status) q.set('status', filters.status);
+  if (filters.source) q.set('source', filters.source);
+  if (filters.from) q.set('from', filters.from);
+  if (filters.to) q.set('to', filters.to);
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+type Pagination = { current_page: number; last_page: number; per_page: number; total: number };
+
+export const penaltyRulesApi = {
+  list: async (): Promise<VendorPenaltyRule[]> => {
+    const payload = await apiPayload<unknown>('/admin/vendor-penalty-rules');
+    const data = payload.data as unknown;
+    const rows = Array.isArray(data) ? data : ((data as { rules?: unknown[] } | null)?.rules ?? []);
+    const byReason = new Map((rows as Record<string, unknown>[]).map((r) => [r.reason, normalizeRule(r)]));
+    // Always show the three reasons, even before the backend seeded them.
+    return PENALTY_REASONS.map(
+      (reason) =>
+        byReason.get(reason) ?? {
+          reason,
+          is_enabled: false,
+          charge_type: 'fixed',
+          amount: 0,
+          min_amount: null,
+          max_amount: null,
+          free_per_month: 0,
+          applies_to: 'all',
+        },
+    );
+  },
+  update: async (rules: VendorPenaltyRule[]): Promise<VendorPenaltyRule[]> => {
+    const body = {
+      rules: rules.map((r) => ({
+        reason: r.reason,
+        is_enabled: r.is_enabled,
+        charge_type: r.charge_type,
+        amount: r.amount,
+        min_amount: r.min_amount,
+        max_amount: r.max_amount,
+        free_per_month: r.free_per_month,
+        applies_to: r.applies_to,
+      })),
+    };
+    const data = await apiClient.put<unknown>('/admin/vendor-penalty-rules', body);
+    const rows = Array.isArray(data) ? data : ((data as { rules?: unknown[] } | null)?.rules ?? null);
+    return rows ? (rows as Record<string, unknown>[]).map(normalizeRule) : rules;
+  },
+};
+
+export const penaltiesApi = {
+  list: async (filters: PenaltyFilters = {}): Promise<PenaltyList> => {
+    const payload = await apiPayload<unknown>(`/admin/vendor-penalties${query(filters)}`);
+    const raw = payload.data as unknown;
+    const paginator = raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray((raw as { data?: unknown }).data)
+      ? (raw as Partial<Pagination> & { data: unknown[]; summary?: unknown })
+      : null;
+    const rows = ((paginator ? paginator.data : Array.isArray(raw) ? raw : []) as Record<string, unknown>[]).map(normalizePenalty);
+    const meta = (payload.meta ?? {}) as { pagination?: Partial<Pagination>; summary?: unknown };
+    const pg = meta.pagination ?? {};
+    return {
+      data: rows,
+      current_page: pg.current_page ?? paginator?.current_page ?? 1,
+      last_page: pg.last_page ?? paginator?.last_page ?? 1,
+      per_page: pg.per_page ?? paginator?.per_page ?? rows.length,
+      total: pg.total ?? paginator?.total ?? rows.length,
+      summary: normalizeSummary(meta.summary ?? paginator?.summary),
+    };
+  },
+  create: (vendorId: number, body: CreatePenaltyPayload) =>
+    apiClient.post<VendorPenalty>(`/admin/vendors/${vendorId}/penalties`, {
+      reason: body.reason,
+      amount: body.amount,
+      description: body.description,
+      ...(body.order_id ? { order_id: body.order_id } : {}),
+    }),
+  waive: (id: number, reason: string) => apiClient.post<VendorPenalty>(`/admin/vendor-penalties/${id}/waive`, { reason }),
+};

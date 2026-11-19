@@ -64,3 +64,56 @@ export function vendorOrder(status = 'PLACED', extra: Record<string, unknown> = 
     ...extra,
   };
 }
+
+/** GET /vendor/penalties: seeded default rules, this month's summary and a page of penalties. */
+export const penaltyRules = [
+  { reason: 'out_of_stock', is_enabled: true, charge_type: 'fixed', amount: '50.00', min_amount: null, max_amount: null, free_per_month: 0, applies_to: 'all' },
+  { reason: 'store_closed', is_enabled: true, charge_type: 'percent', amount: '10.00', min_amount: '50.00', max_amount: '200.00', free_per_month: 0, applies_to: 'all' },
+  { reason: 'other', is_enabled: true, charge_type: 'fixed', amount: '0.00', min_amount: null, max_amount: null, free_per_month: 0, applies_to: 'all' },
+];
+
+export function penaltiesResponse(extra: Record<string, unknown> = {}) {
+  return {
+    penalties: {
+      data: [
+        {
+          id: 91,
+          order_id: 701,
+          order_number: 'VK-701',
+          reason: 'out_of_stock',
+          description: 'Rejected: Out of stock',
+          amount: '50.00',
+          status: 'applied',
+          source: 'auto',
+          created_at: '2026-11-18T10:05:00Z',
+        },
+        {
+          id: 92,
+          order_id: 702,
+          order_number: 'VK-702',
+          reason: 'store_closed',
+          description: 'Order expired without acceptance',
+          amount: '120.00',
+          status: 'waived',
+          source: 'auto',
+          waived_reason: 'Power cut in the area',
+          created_at: '2026-11-17T09:00:00Z',
+        },
+      ],
+      current_page: 1,
+      last_page: 1,
+      per_page: 20,
+      total: 2,
+    },
+    summary: {
+      month: '2026-11',
+      total_amount: 50,
+      count: 1,
+      waived_amount: 120,
+      waived_count: 1,
+      by_reason: [{ reason: 'out_of_stock', count: 1, amount: 50 }],
+    },
+    rules: penaltyRules,
+    ...extra,
+  };
+}

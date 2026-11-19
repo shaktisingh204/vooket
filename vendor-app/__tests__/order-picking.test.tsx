@@ -120,12 +120,18 @@ describe('Vendor grocery order: accept, pick, pack', () => {
     const confirm = screen.getAllByRole('button', { name: 'Cancel order' }).at(-1)!;
     expect(confirm).toBeDisabled();
 
-    fireEvent.changeText(screen.getByLabelText('Reason'), 'Store too busy');
+    fireEvent.press(screen.getByRole('radio', { name: 'Store closed / too busy' }));
+    fireEvent.changeText(screen.getByLabelText('Details for the customer (optional)'), 'Rush hour');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Cancel order' }).at(-1)!).toBeEnabled());
     fireEvent.press(screen.getAllByRole('button', { name: 'Cancel order' }).at(-1)!);
 
     await waitFor(() =>
       expect(api.calls).toContainEqual(
-        expect.objectContaining({ method: 'PUT', path: '/vendor/orders/701/status', body: { status: 'cancelled', reason: 'Store too busy' } }),
+        expect.objectContaining({
+          method: 'PUT',
+          path: '/vendor/orders/701/status',
+          body: { status: 'cancelled', reason: 'Store closed / too busy: Rush hour', reason_code: 'store_closed' },
+        }),
       ),
     );
   });

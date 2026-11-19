@@ -19,6 +19,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Store acceptance timeout
+    |--------------------------------------------------------------------------
+    |
+    | A food/grocery order the store has not accepted this many minutes after
+    | it reached the store is cancelled by `orders:expire-unaccepted`, and the
+    | store is charged the "store closed" penalty when its outlet was open and
+    | inside its operating hours. 0 switches the timeout off.
+    |
+    */
+
+    'vendor_acceptance_timeout_minutes' => (int) env('ORDER_VENDOR_ACCEPTANCE_TIMEOUT_MINUTES', 10),
+
+    /*
+    |--------------------------------------------------------------------------
     | Scheduled food orders
     |--------------------------------------------------------------------------
     |

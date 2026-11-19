@@ -1,8 +1,10 @@
 import { Fragment, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Wallet, Banknote, ArrowDownToLine, Clock4, ShieldCheck } from 'lucide-react';
 import { earningsApi } from '@/repositories/vendor';
 import { OrderEarningsTable } from '@/components/operations/OrderEarningsTable';
+import { PenaltiesPanel } from '@/components/operations/PenaltiesPanel';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -18,11 +20,17 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import type { Paginated } from '@/typings/api';
 import type { Payout, Settlement } from '@/typings/models';
 
-const tabs = ['overview', 'orders', 'settlements', 'payouts'] as const;
+const tabs = ['overview', 'orders', 'settlements', 'payouts', 'penalties'] as const;
 type Tab = (typeof tabs)[number];
 
+const isTab = (v: string | null): v is Tab => !!v && (tabs as readonly string[]).includes(v);
+
 export function EarningsPage() {
-  const [tab, setTab] = useState<Tab>('overview');
+  // `?tab=penalties` deep-links the penalties section (penalty notifications).
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab');
+  const tab: Tab = isTab(requested) ? requested : 'overview';
+  const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   const [settlePage, setSettlePage] = useState(1);
   const [payoutPage, setPayoutPage] = useState(1);
 
@@ -41,7 +49,7 @@ export function EarningsPage() {
   return (
     <PageHeader
       title="Earnings"
-      description="Wallet, settlements and payouts"
+      description="Wallet, settlements, payouts and penalties"
       actions={
         <div className="flex rounded-xl border border-ink-100 bg-white p-1">
           {tabs.map((t) => (
@@ -60,6 +68,7 @@ export function EarningsPage() {
     >
       {tab === 'overview' && <Overview />}
       {tab === 'orders' && <OrderEarningsTable />}
+      {tab === 'penalties' && <PenaltiesPanel />}
       {tab === 'settlements' &&
         (settlementsQ.isLoading ? (
           <Skeleton className="py-10" />

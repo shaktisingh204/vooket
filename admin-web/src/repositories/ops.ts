@@ -113,6 +113,17 @@ export const orderOpsApi = {
     apiClient.post(`/admin/orders/${id}/reassign-partner`, { partner_id: partnerId, ...(note ? { note: note.slice(0, 255) } : {}) }),
   adjustItems: (
     id: number,
-    body: { items: { order_item_id: number; quantity: number }[]; reason: string; notes?: string; destination?: 'wallet' | 'original_payment' }
-  ) => apiClient.post<{ refund_amount: number | string }>(`/admin/orders/${id}/adjust-items`, body),
+    body: {
+      items: { order_item_id: number; quantity: number }[];
+      reason: string;
+      /** out_of_stock / item_unavailable also charge the store's out-of-stock penalty. */
+      reason_code?: 'out_of_stock' | 'item_unavailable' | 'missing' | 'damaged' | 'quality' | 'other';
+      notes?: string;
+      destination?: 'wallet' | 'original_payment';
+    }
+  ) =>
+    apiClient.post<{ refund_amount: number | string; penalty?: { id: number; amount: number | string } | null }>(
+      `/admin/orders/${id}/adjust-items`,
+      body,
+    ),
 };

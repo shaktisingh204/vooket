@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Settlement;
 use App\Services\SettlementService;
+use App\Services\VendorPenaltyService;
 use App\Support\SettlementCycle;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -24,7 +25,7 @@ class GenerateSettlements extends Command
 
     protected $description = 'Generate the settlements of the settlement period that closed yesterday (daily or weekly cycle)';
 
-    public function handle(SettlementService $settlementService): int
+    public function handle(SettlementService $settlementService, VendorPenaltyService $penaltyService): int
     {
         $date = $this->option('date');
 
@@ -45,19 +46,24 @@ class GenerateSettlements extends Command
 
         $created = $settlementService->generateEarningStatements($period);
 
+        // Vendor penalties that an earlier settlement could not cover are
+        // recovered from whatever the vendor has earned since.
+        $penaltyVendors = $penaltyService->recoverAllOutstanding();
+
         $vendorOpen = Settlement::where('party_type', 'vendor')
             ->where('status', SettlementService::STATUS_PROCESSING)
             ->whereDate('period_end', '<=', $period['end']->toDateString())
             ->count();
 
         $this->info(sprintf(
-            'Settlement period %s to %s (%s): %d driver and %d delivery partner settlement(s) generated; %d vendor settlement(s) awaiting payment.',
+            'Settlement period %s to %s (%s): %d driver and %d delivery partner settlement(s) generated; %d vendor settlement(s) awaiting payment; penalties recovered for %d vendor(s).',
             $period['start']->toDateString(),
             $period['end']->toDateString(),
             $period['type'],
             $created['driver'],
             $created['delivery_partner'],
             $vendorOpen,
+            $penaltyVendors,
         ));
 
         return self::SUCCESS;

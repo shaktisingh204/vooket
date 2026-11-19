@@ -11,6 +11,7 @@ use App\Models\Refund;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorPenalty;
 use App\Services\GroceryAdjustmentService;
 use App\Services\RefundService;
 use App\Support\Money;
@@ -352,6 +353,30 @@ class GroceryAdjustmentTest extends TestCase
         $response->assertStatus(201);
         $this->assertSame('100.00', $response->json('data.refund_amount'));
         $this->assertSame(1, (int) $milkItem->fresh()->adjusted_quantity);
+    }
+
+    public function test_out_of_stock_adjustment_charges_the_store_once_and_damage_does_not(): void
+    {
+        [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2);
+        [$milkItem] = $items;
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        $this->postJson("/api/v1/admin/orders/{$order->id}/adjust-items", [
+            'items' => [['order_item_id' => $milkItem->id, 'quantity' => 1]],
+            'reason' => 'Damaged milk packet',
+            'reason_code' => 'damaged',
+            'destination' => 'wallet',
+        ])->assertStatus(201)->assertJsonPath('data.penalty', null);
+
+        $this->postJson("/api/v1/admin/orders/{$order->id}/adjust-items", [
+            'items' => [['order_item_id' => $milkItem->id, 'quantity' => 1]],
+            'reason' => 'Milk was out of stock',
+            'reason_code' => 'out_of_stock',
+            'destination' => 'wallet',
+        ])->assertStatus(201)->assertJsonPath('data.penalty.reason', 'out_of_stock');
+
+        $this->assertSame(1, VendorPenalty::where('order_id', $order->id)->count());
     }
 
     public function test_admin_endpoint_rejects_an_inflated_quantity(): void

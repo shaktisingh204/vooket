@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/components/ui';
 import { NewOrderBanner } from '@/components/NewOrderBanner';
 import { useNewOrderAlerts } from '@/hooks/useNewOrderAlerts';
+import { usePenaltyNotificationTaps } from '@/hooks/usePenaltyNotificationTaps';
 import { isDarkStoreStaff, useAuthStore, usesPickPackFlow } from '@/store/authStore';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -19,6 +20,7 @@ export default function TabsLayout() {
   const grocery = usesPickPackFlow(user);
   // Earnings, settlements and payouts are owner-only (the API answers 403 for staff).
   const staff = isDarkStoreStaff(user);
+  usePenaltyNotificationTaps(!staff && user?.vendor?.status === 'approved');
 
   return (
     <View style={{ flex: 1 }}>

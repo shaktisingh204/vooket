@@ -41,6 +41,12 @@ class Settlement extends Model
 
     public const ITEM_ORDER_ADJUSTMENT = 'order_adjustment';
 
+    /** Debit line recovering a vendor penalty (VendorPenaltyService). */
+    public const ITEM_VENDOR_PENALTY = 'vendor_penalty';
+
+    /** Credit line giving a waived vendor penalty back. */
+    public const ITEM_VENDOR_PENALTY_REVERSAL = 'vendor_penalty_reversal';
+
     /**
      * Totals fixed when the settlement is created. The running totals in
      * derivedAmountColumns() are never edited directly either: they are
@@ -86,7 +92,7 @@ class Settlement extends Model
      * pure function of the ledger:
      *
      * - net payable: credit items less debit items;
-     * - refunds: debit items other than order adjustments;
+     * - refunds: debit items other than order adjustments and penalties;
      * - gross and commission (vendor settlements): the order items' recorded
      *   gross/commission plus the deltas booked by order adjustments;
      * - amount paid: the sum applied by linked payouts.
@@ -105,11 +111,12 @@ class Settlement extends Model
             $amount = Money::fromMajor((string) $item->amount);
             $meta = $item->meta ?? [];
             $isAdjustment = $item->source_type === self::ITEM_ORDER_ADJUSTMENT;
+            $isPenalty = in_array($item->source_type, [self::ITEM_VENDOR_PENALTY, self::ITEM_VENDOR_PENALTY_REVERSAL], true);
 
             if (strtolower((string) $item->direction) === 'debit') {
                 $net = $net->sub($amount);
 
-                if (! $isAdjustment) {
+                if (! $isAdjustment && ! $isPenalty) {
                     $refunds = $refunds->add($amount);
                 }
             } else {

@@ -9,6 +9,7 @@ use App\Models\Refund;
 use App\Services\AuditService;
 use App\Services\GroceryAdjustmentService;
 use App\Services\RefundService;
+use App\Services\VendorPenaltyService;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -137,6 +138,9 @@ class RefundController extends BaseController
             'items.*.order_item_id' => 'required|integer',
             'items.*.quantity' => 'required|integer|min:1',
             'reason' => 'required|string|max:1000',
+            // out_of_stock / item_unavailable also charge the store's
+            // out-of-stock penalty (once per order).
+            'reason_code' => 'sometimes|nullable|string|in:out_of_stock,item_unavailable,missing,damaged,quality,other',
             'notes' => 'sometimes|nullable|string|max:1000',
             'destination' => 'sometimes|in:wallet,bank,original_payment',
         ]);
@@ -157,10 +161,24 @@ class RefundController extends BaseController
                 $request->input('destination'),
             );
 
+            $penalty = null;
+
+            try {
+                $penalty = app(VendorPenaltyService::class)->chargeForItemAdjustment(
+                    $order->fresh(),
+                    $request->input('reason_code'),
+                    $request->input('reason'),
+                    $request->user(),
+                );
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
             return $this->success([
                 'refund' => $result['refund'],
                 'adjustments' => $result['adjustments'],
                 'refund_amount' => $result['refund_amount'],
+                'penalty' => $penalty,
             ], 'Grocery items adjusted and refunded', 201);
         } catch (\Throwable $e) {
             return $this->error($this->safeMessage($e), null, 422);

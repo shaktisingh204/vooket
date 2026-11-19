@@ -11,6 +11,7 @@ use App\Models\SettlementItem;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Support\Money;
 use App\Support\SettlementCycle;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Server-authoritative commission calculation for orders.
@@ -335,6 +336,13 @@ class CommissionService
         }
 
         $settlement->recalculateTotals();
+
+        // New earnings: recover any vendor penalty carried forward from a
+        // settlement that could not cover it. After the delivery commits, so
+        // the recovery (vendor -> settlement -> wallet locks) can never
+        // deadlock with, or roll back, the delivery itself.
+        $vendorId = (int) $order->vendor_id;
+        DB::afterCommit(fn () => app(VendorPenaltyService::class)->recoverOutstandingSafely($vendorId));
     }
 
     /**

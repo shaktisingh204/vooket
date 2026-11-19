@@ -10,7 +10,8 @@ import { payoutStatusColor, periodLabel, settlementStatusColor, titleCase } from
 import type { Payout, Settlement } from '@/lib/accountTypes';
 import type { EarningRow, Paginated, VendorProfile } from '@/lib/types';
 import { payoutsApi } from '@/repositories/account';
-import { earningsApi } from '@/repositories/vendor';
+import { earningsApi, penaltiesApi } from '@/repositories/vendor';
+import { summariseMonth } from '@/lib/penalties';
 import { isDarkStoreStaff, useAuthStore } from '@/store/authStore';
 
 type Tab = 'orders' | 'settlements' | 'payouts';
@@ -102,6 +103,7 @@ export default function EarningsScreen() {
   const [tab, setTab] = useState<Tab>('orders');
 
   const overview = useQuery({ queryKey: ['earnings', 'overview'], queryFn: earningsApi.overview, enabled: !staff });
+  const penalties = useQuery({ queryKey: ['penalties', 1], queryFn: () => penaltiesApi.list(1), enabled: !staff });
   const orders = useInfiniteQuery({
     queryKey: ['earnings', 'orders'],
     queryFn: ({ pageParam }) => earningsApi.orders(pageParam),
@@ -138,6 +140,7 @@ export default function EarningsScreen() {
   const active = tab === 'orders' ? orders : tab === 'settlements' ? settlements : payouts;
   const data = ((active.data?.pages ?? []) as Paginated<Item>[]).flatMap((p) => p.data);
   const o = overview.data;
+  const penaltySummary = penalties.data ? penalties.data.summary ?? summariseMonth(penalties.data.penalties) : null;
   const empty =
     tab === 'orders' ? 'No completed orders yet.' : tab === 'settlements' ? 'No settlements yet.' : 'No payouts requested yet.';
 
@@ -152,6 +155,7 @@ export default function EarningsScreen() {
             refreshing={false}
             onRefresh={() => {
               overview.refetch();
+              penalties.refetch();
               active.refetch();
             }}
           />
@@ -177,6 +181,22 @@ export default function EarningsScreen() {
                 </Pressable>
               ) : null}
             </Card>
+            {penaltySummary ? (
+              <Pressable onPress={() => router.push('/penalties')} accessibilityRole="button" accessibilityLabel="View penalties">
+                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Ionicons name="alert-circle-outline" size={22} color={penaltySummary.count > 0 ? colors.primary : colors.muted} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.bold}>Penalties this month</Text>
+                    <Text style={styles.muted}>
+                      {penaltySummary.count > 0
+                        ? `${penaltySummary.count} · ${money(penaltySummary.total_amount)} deducted from settlements`
+                        : 'None. See the penalty policy.'}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                </Card>
+              </Pressable>
+            ) : null}
             <Segmented<Tab>
               options={[
                 { key: 'orders', label: 'Orders' },

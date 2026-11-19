@@ -21,6 +21,7 @@ class FinanceResetCommand extends Command
      */
     private array $tables = [
         // Finance
+        'vendor_penalties',
         'financial_status_logs',
         'journal_lines',
         'journal_entries',

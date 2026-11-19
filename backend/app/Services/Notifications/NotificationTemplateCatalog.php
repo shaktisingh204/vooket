@@ -49,6 +49,9 @@ class NotificationTemplateCatalog
         'vendor.order_new' => ['name' => 'Vendor: new order', 'type' => 'order', 'title' => 'New order #{order_number}', 'body' => 'You have a new order worth ₹{amount}. Accept it now.'],
         'vendor.order_cancelled' => ['name' => 'Vendor: order cancelled', 'type' => 'order', 'title' => 'Order cancelled', 'body' => 'Order #{order_number} has been cancelled.'],
         'vendor.order_status' => ['name' => 'Vendor: order status', 'type' => 'order', 'title' => 'Order #{order_number} update', 'body' => 'Order #{order_number} is now {status_label}.'],
+        'vendor.penalty_applied' => ['name' => 'Vendor: penalty charged', 'type' => 'penalty', 'title' => 'Penalty of ₹{amount} charged', 'body' => '{reason_label}{order_suffix}: a penalty of ₹{amount} will be deducted from your next settlement.'],
+        'vendor.penalty_warning' => ['name' => 'Vendor: free penalty warning', 'type' => 'penalty', 'title' => 'Penalty warning', 'body' => '{reason_label}{order_suffix}: no charge this time, it was within your free limit for the month. Further cases will be charged.'],
+        'vendor.penalty_waived' => ['name' => 'Vendor: penalty waived', 'type' => 'penalty', 'title' => 'Penalty waived', 'body' => 'Your penalty of ₹{amount}{order_suffix} has been waived. {waived_reason}'],
 
         // Delivery partner
         'partner.offer_new' => ['name' => 'Partner: new delivery request', 'type' => 'order', 'title' => 'New delivery request', 'body' => 'New delivery request for order #{order_number}{distance_suffix}. Accept before it expires.'],

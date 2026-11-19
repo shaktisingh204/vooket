@@ -30,6 +30,7 @@ use App\Http\Controllers\API\Admin\TaxRuleController;
 use App\Http\Controllers\API\Admin\UserManagementController;
 use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
+use App\Http\Controllers\API\Admin\VendorPenaltyController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
 use App\Http\Controllers\API\AiController;
@@ -72,6 +73,7 @@ use App\Http\Controllers\API\Vendor\EarningsController;
 use App\Http\Controllers\API\Vendor\ImpersonationController;
 use App\Http\Controllers\API\Vendor\OrderFulfilmentController;
 use App\Http\Controllers\API\Vendor\OutletController;
+use App\Http\Controllers\API\Vendor\PenaltyController as VendorPenaltyListController;
 use App\Http\Controllers\API\Vendor\ProductController;
 use App\Http\Controllers\API\Vendor\VendorController;
 use App\Http\Controllers\API\Vendor\VendorOperationsController;
@@ -496,6 +498,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/vendors/{id}', [VendorManagementController::class, 'show']);
         Route::post('/vendors/{id}/review', [VendorManagementController::class, 'review']);
         Route::put('/vendors/{id}/commission', [VendorManagementController::class, 'updateCommission']);
+        // Vendor penalties (module vendor_penalties): rules, manual charge, list, waive
+        Route::post('/vendors/{id}/penalties', [VendorPenaltyController::class, 'store'])->whereNumber('id');
+        Route::get('/vendor-penalty-rules', [VendorPenaltyController::class, 'rules']);
+        Route::put('/vendor-penalty-rules', [VendorPenaltyController::class, 'updateRules']);
+        Route::get('/vendor-penalties', [VendorPenaltyController::class, 'index']);
+        Route::get('/vendor-penalties/{id}', [VendorPenaltyController::class, 'show'])->whereNumber('id');
+        Route::post('/vendor-penalties/{id}/waive', [VendorPenaltyController::class, 'waive'])->whereNumber('id');
         // Trailing `review` maps to vendors.approve, the same right that approves the vendor itself.
         Route::put('/vendors/{id}/documents/{document}/review', [PartnerOnboardingController::class, 'reviewVendorDocument'])->whereNumber(['id', 'document']);
 
@@ -735,6 +744,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/earnings', [EarningsController::class, 'overview']);
         Route::get('/earnings/orders', [VendorOperationsController::class, 'orderEarnings']);
+        // Owner only (ResolveVendorContext): penalties, monthly summary, policy
+        Route::get('/penalties', [VendorPenaltyListController::class, 'index']);
 
         // Open/close toggle, weekly hours (restaurant + grocery/dark store), KYC documents.
         Route::get('/status', [VendorOperationsController::class, 'status']);

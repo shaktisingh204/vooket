@@ -395,6 +395,8 @@ class JournalService
                 'SETTLEMENT', 'COMMISSION', 'EARNING', 'REVERSAL' => $revenueClearing,
                 'CASH_COLLECTION' => 'partner_cash_receivable',
                 'BONUS', 'INCENTIVE', 'ADJUSTMENT', 'CREDIT' => 'platform_expense',
+                // A waived vendor penalty gives back the income it booked.
+                'PENALTY_REVERSAL' => 'platform_revenue',
                 default => 'platform_wallet',
             };
         }
@@ -403,7 +405,7 @@ class JournalService
             'DEBIT', 'PURCHASE', 'REVERSAL' => $revenueClearing,
             'SETTLEMENT' => $this->cashReceivableAccount($walletType, $revenueClearing),
             'WITHDRAWAL', 'PAYOUT' => 'payment_clearing',
-            'COMMISSION', 'ADJUSTMENT', 'DEBIT_ADJUSTMENT' => 'platform_revenue',
+            'COMMISSION', 'ADJUSTMENT', 'DEBIT_ADJUSTMENT', 'PENALTY' => 'platform_revenue',
             default => 'platform_wallet',
         };
     }

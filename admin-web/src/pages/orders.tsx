@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, MapPin, Navigation, RefreshCw, Search, Star, Truck, Wifi } from 'lucide-react';
+import { ChevronDown, ChevronUp, Gavel, MapPin, Navigation, RefreshCw, Search, Star, Truck, Wifi } from 'lucide-react';
 import { ordersApi, refundsApi } from '@/repositories/admin';
 import { orderOpsApi } from '@/repositories/ops';
 import { ApiError } from '@/lib/api';
@@ -11,7 +11,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
@@ -21,6 +21,9 @@ import { toast } from '@/components/ui/toast';
 import { OrderStatusTimeline } from '@/components/orders/OrderStatusTimeline';
 import { LiveEtaChip } from '@/components/live/LiveEta';
 import { DateRangeFilter } from '@/components/ui/date-range-filter';
+import { AddPenaltyModal } from '@/components/penalties/add-penalty-modal';
+import { canManagePenalties } from '@/components/penalties/penalty-meta';
+import { useAuthStore } from '@/store/authStore';
 import { cn, formatCurrency, formatDateTime } from '@/lib/utils';
 import type { Paginated } from '@/typings/api';
 import type { AdminDeliveryPartnerCandidate, AdminOrder, AdminOrderFinancial, AdminOrderItemCustomization } from '@/typings/models';
@@ -323,14 +326,15 @@ function AssignPartnerModal({
 
 export function OrdersPage() {
   const qc = useQueryClient();
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
+  const [params, setParams] = useSearchParams();
+  // `?search=` lets other screens (e.g. vendor penalties) deep-link to one order.
+  const [query, setQuery] = useState(() => params.get('search') ?? '');
+  const [search, setSearch] = useState(() => params.get('search') ?? '');
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [service, setService] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
   const vendorName = params.get('vendor_name');
   const deliveryPartnerId = Number(params.get('delivery_partner_id')) || null;
@@ -338,6 +342,8 @@ export function OrdersPage() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [assignFor, setAssignFor] = useState<AdminOrder | null>(null);
   const [adjustFor, setAdjustFor] = useState<AdminOrder | null>(null);
+  const [penaltyFor, setPenaltyFor] = useState<AdminOrder | null>(null);
+  const canAddPenalty = canManagePenalties(useAuthStore((s) => s.profile));
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-orders', page, search, status, service, vendorId, deliveryPartnerId, dateFrom, dateTo],
@@ -697,6 +703,7 @@ export function OrdersPage() {
                             onUnassign={(reassign) => unassignMutation.mutate({ order: o, reassign })}
                             unassigning={unassignMutation.isPending}
                             onAdjust={() => setAdjustFor(o)}
+                            onPenalty={canAddPenalty && o.vendor ? () => setPenaltyFor(o) : undefined}
                           />)}
                     </Fragment>
                   );
@@ -711,6 +718,16 @@ export function OrdersPage() {
       {assignFor && (
         <AssignPartnerModal order={assignFor} onClose={() => setAssignFor(null)} onAssigned={() => void detailQuery.refetch()} />
       )}
+      <AddPenaltyModal
+        open={penaltyFor !== null}
+        onOpenChange={(open) => !open && setPenaltyFor(null)}
+        vendor={penaltyFor?.vendor ? { id: penaltyFor.vendor.id, business_name: penaltyFor.vendor.business_name, vendor_type: penaltyFor.vendor.vendor_type } : null}
+        order={
+          penaltyFor
+            ? { id: penaltyFor.id, order_number: penaltyFor.order_number, value: Number(penaltyFor.subtotal ?? penaltyFor.total_amount) || null }
+            : null
+        }
+      />
       {adjustFor && (
         <AdjustItemsModal
           order={adjustFor}
@@ -812,6 +829,7 @@ function ItemDetailRow({
   onUnassign,
   unassigning,
   onAdjust,
+  onPenalty,
 }: {
   order: AdminOrder;
   detail?: AdminOrder | null;
@@ -820,6 +838,8 @@ function ItemDetailRow({
   onUnassign: (reassign: boolean) => void;
   unassigning: boolean;
   onAdjust: () => void;
+  /** Open the "Add penalty" form for this order's vendor (absent without permission). */
+  onPenalty?: () => void;
 }) {
   const items = order.items ?? [];
   const financial = detail?.financial;
@@ -831,11 +851,18 @@ function ItemDetailRow({
       <TCell colSpan={8} className="bg-neutral-50/70 px-6 py-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Items</p>
-          {serviceOf(order) === 'grocery' && items.length > 0 && (
-            <Button size="sm" variant="outline" onClick={onAdjust}>
-              Adjust items / refund missing
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onPenalty && (
+              <Button size="sm" variant="outline" onClick={onPenalty}>
+                <Gavel className="h-3.5 w-3.5" /> Add penalty
+              </Button>
+            )}
+            {serviceOf(order) === 'grocery' && items.length > 0 && (
+              <Button size="sm" variant="outline" onClick={onAdjust}>
+                Adjust items / refund missing
+              </Button>
+            )}
+          </div>
         </div>
         {items.length === 0 ? (
           <p className="text-sm text-neutral-500">No items found for this order.</p>
@@ -1296,20 +1323,40 @@ function Refunds({ financial }: { financial: AdminOrderFinancial }) {
     </FinancialSection>
   );
 }
+type AdjustReasonCode = 'out_of_stock' | 'missing' | 'damaged' | 'quality' | 'other';
+
+/** Matches the backend's `reason_code` values for /admin/orders/{id}/adjust-items. */
+const ADJUST_REASON_LABELS: Record<AdjustReasonCode, string> = {
+  out_of_stock: 'Out of stock at the store',
+  missing: 'Missing from the delivery',
+  damaged: 'Damaged',
+  quality: 'Quality issue',
+  other: 'Other',
+};
+
 function AdjustItemsModal({ order, onClose, onDone }: { order: AdminOrder; onClose: () => void; onDone: () => void }) {
   const items = order.items ?? [];
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [reason, setReason] = useState('Item unavailable / missing');
+  // The code decides the vendor penalty: only "out of stock" charges the
+  // store; missing/damaged/quality items are refunded without a penalty. It
+  // is always sent so the backend never guesses from the free text.
+  const [reasonCode, setReasonCode] = useState<AdjustReasonCode | ''>('');
+  const [reason, setReason] = useState('');
+  const qc = useQueryClient();
 
   const selected = items
     .map((item) => ({ order_item_id: item.id, quantity: quantities[item.id] ?? 0 }))
     .filter((row) => row.quantity > 0);
   const estimate = items.reduce((sum, item) => sum + (quantities[item.id] ?? 0) * Number(item.unit_price ?? 0), 0);
+  const reasonText = reason.trim() || (reasonCode ? ADJUST_REASON_LABELS[reasonCode] : '');
 
   const mutation = useMutation({
-    mutationFn: () => orderOpsApi.adjustItems(order.id, { items: selected, reason: reason.trim(), destination: 'wallet' }),
+    mutationFn: () =>
+      orderOpsApi.adjustItems(order.id, { items: selected, reason: reasonText, reason_code: reasonCode || undefined, destination: 'wallet' }),
     onSuccess: (res) => {
-      toast(`Adjusted — ${formatCurrency(res?.refund_amount ?? estimate)} refunded`);
+      const penalty = res?.penalty && Number(res.penalty.amount) > 0 ? ` · out-of-stock penalty ${formatCurrency(res.penalty.amount)} charged to the store` : '';
+      toast(`Adjusted — ${formatCurrency(res?.refund_amount ?? estimate)} refunded${penalty}`);
+      if (res?.penalty) void qc.invalidateQueries({ queryKey: ['admin-vendor-penalties'] });
       onDone();
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Adjustment failed', 'error'),
@@ -1349,10 +1396,24 @@ function AdjustItemsModal({ order, onClose, onDone }: { order: AdminOrder; onClo
           </div>
         ))}
       </div>
-      <label htmlFor="adjust-reason" className="mb-1 mt-4 block text-sm font-medium text-neutral-700">
-        Reason
+      <label htmlFor="adjust-reason-code" className="mb-1 mt-4 block text-sm font-medium text-neutral-700">
+        Why are these items refunded?
       </label>
-      <Input id="adjust-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Select id="adjust-reason-code" value={reasonCode} onChange={(e) => setReasonCode(e.target.value as AdjustReasonCode | '')}>
+        <option value="">Select a reason</option>
+        {(Object.keys(ADJUST_REASON_LABELS) as AdjustReasonCode[]).map((code) => (
+          <option key={code} value={code}>
+            {ADJUST_REASON_LABELS[code]}
+          </option>
+        ))}
+      </Select>
+      {reasonCode === 'out_of_stock' && (
+        <p className="mt-1 text-xs text-amber-700">The store is charged its out-of-stock penalty (once per order, per the penalty rules).</p>
+      )}
+      <label htmlFor="adjust-reason" className="mb-1 mt-3 block text-sm font-medium text-neutral-700">
+        Note (optional)
+      </label>
+      <Input id="adjust-reason" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Amul butter 500g not in stock" />
       <div className="mt-4 flex items-center justify-between gap-2">
         <p className="text-sm text-neutral-600">
           Estimated refund: <span className="font-semibold text-neutral-900">{formatCurrency(estimate)}</span>
@@ -1361,7 +1422,7 @@ function AdjustItemsModal({ order, onClose, onDone }: { order: AdminOrder; onClo
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button disabled={selected.length === 0 || reason.trim().length < 3 || mutation.isPending} onClick={() => mutation.mutate()}>
+          <Button disabled={selected.length === 0 || !reasonCode || mutation.isPending} onClick={() => mutation.mutate()}>
             {mutation.isPending ? 'Adjusting…' : 'Refund selected'}
           </Button>
         </div>

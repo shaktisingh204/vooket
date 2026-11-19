@@ -5,6 +5,10 @@ namespace App\Services\Reports;
 use App\Models\Commission;
 use App\Models\Order;
 use App\Models\Ride;
+use App\Models\VendorPenalty;
+use App\Models\VendorPenaltyRule;
+use App\Services\VendorPenaltyService;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +36,7 @@ class AdminReportService
     /** Breakdowns available to the summary API and the CSV export. */
     public const DIMENSIONS = ['day', 'service', 'vendor', 'zone'];
 
-    public const EXPORT_TYPES = ['day', 'service', 'vendor', 'zone', 'transactions'];
+    public const EXPORT_TYPES = ['day', 'service', 'vendor', 'zone', 'transactions', 'penalties'];
 
     public const METRICS = [
         'orders',
@@ -91,7 +95,19 @@ class AdminReportService
             'vendor_count' => count($byVendor),
             'by_zone' => $this->breakdown($filters, 'zone'),
             'series' => $this->series($filters),
+            'penalties' => $this->penalties($filters),
         ];
+    }
+
+    /**
+     * Vendor penalties charged in the range (by the day they were charged):
+     * applied count and amount net of waivers, waived figures, by reason.
+     *
+     * @return array{total_count: int, total_amount: float, waived_count: int, waived_amount: float, by_reason: list<array<string, mixed>>}
+     */
+    public function penalties(ReportFilters $filters): array
+    {
+        return app(VendorPenaltyService::class)->summarize($this->filteredPenalties($filters));
     }
 
     /**
@@ -164,6 +180,12 @@ class AdminReportService
     {
         if ($type === 'transactions') {
             yield from $this->transactionRows($filters);
+
+            return;
+        }
+
+        if ($type === 'penalties') {
+            yield from $this->penaltyRows($filters);
 
             return;
         }
@@ -638,5 +660,60 @@ class AdminReportService
     private function money(mixed $value): string
     {
         return number_format((float) ($value ?? 0), 2, '.', '');
+    }
+
+    /**
+     * Penalties in range, honouring the vendor, service and zone filters.
+     * Rides carry no penalties, so a ride-only report has none.
+     *
+     * @return EloquentBuilder<VendorPenalty>
+     */
+    private function filteredPenalties(ReportFilters $filters): EloquentBuilder
+    {
+        return VendorPenalty::query()
+            ->whereBetween('vendor_penalties.created_at', [$filters->from, $filters->to])
+            ->when($filters->vendorId !== null, fn ($q) => $q->where('vendor_penalties.vendor_id', $filters->vendorId))
+            ->when($filters->service === 'ride', fn ($q) => $q->whereRaw('1 = 0'))
+            ->when(in_array($filters->service, ['food', 'grocery'], true), fn ($q) => $q->where('vendor_penalties.service', $filters->service))
+            ->when($filters->zoneId !== null, fn ($q) => $q->whereHas('vendor', fn ($v) => $v->where('zone_id', $filters->zoneId)));
+    }
+
+    /**
+     * Penalty CSV: one row per penalty, then the totals by reason.
+     *
+     * @return \Generator<int, list<string|int|float|null>>
+     */
+    private function penaltyRows(ReportFilters $filters): \Generator
+    {
+        yield ['Penalty', 'Charged at', 'Vendor ID', 'Vendor', 'Order', 'Service', 'Reason', 'Source', 'Status', 'Amount', 'Waived reason'];
+
+        $penalties = $this->filteredPenalties($filters)->with(['vendor:id,business_name', 'order:id,order_number']);
+
+        foreach ($penalties->lazyById(1000) as $penalty) {
+            yield [
+                $penalty->penalty_number,
+                (string) $penalty->created_at,
+                $penalty->vendor_id,
+                $penalty->vendor?->business_name,
+                $penalty->order?->order_number,
+                $penalty->service,
+                VendorPenaltyRule::REASON_LABELS[$penalty->reason] ?? $penalty->reason,
+                $penalty->source,
+                $penalty->status,
+                $this->money($penalty->amount),
+                $penalty->waived_reason,
+            ];
+        }
+
+        $summary = $this->penalties($filters);
+
+        yield [];
+        yield ['Reason', 'Applied count', 'Applied amount', 'Waived count', 'Waived amount'];
+
+        foreach ($summary['by_reason'] as $row) {
+            yield [$row['label'], $row['count'], $this->money($row['amount']), $row['waived_count'], $this->money($row['waived_amount'])];
+        }
+
+        yield ['TOTAL', $summary['total_count'], $this->money($summary['total_amount']), $summary['waived_count'], $this->money($summary['waived_amount'])];
     }
 }

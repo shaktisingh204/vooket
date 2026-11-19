@@ -18,10 +18,12 @@ use App\Services\Dispatch\OrderDispatchService;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\OrderStateMachine;
+use App\Services\VendorPenaltyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class OrderController extends BaseController
 {
@@ -170,6 +172,9 @@ class OrderController extends BaseController
             'status' => 'required|in:'.implode(',', self::VENDOR_SETTABLE_STATUSES),
             'expected_status' => 'sometimes|nullable|string|max:40',
             'reason' => 'sometimes|nullable|string|max:255',
+            // Why the store rejects/cancels (drives the penalty rules); older
+            // clients that only send free text keep working.
+            'reason_code' => 'sometimes|nullable|string|in:'.implode(',', VendorPenaltyService::VENDOR_REASON_CODES),
             'note' => 'sometimes|nullable|string|max:255',
         ]);
 
@@ -436,12 +441,51 @@ class OrderController extends BaseController
             );
         }
 
-        return app(DeliveryService::class)->cancelOrder(
+        $cancelled = app(DeliveryService::class)->cancelOrder(
             $order,
             $user,
             $reason !== '' ? $reason : 'Rejected by vendor',
             $this->cancellationScope($order),
         );
+
+        // An admin impersonating the store is an admin cancellation: no
+        // automatic penalty (the admin can still charge one by hand).
+        if (! $this->isImpersonating($user)) {
+            $this->chargeCancellationPenalty((int) $cancelled->id, $request->input('reason_code'), $reason);
+        }
+
+        return $cancelled;
+    }
+
+    /**
+     * Charge the store's penalty for rejecting/cancelling (out of stock,
+     * store closed, other) once the cancellation has committed, in its own
+     * transaction: a penalty failure (even a deadlock, which would roll back
+     * an enclosing transaction) is reported but never undoes the customer's
+     * cancellation and refund.
+     */
+    private function chargeCancellationPenalty(int $orderId, ?string $reasonCode, string $reason): void
+    {
+        DB::afterCommit(function () use ($orderId, $reasonCode, $reason) {
+            try {
+                $order = Order::find($orderId);
+
+                if ($order && strtoupper((string) $order->status) === 'CANCELLED') {
+                    app(VendorPenaltyService::class)->chargeForVendorCancellation($order, $reasonCode, $reason);
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+    }
+
+    private function isImpersonating(User $user): bool
+    {
+        $token = $user->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken
+            && is_string($token->name)
+            && str_starts_with($token->name, 'impersonation:');
     }
 
     /**

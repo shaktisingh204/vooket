@@ -33,7 +33,7 @@ class RolePermissionSeeder extends Seeder
         }
 
         // Permissions
-        $modules = ['dashboard', 'users', 'vendors', 'restaurants', 'stores', 'products', 'categories', 'vendor_categories', 'orders', 'rides', 'drivers', 'delivery_partners', 'wallet', 'transactions', 'commissions', 'settlements', 'payouts', 'coupons', 'promotions', 'campaigns', 'loyalty', 'referrals', 'reviews', 'support', 'notifications', 'cms', 'banners', 'settings', 'integrations', 'zones', 'vehicles', 'documents', 'kyc', 'reports', 'analytics', 'audit_logs', 'roles', 'permissions', 'feature_flags', 'incentives', 'pricing', 'surge_pricing', 'taxes', 'delivery_config', 'ride_config', 'payment_config', 'maps_config', 'languages', 'currencies', 'countries', 'cities'];
+        $modules = ['dashboard', 'users', 'vendors', 'restaurants', 'stores', 'products', 'categories', 'vendor_categories', 'orders', 'rides', 'drivers', 'delivery_partners', 'wallet', 'transactions', 'commissions', 'settlements', 'payouts', 'vendor_penalties', 'coupons', 'promotions', 'campaigns', 'loyalty', 'referrals', 'reviews', 'support', 'notifications', 'cms', 'banners', 'settings', 'integrations', 'zones', 'vehicles', 'documents', 'kyc', 'reports', 'analytics', 'audit_logs', 'roles', 'permissions', 'feature_flags', 'incentives', 'pricing', 'surge_pricing', 'taxes', 'delivery_config', 'ride_config', 'payment_config', 'maps_config', 'languages', 'currencies', 'countries', 'cities'];
 
         $actions = ['view', 'create', 'update', 'delete', 'approve', 'cancel', 'refund', 'adjust', 'export'];
 
