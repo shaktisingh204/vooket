@@ -17,4 +17,48 @@ return [
 
     'unpaid_timeout_minutes' => (int) env('ORDER_UNPAID_TIMEOUT_MINUTES', 20),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Scheduled food orders
+    |--------------------------------------------------------------------------
+    |
+    | A food order may be booked for a later 30-minute delivery slot inside
+    | the restaurant's opening hours, at least `min_lead_minutes` ahead, over
+    | the next `booking_days` local days. It is held as SCHEDULED (invisible
+    | to the vendor) until slot start minus the restaurant's average
+    | preparation time minus `release_buffer_minutes`, then released into the
+    | normal vendor flow by `food:release-scheduled-orders`.
+    |
+    */
+
+    'scheduled_food' => [
+        'slot_minutes' => (int) env('FOOD_SCHEDULE_SLOT_MINUTES', 30),
+        'min_lead_minutes' => (int) env('FOOD_SCHEDULE_MIN_LEAD_MINUTES', 45),
+        'booking_days' => (int) env('FOOD_SCHEDULE_BOOKING_DAYS', 2),
+        'release_buffer_minutes' => (int) env('FOOD_SCHEDULE_RELEASE_BUFFER_MINUTES', 30),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Restaurant listing insights
+    |--------------------------------------------------------------------------
+    |
+    | Thresholds for the feature chips and dish badges derived from order
+    | history (only shown when the data supports them).
+    |
+    */
+
+    'insights' => [
+        'lookback_days' => (int) env('FOOD_INSIGHTS_LOOKBACK_DAYS', 90),
+        'cache_minutes' => (int) env('FOOD_INSIGHTS_CACHE_MINUTES', 10),
+        'min_prep_samples' => 5,
+        'min_repeat_customers_base' => 5,
+        'frequently_reordered_rate' => 0.3,
+        'dish_min_customers' => 3,
+        'dish_highly_reordered_ratio' => 0.25,
+        'bestseller_top_n' => 3,
+        'bestseller_min_units' => 10,
+        'max_photos' => 8,
+    ],
+
 ];

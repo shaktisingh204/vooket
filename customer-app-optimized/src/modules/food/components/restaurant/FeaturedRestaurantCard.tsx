@@ -10,106 +10,104 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { BadgePercent, Clock, Star } from 'lucide-react-native';
+import { Bookmark, Leaf, Star, Zap } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import type { Product, Restaurant } from '@/shared/types/catalog';
 import { formatDistanceKm } from '@/shared/utils/geo';
-import { deliveryDistanceKm, deliveryEtaText } from '@/shared/utils/deliveryEta';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
-import { VegMark } from '@/shared/components/ui/primitives';
+import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { colors, featured } from '@/modules/food/styles/theme';
-import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
-import { isOutletOpenNow } from '@/shared/utils/outletOpen';
+import { restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import {
+  freeDeliveryLabel,
+  hasPhotoList,
+  isPureVegRestaurant,
+  restaurantDistanceKm,
+  restaurantEtaRange,
+  restaurantListingStatus,
+  restaurantPhotos,
+  restaurantRibbonLabel,
+} from '@/modules/food/components/restaurant/restaurantStatus';
+import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
+import { toast } from '@/shared/stores/toastStore';
 
-/** ₹ price in the Indian grouping, the way the reference prints it. */
-const dishPrice = (price: string | number) => `₹${Number(price).toLocaleString('en-IN')}`;
+/** How many photos the header carousel shows at most. */
+const MAX_SLIDES = 8;
 
-/**
- * How many dish slides a card shows: enough to swipe through, few enough that
- * the rail never becomes a full menu on the home page.
- */
-const MAX_DISH_SLIDES = 8;
-
-/** How long each dish stays on screen before the rail advances by itself. */
+/** How long each photo stays on screen before the carousel advances by itself. */
 const AUTOPLAY_MS = 3000;
 
+/** Grey used for the rating pill of a restaurant that is not delivering. */
+const PILL_GREY = colors.neutral[400];
+
 /**
- * The large, single restaurant card — the one used by the "Restaurants
- * delivering to you" feed, recreated from the reference's featured card:
+ * The large, full-width restaurant card of the Food home feed and the
+ * Restaurants list:
  *
- *  - a 5:3 media area that is a **paging slider of the kitchen's own dishes**,
- *    each slide carrying its price in the top-left corner. The dishes come
- *    from the menu endpoint (`['restaurant-menu', id]`, the same cache the
- *    cart and the detail page share);
- *  - while that loads — and for kitchens without any dish photo — the area
- *    keeps the single cover photo with the offer/dish chip over its top-left,
- *    exactly as before;
- *  - a white panel underneath: the name in large bold type with the green
- *    rounded rating pill hard right, the ETA | distance meta line, and the
- *    blue-icon offer row.
+ *  - a rounded photo area that pages through the restaurant's `photos` (cover
+ *    plus top dishes) with carousel dots, a bookmark (favourite) at the top
+ *    right and the offer ribbon at the bottom left;
+ *  - the name in bold with the rating pill on the right (green while
+ *    delivering, grey otherwise);
+ *  - line 2: lightning + "25–30 mins · 2.3 km" (+ free delivery) while
+ *    delivering, red "Not delivering currently" or grey "Opens at 11:00 AM"
+ *    when not;
+ *  - a "Pure Veg restaurant" chip row for pure-veg kitchens.
  *
- * Native has no IntersectionObserver, so unlike web the menu is requested
- * when the card mounts rather than when it nears the viewport; the results are
- * cached for five minutes and shared with every other menu screen.
- *
- * The card carries no favourite button (the feed does not support
- * favourites), so that control is not drawn.
- *
- * There is deliberately no notch here: the notched look belongs to the
- * compact grid card only (`NotchRestaurantCard`).
- *
- * Everything here is native React Native layout and styles — no web CSS.
+ * A restaurant that is not delivering is drawn in greyscale (see
+ * `Desaturate`) rather than under a dark "Closed" overlay; the listing puts
+ * those cards below the delivering ones.
  */
 export interface FeaturedRestaurantCardProps {
   restaurant: Restaurant;
-  /** Client-side distance, used only when the API returned no routed estimate. */
+  /** Client-side distance, used only when the API returned no distance. */
   distanceKm?: number | null;
-  /** Extra rows rendered under the meta line. */
+  /** Extra rows rendered at the bottom of the card body. */
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
-export function FeaturedRestaurantCard({
-  restaurant,
-  distanceKm,
-  children,
-  style,
-}: FeaturedRestaurantCardProps) {
+export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style }: FeaturedRestaurantCardProps) {
   const router = useRouter();
-
+  const status = restaurantListingStatus(restaurant);
+  const inactive = !status.delivering;
   const rating = restaurantRating(restaurant);
-  const offer = restaurantOffer(restaurant);
-  const featuredItem = restaurant.featured_item ?? null;
+  const ribbon = restaurantRibbonLabel(restaurant);
+  const pureVeg = isPureVegRestaurant(restaurant);
 
-  // The photo area is a slider of this kitchen's dishes, so the card asks for
-  // its menu — the feed payload carries no products. One query per restaurant,
-  // cached under the same key the cart and detail pages already use.
-  const [mediaSize, setMediaSize] = useState({ width: 0, height: 0 });
-  const [slideIndex, setSlideIndex] = useState(0);
+  const saved = useIsFavouriteRestaurant(restaurant.id);
+  const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
 
+  // Older payloads have no `photos` list; for those the carousel falls back to
+  // the kitchen's own dish photos from the (shared, cached) menu query.
+  const needsMenu = !hasPhotoList(restaurant);
   const menu = useQuery({
     queryKey: ['restaurant-menu', restaurant.id],
     queryFn: () => repositories.food.getMenu(restaurant.id),
     staleTime: 5 * 60 * 1000,
+    enabled: needsMenu,
   });
 
-  // Dishes that actually have a photo, featured ones first so the opening
-  // slide is the kitchen's signature plate.
-  const slides = useMemo(() => {
-    const withPhoto = (menu.data ?? []).flatMap((c) => c.products ?? []).filter((p): p is Product => !!p.image);
-    return withPhoto
+  const photos = useMemo(() => {
+    const base = restaurantPhotos(restaurant);
+    if (!needsMenu) return base.slice(0, MAX_SLIDES);
+    const dishes = (menu.data ?? [])
+      .flatMap((c) => c.products ?? [])
+      .filter((p): p is Product => !!p.image)
       .sort((a, b) => Number(b.is_featured) - Number(a.is_featured))
-      .slice(0, MAX_DISH_SLIDES);
-  }, [menu.data]);
+      .map((p) => p.image as string);
+    return Array.from(new Set([...base, ...dishes])).slice(0, MAX_SLIDES);
+  }, [restaurant, needsMenu, menu.data]);
 
-  const hasSlides = slides.length > 0 && mediaSize.width > 0 && mediaSize.height > 0;
-  const activeSlide = hasSlides ? Math.min(slideIndex, slides.length - 1) : 0;
+  const [mediaSize, setMediaSize] = useState({ width: 0, height: 0 });
+  const [slideIndex, setSlideIndex] = useState(0);
+  const canPage = photos.length > 1 && mediaSize.width > 0 && mediaSize.height > 0;
+  const activeSlide = canPage ? Math.min(slideIndex, photos.length - 1) : 0;
 
-  // Auto-play: a new dish every three seconds, like the reference. The index
-  // also lives in a ref because the timer has to read the *current* slide, not
-  // the one captured when the timer was created.
+  // Auto-play only for delivering restaurants; a greyed card stays still.
   const railRef = useRef<ScrollView>(null);
   const slideCountRef = useRef(0);
   const slideIndexRef = useRef(0);
@@ -118,45 +116,32 @@ export function FeaturedRestaurantCard({
   const lastInteractionRef = useRef(0);
 
   useEffect(() => {
-    slideCountRef.current = slides.length;
-    if (slides.length < 2 || mediaSize.width <= 0) return;
-
+    slideCountRef.current = photos.length;
+    if (inactive || photos.length < 2 || mediaSize.width <= 0) return;
     const width = mediaSize.width;
     const id = setInterval(() => {
       if (draggingRef.current) return;
-      // Three seconds of *stillness* between slides: swiping restarts the
-      // countdown, so the card never moves out from under the thumb.
       if (Date.now() - lastInteractionRef.current < AUTOPLAY_MS) return;
-
       const count = slideCountRef.current;
+      if (count < 2) return;
       const current = Math.min(Math.max(slideIndexRef.current, 0), count - 1);
       const next = (current + 1) % count;
       autoScrollingRef.current = true;
       slideIndexRef.current = next;
       setSlideIndex(next);
       railRef.current?.scrollTo({ x: next * width, animated: true });
-      // Safety net: if a platform never reports the programmatic settle, the
-      // flag must still clear — otherwise it would swallow the customer's next
-      // real gesture.
       setTimeout(() => {
         autoScrollingRef.current = false;
       }, 800);
     }, AUTOPLAY_MS);
-
     return () => clearInterval(id);
-  }, [slides.length, mediaSize.width]);
+  }, [inactive, photos.length, mediaSize.width]);
 
-  // Dragging to the next page with no throw still settles, so the dot tracks
-  // the slide on both momentum and plain release. A settle produced by the
-  // auto-play scroll is not a customer gesture, so it must not restart the
-  // countdown — otherwise every other slide would be skipped.
   const settleSlides = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     draggingRef.current = false;
-    const page = mediaSize.width || 1;
-    const index = Math.round(e.nativeEvent.contentOffset.x / page);
+    const index = Math.round(e.nativeEvent.contentOffset.x / (mediaSize.width || 1));
     slideIndexRef.current = index;
     setSlideIndex(index);
-
     if (autoScrollingRef.current) {
       autoScrollingRef.current = false;
       return;
@@ -164,42 +149,43 @@ export function FeaturedRestaurantCard({
     lastInteractionRef.current = Date.now();
   };
 
-  // ETA and route distance come from the backend estimate for the customer's
-  // delivery location; the client-side distance is only a fallback for when the
-  // API could not return a routed estimate. The reference separates the two
-  // with a pipe, not a middot.
-  const etaText = deliveryEtaText(restaurant);
-  const distanceLabel = formatDistanceKm(deliveryDistanceKm(restaurant) ?? distanceKm);
-  const metaText = [etaText, distanceLabel].filter(Boolean).join(' | ') || '—';
+  // Line 2 while delivering: "25–30 mins · 2.3 km" plus the free-delivery rule
+  // when the ribbon is already showing a different offer.
+  const eta = restaurantEtaRange(restaurant);
+  const distance = formatDistanceKm(restaurantDistanceKm(restaurant, distanceKm));
+  const freeDelivery = freeDeliveryLabel(restaurant);
+  // A "Closes in N mins" warning outranks the free-delivery rule, so it is
+  // never the part of the single line that gets truncated away.
+  const deliveringLine = [
+    eta,
+    distance,
+    freeDelivery && freeDelivery !== ribbon && !status.closingSoonLabel ? freeDelivery : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
-  // The badge over a cover photo names the featured dish and its real price, as
-  // in the reference; kitchens without one fall back to their offer text. It is
-  // only used when the dish slider has nothing to show.
-  const badgeText = featuredItem
-    ? `${featuredItem.name} · ${dishPrice(featuredItem.price)}`
-    : offer;
+  const onBookmark = () => {
+    const nowSaved = toggleFavourite(restaurant.id);
+    toast(nowSaved ? 'Added to favourites' : 'Removed from favourites', nowSaved ? 'success' : 'default');
+  };
 
   return (
     <Pressable
       onPress={() => router.push(`/restaurant/${restaurant.id}` as never)}
       style={({ pressed }) => [style, pressed && { opacity: 0.97 }]}
-      accessibilityLabel={restaurant.name}
+      accessibilityRole="button"
+      accessibilityLabel={`${restaurant.name}${status.label ? `, ${status.label}` : ''}`}
     >
       <View style={styles.card}>
         <View
           style={styles.media}
           onLayout={(e) => {
             const { width, height } = e.nativeEvent.layout;
-            setMediaSize((prev) =>
-              prev.width === width && prev.height === height ? prev : { width, height }
-            );
+            setMediaSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
           }}
         >
-          {hasSlides ? (
-            <>
-              {/* One dish per page, snapped by `pagingEnabled`; the price sits
-                  in the left corner of the slide it belongs to, so it always
-                  names the dish on screen. */}
+          <Desaturate active={inactive} style={StyleSheet.absoluteFill}>
+            {canPage ? (
               <ScrollView
                 ref={railRef}
                 horizontal
@@ -212,106 +198,110 @@ export function FeaturedRestaurantCard({
                   lastInteractionRef.current = Date.now();
                 }}
                 scrollEventThrottle={32}
-                style={styles.rail}
-                contentContainerStyle={{
-                  width: mediaSize.width * slides.length,
-                  height: mediaSize.height,
-                }}
-                accessibilityLabel={`${restaurant.name} dishes`}
+                style={StyleSheet.absoluteFill}
+                contentContainerStyle={{ width: mediaSize.width * photos.length, height: mediaSize.height }}
+                accessibilityLabel={`${restaurant.name} photos`}
               >
-                {slides.map((dish) => (
-                  <View
-                    key={dish.id}
-                    style={{ width: mediaSize.width, height: mediaSize.height }}
-                  >
-                    <ProductImage src={dish.image} style={styles.image} rounded={false} />
-                    <View style={styles.badge} pointerEvents="none">
-                      {typeof dish.is_veg === 'boolean' ? <VegMark isVeg={dish.is_veg} size={13} /> : null}
-                      <Text style={styles.badgeText} numberOfLines={1}>
-                        {dishPrice(dish.price)}
-                      </Text>
-                    </View>
+                {photos.map((uri) => (
+                  <View key={uri} style={{ width: mediaSize.width, height: mediaSize.height }}>
+                    <ProductImage src={uri} style={styles.image} rounded={false} />
                   </View>
                 ))}
               </ScrollView>
+            ) : (
+              <ProductImage src={photos[0] ?? null} style={styles.image} rounded={false} />
+            )}
+          </Desaturate>
 
-              {slides.length > 1 ? (
-                <View style={styles.dots} pointerEvents="none">
-                  {slides.map((dish, index) => (
-                    <View
-                      key={dish.id}
-                      style={[styles.dot, index === activeSlide && styles.dotActive]}
-                    />
-                  ))}
-                </View>
-              ) : null}
-
-              {/* The offer chip still belongs on the photo, now against the
-                  free corner: the price owns the left one. */}
-              {/* {offer ? (
-                <View style={styles.offerChip} pointerEvents="none">
-                  <Text style={styles.badgeText} numberOfLines={1}>
-                    {offer}
-                  </Text>
-                </View>
-              ) : null} */}
-            </>
-          ) : (
-            <>
-              <ProductImage
-                src={restaurant.cover_image ?? restaurant.logo}
-                style={styles.image}
-                rounded={false}
-              />
-
-              {badgeText ? (
-                <View style={styles.badge} pointerEvents="none">
-                  {featuredItem ? <VegMark isVeg={restaurant.is_veg} size={13} /> : null}
-                  <Text style={styles.badgeText} numberOfLines={1}>
-                    {badgeText}
-                  </Text>
-                </View>
-              ) : null}
-            </>
-          )}
-
-          {!isOutletOpenNow(restaurant) && (
-            <View style={styles.closed} pointerEvents="none">
-              <Text style={styles.closedText}>Closed</Text>
+          {canPage ? (
+            <View style={styles.dots} pointerEvents="none">
+              {photos.map((uri, index) => (
+                <View key={uri} style={[styles.dot, index === activeSlide && styles.dotActive]} />
+              ))}
             </View>
-          )}
+          ) : null}
+
+          {ribbon ? (
+            <View style={styles.ribbon} pointerEvents="none">
+              <LinearGradient
+                colors={[colors.zInfo, colors.zInfo, 'rgba(41,108,216,0)']}
+                locations={[0, 0.6, 1]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text style={styles.ribbonText} numberOfLines={1}>
+                {ribbon}
+              </Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            onPress={onBookmark}
+            hitSlop={10}
+            style={styles.bookmark}
+            accessibilityRole="button"
+            accessibilityState={{ selected: saved }}
+            accessibilityLabel={saved ? `Remove ${restaurant.name} from favourites` : `Add ${restaurant.name} to favourites`}
+            testID={`favourite-${restaurant.id}`}
+          >
+            <Bookmark size={26} color="#fff" fill={saved ? '#fff' : 'transparent'} strokeWidth={2} />
+          </Pressable>
         </View>
 
         <View style={styles.body}>
-          {/* The name and the rating pill share this row: the name takes the
-              free space on the left, the pill sits hard against the right
-              edge — inside the white panel, never over the photo. */}
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
               {restaurant.name}
             </Text>
             {rating !== null ? (
-              <View style={styles.rating}>
-                <Star size={12} color="#fff" fill="#fff" strokeWidth={0} />
+              <View style={[styles.rating, { backgroundColor: inactive ? PILL_GREY : colors.zGreen }]}>
+                <View style={styles.ratingStar}>
+                  <Star size={9} color={inactive ? PILL_GREY : colors.zGreen} fill={inactive ? PILL_GREY : colors.zGreen} strokeWidth={0} />
+                </View>
                 <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
               </View>
             ) : null}
           </View>
 
-          <View style={styles.metaRow}>
-            <Clock size={15} color={colors.neutral[500]} />
-            <Text style={styles.meta} numberOfLines={1}>
-              {metaText}
+          {status.delivering ? (
+            deliveringLine || status.closingSoonLabel ? (
+              <View style={styles.metaRow}>
+                <Zap size={14} color={colors.zGreen} fill={colors.zGreen} strokeWidth={0} />
+                <Text style={styles.meta} numberOfLines={1}>
+                  {deliveringLine}
+                  {status.closingSoonLabel ? (
+                    <Text style={styles.closingSoon}>
+                      {deliveringLine ? ' · ' : ''}
+                      {status.closingSoonLabel}
+                    </Text>
+                  ) : null}
+                </Text>
+              </View>
+            ) : null
+          ) : (
+            <Text
+              style={[styles.statusText, status.tone === 'red' ? styles.statusRed : styles.statusGrey]}
+              numberOfLines={1}
+            >
+              {status.label}
             </Text>
-          </View>
+          )}
 
-          {offer ? (
-            <View style={styles.offerRow}>
-              <BadgePercent size={15} color={INFO_BLUE} strokeWidth={2.5} />
-              <Text style={styles.offerRowText} numberOfLines={1}>
-                {offer}
-              </Text>
-            </View>
+          {pureVeg ? (
+            <>
+              {/* Dashed rule: iOS only draws dashes on a uniform border, so a
+                  fully bordered strip is clipped to its top edge. */}
+              <View style={styles.divider}>
+                <View style={styles.dividerDash} />
+              </View>
+              <View style={styles.vegChip}>
+                <View style={styles.vegIcon}>
+                  <Leaf size={10} color="#fff" strokeWidth={2.5} />
+                </View>
+                <Text style={styles.vegText}>Pure Veg restaurant</Text>
+              </View>
+            </>
           ) : null}
 
           {children}
@@ -321,17 +311,14 @@ export function FeaturedRestaurantCard({
   );
 }
 
-/** The reference's coupon-row blue (`--color-z-info`). */
-const INFO_BLUE = '#296cd8';
-
 const styles = StyleSheet.create({
   card: {
     width: '100%',
     overflow: 'hidden',
     backgroundColor: colors.white,
     borderRadius: featured.radius,
-    borderWidth: 1,
-    borderColor: 'rgba(16,14,10,0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(16,14,10,0.12)',
     ...featured.shadow,
   },
   media: {
@@ -348,50 +335,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: '100%',
     height: '100%',
-    overflow: 'hidden',
-  },
-  badge: {
-    position: 'absolute',
-    left: 12,
-    top: 12,
-    maxWidth: '82%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: 'rgba(16,14,10,0.8)',
-  },
-  badgeText: {
-    fontFamily: 'Outfit_500Medium',
-    flexShrink: 1,
-    color: '#fff',
-    fontSize: 13,
-    lineHeight: 16,
-  },
-  offerChip: {
-    position: 'absolute',
-    right: 12,
-    top: 12,
-    maxWidth: '58%',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: 'rgba(16,14,10,0.8)',
-  },
-  rail: {
-    ...StyleSheet.absoluteFillObject,
   },
   dots: {
     position: 'absolute',
-    left: 0,
-    right: 10,
+    right: 12,
     bottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 6,
+    gap: 5,
   },
   dot: {
     width: 6,
@@ -400,25 +351,39 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.6)',
   },
   dotActive: {
-    width: 16,
+    width: 14,
     backgroundColor: '#fff',
   },
-  closed: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(16,14,10,0.55)',
+  ribbon: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    maxWidth: '78%',
+    paddingLeft: 12,
+    paddingRight: 44,
+    paddingVertical: 4,
+    overflow: 'hidden',
   },
-  closedText: {
-    fontFamily: 'Outfit_800ExtraBold',
+  ribbonText: {
+    fontFamily: 'Outfit_600SemiBold',
     color: '#fff',
-    fontSize: 11,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  bookmark: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
   },
   body: {
     width: '100%',
-    padding: featured.padX,
+    paddingHorizontal: featured.padX,
+    paddingTop: 12,
+    paddingBottom: 14,
   },
   nameRow: {
     flexDirection: 'row',
@@ -427,20 +392,28 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   name: {
-    fontFamily: 'Outfit_700Bold',
+    fontFamily: 'Outfit_800ExtraBold',
     flexShrink: 1,
-    fontSize: 22,
+    fontSize: 19,
     color: colors.ink[900],
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
   rating: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 4,
+    paddingLeft: 5,
+    paddingRight: 8,
+    paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: colors.zGreen,
+  },
+  ratingStar: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   ratingText: {
     fontFamily: 'Outfit_700Bold',
@@ -450,25 +423,64 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
+    gap: 4,
+    marginTop: 4,
   },
   meta: {
     fontFamily: 'Outfit_500Medium',
     flexShrink: 1,
-    fontSize: 14,
+    fontSize: 13.5,
+    color: colors.neutral[700],
+  },
+  closingSoon: {
+    fontFamily: 'Outfit_600SemiBold',
+    color: colors.amber[700],
+  },
+  statusText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 13.5,
+    marginTop: 4,
+  },
+  statusRed: {
+    color: colors.zRed,
+  },
+  statusGrey: {
     color: colors.neutral[500],
   },
-  offerRow: {
+  divider: {
+    height: 1,
+    overflow: 'hidden',
+    marginTop: 12,
+    marginBottom: 10,
+  },
+  dividerDash: {
+    height: 2,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.neutral[300],
+  },
+  vegChip: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 6,
+    paddingLeft: 6,
+    paddingRight: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.ink[50],
   },
-  offerRowText: {
+  vegIcon: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.zGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vegText: {
     fontFamily: 'Outfit_600SemiBold',
-    flexShrink: 1,
-    fontSize: 14,
-    color: INFO_BLUE,
+    fontSize: 13,
+    color: colors.neutral[700],
   },
 });

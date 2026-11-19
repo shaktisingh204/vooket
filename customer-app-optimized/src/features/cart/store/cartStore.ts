@@ -9,6 +9,17 @@ export type GroceryDeliveryMode = 'asap' | 'scheduled';
 /** Delivery instructions are stored per module and sent as `customer_note`. */
 export const DELIVERY_NOTE_MAX_LENGTH = 500;
 
+/**
+ * A food order booked for a later delivery slot ("Schedule for later" on the
+ * restaurant page). `scheduledFor` is the slot's ISO time, sent as
+ * `scheduled_for` when the order is placed; `label` is its display text.
+ */
+export interface FoodSchedule {
+  restaurantId: number;
+  scheduledFor: string;
+  label: string;
+}
+
 interface CartStoreState {
   foodCount: number;
   groceryCount: number;
@@ -41,6 +52,9 @@ interface CartStoreState {
   setGroceryDeliveryMode: (mode: GroceryDeliveryMode) => void;
   setGroceryDeliverySlot: (slot: DeliverySlot | null) => void;
   resetGroceryDelivery: () => void;
+  /** Food delivery slot chosen on the restaurant page; null = deliver now. */
+  foodSchedule: FoodSchedule | null;
+  setFoodSchedule: (schedule: FoodSchedule | null) => void;
 }
 
 export const useCartStore = create<CartStoreState>((set) => ({
@@ -71,4 +85,6 @@ export const useCartStore = create<CartStoreState>((set) => ({
     set(groceryDeliveryMode === 'asap' ? { groceryDeliveryMode, groceryDeliverySlot: null } : { groceryDeliveryMode }),
   setGroceryDeliverySlot: (groceryDeliverySlot) => set({ groceryDeliverySlot }),
   resetGroceryDelivery: () => set({ groceryDeliveryMode: 'asap', groceryDeliverySlot: null }),
+  foodSchedule: null,
+  setFoodSchedule: (foodSchedule) => set({ foodSchedule }),
 }));

@@ -56,6 +56,25 @@ export function useCart(type: OrderType) {
   });
 }
 
+/**
+ * A dish added while a "Schedule for later" slot is chosen for its restaurant
+ * carries that slot, which is what lets a closed restaurant take items into
+ * the cart. The dish's restaurant is recognised from that restaurant's menu
+ * in the query cache (the restaurant page loads it), so a dish from any other
+ * restaurant is added as a normal order-now line.
+ */
+export function withFoodSchedule<T extends { product_id: number; cart_type?: OrderType; scheduled_for?: string }>(
+  data: T,
+  queryClient: ReturnType<typeof useQueryClient>
+): T {
+  if (data.scheduled_for !== undefined || (data.cart_type ?? 'food') !== 'food') return data;
+  const schedule = useCartStore.getState().foodSchedule;
+  if (!schedule) return data;
+  const menu = queryClient.getQueryData<{ products?: { id: number }[] }[]>(['menu', schedule.restaurantId]);
+  const onMenu = (menu ?? []).some((cat) => (cat.products ?? []).some((p) => p.id === data.product_id));
+  return onMenu ? { ...data, scheduled_for: schedule.scheduledFor } : data;
+}
+
 export function useAddToCart() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -66,7 +85,8 @@ export function useAddToCart() {
       product_variant_id?: number | null;
       selected_options?: { group_id: number; option_id: number }[];
       special_instructions?: string;
-    }) => repositories.cart.addItem(data),
+      scheduled_for?: string;
+    }) => repositories.cart.addItem(withFoodSchedule(data, queryClient)),
     onSuccess: (cart) => {
       syncCount(cart.cart_type, cart.items);
       queryClient.invalidateQueries({ queryKey: ['cart'] });

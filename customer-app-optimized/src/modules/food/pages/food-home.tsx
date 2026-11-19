@@ -39,6 +39,7 @@ import { serverOutletDistanceKm } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { AiAssistantEntry, AiRecommendedRail, AiSuggestionCards } from '@/features/ai';
 import { colors } from '@/modules/food/styles/theme';
+import { partitionByDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
 
 // The first-order "New Customer" coupon card is a standalone promotional
@@ -128,13 +129,20 @@ export default function FoodHomeScreen() {
     const source = categoryId != null ? allRestaurants : ((home.data?.recommended ?? []) as Restaurant[]);
     const filtered = applyFoodFilters(source, filters);
     const list = vegMode ? filtered.filter((r) => r.is_veg === true) : filtered;
-    return categoryId != null ? list.slice(0, 8) : list;
+    // Delivering restaurants lead the rail; closed ones (greyed out) follow.
+    const { delivering, notDelivering } = partitionByDelivering(list);
+    const ordered = [...delivering, ...notDelivering];
+    return categoryId != null ? ordered.slice(0, 8) : ordered;
   }, [allRestaurants, home.data, filters, vegMode, categoryId]);
 
   const visibleList = useMemo(() => {
     const filtered = applyFoodFilters(allRestaurants, filters);
     return vegMode ? filtered.filter((r) => r.is_veg === true) : filtered;
   }, [allRestaurants, filters, vegMode]);
+
+  // Restaurants that can deliver right now come first; closed / not
+  // delivering ones are greyed out and listed below their own header.
+  const feed = useMemo(() => partitionByDelivering(visibleList), [visibleList]);
 
   const hasFilters = activeFoodFilterCount(filters) > 0;
 
@@ -229,7 +237,11 @@ export default function FoodHomeScreen() {
   // The reference heads the feed with the real number of delivering
   // restaurants ("1463 RESTAURANTS DELIVERING TO YOU") — that count is the
   // paginated endpoint's `total`, not the pages fetched so far.
-  const restaurantCount = restaurants.data?.pages[0]?.total ?? allRestaurants.length;
+  // Once every page is loaded the count is exact (only restaurants delivering
+  // right now); before that it is the server total.
+  const restaurantCount = hasNextPage
+    ? (restaurants.data?.pages[0]?.total ?? allRestaurants.length)
+    : partitionByDelivering(allRestaurants).delivering.length;
   const deliveringTitle =
     restaurantCount > 0
       ? `${restaurantCount.toLocaleString('en-IN')} RESTAURANTS DELIVERING TO YOU`
@@ -341,9 +353,11 @@ export default function FoodHomeScreen() {
             )}
 
             <View style={styles.section}>
-              <View style={styles.sectionPad}>
-                <FoodSectionTitle title={deliveringTitle} subtitle={feedCaption} />
-              </View>
+              {!(showList && feed.delivering.length === 0 && feed.notDelivering.length > 0) && (
+                <View style={styles.sectionPad}>
+                  <FoodSectionTitle title={deliveringTitle} subtitle={feedCaption} />
+                </View>
+              )}
 
               {restaurants.isLoading && <RestaurantSkeleton />}
 
@@ -378,7 +392,17 @@ export default function FoodHomeScreen() {
 
               {showList && visibleList.length > 0 && (
                 <View style={styles.restList}>
-                  {visibleList.map((r) => (
+                  {feed.delivering.map((r) => (
+                    <FoodRestaurantListCard key={r.id} restaurant={r} distanceKm={distanceFor(r)} />
+                  ))}
+
+                  {feed.notDelivering.length > 0 && (
+                    <View style={feed.delivering.length > 0 ? styles.notDeliveringHead : undefined}>
+                      <FoodSectionTitle title="NOT DELIVERING RIGHT NOW" />
+                    </View>
+                  )}
+
+                  {feed.notDelivering.map((r) => (
                     <FoodRestaurantListCard key={r.id} restaurant={r} distanceKm={distanceFor(r)} />
                   ))}
 
@@ -461,6 +485,9 @@ const styles = StyleSheet.create({
   restList: {
     paddingHorizontal: 16,
     gap: 16,
+  },
+  notDeliveringHead: {
+    marginTop: 12,
   },
   listFooter: {
     fontFamily: 'Outfit_600SemiBold',

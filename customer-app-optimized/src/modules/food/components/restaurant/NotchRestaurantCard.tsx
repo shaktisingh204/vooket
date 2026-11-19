@@ -18,7 +18,8 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { VegMark } from '@/shared/components/ui/primitives';
 import { colors, notch } from '@/modules/food/styles/theme';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
-import { isOutletOpenNow } from '@/shared/utils/outletOpen';
+import { Desaturate } from '@/shared/components/ui/Desaturate';
+import { isRestaurantDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 
 /**
  * The compact restaurant card used by every restaurant grid and by the Food
@@ -150,14 +151,24 @@ export function NotchRestaurantCard({
     >
       <View style={[styles.card, { borderRadius: cfg.radius }]}>
         <View style={[styles.media, { aspectRatio: cfg.aspect }]}>
-          <ProductImage
-            src={restaurant.cover_image ?? restaurant.logo}
+          {/* A restaurant that is not delivering is greyed out (no dark
+              "Closed" overlay); its status is in the line below the name. */}
+          <Desaturate
+            active={!isRestaurantDelivering(restaurant)}
             style={[
-              styles.image,
-              { borderTopLeftRadius: cfg.radius, borderTopRightRadius: cfg.radius },
+              StyleSheet.absoluteFill,
+              { borderTopLeftRadius: cfg.radius, borderTopRightRadius: cfg.radius, overflow: 'hidden' },
             ]}
-            rounded={false}
-          />
+          >
+            <ProductImage
+              src={restaurant.cover_image ?? restaurant.logo}
+              style={[
+                styles.image,
+                { borderTopLeftRadius: cfg.radius, borderTopRightRadius: cfg.radius },
+              ]}
+              rounded={false}
+            />
+          </Desaturate>
           <View style={styles.shade} pointerEvents="none" />
 
           {offer ? (
@@ -176,12 +187,6 @@ export function NotchRestaurantCard({
               </Text>
             </View>
           ) : null}
-
-          {!isOutletOpenNow(restaurant) && (
-            <View style={styles.closed} pointerEvents="none">
-              <Text style={styles.closedText}>Closed</Text>
-            </View>
-          )}
 
           {/* The notch: a white shape cut into the bottom-left of the photo.
               It keeps its own surface so the cut-out reads against the photo
@@ -302,19 +307,6 @@ const styles = StyleSheet.create({
   offerText: {
     fontFamily: 'Outfit_800ExtraBold',
     color: '#fff',
-  },
-  closed: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(16,14,10,0.55)',
-  },
-  closedText: {
-    fontFamily: 'Outfit_800ExtraBold',
-    color: '#fff',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
   },
   notch: {
     position: 'absolute',

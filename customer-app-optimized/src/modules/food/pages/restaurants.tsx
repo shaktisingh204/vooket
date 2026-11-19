@@ -7,11 +7,8 @@ import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { imageUrl } from '@/shared/utils/images';
-import { RestaurantCard } from '@/shared/components/cards';
-import {
-  RestaurantCardGrid,
-  RestaurantCardGridItem,
-} from '@/modules/food/components/restaurant/NotchRestaurantCard';
+import { FeaturedRestaurantCard } from '@/modules/food/components/restaurant/FeaturedRestaurantCard';
+import { partitionByDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { ServiceabilityNotice } from '@/shared/components/ServiceabilityNotice';
@@ -55,6 +52,9 @@ export default function RestaurantsScreen() {
   })();
 
   const list = data?.data ?? [];
+  // Delivering restaurants first; closed / not delivering ones are greyed out
+  // and listed below their own header.
+  const { delivering, notDelivering } = partitionByDelivering(list);
   const serviceability = data?.serviceability ?? null;
   const notServiceable = serviceability?.is_serviceable === false;
 
@@ -156,13 +156,21 @@ export default function RestaurantsScreen() {
         )}
 
         {!isLoading && !isError && !notServiceable && list.length > 0 && (
-          <RestaurantCardGrid>
-            {list.map((r) => (
-              <RestaurantCardGridItem key={r.id}>
-                <RestaurantCard restaurant={r} />
-              </RestaurantCardGridItem>
+          <View style={styles.list}>
+            {delivering.map((r) => (
+              <FeaturedRestaurantCard key={r.id} restaurant={r} />
             ))}
-          </RestaurantCardGrid>
+
+            {notDelivering.length > 0 && (
+              <Text style={[styles.sectionHead, delivering.length > 0 && styles.sectionHeadSpaced]}>
+                NOT DELIVERING RIGHT NOW
+              </Text>
+            )}
+
+            {notDelivering.map((r) => (
+              <FeaturedRestaurantCard key={r.id} restaurant={r} />
+            ))}
+          </View>
         )}
       </View>
     </Screen>
@@ -173,6 +181,18 @@ const styles = StyleSheet.create({
   wrap: {
     padding: 16,
     gap: 14,
+  },
+  list: {
+    gap: 16,
+  },
+  sectionHead: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 13,
+    letterSpacing: 3,
+    color: colors.neutral[500],
+  },
+  sectionHeadSpaced: {
+    marginTop: 12,
   },
   title: {
     fontFamily: 'Outfit_800ExtraBold',

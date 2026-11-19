@@ -8,6 +8,9 @@ use App\Models\Restaurant;
 use App\Models\VendorCategory;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
+use App\Services\Food\RestaurantInsightsService;
+use App\Services\Food\RestaurantOpenAlertService;
+use App\Services\Food\RestaurantOpeningSchedule;
 use App\Services\OrderRulesService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -18,6 +21,8 @@ class FoodController extends BaseController
     public function __construct(
         private FoodRestaurantEtaService $eta,
         private FoodServiceabilityService $serviceability,
+        private RestaurantInsightsService $insights,
+        private RestaurantOpeningSchedule $openingSchedule,
     ) {}
 
     public function restaurants(Request $request)
@@ -27,8 +32,9 @@ class FoodController extends BaseController
         // the open ones. Ordering stays blocked server-side by OrderRulesService.
         $query = Restaurant::query()
             ->whereHas('vendor', OrderRulesService::approvedVendor())
-            ->with(['vendor:id,business_name,logo,cover_image'])
+            ->with(['vendor:id,business_name,logo,cover_image,zone_id'])
             ->withAvg('reviews as avg_rating', 'rating')
+            ->withCount('reviews as review_count')
             ->orderByDesc('is_open');
 
         // Zone-based visibility: an unresolvable or unserviceable location
@@ -72,6 +78,12 @@ class FoodController extends BaseController
 
         $this->eta->attach($restaurants->getCollection(), FoodRestaurantEtaService::destinationFrom($request));
 
+        // Listing rows are already limited to restaurants serving this location.
+        $this->insights->decorateRestaurants($restaurants->getCollection(), [
+            'serviceable' => (bool) ($resolved['serviceable'] ?? false),
+            'user' => $request->user('sanctum'),
+        ]);
+
         return $this->success($restaurants, '', 200, [
             'serviceability' => $this->serviceability->payload($resolved),
         ]);
@@ -79,7 +91,7 @@ class FoodController extends BaseController
 
     public function restaurantDetail(Request $request, $id)
     {
-        $restaurant = Restaurant::with(['vendor:id,business_name,logo,cover_image'])
+        $restaurant = Restaurant::with(['vendor:id,business_name,logo,cover_image,zone_id'])
             ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->withAvg('reviews as avg_rating', 'rating')
             ->withCount('reviews as review_count')
@@ -97,7 +109,88 @@ class FoodController extends BaseController
 
         $this->eta->attach([$restaurant], FoodRestaurantEtaService::destinationFrom($request));
 
+        // Serviceability is only known when the customer location was sent.
+        $serviceable = null;
+        if ($request->filled('latitude') && $request->filled('longitude')) {
+            $serviceable = $this->serviceability->restaurantIsServiceable(
+                $restaurant,
+                $this->serviceability->resolveFromRequest($request)
+            );
+        }
+
+        $this->insights->decorateRestaurants([$restaurant], [
+            'serviceable' => $serviceable,
+            'user' => $request->user('sanctum'),
+            'detail' => true,
+        ]);
+        $this->insights->decorateProducts($restaurant, $restaurant->products);
+
         return $this->success($restaurant);
+    }
+
+    /**
+     * Bookable delivery slots for a scheduled order (next two days, 30-minute
+     * slots inside opening hours, at least the minimum lead time ahead).
+     */
+    public function scheduleSlots($id)
+    {
+        $restaurant = Restaurant::whereHas('vendor', OrderRulesService::approvedVendor())->find($id);
+
+        if (! $restaurant) {
+            return $this->error('Restaurant not found', null, 404);
+        }
+
+        $status = $this->openingSchedule->status($restaurant);
+
+        return $this->success([
+            'restaurant_id' => $restaurant->id,
+            'supports_scheduling' => $this->openingSchedule->supportsScheduling($restaurant),
+            'is_open_now' => $status['is_open_now'],
+            'opens_at_label' => $status['opens_at_label'],
+            'timezone' => $this->openingSchedule->timezone(),
+            'schedule_slots' => $this->openingSchedule->scheduleSlots($restaurant),
+        ]);
+    }
+
+    /**
+     * Subscribe the customer to a one-time alert when this closed
+     * restaurant opens again.
+     */
+    public function notifyWhenOpen(Request $request, RestaurantOpenAlertService $alerts, $id)
+    {
+        $restaurant = Restaurant::whereHas('vendor', OrderRulesService::approvedVendor())->find($id);
+
+        if (! $restaurant) {
+            return $this->error('Restaurant not found', null, 404);
+        }
+
+        if ($restaurant->is_open_now) {
+            return $this->error("{$restaurant->name} is open now.", ['reason' => ['already_open']], 422);
+        }
+
+        $alerts->subscribe($request->user(), $restaurant);
+
+        return $this->success([
+            'restaurant_id' => $restaurant->id,
+            'notify_subscribed' => true,
+            'opens_at_label' => $this->openingSchedule->status($restaurant)['opens_at_label'],
+        ], "We'll notify you when {$restaurant->name} opens");
+    }
+
+    public function cancelNotifyWhenOpen(Request $request, RestaurantOpenAlertService $alerts, $id)
+    {
+        $restaurant = Restaurant::find($id);
+
+        if (! $restaurant) {
+            return $this->error('Restaurant not found', null, 404);
+        }
+
+        $alerts->unsubscribe($request->user(), $restaurant);
+
+        return $this->success([
+            'restaurant_id' => $restaurant->id,
+            'notify_subscribed' => false,
+        ], 'Notification turned off');
     }
 
     public function menu($id)
@@ -126,6 +219,11 @@ class FoodController extends BaseController
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();
+
+        $this->insights->decorateProducts(
+            $restaurant,
+            $categories->flatMap(fn (Category $category) => $category->products)
+        );
 
         return $this->success($this->groupByMenuSections($categories, $restaurant) ?? $categories);
     }

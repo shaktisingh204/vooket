@@ -130,6 +130,9 @@ class OrderController extends BaseController
             'customer_note' => 'sometimes|string|max:500',
             'substitution_preference' => 'sometimes|nullable|in:'.implode(',', OrderService::SUBSTITUTION_PREFERENCES),
             'scheduled_at' => 'sometimes|date|after:now',
+            // Food only: one of the restaurant's `schedule_slots` values. The
+            // order is held as SCHEDULED until shortly before that slot.
+            'scheduled_for' => 'prohibited_unless:order_type,food|nullable|date',
             'delivery_slot_id' => 'prohibited_unless:order_type,grocery|nullable|integer|exists:delivery_slots,id',
             // Food-only pre-order preparation instructions. Optional, and the
             // only two keys a customer may ever store.
@@ -174,9 +177,19 @@ class OrderController extends BaseController
 
             $order = $this->orderService->createOrder($request->user(), $data);
 
-            return $this->success($order->hideInternalPricingSnapshot(), 'Order placed successfully', 201);
+            return $this->success(
+                $order->hideInternalPricingSnapshot(),
+                $order->isHeldForSchedule() ? 'Order scheduled successfully' : 'Order placed successfully',
+                201
+            );
         } catch (OrderRuleException $e) {
-            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
+            $errors = ['reason' => [$e->reason]];
+
+            if (isset($e->context['schedule_slots'])) {
+                $errors['schedule_slots'] = $e->context['schedule_slots'];
+            }
+
+            return $this->error($e->getMessage(), $errors, 422);
         } catch (DeliverySlotException $e) {
             return $this->error($this->safeMessage($e), null, 422);
         } catch (DeliveryConfigurationException $e) {

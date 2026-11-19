@@ -84,6 +84,14 @@ export const food = {
   getMenu(id: number): Promise<ProductCategory[]> {
     return apiClient.get(`/food/restaurants/${id}/menu`);
   },
+  /** Subscribe to a one-off "restaurant is open" alert (auth). */
+  notifyWhenOpen(id: number): Promise<unknown> {
+    return apiClient.post(`/food/restaurants/${id}/notify-when-open`);
+  },
+  /** Drop the "restaurant is open" alert (auth). */
+  cancelNotifyWhenOpen(id: number): Promise<unknown> {
+    return apiClient.delete(`/food/restaurants/${id}/notify-when-open`);
+  },
   getCategories(): Promise<Category[]> {
     return apiClient.get(`/food/categories`);
   },
@@ -256,12 +264,19 @@ export const cart = {
     selected_options?: { group_id: number; option_id: number }[] | null;
     selected_addons?: unknown;
     special_instructions?: string;
+    /** Food: book the cart for this slot, so a closed restaurant can be ordered from. */
+    scheduled_for?: string;
   }): Promise<Cart> {
     const result = await apiClient.post<unknown>(`/cart/items`, data);
     trackAiEvent('add_to_cart', 'product', data.product_id, {
       quantity: data.quantity,
       ...(data.cart_type ? { vertical: data.cart_type } : {}),
     });
+    return unwrapNestedCart(result);
+  },
+  /** Book the food cart for a delivery slot, or `null` to deliver now. */
+  async setFoodSchedule(scheduledFor: string | null): Promise<Cart> {
+    const result = await apiClient.post<unknown>(`/cart/schedule`, { cart_type: 'food', scheduled_for: scheduledFor });
     return unwrapNestedCart(result);
   },
   async updateItem(id: number, quantity: number): Promise<Cart> {
@@ -391,6 +406,8 @@ export const orders = {
     delivery_slot_id?: number;
     restaurant_note?: string;
     send_cutlery?: boolean;
+    /** Food only: ISO time of a chosen delivery slot (one of `schedule_slots`). */
+    scheduled_for?: string;
   }): Promise<Order> {
     const idempotencyKey = data.idempotency_key ?? data.order_idempotency_key;
     // C7: the same key on a retried placement returns the original order.

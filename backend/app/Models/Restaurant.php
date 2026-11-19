@@ -49,6 +49,7 @@ class Restaurant extends Model
         'opening_hours',
         'holidays',
         'order_type',
+        'supports_scheduling',
         'meta',
     ];
 
@@ -62,6 +63,7 @@ class Restaurant extends Model
             'dine_in' => 'boolean',
             'is_veg' => 'boolean',
             'is_halal' => 'boolean',
+            'supports_scheduling' => 'boolean',
             'avg_prep_time_min' => 'decimal:1',
             'avg_delivery_time_min' => 'decimal:1',
             'rating' => 'decimal:2',
@@ -80,10 +82,24 @@ class Restaurant extends Model
     }
 
     /**
-     * Whether the restaurant is open right now per its saved local operating
-     * hours (supports overnight schedules; legacy rows fall back to 09:00–22:00).
+     * Whether the restaurant is open right now: the vendor's on/off toggle is
+     * on and the saved local operating hours include this moment (supports
+     * overnight schedules; legacy rows fall back to 09:00–22:00).
      */
     public function getIsOpenNowAttribute(): bool
+    {
+        if (array_key_exists('is_open', $this->attributes) && $this->attributes['is_open'] !== null && ! (bool) $this->attributes['is_open']) {
+            return false;
+        }
+
+        return $this->isWithinOpeningHours();
+    }
+
+    /**
+     * Whether the saved local operating hours include this moment, ignoring
+     * the vendor's manual on/off toggle.
+     */
+    public function isWithinOpeningHours(): bool
     {
         $weekly = WeeklyOperatingHours::extract($this->opening_hours);
         if ($weekly !== null) {
@@ -131,5 +147,10 @@ class Restaurant extends Model
     public function vendorCategories()
     {
         return $this->hasMany(VendorCategory::class);
+    }
+
+    public function openSubscriptions()
+    {
+        return $this->hasMany(RestaurantOpenSubscription::class);
     }
 }

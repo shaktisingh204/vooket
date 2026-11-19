@@ -38,10 +38,15 @@ class OrderNotificationObserver
     public function updated(Order $order): void
     {
         $this->guard(function () use ($order) {
-            // Online/wallet order becomes visible to the vendor once paid
-            // (same rule as Order::scopeVisibleToVendor and 'order.new').
-            if (VendorOrderVisibility::becameVisible($order)) {
+            // Online/wallet order is "placed" for the customer once paid, and
+            // becomes visible to the vendor then, or for a scheduled food
+            // order when it is released (same rule as
+            // Order::scopeVisibleToVendor and 'order.new').
+            if (VendorOrderVisibility::paymentSettled($order)) {
                 $this->customer($order, 'order.placed');
+            }
+
+            if (VendorOrderVisibility::becameVisible($order)) {
                 $this->vendor($order, 'vendor.order_new');
             }
 

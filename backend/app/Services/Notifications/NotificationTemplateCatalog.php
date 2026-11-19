@@ -33,6 +33,9 @@ class NotificationTemplateCatalog
         'order.cancelled' => ['name' => 'Order cancelled', 'type' => 'order', 'title' => 'Order cancelled', 'body' => 'Your order #{order_number} has been cancelled.'],
         'order.delivery_otp' => ['name' => 'Delivery OTP', 'type' => 'order', 'title' => 'Delivery OTP', 'body' => 'Share the delivery OTP with your delivery partner for order #{order_number}.', 'sms' => 'Your delivery OTP for order #{order_number} is {otp}. Share it only with your delivery partner.', 'sms_flow' => 'delivery_otp_flow_id'],
 
+        // Customer — food
+        'restaurant.opened' => ['name' => 'Restaurant open again', 'type' => 'system', 'title' => '{restaurant_name} is open now', 'body' => '{restaurant_name} is taking orders again. Order now before it gets busy.'],
+
         // Customer — rides
         'ride.accepted' => ['name' => 'Ride accepted', 'type' => 'ride', 'title' => 'Driver on the way', 'body' => '{driver_name} accepted your ride{vehicle_suffix}.'],
         'ride.driver_arriving' => ['name' => 'Driver arriving', 'type' => 'ride', 'title' => 'Driver arriving', 'body' => '{driver_name} is arriving at your pickup point.'],

@@ -38,6 +38,10 @@ export interface Cart {
   vendor_id: number | null;
   address_id: number | null;
   delivery_mode?: 'instant' | 'scheduled';
+  /** Food: the delivery slot this cart is booked for (ISO), null = deliver now. */
+  scheduled_for?: string | null;
+  /** Food: the server's wording of `scheduled_for` ("Tomorrow, 7:30 PM"). */
+  scheduled_for_label?: string | null;
   subtotal: string;
   discount: string;
   tax: string;

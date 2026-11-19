@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Services\Food\RestaurantOpeningSchedule;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Cart extends Model
 {
     use HasFactory;
+
+    /**
+     * "Tomorrow, 7:30 PM" for a food cart booked into a later slot.
+     */
+    protected $appends = ['scheduled_for_label'];
 
     protected $fillable = [
         'user_id',
@@ -16,6 +22,7 @@ class Cart extends Model
         'vendor_id',
         'address_id',
         'delivery_mode',
+        'scheduled_for',
         'subtotal',
         'discount',
         'tax',
@@ -44,7 +51,15 @@ class Cart extends Model
             'pricing_quote' => 'array',
             'total' => 'decimal:2',
             'expires_at' => 'datetime',
+            'scheduled_for' => 'datetime',
         ];
+    }
+
+    public function getScheduledForLabelAttribute(): ?string
+    {
+        $value = $this->scheduled_for;
+
+        return $value === null ? null : app(RestaurantOpeningSchedule::class)->slotLabel($value);
     }
 
     public function user()

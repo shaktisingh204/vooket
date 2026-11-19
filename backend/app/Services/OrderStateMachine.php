@@ -13,6 +13,9 @@ use App\Models\Order;
  * Grocery chain:
  *   PENDING -> PLACED -> ACCEPTED/CONFIRMED -> (PICKING | PROCESSING)
  *     -> PACKING -> PACKED -> READY
+ * Scheduled food chain:
+ *   SCHEDULED -> PENDING (released at slot minus preparation minus buffer),
+ *     then the normal food chain; hidden from the vendor until released
  * Scheduled grocery chain:
  *   SCHEDULED -> PENDING (only when the booked slot starts)
  *     or SCHEDULED -> ACCEPTED -> (PICKING | PROCESSING | PREPARING) -> PACKED
@@ -189,6 +192,13 @@ class OrderStateMachine
         }
 
         if ($current === 'SCHEDULED') {
+            // A scheduled food order is hidden from the vendor until it is
+            // released into the normal queue, so its only way forward is
+            // PENDING (by food:release-scheduled-orders).
+            if ($order->order_type === 'food') {
+                return $target === 'PENDING';
+            }
+
             return in_array($current, self::SCHEDULED_TRANSITIONS[$target] ?? [], true);
         }
 

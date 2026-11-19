@@ -11,11 +11,13 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
+use App\Models\Restaurant;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
 use App\Services\Ai\ActivityTracker;
+use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneService;
 use App\Services\Pricing\DeliveryFeeService;
@@ -42,6 +44,7 @@ class OrderService
         private ProductOptionService $optionService,
         private DeliverySlotService $deliverySlotService,
         private OrderRulesService $orderRules,
+        private ScheduledFoodOrderService $scheduledFoodOrders,
     ) {}
 
     public function createOrder(User $user, array $data): Order
@@ -73,6 +76,16 @@ class OrderService
 
             $vendorId = $cart->vendor_id;
             $orderType = $cart->cart_type;
+
+            // A food order may be booked for a later delivery slot, sent with
+            // the order or saved on the cart. The restaurant need not be open
+            // now; the slot itself is validated once the restaurant is known.
+            $scheduledFor = null;
+            if ($orderType === 'food') {
+                $scheduledFor = ! empty($data['scheduled_for'])
+                    ? $data['scheduled_for']
+                    : $cart->scheduled_for;
+            }
             $restaurantId = null;
             $storeId = null;
 
@@ -97,7 +110,8 @@ class OrderService
                     // Every cart line belongs to one vendor/outlet: check once.
                     $this->orderRules->assertOutletAcceptingOrders(
                         $product,
-                        ($data['order_type'] ?? 'food') === 'grocery' && ! empty($data['delivery_slot_id'])
+                        (($data['order_type'] ?? 'food') === 'grocery' && ! empty($data['delivery_slot_id']))
+                            || $scheduledFor !== null
                     );
                     $outletChecked = true;
                 }
@@ -169,6 +183,20 @@ class OrderService
 
             $taxAmount = round($taxAmount, 2);
 
+            $foodSchedule = null;
+            if ($scheduledFor !== null) {
+                $restaurant = $restaurantId ? Restaurant::find($restaurantId) : null;
+
+                if (! $restaurant) {
+                    throw new OrderRuleException('This order cannot be scheduled.', 'scheduling_not_supported');
+                }
+
+                $foodSchedule = $this->scheduledFoodOrders->orderAttributes(
+                    $restaurant,
+                    $this->scheduledFoodOrders->assertBookable($restaurant, $scheduledFor)
+                );
+            }
+
             $vendor = Vendor::find($vendorId);
 
             /**
@@ -180,6 +208,11 @@ class OrderService
             $deliverySlot = null;
             $deliverySlotId = null;
             $scheduledAt = $data['scheduled_at'] ?? null;
+
+            if ($foodSchedule !== null) {
+                $scheduledAt = $foodSchedule['scheduled_at'];
+                $meta['food_schedule'] = $foodSchedule['food_schedule'];
+            }
 
             if ($orderType === 'grocery') {
                 if (! empty($data['delivery_slot_id'])) {
@@ -338,7 +371,7 @@ class OrderService
                 'restaurant_id' => $orderType === 'food' ? $restaurantId : null,
                 'store_id' => $orderType === 'grocery' ? $storeId : null,
                 'order_type' => $orderType,
-                'status' => $deliverySlot ? 'SCHEDULED' : 'PENDING',
+                'status' => ($deliverySlot || $foodSchedule) ? 'SCHEDULED' : 'PENDING',
                 'payment_status' => $walletUsed > 0 ? ($totalAmount <= 0.005 ? 'paid' : 'partial_paid') : 'pending',
                 'payment_method' => $data['payment_method'] ?? 'cash_on_delivery',
                 'address_id' => $addressId,
@@ -362,6 +395,7 @@ class OrderService
                 'customer_note' => $data['customer_note'] ?? null,
                 'substitution_preference' => self::normalizeSubstitutionPreference($data['substitution_preference'] ?? null),
                 'scheduled_at' => $scheduledAt,
+                'scheduled_release_at' => $foodSchedule['scheduled_release_at'] ?? null,
                 'delivery_slot_id' => $deliverySlotId,
                 'timing_type' => $scheduledAt ? 'scheduled' : 'instant',
                 'meta' => $meta ?: null,
@@ -397,9 +431,11 @@ class OrderService
             OrderStatusHistory::create([
                 'order_id' => $order->id,
                 'status' => $order->status,
-                'notes' => $deliverySlot
-                    ? "Scheduled for {$deliverySlot->slot_date->format('Y-m-d')} {$deliverySlot->label}"
-                    : 'Order placed',
+                'notes' => match (true) {
+                    $deliverySlot !== null => "Scheduled for {$deliverySlot->slot_date->format('Y-m-d')} {$deliverySlot->label}",
+                    $foodSchedule !== null => "Scheduled for {$foodSchedule['food_schedule']['label']}",
+                    default => 'Order placed',
+                },
                 'changed_by' => $user->id,
                 'changed_by_type' => 'customer',
             ]);
@@ -871,6 +907,12 @@ class OrderService
             'substitution_preference' => $data['substitution_preference'] ?? null,
             'tip_amount' => $data['tip_amount'] ?? null,
         ];
+        // Only part of the fingerprint when sent, so keys stored before
+        // scheduled food orders existed keep replaying.
+        if (! empty($data['scheduled_for'])) {
+            $canonical['scheduled_for'] = (string) $data['scheduled_for'];
+        }
+
         ksort($canonical);
 
         return hash('sha256', json_encode($canonical));

@@ -125,6 +125,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/restaurants', [FoodController::class, 'restaurants']);
         Route::get('/restaurants/{id}', [FoodController::class, 'restaurantDetail']);
         Route::get('/restaurants/{id}/menu', [FoodController::class, 'menu']);
+        Route::get('/restaurants/{id}/schedule-slots', [FoodController::class, 'scheduleSlots'])->whereNumber('id');
         Route::get('/restaurants/{id}/reviews', [ReviewController::class, 'restaurantReviews'])->whereNumber('id');
         Route::get('/categories', [FoodController::class, 'categories']);
         Route::get('/cuisines', [FoodController::class, 'cuisines']);
@@ -226,8 +227,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/coupon', [CartController::class, 'applyCoupon']);
             Route::delete('/coupon', [CartController::class, 'removeCoupon']);
             Route::post('/delivery-address', [CartController::class, 'setDeliveryAddress']);
+            Route::post('/schedule', [CartController::class, 'setSchedule']);
             Route::delete('/', [CartController::class, 'clear']);
         });
+
+        // Food: one-time "notify me when this restaurant opens" alerts
+        Route::post('/food/restaurants/{id}/notify-when-open', [FoodController::class, 'notifyWhenOpen'])->whereNumber('id');
+        Route::delete('/food/restaurants/{id}/notify-when-open', [FoodController::class, 'cancelNotifyWhenOpen'])->whereNumber('id');
 
         // Orders
         Route::prefix('orders')->group(function () {

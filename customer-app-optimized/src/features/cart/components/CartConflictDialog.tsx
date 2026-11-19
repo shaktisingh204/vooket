@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useCartConflictStore } from '@/features/cart/store/cartConflictStore';
+import { withFoodSchedule } from '@/features/cart/hooks/useCart';
 import { colors, withAlpha } from '@/shared/theme';
 
 /**
@@ -74,7 +75,7 @@ export function CartConflictDialog() {
     // 2) Add the preserved request. On failure the cart is already empty, so
     //    report the partial state and resync the UI with the server.
     try {
-      const cart = await repositories.cart.addItem(pending.payload);
+      const cart = await repositories.cart.addItem(withFoodSchedule(pending.payload, queryClient));
       queryClient.invalidateQueries({ queryKey: ['cart'] });
       pending.onAdded?.(cart);
       runningRef.current = false;

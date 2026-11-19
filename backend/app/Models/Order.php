@@ -48,6 +48,7 @@ class Order extends Model
         'preparation_time_min',
         'timing_type',
         'scheduled_at',
+        'scheduled_release_at',
         'delivery_slot_id',
         'slot_released_at',
         'confirmed_at',
@@ -107,6 +108,7 @@ class Order extends Model
             'tip_amount' => 'decimal:2',
             'round_off' => 'decimal:2',
             'scheduled_at' => 'datetime',
+            'scheduled_release_at' => 'datetime',
             'slot_released_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'preparing_at' => 'datetime',
@@ -290,8 +292,18 @@ class Order extends Model
     }
 
     /**
+     * True while a food order booked for a later slot is still held back
+     * from the vendor (SCHEDULED, before `scheduled_release_at`).
+     */
+    public function isHeldForSchedule(): bool
+    {
+        return $this->order_type === 'food' && strtoupper((string) $this->status) === 'SCHEDULED';
+    }
+
+    /**
      * Limit to orders a vendor may see: cash orders, and prepaid orders whose
-     * payment has succeeded.
+     * payment has succeeded. A scheduled food order stays hidden until it is
+     * released into the vendor's queue.
      */
     public function scopeVisibleToVendor($query)
     {
@@ -299,6 +311,9 @@ class Order extends Model
             $q->whereNull('payment_method')
                 ->orWhereNotIn('payment_method', self::PREPAID_PAYMENT_METHODS)
                 ->orWhereIn('payment_status', self::SETTLED_PAYMENT_STATUSES);
+        })->where(function ($q) {
+            $q->where('status', '<>', 'SCHEDULED')
+                ->orWhere('order_type', '<>', 'food');
         });
     }
 }

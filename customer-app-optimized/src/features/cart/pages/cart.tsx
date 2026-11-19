@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +43,7 @@ import {
 import { useAppStore } from '@/shared/stores/appStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useCartStore, DELIVERY_NOTE_MAX_LENGTH } from '@/features/cart/store/cartStore';
+import { scheduleLabel } from '@/modules/food/components/restaurant-detail/model';
 import { toast } from '@/shared/stores/toastStore';
 import { hasActiveOptionGroups, optionSignature } from '@/shared/utils/productOptions';
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
@@ -177,6 +178,12 @@ function FoodCartPage() {
           <FreeDeliveryOffer threshold={restaurant.free_delivery_above} subtotal={cart.subtotal} />
         )}
 
+        {restaurantId && <FoodScheduleStrip
+            restaurantId={restaurantId}
+            serverSlot={cart.scheduled_for ?? null}
+            serverLabel={cart.scheduled_for_label ?? null}
+          />}
+
         <CartItemsSection cart={cart} menuProducts={menuProducts} />
 
         {restaurantId && (
@@ -220,6 +227,54 @@ function FoodCartPage() {
 
       {/* Location selection now opens via LocationSelector modal (mounted in AppHeader/Screen flow) */}
     </Screen>
+  );
+}
+
+/**
+ * The delivery slot chosen with "Schedule for later" on the restaurant page:
+ * the order is placed with it as `scheduled_for` and held until the kitchen
+ * needs to start. "Deliver now" drops the slot.
+ */
+function FoodScheduleStrip({
+  restaurantId,
+  serverSlot,
+  serverLabel,
+}: {
+  restaurantId: number;
+  serverSlot: string | null;
+  serverLabel: string | null;
+}) {
+  const foodSchedule = useCartStore((s) => s.foodSchedule);
+  const setFoodSchedule = useCartStore((s) => s.setFoodSchedule);
+  const queryClient = useQueryClient();
+  const local = foodSchedule && foodSchedule.restaurantId === restaurantId ? foodSchedule : null;
+  // The cart's own booked slot (echoed by the API) counts too.
+  const label = local?.label ?? (serverSlot ? serverLabel || scheduleLabel(serverSlot) : null);
+  const deliverNow = useMutation({
+    mutationFn: () => repositories.cart.setFoodSchedule(null),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cart'] }),
+    onError: (err) => toast(err instanceof Error ? err.message : 'Could not switch to deliver now', 'error'),
+  });
+  if (!label) return null;
+  return (
+    <View style={styles.scheduleStrip} accessibilityLabel={`Scheduled for ${label}`}>
+      <CalendarClock size={18} color={colors.food[600]} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.scheduleStripTitle}>Scheduled for {label}</Text>
+        <Text style={styles.scheduleStripSub}>Free cancellation until the restaurant starts preparing it</Text>
+      </View>
+      <Pressable
+        onPress={() => {
+          setFoodSchedule(null);
+          if (serverSlot) deliverNow.mutate();
+        }}
+        disabled={deliverNow.isPending}
+        hitSlop={8}
+        accessibilityRole="button"
+      >
+        <Text style={styles.scheduleStripAction}>Deliver now</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -381,6 +436,12 @@ function FoodPaymentBar({
   const clearFoodInstructions = useCartStore((s) => s.clearFoodInstructions);
   const foodDeliveryNote = useCartStore((s) => s.foodDeliveryNote);
   const clearDeliveryNote = useCartStore((s) => s.clearDeliveryNote);
+  // A slot chosen with "Schedule for later" on this restaurant's page.
+  const foodSchedule = useCartStore((s) => s.foodSchedule);
+  const setFoodSchedule = useCartStore((s) => s.setFoodSchedule);
+  const cartRestaurantId = cart.items[0]?.product?.restaurant_id ?? null;
+  const scheduledFor =
+    foodSchedule && foodSchedule.restaurantId === cartRestaurantId ? foodSchedule.scheduledFor : undefined;
 
   const [payMethod, setPayMethod] = useState<FoodPayMethod>(readFoodPayMethod);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -433,6 +494,7 @@ function FoodPaymentBar({
           customer_note: foodDeliveryNote.trim() || undefined,
           restaurant_note: foodRestaurantNote.trim() || undefined,
           send_cutlery: !foodNoCutlery,
+          ...(scheduledFor ? { scheduled_for: scheduledFor } : {}),
           idempotency_key: attemptKey.current(),
         })
         .catch((err: unknown) => {
@@ -456,6 +518,7 @@ function FoodPaymentBar({
       attemptKey.settle();
       clearFoodInstructions();
       clearDeliveryNote('food');
+      if (scheduledFor) setFoodSchedule(null);
 
       if (!checkout) {
         toast('Order placed successfully!');
@@ -2623,6 +2686,33 @@ const styles = StyleSheet.create({
   },
 
   /* ---- Zomato food cart (header, delivery, payment bar) ---- */
+  scheduleStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.food[100],
+    backgroundColor: colors.food[50],
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  scheduleStripTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: colors.ink[900],
+  },
+  scheduleStripSub: {
+    marginTop: 2,
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: colors.neutral[500],
+  },
+  scheduleStripAction: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: colors.food[600],
+  },
   savedBanner: {
     flexDirection: 'row',
     alignItems: 'center',

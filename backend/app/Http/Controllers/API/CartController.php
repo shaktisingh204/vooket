@@ -8,8 +8,10 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\Product;
+use App\Models\Restaurant;
 use App\Services\CouponService;
 use App\Services\Delivery\CartDeliveryEtaService;
+use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
 use App\Services\Pricing\DeliveryFeeService;
@@ -17,6 +19,7 @@ use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Services\ProductOptionService;
 use App\Support\Money;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -31,6 +34,7 @@ class CartController extends BaseController
         private ZoneDeliveryConfigService $zoneConfigs,
         private OrderRulesService $orderRules,
         private CartDeliveryEtaService $cartEta,
+        private ScheduledFoodOrderService $scheduledFoodOrders,
     ) {}
 
     public function show(Request $request)
@@ -45,6 +49,12 @@ class CartController extends BaseController
         $cart = $query->first();
 
         if ($cart) {
+            // A booked slot that has already passed can never be honoured;
+            // drop it so the cart shows order-now instead of a past time.
+            if ($cart->scheduled_for !== null && $cart->scheduled_for->lte(now())) {
+                $cart->update(['scheduled_for' => null]);
+            }
+
             $invalid = $this->invalidOptionSelection($cart);
 
             if ($invalid) {
@@ -76,6 +86,9 @@ class CartController extends BaseController
             'selected_options' => 'sometimes|array',
             'selected_addons' => 'sometimes|array',
             'special_instructions' => 'sometimes|string|max:500',
+            // Food only: book the cart for one of the restaurant's
+            // schedule_slots, so a closed restaurant can still be ordered from.
+            'scheduled_for' => 'sometimes|nullable|date',
         ]);
 
         if ($validator->fails()) {
@@ -95,12 +108,20 @@ class CartController extends BaseController
 
             $cartType = $request->cart_type ?? 'food';
 
+            // A food cart booked for a later slot (sent now, or already on the
+            // cart for this vendor) may hold items while the restaurant is
+            // closed; the slot is re-validated at checkout.
+            $scheduledSlot = $cartType === 'food'
+                ? $this->resolveScheduledSlot($request, $product)
+                : null;
+
             // Approved, open and inside operating hours. A grocery store that
             // takes scheduled slots may be browsed into a cart while closed;
             // instant checkout re-checks the hours at placement.
             $this->orderRules->assertOutletAcceptingOrders(
                 $product,
-                $cartType === 'grocery' && $this->orderRules->supportsScheduledDelivery($product)
+                ($cartType === 'grocery' && $this->orderRules->supportsScheduledDelivery($product))
+                    || $scheduledSlot !== null
             );
 
             // The variant must belong to this product; its price is read from
@@ -154,7 +175,12 @@ class CartController extends BaseController
                 $cart->update([
                     'vendor_id' => $vendorId,
                     'coupon_code' => null,
+                    'scheduled_for' => null,
                 ]);
+            }
+
+            if ($scheduledSlot !== null && $request->filled('scheduled_for')) {
+                $cart->update(['scheduled_for' => $scheduledSlot]);
             }
 
             $variantId = $variant?->id;
@@ -204,7 +230,10 @@ class CartController extends BaseController
 
             return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Item added to cart');
         } catch (OrderRuleException $e) {
-            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
+            return $this->error($e->getMessage(), array_filter([
+                'reason' => [$e->reason],
+                'schedule_slots' => $e->context['schedule_slots'] ?? null,
+            ], fn ($value) => $value !== null), 422);
         } catch (\InvalidArgumentException $e) {
             return $this->error($this->safeMessage($e), null, 400);
         } catch (DeliveryConfigurationException $e) {
@@ -282,6 +311,8 @@ class CartController extends BaseController
                     'total' => 0,
                     'items_count' => 0,
                     'coupon_code' => null,
+                    // An emptied cart starts over as an order-now cart.
+                    'scheduled_for' => null,
                 ]);
 
                 return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Cart is now empty');
@@ -294,6 +325,89 @@ class CartController extends BaseController
             return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
             return $this->serverError($e);
+        }
+    }
+
+    /**
+     * Book the food cart for a later delivery slot (one of the restaurant's
+     * `schedule_slots`), or clear it with `scheduled_for: null` to order now.
+     */
+    public function setSchedule(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'cart_type' => 'sometimes|in:food',
+            'scheduled_for' => 'present|nullable|date',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $cart = Cart::where('user_id', $request->user()->id)
+            ->where('cart_type', 'food')
+            ->with('items.product')
+            ->first();
+
+        if (! $cart || $cart->items->isEmpty()) {
+            return $this->error('Cart is empty', null, 400);
+        }
+
+        if ($request->input('scheduled_for') === null) {
+            $cart->update(['scheduled_for' => null]);
+
+            return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Delivering as soon as possible');
+        }
+
+        $restaurantId = $cart->items->pluck('product.restaurant_id')->filter()->first();
+        $restaurant = $restaurantId ? Restaurant::find($restaurantId) : null;
+
+        if (! $restaurant) {
+            return $this->error('This cart cannot be scheduled.', ['reason' => ['scheduling_not_supported']], 422);
+        }
+
+        try {
+            $slot = $this->scheduledFoodOrders->assertBookable($restaurant, $request->input('scheduled_for'));
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), array_filter([
+                'reason' => [$e->reason],
+                'schedule_slots' => $e->context['schedule_slots'] ?? null,
+            ], fn ($value) => $value !== null), 422);
+        }
+
+        $cart->update(['scheduled_for' => $slot]);
+
+        return $this->success($cart->fresh(['items.product', 'items.productVariant']), 'Delivery time scheduled');
+    }
+
+    /**
+     * The validated slot a food cart line is being added for: the slot sent
+     * with the request, otherwise one already saved on this vendor's cart
+     * that is still bookable. Null for an order-now cart.
+     *
+     * @throws OrderRuleException when a sent slot is not bookable
+     */
+    private function resolveScheduledSlot(Request $request, Product $product): ?Carbon
+    {
+        $restaurant = $product->restaurant_id ? Restaurant::find($product->restaurant_id) : null;
+
+        if (! $restaurant) {
+            return null;
+        }
+
+        if ($request->filled('scheduled_for')) {
+            return $this->scheduledFoodOrders->assertBookable($restaurant, $request->input('scheduled_for'));
+        }
+
+        $cart = Cart::where('user_id', $request->user()->id)->where('cart_type', 'food')->first();
+
+        if (! $cart || $cart->scheduled_for === null || (int) $cart->vendor_id !== (int) $product->vendor_id) {
+            return null;
+        }
+
+        try {
+            return $this->scheduledFoodOrders->assertBookable($restaurant, $cart->scheduled_for);
+        } catch (OrderRuleException) {
+            return null;
         }
     }
 

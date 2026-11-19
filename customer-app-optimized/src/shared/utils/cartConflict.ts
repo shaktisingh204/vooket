@@ -18,6 +18,8 @@ export interface CartAddInput {
   product_variant_id?: number | null;
   selected_options?: { group_id: number; option_id: number }[];
   special_instructions?: string;
+  /** Food: the delivery slot the cart is booked for ("Schedule for later"). */
+  scheduled_for?: string;
 }
 
 /**

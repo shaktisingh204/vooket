@@ -47,7 +47,8 @@ import { NotchRestaurantCard } from '@/modules/food/components/restaurant/NotchR
 import { FeaturedRestaurantCard } from '@/modules/food/components/restaurant/FeaturedRestaurantCard';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
 import { useToastStore } from '@/shared/stores/toastStore';
-import { isOutletOpenNow } from '@/shared/utils/outletOpen';
+import { Desaturate } from '@/shared/components/ui/Desaturate';
+import { restaurantListingStatus } from '@/modules/food/components/restaurant/restaurantStatus';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CONTENT_PAD = 16;
@@ -943,10 +944,10 @@ export function FoodRestaurantCard({
  * The card used by the Food restaurant feed ("restaurants delivering to
  * you").
  *
- * These are the large, single, full-width cards: a 5:3 photo with rounded
- * corners, the dish/offer badge at the top-left and — in the white panel
- * underneath — the name in large bold type, the green pill rating hard right,
- * the ETA | distance line and the blue-icon offer row.
+ * These are the large, single, full-width cards: a photo carousel with a
+ * bookmark and the offer ribbon, the name with the rating pill hard right, the
+ * ETA · distance line (or the not-delivering status) and the pure-veg chip.
+ * Restaurants that are not delivering render greyed out.
  *
  * There is deliberately no notch on this layout: the notched design belongs
  * to the compact grid card (`NotchRestaurantCard`).
@@ -1259,9 +1260,11 @@ export function FoodRecommendedCard({
   const offer = restaurantOffer(restaurant);
   // Fast kitchens get the reference's green "Near & Fast" treatment; everyone
   // else shows the backend ETA line.
+  const status = restaurantListingStatus(restaurant);
+  const inactive = !status.delivering;
   const etaMinutes = restaurant.delivery_eta?.max_minutes ?? null;
-  const fast = etaMinutes !== null && etaMinutes <= 30;
-  const etaText = deliveryEtaText(restaurant) ?? '—';
+  const fast = !inactive && etaMinutes !== null && etaMinutes <= 30;
+  const etaText = inactive ? status.label ?? '—' : deliveryEtaText(restaurant) ?? '—';
 
   return (
     <Pressable
@@ -1271,16 +1274,15 @@ export function FoodRecommendedCard({
     >
       <View>
         <View style={styles.recImgBox}>
-          <ProductImage
-            src={restaurant.cover_image ?? restaurant.logo}
-            style={styles.recImg}
-            rounded={false}
-          />
-          {!isOutletOpenNow(restaurant) && (
-            <View style={styles.recClosed}>
-              <Text style={styles.recClosedText}>Closed</Text>
-            </View>
-          )}
+          {/* Not delivering: greyscale photo (no dark "Closed" overlay); the
+              status reads in the line under the name. */}
+          <Desaturate active={inactive} style={StyleSheet.absoluteFill}>
+            <ProductImage
+              src={restaurant.cover_image ?? restaurant.logo}
+              style={styles.recImg}
+              rounded={false}
+            />
+          </Desaturate>
         </View>
 
         {offer ? (
@@ -1292,7 +1294,7 @@ export function FoodRecommendedCard({
         ) : null}
 
         {rating !== null ? (
-          <View style={styles.recPill} pointerEvents="none">
+          <View style={[styles.recPill, inactive && { backgroundColor: colors.neutral[400] }]} pointerEvents="none">
             <Star size={10} color="#fff" fill="#fff" strokeWidth={0} />
             <Text style={styles.recPillText}>{rating.toFixed(1)}</Text>
           </View>
@@ -1309,7 +1311,10 @@ export function FoodRecommendedCard({
         ) : (
           <Clock size={11} color={colors.neutral[500]} />
         )}
-        <Text style={[styles.recEta, fast && styles.recEtaFast]} numberOfLines={1}>
+        <Text
+          style={[styles.recEta, fast && styles.recEtaFast, inactive && status.tone === 'red' && { color: colors.zRed }]}
+          numberOfLines={1}
+        >
           {fast ? 'Near & Fast' : etaText}
         </Text>
       </View>
@@ -2400,19 +2405,6 @@ const styles = StyleSheet.create({
   recImg: {
     width: '100%',
     height: '100%',
-  },
-  recClosed: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(16,14,10,0.55)',
-  },
-  recClosedText: {
-    fontFamily: 'Outfit_800ExtraBold',
-    color: '#fff',
-    fontSize: 9,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
   },
   recOffer: {
     position: 'absolute',
