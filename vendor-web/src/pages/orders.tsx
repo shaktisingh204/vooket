@@ -1104,6 +1104,12 @@ function OrderDrawer({
                       {formatCurrency(it.unit_price)} × {it.quantity}
                       {itemCustomizations(it).some((c) => c.price > 0) && ' (incl. options)'}
                     </p>
+                    {it.vendor_unit_price != null && (
+                      <p className="text-xs text-neutral-500" title="What you are paid for this line (your price)">
+                        Your price {formatCurrency(it.vendor_unit_price)} × {it.quantity} ={' '}
+                        {formatCurrency(Number(it.vendor_unit_price) * Number(it.quantity))}
+                      </p>
+                    )}
                     {it.special_instructions && (
                       <p className="mt-1 text-xs text-amber-700">Note: {it.special_instructions}</p>
                     )}

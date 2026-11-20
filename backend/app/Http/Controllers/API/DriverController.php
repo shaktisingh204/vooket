@@ -20,6 +20,7 @@ use App\Services\DriverVehicleService;
 use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\KycDocumentService;
 use App\Services\Maps\ZoneService;
+use App\Services\PartnerPersonalDetailsService;
 use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
@@ -58,6 +59,8 @@ class DriverController extends BaseController
             return $this->error('Driver profile not found', null, 404);
         }
 
+        $driver->setAttribute('profile_photo_url', app(PartnerPersonalDetailsService::class)->photoUrl($driver, $request->user()));
+
         return $this->success($driver->revealSensitive());
     }
 
@@ -72,6 +75,11 @@ class DriverController extends BaseController
             'license_expiry' => 'sometimes|date|after:today',
             'aadhar_number' => 'sometimes|string|max:20',
             'pan_number' => 'sometimes|string|max:20',
+            // Home address shown to admins (personal details); never to customers.
+            'address' => 'sometimes|nullable|string|max:500',
+            'city' => 'sometimes|nullable|string|max:100',
+            'state' => 'sometimes|nullable|string|max:100',
+            'pincode' => ['sometimes', 'nullable', 'string', 'regex:/^[1-9][0-9]{5}$/'],
         ]);
 
         if ($validator->fails()) {

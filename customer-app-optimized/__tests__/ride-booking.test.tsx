@@ -190,6 +190,33 @@ describe('Ride booking: confirm pickup', () => {
     expect(bookCall(api)?.body).toEqual(expect.objectContaining({ payment_method: 'cash' }));
   });
 
+  it('switches off cash after repeated cancellations and books with another method', async () => {
+    const message = 'Cash on delivery is disabled after 2 cancellations — pay online';
+    const api = mockApi(
+      bookingRoutes({
+        'POST /rides': ride(),
+        'GET /wallet': { id: 1, balance: '500.00', currency: 'INR' },
+        'GET /profile/payment-permissions': {
+          cod_enabled: false,
+          online_enabled: true,
+          cod_disabled_reason: 'cancellation_limit',
+          cod_message: message,
+          cancellation_threshold: 2,
+        },
+      }),
+    );
+    renderScreen(<RideConfirmPickupScreen />);
+
+    await screen.findByText(/^₹189(\.00)?$/);
+    expect(await screen.findByTestId('cash-disabled-notice')).toHaveTextContent(message);
+    fireEvent.press(screen.getByText('Cash'));
+    expect(toasts()).toContainEqual(expect.objectContaining({ type: 'error', message }));
+
+    fireEvent.press(screen.getByTestId('confirm-pickup'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/ride/77'));
+    expect(bookCall(api)?.body).toEqual(expect.objectContaining({ payment_method: 'wallet' }));
+  });
+
   it('redeems a coupon only after the server accepts it for the quote', async () => {
     const api = mockApi(
       bookingRoutes({

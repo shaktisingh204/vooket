@@ -26,6 +26,9 @@ class Product extends Model
         'sku',
         'barcode',
         'price',
+        'vendor_price',
+        'markup_rate',
+        'markup_capped_at_mrp',
         'compare_at_price',
         'cost_price',
         'unit_type',
@@ -50,10 +53,26 @@ class Product extends Model
         'meta',
     ];
 
+    /**
+     * The vendor's own price and the platform markup are never shown to
+     * customers; vendor and admin endpoints opt in with
+     * PlatformMarkupService::exposeVendorPricing().
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'vendor_price',
+        'markup_rate',
+        'markup_capped_at_mrp',
+    ];
+
     protected function casts(): array
     {
         return [
             'price' => 'decimal:2',
+            'vendor_price' => 'decimal:2',
+            'markup_rate' => 'decimal:2',
+            'markup_capped_at_mrp' => 'boolean',
             'compare_at_price' => 'decimal:2',
             'cost_price' => 'decimal:2',
             'unit_value' => 'decimal:3',

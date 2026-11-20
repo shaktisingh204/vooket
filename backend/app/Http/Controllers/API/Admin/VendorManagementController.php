@@ -31,6 +31,10 @@ class VendorManagementController extends BaseController
             $query->where('vendor_type', $type);
         }
 
+        if ($request->filled('zone_id')) {
+            $query->where('zone_id', $request->integer('zone_id'));
+        }
+
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('business_name', 'like', "%{$search}%")
@@ -45,6 +49,7 @@ class VendorManagementController extends BaseController
                 'id' => $v->id,
                 'business_name' => $v->business_name,
                 'vendor_type' => $v->vendor_type,
+                'zone_id' => $v->zone_id,
                 'owner_name' => $v->owner_name,
                 'email' => $v->email,
                 'phone' => $v->phone,

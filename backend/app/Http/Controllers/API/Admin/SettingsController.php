@@ -18,7 +18,9 @@ use App\Models\VehicleType;
 use App\Models\Zone;
 use App\Services\AuditService;
 use App\Services\DriverVehicleService;
+use App\Services\PartnerPersonalDetailsService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\RideService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +102,13 @@ class SettingsController extends BaseController
                 'food_delivery_partner_fee_per_km' => 'present|nullable|numeric|min:0',
                 'vendor_min_wallet_balance' => 'present|nullable|numeric|min:0|max:'.config('vendor_payout.max_min_wallet_balance', 1000000),
                 'partner_min_wallet_balance' => 'present|nullable|numeric|min:0|max:'.config('partner_payout.max_min_wallet_balance', 1000000),
+                // Automatic COD rule (CodCancellationRuleService); 0 = off.
+                'cod_disable_after_cancellations' => 'required|integer|min:0|max:50',
+                // Vendor pricing markup (PlatformMarkupService): a rate the
+                // resolver could not use must never be stored.
+                'markup_percent' => 'required|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',
+                'food_markup_percent',
+                'grocery_markup_percent' => 'present|nullable|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',
                 default => 'present|nullable',
             },
         };
@@ -112,7 +121,36 @@ class SettingsController extends BaseController
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
+        $previousValue = $setting->value;
         $setting->update(['value' => $this->normalizeValue($request->input('value'), $setting->type)]);
+
+        // The automatic COD rule threshold decides which customers lose cash
+        // on delivery, so every change to it is on the audit trail.
+        if ($setting->key === 'cod_disable_after_cancellations' && (string) $previousValue !== (string) $setting->value) {
+            app(AuditService::class)->log(
+                'cod_cancellation_threshold_changed',
+                AppSetting::class,
+                $setting->id,
+                ['value' => $previousValue],
+                ['value' => $setting->value],
+                'Automatic COD cancellation threshold changed',
+                'warning',
+            );
+        }
+
+        // Markup settings move every customer price, so a change made here
+        // is audited exactly like one made on the pricing page.
+        if ($setting->group === PlatformMarkupService::GROUP && (string) $previousValue !== (string) $setting->value) {
+            app(AuditService::class)->log(
+                'pricing.markup.settings_updated',
+                AppSetting::class,
+                $setting->id,
+                [$setting->key => $previousValue],
+                [$setting->key => $setting->value],
+                'Platform markup setting changed from the settings editor',
+                'warning',
+            );
+        }
 
         return $this->success($setting->fresh(), 'Setting updated');
     }
@@ -292,22 +330,32 @@ class SettingsController extends BaseController
 
     public function drivers(Request $request)
     {
-        $query = Driver::with('user:id,name,email,phone');
+        $query = Driver::with(['user:id,name,email,phone,country_code,avatar,password', ...PartnerPersonalDetailsService::profilePhotoRelation()]);
 
         if ($status = $request->query('status')) {
             $query->where('status', $status);
         }
         if ($search = $request->query('search')) {
-            $query->where(function ($q) use ($search) {
+            $driverId = PartnerPersonalDetailsService::idFromSearch((string) $search, PartnerPersonalDetailsService::DRIVER_ID_PREFIX);
+            $query->where(function ($q) use ($search, $driverId) {
                 $q->where('vehicle_number', 'like', "%{$search}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
+                if ($driverId !== null) {
+                    $q->orWhere('id', $driverId);
+                }
             });
         }
 
         $drivers = $query->latest()->paginate($request->integer('per_page', 20));
 
-        // The list only needs the licence number; bank and KYC data stay on the detail view.
-        $drivers->getCollection()->each->makeVisible('license_number');
+        // The list only needs the licence number and the personal details
+        // card; bank and KYC data stay on the detail view.
+        $personalDetails = app(PartnerPersonalDetailsService::class);
+        $drivers->getCollection()->each(function (Driver $driver) use ($personalDetails) {
+            $driver->makeVisible('license_number');
+            $driver->setAttribute('personal_details', $personalDetails->forPartner($driver));
+            $driver->unsetRelation('vehicleDocuments');
+        });
 
         return $this->success($drivers);
     }
@@ -315,7 +363,7 @@ class SettingsController extends BaseController
     public function driverDetail(int $id)
     {
         $driver = Driver::with([
-            'user:id,name,email,phone,country_code,created_at,is_verified',
+            'user:id,name,email,phone,country_code,avatar,password,created_at,is_verified',
             'vehicleType:id,name,code',
             'vehicles:id,driver_id,vehicle_type_id,make,model,color,year,registration_number,status',
         ])->find($id);
@@ -343,6 +391,7 @@ class SettingsController extends BaseController
             'completed_rides' => Ride::where('driver_id', $driver->id)->where('status', Ride::STATUS_COMPLETED)->count(),
             'cancelled_rides' => Ride::where('driver_id', $driver->id)->where('status', Ride::STATUS_CANCELLED)->count(),
         ]);
+        $driver->setAttribute('personal_details', app(PartnerPersonalDetailsService::class)->forPartner($driver));
 
         return $this->success($driver->revealSensitive());
     }
@@ -461,7 +510,7 @@ class SettingsController extends BaseController
 
     public function deliveryPartners(Request $request)
     {
-        $query = DeliveryPartner::with('user:id,name,email,phone');
+        $query = DeliveryPartner::with('user:id,name,email,phone,country_code,avatar,password');
 
         if ($status = $request->query('status')) {
             $query->where('status', $status);
@@ -470,16 +519,25 @@ class SettingsController extends BaseController
             $query->servingService($service);
         }
         if ($search = $request->query('search')) {
-            $query->where(function ($q) use ($search) {
+            $partnerId = PartnerPersonalDetailsService::idFromSearch((string) $search, PartnerPersonalDetailsService::DELIVERY_PARTNER_ID_PREFIX);
+            $query->where(function ($q) use ($search, $partnerId) {
                 $q->where('vehicle_number', 'like', "%{$search}%")
-                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                    ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
+                if ($partnerId !== null) {
+                    $q->orWhere('id', $partnerId);
+                }
             });
         }
 
         $partners = $query->latest()->paginate($request->integer('per_page', 20));
 
-        // The list only needs the licence number; bank and KYC data stay on the detail view.
-        $partners->getCollection()->each->makeVisible('license_number');
+        // The list only needs the licence number and the personal details
+        // card; bank and KYC data stay on the detail view.
+        $personalDetails = app(PartnerPersonalDetailsService::class);
+        $partners->getCollection()->each(function (DeliveryPartner $partner) use ($personalDetails) {
+            $partner->makeVisible('license_number');
+            $partner->setAttribute('personal_details', $personalDetails->forPartner($partner));
+        });
 
         return $this->success($partners);
     }
@@ -487,7 +545,7 @@ class SettingsController extends BaseController
     public function deliveryPartnerDetail(int $id)
     {
         $partner = DeliveryPartner::with([
-            'user:id,name,email,phone,country_code,created_at',
+            'user:id,name,email,phone,country_code,avatar,password,created_at',
         ])->find($id);
 
         if (! $partner) {
@@ -509,6 +567,7 @@ class SettingsController extends BaseController
             'delivered_orders' => (clone $deliveries)->whereIn('status', ['DELIVERED', 'delivered'])->count(),
             'total_orders' => (clone $deliveries)->count(),
         ]);
+        $partner->setAttribute('personal_details', app(PartnerPersonalDetailsService::class)->forPartner($partner));
 
         return $this->success($partner->revealSensitive());
     }

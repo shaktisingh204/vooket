@@ -58,3 +58,8 @@ export function formatEta(eta?: { minutes: number | null; stage: string | null; 
   const distance = eta.distance_km !== null && eta.distance_km !== undefined ? ` · ${eta.distance_km} km` : '';
   return `${eta.minutes} min${stage ? ` ${stage}` : ''}${distance}`;
 }
+
+/** Indian PIN code: six digits, not starting with 0 (same rule as the API). */
+export function isValidPincode(value: string): boolean {
+  return /^[1-9][0-9]{5}$/.test(value.trim());
+}

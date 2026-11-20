@@ -13,6 +13,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { formatCurrency } from '@/lib/utils';
+import { customerPriceFor, effectiveMarkupFor, useVendorMarkup, type VendorMarkupInfo } from '@/repositories/pricing';
 import type { VendorProduct, ProductType, SelectionType } from '@/typings/models';
 
 type OptionDraft = { id?: number; name: string; price: string; is_default: boolean; is_available: boolean };
@@ -79,7 +80,8 @@ function toGroupDraft(group: NonNullable<VendorProduct['variation_options']>[num
     options: (group.values ?? []).map((v) => ({
       id: v.id,
       name: v.name,
-      price: String(v.price_adjustment ?? v.price ?? 0),
+      // The vendor edits their own amount; the customer price is derived on the server.
+      price: String(v.vendor_price_adjustment ?? v.price_adjustment ?? v.price ?? 0),
       is_default: !!v.is_default,
       is_available: v.is_available !== false && v.is_active !== false,
     })),
@@ -102,7 +104,7 @@ function buildOptionGroupsPayload(groups: OptionGroupDraft[]) {
         .map((o) => ({
           id: o.id,
           name: o.name.trim(),
-          price: Number(o.price) || 0,
+          vendor_price: Number(o.price) || 0,
           is_default: o.is_default,
           is_active: o.is_available,
           is_available: o.is_available,
@@ -137,7 +139,7 @@ function toForm(p: VendorProduct): ProductForm {
   return {
     name: p.name,
     category_id: p.category_id ? String(p.category_id) : '',
-    price: p.price ?? '',
+    price: p.vendor_price ?? p.price ?? '',
     compare_at_price: p.compare_at_price ?? '',
     description: p.description ?? '',
     image: p.image ?? '',
@@ -162,9 +164,12 @@ function toForm(p: VendorProduct): ProductForm {
 function OptionGroupsSection({
   groups,
   onChange,
+  markup,
 }: {
   groups: OptionGroupDraft[];
   onChange: (groups: OptionGroupDraft[]) => void;
+  /** The markup the server will apply to option prices on save. */
+  markup?: VendorMarkupInfo;
 }) {
   const updateGroup = (index: number, patch: Partial<OptionGroupDraft>) => {
     onChange(groups.map((g, i) => (i === index ? { ...g, ...patch } : g)));
@@ -268,9 +273,15 @@ function OptionGroupsSection({
                     step="0.01"
                     placeholder="₹0"
                     className="w-24"
+                    aria-label="Your option price"
                     value={option.price}
                     onChange={(e) => updateOption(gIndex, oIndex, { price: e.target.value })}
                   />
+                  {markup?.enabled && (
+                    <span className="whitespace-nowrap text-xs text-neutral-500" title="What customers pay for this option">
+                      Customer {formatCurrency(customerPriceFor(option.price || '0', markup) ?? 0)}
+                    </span>
+                  )}
                   <label className="flex cursor-pointer items-center gap-1.5 text-xs text-neutral-500" title="Preselect this option for customers">
                     <input
                       type="checkbox"
@@ -372,7 +383,8 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
       const body = {
         name: form.name,
         category_id: form.category_id,
-        price: form.price,
+        // Vendors enter their own price; the customer price is calculated by the platform.
+        vendor_price: form.price,
         compare_at_price: form.compare_at_price || undefined,
         description: form.description || undefined,
         image: form.image || undefined,
@@ -465,6 +477,8 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
   });
 
   const set = <K extends keyof ProductForm>(k: K, v: ProductForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const { data: vendorMarkup } = useVendorMarkup();
+  const markup = effectiveMarkupFor(vendorMarkup, product, form.price);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -491,7 +505,15 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
               ))}
             </Select>
           </Field>
-          <Field label="Price (₹)" required>
+          <Field
+            label="Your price (₹)"
+            required
+            hint={
+              markup?.enabled
+                ? `Customer price: ${form.price === '' ? '—' : formatCurrency(customerPriceFor(form.price, markup, form.compare_at_price) ?? 0)} (includes ${Number(markup.markup_percent)}% platform charge${markup.mrp_cap ? ', never above MRP' : ''})`
+                : 'Customers pay this price'
+            }
+          >
             <Input type="number" min={0} step="0.01" value={form.price} onChange={(e) => set('price', e.target.value)} />
           </Field>
           <Field label="Compare-at price (₹)">
@@ -638,7 +660,7 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
               <h3 className="text-sm font-semibold text-neutral-900">Option groups</h3>
               {form.option_groups.length === 0 && <span className="text-xs text-amber-600">Add at least one group</span>}
             </div>
-            <OptionGroupsSection groups={form.option_groups} onChange={(groups) => set('option_groups', groups)} />
+            <OptionGroupsSection groups={form.option_groups} onChange={(groups) => set('option_groups', groups)} markup={markup} />
           </div>
         )}
 
@@ -802,7 +824,10 @@ export function ProductsPage() {
                     </TCell>
                     <TCell className="text-sm">{p.category?.name ?? '—'}</TCell>
                     <TCell className="text-right">
-                      <p className="font-medium">{formatCurrency(p.price)}</p>
+                      <p className="font-medium" title="Your price">₹{Number(p.vendor_price ?? p.price).toFixed(2)}</p>
+                      {p.vendor_price != null && p.markup_rate != null && (
+                        <p className="text-xs text-neutral-500" title="What customers pay">Customer {formatCurrency(p.price)}</p>
+                      )}
                       {p.compare_at_price && <p className="text-xs text-neutral-400 line-through">{formatCurrency(p.compare_at_price)}</p>}
                     </TCell>
                     <TCell className="text-right text-sm">

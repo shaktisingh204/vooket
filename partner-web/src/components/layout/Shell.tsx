@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { CarTaxiFront, Bike, LayoutDashboard, BellRing, Banknote, Settings, LogOut, ChevronDown, Menu, X, LifeBuoy } from 'lucide-react';
+import { CarTaxiFront, Bike, LayoutDashboard, BellRing, Banknote, Settings, LogOut, ChevronDown, Menu, X, LifeBuoy, Share2 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { LocationSync } from '@/components/live/LocationSync';
@@ -33,7 +33,10 @@ export function Shell() {
     },
     {
       label: 'Money',
-      items: [{ to: '/earnings', label: 'Earnings & Wallet', icon: Banknote }],
+      items: [
+        { to: '/earnings', label: 'Earnings & Wallet', icon: Banknote },
+        { to: '/referrals', label: 'Refer a restaurant', icon: Share2 },
+      ],
     },
     {
       label: 'Account',

@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Image, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { catalogApi, driverApi } from '@/api/driver';
 import { partnerApi } from '@/api/partner';
 import { errorMessage } from '@/api/client';
+import { profilePhotoApi } from '@/api/auth';
 import type { DeliveryPartner, Driver } from '@/api/types';
 import { Button, Card, Field, Label, Muted, Screen, Segmented, Title, colors } from '@/components/ui';
 import { isApproved, useAuthStore } from '@/store/auth';
+import { isValidPincode } from '@/lib/format';
 
 type Errors = Record<string, string>;
 
@@ -17,11 +20,20 @@ function fieldErrors(err: unknown): Errors {
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : String(v)]));
 }
 
-/** Edit vehicle details and payout bank account for the active role. */
+/** Edit personal details, vehicle and payout bank account for the active role. */
 export default function ProfileEdit() {
   const { role, profile, refreshProfile, setOnline } = useAuthStore();
   const isDriver = role === 'driver';
   const api = isDriver ? driverApi : partnerApi;
+
+  const [address, setAddress] = useState(String(profile?.address ?? ''));
+  const [city, setCity] = useState(String(profile?.city ?? ''));
+  const [addressState, setAddressState] = useState(String(profile?.state ?? ''));
+  const [pincode, setPincode] = useState(String(profile?.pincode ?? ''));
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressErrors, setAddressErrors] = useState<Errors>({});
+  const [photoUri, setPhotoUri] = useState<string | null>(profile?.profile_photo_url ?? null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const initialVehicleTypeId = isDriver ? ((profile as Driver | null)?.vehicle_type_id ?? null) : null;
   const initialPartnerVehicle = isDriver ? null : ((profile as DeliveryPartner | null)?.vehicle_type ?? null);
@@ -89,6 +101,54 @@ export default function ProfileEdit() {
     }
   };
 
+  const changePhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo access to set your profile photo.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1] });
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset) return;
+
+    setUploadingPhoto(true);
+    try {
+      await profilePhotoApi.upload({ uri: asset.uri, name: asset.fileName ?? 'profile.jpg', type: asset.mimeType ?? 'image/jpeg' });
+      const updated = await refreshProfile();
+      setPhotoUri(updated?.profile_photo_url ?? asset.uri);
+      Alert.alert('Saved', 'Your profile photo was updated.');
+    } catch (err) {
+      Alert.alert('Could not upload photo', errorMessage(err));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const saveAddress = async () => {
+    const errors: Errors = {};
+    if (!address.trim()) errors.address = 'Enter your address';
+    if (pincode.trim() && !isValidPincode(pincode)) errors.pincode = 'Enter a valid 6-digit PIN code';
+    setAddressErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setSavingAddress(true);
+    try {
+      await api.update({
+        address: address.trim(),
+        city: city.trim() || null,
+        state: addressState.trim() || null,
+        pincode: pincode.trim() || null,
+      });
+      await refreshProfile();
+      Alert.alert('Saved', 'Your address was updated.');
+    } catch (err) {
+      setAddressErrors(fieldErrors(err));
+      Alert.alert('Could not save', errorMessage(err));
+    } finally {
+      setSavingAddress(false);
+    }
+  };
+
   const saveBank = async () => {
     const errors: Errors = {};
     if (!accountName.trim()) errors.bank_account_name = 'Enter the account holder name';
@@ -119,6 +179,25 @@ export default function ProfileEdit() {
   return (
     <Screen>
       <Title sub="Changes may be re-checked by our team">Edit profile</Title>
+      <Card>
+        <Label>Personal details</Label>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          {photoUri ? (
+            <Image source={{ uri: photoUri }} style={{ width: 64, height: 64, borderRadius: 32 }} accessibilityLabel="Profile photo" />
+          ) : (
+            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.border }} accessibilityLabel="No profile photo" />
+          )}
+          <View style={{ flex: 1 }}>
+            <Muted style={{ marginBottom: 6 }}>Shown to our team and on customer tracking.</Muted>
+            <Button title={photoUri ? 'Change photo' : 'Add photo'} variant="ghost" loading={uploadingPhoto} onPress={() => void changePhoto()} />
+          </View>
+        </View>
+        <Field label="Address" value={address} onChangeText={setAddress} multiline maxLength={500} error={addressErrors.address} />
+        <Field label="City" value={city} onChangeText={setCity} maxLength={100} error={addressErrors.city} />
+        <Field label="State" value={addressState} onChangeText={setAddressState} maxLength={100} error={addressErrors.state} />
+        <Field label="PIN code" value={pincode} onChangeText={setPincode} keyboardType="number-pad" maxLength={6} error={addressErrors.pincode} />
+        <Button title="Save address" loading={savingAddress} onPress={() => void saveAddress()} />
+      </Card>
       <Card>
         <Label>Vehicle</Label>
         <Muted style={{ marginBottom: 6 }}>Vehicle type</Muted>

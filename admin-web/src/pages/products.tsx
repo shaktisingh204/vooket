@@ -127,7 +127,14 @@ export function ProductsPage() {
                       {p.vendor?.business_name ?? p.restaurant?.name ?? p.store?.name ?? '—'}
                     </TCell>
                     <TCell className="text-sm">{p.category?.name ?? '—'}</TCell>
-                    <TCell className="font-medium">{p.price ? `₹${Number(p.price).toLocaleString('en-IN')}` : '—'}</TCell>
+                    <TCell className="font-medium">
+                      {p.price ? `₹${Number(p.price).toLocaleString('en-IN')}` : '—'}
+                      {p.markup_rate != null && p.vendor_price != null && (
+                        <p className="text-xs font-normal text-neutral-500">
+                          Vendor ₹{Number(p.vendor_price).toFixed(2)} · +{Number(p.markup_rate)}%{p.markup_capped_at_mrp ? ' (MRP cap)' : ''}
+                        </p>
+                      )}
+                    </TCell>
                     <TCell className="text-sm">
                       {p.inventory && p.inventory.track_inventory ? (
                         <span

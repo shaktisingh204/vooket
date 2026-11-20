@@ -25,6 +25,7 @@ use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
 use App\Services\OrderStateMachine;
+use App\Services\PartnerPersonalDetailsService;
 use App\Services\PaymentService;
 use App\Services\SettlementService;
 use App\Services\Tracking\LiveEtaService;
@@ -49,6 +50,8 @@ class DeliveryPartnerController extends BaseController
             return $this->error('Delivery partner profile not found', null, 404);
         }
 
+        $partner->setAttribute('profile_photo_url', app(PartnerPersonalDetailsService::class)->photoUrl($partner, $request->user()));
+
         return $this->success($partner->revealSensitive());
     }
 
@@ -62,6 +65,11 @@ class DeliveryPartnerController extends BaseController
             'license_number' => 'sometimes|string|max:50',
             'license_expiry' => 'sometimes|date|after:today',
             'aadhar_number' => 'sometimes|string|max:20',
+            // Home address shown to admins (personal details); never to customers.
+            'address' => 'sometimes|nullable|string|max:500',
+            'city' => 'sometimes|nullable|string|max:100',
+            'state' => 'sometimes|nullable|string|max:100',
+            'pincode' => ['sometimes', 'nullable', 'string', 'regex:/^[1-9][0-9]{5}$/'],
         ]);
 
         if ($validator->fails()) {

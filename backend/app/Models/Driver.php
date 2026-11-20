@@ -29,6 +29,11 @@ class Driver extends Model
         'documents',
         'kyc_data',
         'biometric_data',
+        // Home address: owner and admin only, never on ride/order payloads.
+        'address',
+        'city',
+        'state',
+        'pincode',
     ];
 
     /**
@@ -38,6 +43,10 @@ class Driver extends Model
 
     protected $fillable = [
         'user_id',
+        'address',
+        'city',
+        'state',
+        'pincode',
         'vehicle_type_id',
         'status',
         'vehicle_number',

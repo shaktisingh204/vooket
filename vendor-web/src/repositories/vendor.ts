@@ -95,6 +95,8 @@ export interface VendorRegistrationPayload {
   bank_name?: string;
   latitude?: number;
   longitude?: number;
+  /** Code of the restaurant, delivery partner or rider who referred this business. */
+  referral_code?: string;
   /** Food restaurants only — minutes before an order is ready for pickup. */
   avg_prep_time_min?: number;
   /** Restaurant-only local operating window, 24h "HH:MM" (overnight supported). */

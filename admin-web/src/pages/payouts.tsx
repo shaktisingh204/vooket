@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, CheckCircle2, XCircle, Loader2, Eye, AlertTriangle, Landmark, History } from 'lucide-react';
 import { payoutsApi } from '@/repositories/admin';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton, ErrorState } from '@/components/ui/state';
@@ -14,7 +15,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { formatCompactCurrency, formatCurrency, formatDateTime, timeFromNow } from '@/lib/utils';
-import type { AdminPayout, AdminPayoutDetail, AdminSettlementAllocation } from '@/typings/models';
+import type { AdminPayout, AdminPayoutCategory, AdminPayoutDetail, AdminSettlementAllocation } from '@/typings/models';
 
 const statusOptions = ['', 'PENDING', 'PROCESSING', 'SUCCESS', 'FAILED'];
 const MAX_REMARK_LENGTH = 1000;
@@ -23,6 +24,158 @@ const MAX_REASON_LENGTH = 1000;
 /** Same rule the server enforces: 10-30 letters and digits once spaces and dashes are removed. */
 const UTR_PATTERN = /^[A-Z0-9]{10,30}$/;
 const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
+const PAYOUT_CATEGORIES: { value: AdminPayoutCategory; label: string; hint: string }[] = [
+  { value: 'vendor', label: 'Vendor', hint: 'Restaurant and grocery vendor settlement payouts.' },
+  { value: 'partner', label: 'Partner', hint: 'Delivery partners doing food and on-demand deliveries.' },
+  { value: 'rider', label: 'Rider', hint: 'Ride drivers paid out from their trip earnings.' },
+  {
+    value: 'grocery_schedule_partner',
+    label: 'Grocery Schedule Partner',
+    hint: 'Delivery partners who have delivered slot-scheduled grocery orders or completed a grocery batch.',
+  },
+];
+
+function isCategory(value: string | null): value is AdminPayoutCategory {
+  return PAYOUT_CATEGORIES.some((c) => c.value === value);
+}
+
+function Muted({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-neutral-400">{children}</p>;
+}
+
+function vehicleLabel(p: AdminPayout): string {
+  const d = p.category_details;
+  const parts = [d?.vehicle_type, d?.vehicle_number].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
+type CategoryColumn = { header: string; className?: string; render: (p: AdminPayout) => ReactNode };
+
+/** Columns shown between the payout reference and the amount, per category. */
+const CATEGORY_COLUMNS: Record<AdminPayoutCategory, CategoryColumn[]> = {
+  vendor: [
+    {
+      header: 'Vendor',
+      render: (p) => (
+        <>
+          <p className="text-sm font-medium">{p.category_details?.business_name ?? partyName(p)}</p>
+          <Muted>
+            <span className="capitalize">{p.category_details?.vendor_type ?? 'vendor'}</span>
+            {p.category_details?.phone ? ` · ${p.category_details.phone}` : ''}
+          </Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Outlet & zone',
+      render: (p) => {
+        const outlets = p.category_details?.outlets ?? [];
+        return (
+          <>
+            <p className="max-w-[14rem] truncate text-sm" title={outlets.join(', ')}>
+              {outlets.length ? outlets.join(', ') : '—'}
+            </p>
+            <Muted>{p.category_details?.zone ?? 'No zone'}</Muted>
+          </>
+        );
+      },
+    },
+  ],
+  partner: [
+    {
+      header: 'Partner',
+      render: (p) => (
+        <>
+          <p className="text-sm font-medium">{partyName(p)}</p>
+          <Muted>{p.category_details?.phone ?? '—'}</Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Vehicle & zone',
+      render: (p) => (
+        <>
+          <p className="text-sm capitalize">{vehicleLabel(p)}</p>
+          <Muted>{p.category_details?.zone ?? 'No zone'}</Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Deliveries',
+      render: (p) => (
+        <>
+          <p className="text-sm">{p.category_details?.total_deliveries ?? 0}</p>
+          <Muted>
+            <span className="capitalize">{(p.category_details?.service_types ?? []).join(', ') || '—'}</span>
+          </Muted>
+        </>
+      ),
+    },
+  ],
+  rider: [
+    {
+      header: 'Rider',
+      render: (p) => (
+        <>
+          <p className="text-sm font-medium">{partyName(p)}</p>
+          <Muted>{p.category_details?.phone ?? '—'}</Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Vehicle & zone',
+      render: (p) => (
+        <>
+          <p className="text-sm">{vehicleLabel(p)}</p>
+          <Muted>
+            {[p.category_details?.vehicle_model, p.category_details?.zone ?? 'No zone'].filter(Boolean).join(' · ')}
+          </Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Trips',
+      render: (p) => <p className="text-sm">{p.category_details?.total_trips ?? 0}</p>,
+    },
+  ],
+  grocery_schedule_partner: [
+    {
+      header: 'Partner',
+      render: (p) => (
+        <>
+          <p className="text-sm font-medium">{partyName(p)}</p>
+          <Muted>{p.category_details?.phone ?? '—'}</Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Vehicle & zone',
+      render: (p) => (
+        <>
+          <p className="text-sm capitalize">{vehicleLabel(p)}</p>
+          <Muted>{p.category_details?.zone ?? 'No zone'}</Muted>
+        </>
+      ),
+    },
+    {
+      header: 'Scheduled deliveries',
+      render: (p) => {
+        const d = p.category_details;
+        const orders = d?.scheduled_orders_delivered ?? 0;
+        const batches = d?.batches_completed ?? 0;
+        return (
+          <>
+            <p className="text-sm">
+              {orders} slot order{orders === 1 ? '' : 's'} · {batches} batch{batches === 1 ? '' : 'es'}
+            </p>
+            <Muted>{d?.last_scheduled_delivery_at ? `Last ${formatDateTime(d.last_scheduled_delivery_at)}` : '—'}</Muted>
+          </>
+        );
+      },
+    },
+  ],
+};
 
 type PayoutParty = Pick<AdminPayout, 'party_type' | 'vendor' | 'driver' | 'delivery_partner'>;
 type PayoutBank = Pick<AdminPayout, 'bank_name' | 'bank_ifsc'>;
@@ -183,6 +336,11 @@ function StatusHistory({ payout }: { payout: AdminPayoutDetail }) {
 
 export function PayoutsPage() {
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const rawCategory = params.get('category');
+  const category: AdminPayoutCategory = isCategory(rawCategory) ? rawCategory : 'vendor';
+  const categoryMeta = PAYOUT_CATEGORIES.find((c) => c.value === category) ?? PAYOUT_CATEGORIES[0];
+  const columns = CATEGORY_COLUMNS[category];
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [query, setQuery] = useState('');
@@ -198,9 +356,16 @@ export function PayoutsPage() {
   const [detailsId, setDetailsId] = useState<number | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-payouts', page, status, search],
-    queryFn: () => payoutsApi.list({ page, per_page: 20, status: status || null, search: search || null }),
+    queryKey: ['admin-payouts', category, page, status, search],
+    queryFn: () => payoutsApi.list({ category, page, per_page: 20, status: status || null, search: search || null }),
   });
+
+  const selectCategory = (next: string) => {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set('category', next);
+    setParams(nextParams, { replace: true });
+    setPage(1);
+  };
 
   const detailsQ = useQuery({
     queryKey: ['admin-payout', detailsId],
@@ -216,7 +381,7 @@ export function PayoutsPage() {
   });
 
   const payouts = data?.data ?? [];
-  const meta = data?.meta;
+  const categoryCounts = (data?.meta as { category_counts?: Partial<Record<AdminPayoutCategory, number>> } | undefined)?.category_counts;
 
   const invalidate = (id?: number) => {
     void qc.invalidateQueries({ queryKey: ['admin-payouts'] });
@@ -329,7 +494,7 @@ export function PayoutsPage() {
     <>
       <PageHeader
         title="Payouts"
-        description="Vendor, driver and delivery-partner settlement payouts. Transfers are made manually; record each one with its bank UTR."
+        description="Choose a category to see its payout requests. Transfers are made manually; record each one with its bank UTR."
         actions={
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
@@ -338,6 +503,14 @@ export function PayoutsPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Select aria-label="Payout category" className="w-full sm:w-64" value={category} onChange={(e) => selectCategory(e.target.value)}>
+          {PAYOUT_CATEGORIES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+              {categoryCounts?.[c.value] !== undefined ? ` (${categoryCounts[c.value]})` : ''}
+            </option>
+          ))}
+        </Select>
         <div className="relative w-full sm:w-72">
           <Input
             placeholder="Search payout, recipient or UTR…"
@@ -368,6 +541,9 @@ export function PayoutsPage() {
           ))}
         </select>
       </div>
+      <p className="-mt-2 mb-4 text-xs text-neutral-500">
+        <span className="font-semibold text-neutral-700">{categoryMeta.label}:</span> {categoryMeta.hint}
+      </p>
 
       {isLoading ? (
         <Card className="p-8">
@@ -381,7 +557,9 @@ export function PayoutsPage() {
             <THead>
               <THeadRow>
                 <THeadCell>Payout</THeadCell>
-                <THeadCell>Party</THeadCell>
+                {columns.map((col) => (
+                  <THeadCell key={col.header}>{col.header}</THeadCell>
+                ))}
                 <THeadCell>Amount</THeadCell>
                 <THeadCell>Status</THeadCell>
                 <THeadCell>Requested</THeadCell>
@@ -410,10 +588,9 @@ export function PayoutsPage() {
                       </p>
                     )}
                   </TCell>
-                  <TCell>
-                    <p className="capitalize text-sm">{partyName(p)}</p>
-                    <p className="text-xs capitalize text-neutral-400">{partyLabel(p)}</p>
-                  </TCell>
+                  {columns.map((col) => (
+                    <TCell key={col.header}>{col.render(p)}</TCell>
+                  ))}
                   <TCell className="font-medium">{formatCompactCurrency(Number(p.amount))}</TCell>
                   <TCell>
                     <StatusBadge status={p.status} />
@@ -461,9 +638,9 @@ export function PayoutsPage() {
 
           <div className="flex items-center justify-between border-t border-neutral-100 px-6 py-4">
             <p className="text-sm text-neutral-500">
-              {meta?.total ?? 0} payout{meta?.total === 1 ? '' : 's'}
+              {data?.total ?? 0} {categoryMeta.label.toLowerCase()} payout{data?.total === 1 ? '' : 's'}
             </p>
-            {meta && <Pagination page={meta.page ?? 1} lastPage={meta.last_page ?? 1} total={meta.total ?? 0} onChange={setPage} />}
+            {data && <Pagination page={data.current_page} lastPage={data.last_page} total={data.total} onChange={setPage} />}
           </div>
         </Card>
       )}

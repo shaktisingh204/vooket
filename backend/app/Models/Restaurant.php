@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\WeeklyOperatingHours;
 use App\Support\MediaUrl;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Restaurant extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, MasksPhoneForCustomers, SoftDeletes;
 
     /**
      * Schedule-based availability computed from opens_at/closes_at in the

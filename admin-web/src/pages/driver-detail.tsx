@@ -15,6 +15,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, RideHistory } from '@/components/people/history';
 import { DriverVehicleModal } from '@/components/people/driver-vehicle-modal';
+import { PersonalDetailsCard } from '@/components/people/personal-details-card';
 import { approvalStatus } from '@/components/people/status';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
@@ -93,6 +94,14 @@ export function DriverDetailPage() {
         <StatCard label="Completed rides" value={earnings?.completed_rides ?? driver.total_trips ?? 0} sub={`${earnings?.cancelled_rides ?? 0} cancelled`} icon={Car} tone="violet" />
       </div>
 
+      <PersonalDetailsCard
+        kind="driver"
+        partnerId={driver.id}
+        details={driver.personal_details}
+        fallbackName={driver.user?.name}
+        canManagePassword={hasPermission(profile, 'drivers.update')}
+      />
+
       <Card className="mb-4">
         {canEditVehicle && (
           <div className="mb-3 flex justify-end">
@@ -126,7 +135,6 @@ export function DriverDetailPage() {
                     .join(' | '),
             ],
             ['Licence', driver.license_number ?? '—'],
-            ['Rating', driver.rating ? `${Number(driver.rating).toFixed(1)} (${driver.rating_count ?? 0})` : '—'],
             ['Rejection / suspension reason', driver.rejection_reason ?? '—'],
             ['Last location update', formatDateTime(driver.last_location_at ?? null)],
             ['Joined', formatDateTime(driver.created_at)],

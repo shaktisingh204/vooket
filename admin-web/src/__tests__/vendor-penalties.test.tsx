@@ -265,6 +265,41 @@ describe('Vendor penalties list', () => {
     });
   });
 
+  it('puts the zone filter first and narrows the vendor list to that zone', async () => {
+    const northVendor = { ...vendor, id: 8, business_name: 'North Kitchen', zone_id: 4 };
+    const api = mockApi(
+      routes({
+        'GET /admin/zones': page([
+          { id: 4, name: 'North' },
+          { id: 5, name: 'South' },
+        ]),
+        'GET /admin/vendors': (call: ApiCall) => page(call.query.zone_id === '4' ? [northVendor] : [vendor, northVendor]),
+      }),
+    );
+    renderApp('/vendor-penalties?vendor_id=3');
+    await screen.findByTestId('penalty-total-out_of_stock');
+
+    const order = ['Filter by zone', 'Filter by vendor', 'Filter by reason', 'Filter by status'].map((label) => screen.getByLabelText(label));
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+
+    await screen.findByRole('option', { name: 'North' });
+    await userEvent.selectOptions(screen.getByLabelText('Filter by zone'), '4');
+
+    // Changing the zone drops a vendor picked under the old one and reloads the vendors of the zone.
+    await waitFor(() => {
+      const q = listCalls(api.calls).at(-1)!.query;
+      expect(q.zone_id).toBe('4');
+      expect(q.vendor_id).toBeUndefined();
+    });
+    await waitFor(() => expect(api.calls.some((c) => c.path === '/admin/vendors' && c.query.zone_id === '4')).toBe(true));
+    const vendorSelect = screen.getByLabelText('Filter by vendor');
+    await waitFor(() => expect(within(vendorSelect).queryByRole('option', { name: 'Spice Route Kitchen' })).toBeNull());
+    expect(within(vendorSelect).getByRole('option', { name: 'North Kitchen' })).toBeInTheDocument();
+    expect(within(vendorSelect).getByRole('option', { name: 'All vendors in zone' })).toBeInTheDocument();
+  });
+
   it('requires a waiver reason in the modal before posting it', async () => {
     const api = mockApi(routes({ 'POST /admin/vendor-penalties/501/waive': penalty({ status: 'waived' }) }));
     renderApp('/vendor-penalties');

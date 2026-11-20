@@ -67,6 +67,22 @@ class PasswordResetService
     }
 
     /**
+     * Admin-initiated reset link for a known account. Unlike sendResetLink()
+     * the caller (an authorised admin) is told the broker status, since the
+     * account is already identified and nothing can be enumerated.
+     *
+     * @return string Password::RESET_LINK_SENT or Password::RESET_THROTTLED
+     */
+    public function sendResetLinkFor(User $user): string
+    {
+        if (! $this->mail->isConfigured()) {
+            throw PasswordResetUnavailableException::make();
+        }
+
+        return $this->dispatchResetLink($user);
+    }
+
+    /**
      * Ask the broker to create a token and deliver the notification.
      *
      * Any transport failure is converted into a safe "service unavailable"

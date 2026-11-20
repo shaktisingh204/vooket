@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\MediaUrlCast;
 use App\Models\Concerns\HasSensitiveAttributes;
+use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Support\Str;
 
 class Vendor extends Model
 {
-    use HasFactory, HasSensitiveAttributes;
+    use HasFactory, HasSensitiveAttributes, MasksPhoneForCustomers;
 
     /**
      * Tax, KYC, bank and document data. Hidden from every default
@@ -79,6 +80,7 @@ class Vendor extends Model
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
             'commission_rate' => 'decimal:2',
+            'price_markup_rate' => 'decimal:2',
             'approved_at' => 'datetime',
             'documents' => 'array',
             'kyc_data' => 'array',

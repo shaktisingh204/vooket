@@ -38,11 +38,18 @@ import { RefundsPage } from '@/pages/refunds';
 import { SosIncidentsPage } from '@/pages/sos-incidents';
 import { AuditLogsPage } from '@/pages/audit-logs';
 import { CommissionRulesPage } from '@/pages/commission-rules';
+import { PricingMarkupPage } from '@/pages/pricing-markup';
 import { DarkStoreProductsPage } from '@/pages/dark-store-products';
 import { ReportsPage } from '@/pages/reports';
+import { StaffPage } from '@/pages/staff';
+import { StaffDetailPage } from '@/pages/staff-detail';
+import { StaffTasksPage } from '@/pages/staff-tasks';
+import { StaffReportsPage } from '@/pages/staff-reports';
+import { MyTasksPage } from '@/pages/my-tasks';
 import { VendorDetailPage } from '@/pages/vendor-detail';
 import { VendorPenaltiesPage } from '@/pages/vendor-penalties';
 import { VendorPenaltyRulesPage } from '@/pages/vendor-penalty-rules';
+import { ReferralsPage } from '@/pages/referrals';
 
 export default function App() {
   return (
@@ -62,6 +69,7 @@ export default function App() {
         <Route path="/vendors/:id" element={<VendorDetailPage />} />
         <Route path="/vendor-penalties" element={<VendorPenaltiesPage />} />
         <Route path="/vendor-penalty-rules" element={<VendorPenaltyRulesPage />} />
+        <Route path="/referrals" element={<ReferralsPage />} />
         <Route path="/riders" element={<RidersPage />} />
         <Route path="/riders/:id" element={<DriverDetailPage />} />
         <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
@@ -72,6 +80,7 @@ export default function App() {
         <Route path="/dark-stores/:id/products" element={<DarkStoreProductsPage />} />
         <Route path="/tax-rules" element={<TaxRulesPage />} />
         <Route path="/commission-rules" element={<CommissionRulesPage />} />
+        <Route path="/pricing-markup" element={<PricingMarkupPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
         <Route path="/orders" element={<OrdersPage />} />
@@ -95,6 +104,11 @@ export default function App() {
         <Route path="/sos-incidents" element={<SosIncidentsPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/staff" element={<StaffPage />} />
+        <Route path="/staff/:id" element={<StaffDetailPage />} />
+        <Route path="/staff-tasks" element={<StaffTasksPage />} />
+        <Route path="/staff-reports" element={<StaffReportsPage />} />
+        <Route path="/my-tasks" element={<MyTasksPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

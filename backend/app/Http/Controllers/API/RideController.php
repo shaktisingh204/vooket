@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\OnlinePaymentUnavailableException;
+use App\Exceptions\PaymentMethodNotAllowedException;
 use App\Exceptions\RideActionException;
 use App\Models\Driver;
 use App\Models\Review;
 use App\Models\Ride;
 use App\Models\User;
 use App\Models\VehicleType;
+use App\Services\CustomerPaymentPermissionService;
 use App\Services\Integration\GoLiveChecker;
 use App\Services\Maps\ZoneService;
 use App\Services\Ride\CustomerRidePresenter;
@@ -167,6 +169,15 @@ class RideController extends BaseController
             $unavailable = new OnlinePaymentUnavailableException;
 
             return $this->error($unavailable->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
+        }
+
+        // Per-customer payment permissions. A booking without a method is a
+        // cash ride (RideService::createRide's default).
+        try {
+            app(CustomerPaymentPermissionService::class)
+                ->assertAllowed($request->user(), $request->input('payment_method', Ride::PAYMENT_METHOD_CASH));
+        } catch (PaymentMethodNotAllowedException $e) {
+            return $this->error($e->getMessage(), $e->errors(), 422);
         }
 
         try {

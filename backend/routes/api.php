@@ -6,17 +6,21 @@ use App\Http\Controllers\API\Admin\AuditLogController;
 use App\Http\Controllers\API\Admin\CatalogController;
 use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\API\Admin\CommissionRuleController;
+use App\Http\Controllers\API\Admin\CustomerManagementController;
 use App\Http\Controllers\API\Admin\DarkStoreController;
 use App\Http\Controllers\API\Admin\DarkStoreProductController;
 use App\Http\Controllers\API\Admin\DashboardController;
 use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\IntegrationController;
+use App\Http\Controllers\API\Admin\MyStaffWorkController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
+use App\Http\Controllers\API\Admin\PartnerCredentialController;
 use App\Http\Controllers\API\Admin\PartnerOnboardingController;
 use App\Http\Controllers\API\Admin\PaymentManagementController;
 use App\Http\Controllers\API\Admin\PayoutController;
+use App\Http\Controllers\API\Admin\PricingMarkupController;
 use App\Http\Controllers\API\Admin\PromotionController;
 use App\Http\Controllers\API\Admin\RefundController;
 use App\Http\Controllers\API\Admin\ReportController;
@@ -26,11 +30,16 @@ use App\Http\Controllers\API\Admin\SettingsController;
 use App\Http\Controllers\API\Admin\SettlementController as AdminSettlementController;
 use App\Http\Controllers\API\Admin\SmtpTestController;
 use App\Http\Controllers\API\Admin\SosIncidentController;
+use App\Http\Controllers\API\Admin\StaffController;
+use App\Http\Controllers\API\Admin\StaffDepartmentController;
+use App\Http\Controllers\API\Admin\StaffReportController;
+use App\Http\Controllers\API\Admin\StaffTaskController;
 use App\Http\Controllers\API\Admin\TaxRuleController;
 use App\Http\Controllers\API\Admin\UserManagementController;
 use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
 use App\Http\Controllers\API\Admin\VendorPenaltyController;
+use App\Http\Controllers\API\Admin\VendorReferralController as AdminVendorReferralController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
 use App\Http\Controllers\API\AiController;
@@ -55,6 +64,7 @@ use App\Http\Controllers\API\PartnerDocumentController;
 use App\Http\Controllers\API\PartnerOperationsController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\API\PaymentHistoryController;
+use App\Http\Controllers\API\PaymentPermissionController;
 use App\Http\Controllers\API\PaymentWebhookController;
 use App\Http\Controllers\API\ProfilePhoneController;
 use App\Http\Controllers\API\PushTokenController;
@@ -78,6 +88,7 @@ use App\Http\Controllers\API\Vendor\ProductController;
 use App\Http\Controllers\API\Vendor\VendorController;
 use App\Http\Controllers\API\Vendor\VendorOperationsController;
 use App\Http\Controllers\API\VendorAuthController;
+use App\Http\Controllers\API\VendorReferralController;
 use App\Http\Controllers\API\WalletController;
 use App\Http\Controllers\API\WebhookSubscriptionController;
 use App\Http\Middleware\EnsureAdminAccess;
@@ -214,6 +225,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/email/verify', [UserController::class, 'verifyEmailChange'])->middleware('throttle:email-change-verify');
             Route::post('/phone/otp', [ProfilePhoneController::class, 'sendOtp'])->middleware('throttle:otp-send');
             Route::post('/phone', [ProfilePhoneController::class, 'update'])->middleware('throttle:otp-verify');
+            // Cash on delivery / online availability for this customer (COD rule).
+            Route::get('/payment-permissions', [PaymentPermissionController::class, 'show']);
         });
 
         // Addresses
@@ -323,6 +336,8 @@ Route::prefix('v1')->group(function () {
 
         // Referral
         Route::get('/referral', [ReferralController::class, 'show']);
+        // Restaurant referrals: the signed-in vendor / delivery partner / rider's code, referrals and earnings
+        Route::get('/restaurant-referrals', [VendorReferralController::class, 'show']);
 
         // AI
         Route::prefix('ai')->group(function () {
@@ -423,6 +438,34 @@ Route::prefix('v1')->group(function () {
     // EnsureAdminAccess against their Permission slugs.
     Route::prefix('admin')->middleware(['auth:sanctum', EnsureAdminAccess::class])->group(function () {
         Route::get('/me', [AdminController::class, 'me']);
+        // Staff work of the signed-in admin (any admin role): own tasks only, presence heartbeat
+        Route::get('/me/tasks', [MyStaffWorkController::class, 'tasks']);
+        Route::get('/me/tasks/{id}', [MyStaffWorkController::class, 'show'])->whereNumber('id');
+        Route::post('/me/tasks/{id}/status', [MyStaffWorkController::class, 'status'])->whereNumber('id')->middleware('throttle:60,1');
+        Route::post('/me/tasks/{id}/comments', [MyStaffWorkController::class, 'comment'])->whereNumber('id')->middleware('throttle:30,1');
+        Route::get('/me/activity', [MyStaffWorkController::class, 'activity']);
+        Route::post('/me/heartbeat', [MyStaffWorkController::class, 'heartbeat'])->middleware('throttle:30,1');
+
+        // Staff activity tracking (module staff): overview, departments, tasks, reports
+        Route::get('/staff', [StaffController::class, 'index']);
+        Route::get('/staff/options', [StaffController::class, 'options']);
+        Route::get('/staff/{id}', [StaffController::class, 'show'])->whereNumber('id');
+        Route::put('/staff/{id}/profile', [StaffController::class, 'updateProfile'])->whereNumber('id');
+        Route::get('/staff/{id}/activity', [StaffController::class, 'activity'])->whereNumber('id');
+        Route::get('/staff-departments', [StaffDepartmentController::class, 'index']);
+        Route::post('/staff-departments', [StaffDepartmentController::class, 'store']);
+        Route::put('/staff-departments/{id}', [StaffDepartmentController::class, 'update'])->whereNumber('id');
+        Route::delete('/staff-departments/{id}', [StaffDepartmentController::class, 'destroy'])->whereNumber('id');
+        Route::get('/staff-tasks', [StaffTaskController::class, 'index']);
+        Route::post('/staff-tasks', [StaffTaskController::class, 'store']);
+        Route::get('/staff-tasks/{id}', [StaffTaskController::class, 'show'])->whereNumber('id');
+        Route::put('/staff-tasks/{id}', [StaffTaskController::class, 'update'])->whereNumber('id');
+        Route::post('/staff-tasks/{id}/status', [StaffTaskController::class, 'status'])->whereNumber('id');
+        Route::post('/staff-tasks/{id}/comments', [StaffTaskController::class, 'comment'])->whereNumber('id');
+        Route::delete('/staff-tasks/{id}', [StaffTaskController::class, 'destroy'])->whereNumber('id');
+        Route::get('/staff-reports/daily', [StaffReportController::class, 'daily']);
+        Route::get('/staff-reports/performance', [StaffReportController::class, 'performance']);
+        Route::get('/staff-reports/export', [StaffReportController::class, 'export'])->middleware('throttle:20,1');
         Route::get('/dashboard', [DashboardController::class, 'index']);
 
         // Dark stores (admin-operated grocery outlets) + their staff
@@ -464,6 +507,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/users/{id}/roles', [UserManagementController::class, 'assignRole']);
         Route::delete('/users/{id}/roles/{roleId}', [UserManagementController::class, 'removeRole']);
         Route::post('/users/{id}/wallet', [UserManagementController::class, 'wallet']);
+        // Customer account controls (users.view / users.update); every change
+        // needs a reason and lands in the customer account history.
+        Route::get('/users/{id}/history', [CustomerManagementController::class, 'history'])->whereNumber('id');
+        Route::put('/users/{id}/payment-permissions', [CustomerManagementController::class, 'updatePaymentPermissions'])->whereNumber('id');
+        Route::put('/users/{id}/level', [CustomerManagementController::class, 'updateLevel'])->whereNumber('id');
+        Route::put('/users/{id}/profile', [CustomerManagementController::class, 'updateProfile'])->whereNumber('id');
+        Route::post('/users/{id}/password-reset', [CustomerManagementController::class, 'sendPasswordReset'])->whereNumber('id')->middleware('throttle:10,1');
+        Route::post('/users/{id}/temporary-password', [CustomerManagementController::class, 'setTemporaryPassword'])->whereNumber('id')->middleware('throttle:10,1');
+        // Customer rank thresholds (settings.view / settings.update)
+        Route::get('/settings/customer-levels', [CustomerManagementController::class, 'levelTiers']);
+        Route::put('/settings/customer-levels', [CustomerManagementController::class, 'updateLevelTiers']);
 
         // Refunds
         Route::get('/refunds', [RefundController::class, 'index']);
@@ -505,6 +559,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/vendor-penalties', [VendorPenaltyController::class, 'index']);
         Route::get('/vendor-penalties/{id}', [VendorPenaltyController::class, 'show'])->whereNumber('id');
         Route::post('/vendor-penalties/{id}/waive', [VendorPenaltyController::class, 'waive'])->whereNumber('id');
+        // Restaurant referrals (module referrals): register, per-referrer summary, rules, manual review
+        Route::get('/referrals', [AdminVendorReferralController::class, 'index']);
+        Route::post('/referrals', [AdminVendorReferralController::class, 'store']);
+        Route::get('/referrals/referrers', [AdminVendorReferralController::class, 'referrers']);
+        Route::get('/referrals/rules', [AdminVendorReferralController::class, 'rules']);
+        Route::put('/referrals/rules', [AdminVendorReferralController::class, 'updateRules']);
+        Route::post('/referrals/{id}/review', [AdminVendorReferralController::class, 'review'])->whereNumber('id');
         // Trailing `review` maps to vendors.approve, the same right that approves the vendor itself.
         Route::put('/vendors/{id}/documents/{document}/review', [PartnerOnboardingController::class, 'reviewVendorDocument'])->whereNumber(['id', 'document']);
 
@@ -615,6 +676,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/commission-rules', [CommissionRuleController::class, 'store']);
         Route::put('/commission-rules/{id}', [CommissionRuleController::class, 'update'])->whereNumber('id');
         Route::delete('/commission-rules/{id}', [CommissionRuleController::class, 'destroy'])->whereNumber('id');
+
+        // Vendor pricing with automatic platform markup (module `pricing`)
+        Route::get('/pricing-markup', [PricingMarkupController::class, 'show']);
+        Route::put('/pricing-markup', [PricingMarkupController::class, 'update']);
+        Route::get('/pricing-markup/preview', [PricingMarkupController::class, 'preview']);
+        Route::get('/pricing-markup/vendors', [PricingMarkupController::class, 'vendors']);
+        Route::put('/pricing-markup/vendors/{id}', [PricingMarkupController::class, 'updateVendor'])->whereNumber('id');
+        Route::post('/pricing-markup/apply', [PricingMarkupController::class, 'apply']);
         Route::get('/delivery-fee-rules', [SettingsController::class, 'deliveryFeeRules']);
 
         // Fare rules (ride pricing — managed by super admin)
@@ -646,12 +715,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/drivers', [PartnerOnboardingController::class, 'storeDriver']);
         Route::post('/drivers/{id}/documents', [PartnerOnboardingController::class, 'uploadDriverDocuments'])->whereNumber('id');
         Route::put('/drivers/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDriverDocument'])->whereNumber(['id', 'document']);
+        // Password actions (the password itself is never readable): reset link / one-time temporary password.
+        Route::post('/drivers/{id}/password-reset', [PartnerCredentialController::class, 'driverResetLink'])->whereNumber('id')->middleware('throttle:10,1');
+        Route::post('/drivers/{id}/temporary-password', [PartnerCredentialController::class, 'driverTemporaryPassword'])->whereNumber('id')->middleware('throttle:10,1');
         Route::get('/delivery-partners', [SettingsController::class, 'deliveryPartners']);
         Route::get('/delivery-partners/{id}', [SettingsController::class, 'deliveryPartnerDetail']);
         Route::put('/delivery-partners/{id}', [SettingsController::class, 'updateDeliveryPartner']);
         Route::post('/delivery-partners', [PartnerOnboardingController::class, 'storeDeliveryPartner']);
         Route::post('/delivery-partners/{id}/documents', [PartnerOnboardingController::class, 'uploadDeliveryPartnerDocuments'])->whereNumber('id');
         Route::put('/delivery-partners/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDeliveryPartnerDocument'])->whereNumber(['id', 'document']);
+        Route::post('/delivery-partners/{id}/password-reset', [PartnerCredentialController::class, 'deliveryPartnerResetLink'])->whereNumber('id')->middleware('throttle:10,1');
+        Route::post('/delivery-partners/{id}/temporary-password', [PartnerCredentialController::class, 'deliveryPartnerTemporaryPassword'])->whereNumber('id')->middleware('throttle:10,1');
 
         // Ride SOS incidents raised by customers (admin queue)
         Route::get('/sos-incidents', [SosIncidentController::class, 'index']);
@@ -709,6 +783,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/categories/{id}/toggle', [VendorCategoryController::class, 'toggle'])->middleware('permission:vendor_categories.update');
 
         Route::get('/products/categories', [ProductController::class, 'categories']);
+        Route::get('/products/pricing', [ProductController::class, 'pricing']);
         Route::get('/products', [ProductController::class, 'index']);
         Route::post('/products', [ProductController::class, 'store']);
         Route::post('/products/upload-image', [ProductController::class, 'uploadImage']);

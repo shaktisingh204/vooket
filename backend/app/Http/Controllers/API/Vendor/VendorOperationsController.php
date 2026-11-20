@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API\Vendor;
 
 use App\Http\Controllers\API\BaseController;
+use App\Models\Commission;
 use App\Models\Order;
 use App\Models\Restaurant;
 use App\Models\SettlementItem;
@@ -10,10 +11,12 @@ use App\Models\Store;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
 use App\Services\AuditService;
+use App\Services\CommissionService;
 use App\Services\KycDocumentService;
 use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -166,9 +169,12 @@ class VendorOperationsController extends BaseController
         $orders = Order::query()
             ->where('vendor_id', $vendor->id)
             ->where('status', 'DELIVERED')
+            ->withExists(['items as has_markup_lines' => fn ($q) => $q->whereNotNull('markup_rate')])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(min(max($request->integer('per_page', 20), 1), 100));
+
+        $markupBreakdowns = $this->markupBreakdowns($orders->getCollection());
 
         $settlementStatuses = SettlementItem::query()
             ->join('settlements', 'settlements.id', '=', 'settlement_items.settlement_id')
@@ -176,7 +182,7 @@ class VendorOperationsController extends BaseController
             ->whereIn('settlement_items.source_id', $orders->getCollection()->pluck('id'))
             ->pluck('settlements.status', 'settlement_items.source_id');
 
-        $rows = $orders->getCollection()->map(function (Order $order) use ($rate, $settlementStatuses) {
+        $rows = $orders->getCollection()->map(function (Order $order) use ($rate, $settlementStatuses, $markupBreakdowns) {
             /*
              * Same rule as CommissionService: payout = subtotal - coupon
              * discount - commission. Prices are tax-inclusive, so the tax is
@@ -184,12 +190,26 @@ class VendorOperationsController extends BaseController
              */
             $subtotal = round((float) $order->subtotal, 2);
             $discount = round((float) ($order->discount_amount ?? 0), 2);
+            $breakdown = $markupBreakdowns[$order->id] ?? null;
             $commission = $order->commission_fee !== null
                 ? round((float) $order->commission_fee, 2)
-                : round(max($subtotal - $discount, 0) * $rate / 100, 2);
+                : ($breakdown !== null
+                    ? round((float) $breakdown['commission_amount'], 2)
+                    : round(max($subtotal - $discount, 0) * $rate / 100, 2));
             $payout = $order->net_vendor_payout !== null
                 ? round((float) $order->net_vendor_payout, 2)
-                : round($subtotal - $discount - $commission, 2);
+                : ($breakdown !== null
+                    ? round((float) $breakdown['net_amount'], 2)
+                    : round($subtotal - $discount - $commission, 2));
+
+            // Markup-priced lines: the platform funds the coupon out of its
+            // markup first, so the commission shown is the full markup (plus
+            // any configured commission) and that coupon share is the
+            // platform's, never the vendor's.
+            if ($breakdown !== null) {
+                $platformFunded = max(0, (int) ($breakdown['markup_discount_paise'] ?? 0) - (int) ($breakdown['vendor_discount_share_paise'] ?? 0));
+                $commission = round($commission + $platformFunded / 100, 2);
+            }
 
             // The share of the coupon the payout actually absorbed is the
             // vendor's; whatever is left was funded by the platform.
@@ -225,6 +245,47 @@ class VendorOperationsController extends BaseController
                 'total' => $orders->total(),
             ],
         ]);
+    }
+
+    /**
+     * Commission breakdowns of the page's orders that have markup-priced
+     * lines: the stored commission record when the order was finalized,
+     * otherwise a fresh calculation.
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function markupBreakdowns(Collection $orders): array
+    {
+        $markupOrders = $orders->filter(fn (Order $order) => (bool) $order->has_markup_lines);
+        if ($markupOrders->isEmpty()) {
+            return [];
+        }
+
+        $stored = Commission::query()
+            ->where('party_type', 'vendor')
+            ->where('source_type', 'order')
+            ->whereIn('source_id', $markupOrders->pluck('id'))
+            ->get()
+            ->keyBy('source_id');
+
+        $breakdowns = [];
+        foreach ($markupOrders as $order) {
+            $commission = $stored->get($order->id);
+            $result = $commission !== null
+                ? ['commission_amount' => $commission->commission_amount, 'net_amount' => $commission->net_amount] + (array) $commission->breakdown
+                : (function () use ($order) {
+                    $calculated = app(CommissionService::class)->calculateForOrder($order);
+
+                    return ['commission_amount' => $calculated['commission_amount'], 'net_amount' => $calculated['net_amount']] + $calculated['breakdown'];
+                })();
+
+            if (($result['pricing_model'] ?? null) === 'vendor_price_markup') {
+                $breakdowns[$order->id] = $result;
+            }
+        }
+
+        return $breakdowns;
     }
 
     // ------------------------------------------------------------- documents

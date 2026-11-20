@@ -18,6 +18,10 @@ class OrderItem extends Model
         'product_image',
         'sku',
         'unit_price',
+        'vendor_unit_price',
+        'customer_unit_price',
+        'markup_amount',
+        'markup_rate',
         'price_snapshot',
         'quantity',
         'adjusted_quantity',
@@ -41,10 +45,26 @@ class OrderItem extends Model
         'variant_name',
     ];
 
+    /**
+     * The vendor's own price and the platform markup on the line are not
+     * shown to customers; vendor and admin endpoints opt in.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'vendor_unit_price',
+        'markup_amount',
+        'markup_rate',
+    ];
+
     protected function casts(): array
     {
         return [
             'unit_price' => 'decimal:2',
+            'vendor_unit_price' => 'decimal:2',
+            'customer_unit_price' => 'decimal:2',
+            'markup_amount' => 'decimal:2',
+            'markup_rate' => 'decimal:2',
             'price_snapshot' => 'decimal:2',
             'line_total' => 'decimal:2',
             'refunded_amount' => 'decimal:2',

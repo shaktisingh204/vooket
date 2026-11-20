@@ -11,6 +11,7 @@ import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
 import { Screen } from '@/shared/components/Screen';
 import { toast } from '@/shared/stores/toastStore';
 import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
+import { COD_DISABLED_MESSAGE, useCodAvailability } from '@/shared/hooks/useCodAvailability';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 
@@ -54,6 +55,12 @@ export default function RideConfirmPickupScreen() {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<RidePaymentMethod>('cash');
   const onlinePayments = useOnlinePayments();
+  // Cash is switched off on accounts with repeated cancellations.
+  const cod = useCodAvailability();
+  const cashMessage = cod.message ?? COD_DISABLED_MESSAGE;
+  useEffect(() => {
+    if (!cod.codAllowed && paymentMethod === 'cash') setPaymentMethod('wallet');
+  }, [cod.codAllowed, paymentMethod]);
   // A coupon picked from an offer card on the rides home arrives via the draft.
   const draftCoupon = useRidesDraftStore((s) => s.couponCode);
   const [couponCode, setCouponCode] = useState<string | null>(draftCoupon);
@@ -205,6 +212,10 @@ export default function RideConfirmPickupScreen() {
     }
     if (paymentMethod === 'online' && !onlinePayments.available) {
       setConfirmError(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
+      return;
+    }
+    if (paymentMethod === 'cash' && !cod.codAllowed) {
+      setConfirmError(cashMessage);
       return;
     }
     if (paymentMethod === 'wallet' && fare && walletBalance < Number(fare.estimated_fare)) {
@@ -363,13 +374,18 @@ export default function RideConfirmPickupScreen() {
               {PAYMENT_OPTIONS.map((opt) => {
                 const active = paymentMethod === opt.key;
                 const Icon = opt.key === 'cash' ? Banknote : opt.key === 'wallet' ? WalletIcon : CreditCard;
-                const disabled = opt.key === 'online' && !onlinePayments.available;
+                const cashOff = opt.key === 'cash' && !cod.codAllowed;
+                const disabled = (opt.key === 'online' && !onlinePayments.available) || cashOff;
                 return (
                   <Pressable
                     key={opt.key}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active, disabled }}
-                    onPress={() => (disabled ? toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error') : setPaymentMethod(opt.key))}
+                    onPress={() =>
+                      disabled
+                        ? toast(cashOff ? cashMessage : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error')
+                        : setPaymentMethod(opt.key)
+                    }
                     style={[styles.payOption, active && styles.payOptionActive, disabled && { opacity: 0.5 }]}
                   >
                     <Icon size={18} color={active ? colors.brand[600] : colors.neutral[500]} />
@@ -377,14 +393,21 @@ export default function RideConfirmPickupScreen() {
                     <Text style={styles.payHint} numberOfLines={2}>
                       {opt.key === 'wallet' && walletQuery.data
                         ? `Balance ${formatCurrency(walletBalance)}`
-                        : disabled
-                          ? 'Not configured'
-                          : opt.hint}
+                        : cashOff
+                          ? 'Disabled'
+                          : disabled
+                            ? 'Not configured'
+                            : opt.hint}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
+            {!cod.codAllowed && (
+              <Text style={[styles.payHint, { marginTop: 8 }]} testID="cash-disabled-notice">
+                {cashMessage}
+              </Text>
+            )}
           </View>
 
           {confirmError && <Text style={styles.errorText}>{confirmError}</Text>}

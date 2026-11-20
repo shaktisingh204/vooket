@@ -14,6 +14,7 @@ import {
   Store,
   ToggleLeft,
   Ticket,
+  Share2,
   Megaphone,
   ShieldCheck,
   Settings,
@@ -34,6 +35,10 @@ import {
   Undo2,
   Siren,
   ScrollText,
+  ClipboardList,
+  ClipboardCheck,
+  UserCog,
+  ChartNoAxesCombined,
   ChartColumn,
   Scale,
   Gavel,
@@ -44,6 +49,7 @@ import { useAuthStore } from '@/store/authStore';
 import { canOpenRoute } from '@/lib/permissions';
 import { Button } from '@/components/ui/button';
 import { OrderSoundWatcher } from '@/components/live/OrderSoundWatcher';
+import { StaffHeartbeat } from '@/components/staff/staff-heartbeat';
 import { cn } from '@/lib/utils';
 
 const navSections = [
@@ -88,6 +94,7 @@ const navSections = [
       { to: '/settlements', label: 'Settlements', icon: Landmark },
       { to: '/tax-rules', label: 'Tax rules', icon: Percent },
       { to: '/commission-rules', label: 'Commission rules', icon: Scale },
+      { to: '/pricing-markup', label: 'Vendor pricing & markup', icon: Percent },
       { to: '/vendor-penalties', label: 'Vendor penalties', icon: Gavel },
       { to: '/vendor-penalty-rules', label: 'Penalty rules', icon: SlidersHorizontal },
       { to: '/payments', label: 'Payments', icon: CreditCard },
@@ -98,6 +105,7 @@ const navSections = [
     label: 'Growth',
     items: [
       { to: '/coupons', label: 'Coupons', icon: Ticket },
+      { to: '/referrals', label: 'Restaurant referrals', icon: Share2 },
       { to: '/banners', label: 'Banners', icon: Megaphone },
       { to: '/feature-flags', label: 'Feature flags', icon: ToggleLeft },
     ],
@@ -107,6 +115,15 @@ const navSections = [
     items: [
       { to: '/roles', label: 'Roles & permissions', icon: ShieldCheck },
       { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+  {
+    label: 'Staff',
+    items: [
+      { to: '/my-tasks', label: 'My tasks', icon: ClipboardCheck },
+      { to: '/staff', label: 'Staff activity', icon: UserCog },
+      { to: '/staff-tasks', label: 'Staff tasks', icon: ClipboardList },
+      { to: '/staff-reports', label: 'Staff reports', icon: ChartNoAxesCombined },
     ],
   },
   {
@@ -223,6 +240,8 @@ export function Shell() {
     <div className="flex min-h-dvh bg-ink-50">
       {/* Plays /sounds/notification.mp3 when a new order arrives on the admin stream. */}
       <OrderSoundWatcher identity={profile?.id ? `a:${profile.id}` : ''} />
+      {/* Presence heartbeat: current section and active time for Staff activity (off in unit tests, which assert exact API calls). */}
+      <StaffHeartbeat enabled={Boolean(profile?.id) && import.meta.env.MODE !== 'test'} />
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-ink-100 bg-white lg:flex">
         <div className="flex items-center gap-3 border-b border-ink-100 px-5 py-4">

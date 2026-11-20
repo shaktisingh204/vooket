@@ -6,8 +6,10 @@ use App\Exceptions\PhoneVerificationException;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorReferral;
 use App\Services\AuthService;
 use App\Services\RestaurantOperatingHoursService;
+use App\Services\VendorReferralService;
 use App\Services\WalletService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
@@ -15,10 +17,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class VendorAuthController extends BaseController
 {
-    public function __construct(private WalletService $walletService) {}
+    public function __construct(
+        private WalletService $walletService,
+        private VendorReferralService $referralService,
+    ) {}
 
     public function register(Request $request)
     {
@@ -42,6 +48,8 @@ class VendorAuthController extends BaseController
             'bank_name' => 'sometimes|nullable|string|max:120',
             'latitude' => 'sometimes|nullable|numeric|between:-90,90',
             'longitude' => 'sometimes|nullable|numeric|between:-180,180',
+            // Code of the vendor / delivery partner / rider who referred this business.
+            'referral_code' => 'sometimes|nullable|string|max:20',
         ];
 
         // Restaurant-only preparation time and operating hours. Required for
@@ -68,10 +76,21 @@ class VendorAuthController extends BaseController
             // Never reuse or modify an existing account (by email OR phone).
             AuthService::assertCredentialsAvailable($data['phone'], $data['email']);
 
+            // Reject a bad referral code before any account is created.
+            $referralCode = trim((string) ($data['referral_code'] ?? ''));
+            if ($referralCode !== '') {
+                $this->referralService->resolveReferrer($referralCode, [
+                    'phone' => $data['phone'],
+                    'email' => $data['email'],
+                    'pan_number' => $data['pan_number'] ?? null,
+                    'gst_number' => $data['gst_number'] ?? null,
+                ]);
+            }
+
             // Prove control of the phone before creating the account.
             app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null, $data['country_code']);
 
-            $user = DB::transaction(function () use ($data) {
+            $user = DB::transaction(function () use ($data, $referralCode) {
                 $user = User::create([
                     'name' => $data['owner_name'],
                     'email' => $data['email'],
@@ -127,6 +146,10 @@ class VendorAuthController extends BaseController
                     ]);
                 }
 
+                if ($referralCode !== '') {
+                    $this->referralService->record($vendor, $referralCode, VendorReferral::SOURCE_REGISTRATION);
+                }
+
                 return $user;
             });
 
@@ -140,6 +163,8 @@ class VendorAuthController extends BaseController
                 'Application submitted. We will review your business shortly.',
                 201
             );
+        } catch (ValidationException $e) {
+            return $this->error('Validation failed', $e->errors(), 422);
         } catch (PhoneVerificationException $e) {
             return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
         } catch (QueryException $e) {

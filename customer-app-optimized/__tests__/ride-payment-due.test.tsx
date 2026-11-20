@@ -69,7 +69,7 @@ describe('Ride payment after completion', () => {
 
     expect(await screen.findByText('Payment due')).toBeOnTheScreen();
     expect(screen.getByText('Estimated at booking')).toBeOnTheScreen();
-    fireEvent.press(screen.getByLabelText('Pay ₹51.00 from wallet'));
+    fireEvent.press(screen.getByLabelText('Pay ₹51 from wallet'));
 
     await waitFor(() => expect(toasts()).toContainEqual(expect.objectContaining({ message: 'Paid from your wallet.' })));
     expect(api.calls).toContainEqual(
@@ -95,7 +95,7 @@ describe('Ride payment after completion', () => {
     });
     renderScreen(<RideDetailScreen />);
 
-    fireEvent.press(await screen.findByLabelText('Pay ₹51.00 online'));
+    fireEvent.press(await screen.findByLabelText('Pay ₹51 online'));
 
     await waitFor(() => expect(toasts()).toContainEqual(expect.objectContaining({ message: 'Payment successful!' })));
     expect(api.calls).toContainEqual(
@@ -115,7 +115,7 @@ describe('Ride payment after completion', () => {
     });
     renderScreen(<RideDetailScreen />);
 
-    fireEvent.press(await screen.findByLabelText('Pay ₹51.00 from wallet'));
+    fireEvent.press(await screen.findByLabelText('Pay ₹51 from wallet'));
 
     await waitFor(() => expect(toasts()).toContainEqual(expect.objectContaining({ type: 'error' })));
   });

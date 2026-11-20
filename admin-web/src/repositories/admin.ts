@@ -53,10 +53,15 @@ type FilterParams = {
   group?: string | null;
   placement?: string | null;
   user_type?: string | null;
+  /** Customers list: COD permission filter. */
+  cod?: 'enabled' | 'disabled' | '' | null;
   vendor_id?: number | null;
   delivery_partner_id?: number | null;
   low_stock?: boolean;
   vendor_type?: 'restaurant' | 'grocery' | null;
+  /** Payouts page category (vendor / partner / rider / grocery_schedule_partner). */
+  category?: string | null;
+  zone_id?: number | null;
   /** Inclusive created-at date range (YYYY-MM-DD). */
   from?: string | null;
   to?: string | null;
@@ -86,10 +91,13 @@ async function listEndpoint<T>(path: string, params: FilterParams): Promise<Pagi
   if (params.group) query.set('group', params.group);
   if (params.placement) query.set('placement', params.placement);
   if (params.user_type) query.set('user_type', params.user_type);
+  if (params.cod) query.set('cod', params.cod);
   if (params.vendor_id) query.set('vendor_id', String(params.vendor_id));
   if (params.delivery_partner_id) query.set('delivery_partner_id', String(params.delivery_partner_id));
   if (params.low_stock) query.set('low_stock', '1');
   if (params.vendor_type) query.set('vendor_type', params.vendor_type);
+  if (params.category) query.set('category', params.category);
+  if (params.zone_id) query.set('zone_id', String(params.zone_id));
   if (params.from) query.set('from', params.from);
   if (params.to) query.set('to', params.to);
   const qs = query.toString();
@@ -349,9 +357,22 @@ export const settingsApi = {
   deliveryPartner: (id: number) => apiClient.get<AdminDeliveryPartnerDetail>(`/admin/delivery-partners/${id}`),
   updateDeliveryPartner: (id: number, body: { status?: PartnerReviewStatus; is_online?: boolean; rejection_reason?: string | null }) =>
     apiClient.put<AdminDeliveryPartner>(`/admin/delivery-partners/${id}`, body),
+  /** Email the account Laravel's password reset link (audited). The password itself is never readable. */
+  sendPartnerPasswordReset: (kind: PartnerAccountKind, id: number) =>
+    apiClient.post<{ email: string }>(`/admin/${partnerAccountPath(kind)}/${id}/password-reset`),
+  /** Replace the password with a random temporary one, returned once (audited; signs out every device). */
+  setPartnerTemporaryPassword: (kind: PartnerAccountKind, id: number) =>
+    apiClient.post<{ temporary_password: string }>(`/admin/${partnerAccountPath(kind)}/${id}/temporary-password`),
 };
 
 export type KycDocumentOwner = 'driver' | 'delivery_partner' | 'vendor';
+
+/** Rider (ride driver) or delivery partner account, for the password actions. */
+export type PartnerAccountKind = 'driver' | 'delivery_partner';
+
+function partnerAccountPath(kind: PartnerAccountKind): string {
+  return kind === 'driver' ? 'drivers' : 'delivery-partners';
+}
 
 /**
  * Private KYC documents. Files are served only to an authenticated admin (or the

@@ -50,6 +50,13 @@ export interface Vehicle {
 export interface Driver {
   id: number;
   user_id: number;
+  /** Home address (owner and admin only). */
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  /** Account photo URL (avatar, or the public profile_photo KYC upload); profile endpoint only. */
+  profile_photo_url?: string | null;
   vehicle_type_id?: number | null;
   status?: string | null;
   vehicle_number?: string | null;
@@ -91,6 +98,13 @@ export interface PartnerDocument {
 export interface DeliveryPartner {
   id: number;
   user_id: number;
+  /** Home address (owner and admin only). */
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  /** Account photo URL (avatar, or the public profile_photo KYC upload); profile endpoint only. */
+  profile_photo_url?: string | null;
   status?: string | null;
   service_type?: DeliveryServiceType | null;
   vehicle_type?: string | null;

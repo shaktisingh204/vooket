@@ -4,12 +4,15 @@ namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
 use App\Http\Middleware\EnsureAdminAccess;
+use App\Models\CustomerAccountEvent;
 use App\Models\Order;
 use App\Models\PushToken;
 use App\Models\Ride;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\CustomerAccountHistoryService;
+use App\Services\CustomerLevelService;
 use App\Services\WalletService;
 use App\Support\Money;
 use Illuminate\Http\Request;
@@ -20,12 +23,19 @@ class UserManagementController extends BaseController
     public function __construct(
         private WalletService $walletService,
         private AuditService $auditService,
+        private CustomerAccountHistoryService $customerHistory,
+        private CustomerLevelService $customerLevels,
     ) {}
 
     public function index(Request $request)
     {
-        $query = User::with(['roles', 'vendor:id,user_id,business_name,vendor_type,status'])
+        $query = User::with([
+            'roles',
+            'vendor:id,user_id,business_name,vendor_type,status',
+            'wallets' => fn ($q) => $q->where('wallet_type', 'customer'),
+        ])
             ->withCount(['orders', 'rides']);
+        $this->customerLevels->withLevelAggregates($query);
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -43,6 +53,13 @@ class UserManagementController extends BaseController
             $query->whereHas('roles', fn ($q) => $q->where('slug', $role));
         }
 
+        foreach (['cod' => 'cod_enabled', 'online' => 'online_enabled'] as $param => $column) {
+            $permission = $request->query($param);
+            if ($permission === 'enabled' || $permission === 'disabled') {
+                $query->where($column, $permission === 'enabled');
+            }
+        }
+
         if ($status = $request->query('status')) {
             if ($status === 'banned') {
                 $query->whereNotNull('banned_at');
@@ -55,7 +72,14 @@ class UserManagementController extends BaseController
 
         $users = $query->latest()->paginate($request->integer('per_page', 20));
 
-        return $this->success($users->items(), 'Users retrieved', 200, [
+        $items = collect($users->items())->map(function (User $user) {
+            $user->forceFill(CustomerManagementController::customerColumns($user, $this->customerLevels));
+            $user->unsetRelation('wallets');
+
+            return $user;
+        })->all();
+
+        return $this->success($items, 'Users retrieved', 200, [
             'pagination' => [
                 'current_page' => $users->currentPage(),
                 'last_page' => $users->lastPage(),
@@ -97,6 +121,15 @@ class UserManagementController extends BaseController
             'ride_spend' => round((float) Ride::where('user_id', $user->id)->where('status', Ride::STATUS_COMPLETED)->sum('final_fare'), 2),
             'wallet_balance' => (float) ($user->wallet?->balance ?? 0),
         ]);
+        foreach (CustomerManagementController::customerColumns($user, $this->customerLevels) as $key => $value) {
+            $user->setAttribute($key, $value);
+        }
+        // Choices for the "pin a level" dialog: an admin with users.update
+        // may not hold settings.view, which the tier settings endpoint needs.
+        $user->setAttribute('customer_level_options', $this->customerLevels->tiers()
+            ->map(fn ($tier) => ['slug' => $tier->slug, 'name' => $tier->name])
+            ->values()
+            ->all());
 
         return $this->success($user);
     }
@@ -106,6 +139,7 @@ class UserManagementController extends BaseController
         $validator = Validator::make($request->all(), [
             'action' => 'required|in:activate,ban',
             'ban_reason' => 'nullable|string|max:255',
+            'reason' => 'nullable|string|max:500',
         ]);
 
         if ($validator->fails()) {
@@ -143,6 +177,15 @@ class UserManagementController extends BaseController
             // Stop pushes to the banned account's devices.
             PushToken::query()->where('user_id', $user->id)->whereNull('disabled_at')->update(['disabled_at' => now()]);
         }
+
+        $this->customerHistory->record(
+            $user,
+            $action === 'ban' ? CustomerAccountEvent::EVENT_BANNED : CustomerAccountEvent::EVENT_ACTIVATED,
+            $request->user(),
+            $action === 'ban' ? $user->ban_reason : ($request->input('reason') ?: 'Account activated by admin'),
+            $old,
+            $user->only(['is_active', 'banned_at', 'ban_reason']),
+        );
 
         $this->auditService->log(
             $action === 'ban' ? 'user_banned' : 'user_activated',
@@ -240,7 +283,7 @@ class UserManagementController extends BaseController
         $type = $request->input('type');
 
         try {
-            $this->walletService->adjust(
+            $transaction = $this->walletService->adjust(
                 $user,
                 $request->input('wallet_type'),
                 Money::fromMajor($request->input('amount')),
@@ -252,6 +295,20 @@ class UserManagementController extends BaseController
             );
 
             $wallet = $this->walletService->ensureWallet($user, $request->input('wallet_type'));
+
+            // A replayed idempotency key returns the original transaction;
+            // the history already holds that adjustment.
+            if ($request->input('wallet_type') === 'customer' && $transaction->wasRecentlyCreated) {
+                $this->customerHistory->record(
+                    $user,
+                    CustomerAccountEvent::EVENT_WALLET_ADJUSTED,
+                    $request->user(),
+                    $request->input('note') ?? 'Admin adjustment',
+                    [],
+                    ['type' => $type, 'amount' => (float) $transaction->amount, 'balance_after' => (float) $transaction->balance_after],
+                    ['wallet_transaction_id' => $transaction->id],
+                );
+            }
 
             return $this->success($wallet->fresh(), 'Wallet adjusted');
         } catch (\Exception $e) {

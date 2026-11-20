@@ -49,6 +49,7 @@ export default function Profile() {
       <Button title="Edit vehicle & bank details" variant="secondary" onPress={() => router.push('/profile-edit')} />
       <Button title="Documents & application" variant="secondary" onPress={() => router.push('/status')} />
       <Button title="Notifications" variant="secondary" onPress={() => router.push('/notifications')} />
+      <Button title="Refer a restaurant & earn" variant="secondary" onPress={() => router.push('/referrals')} />
       {roles.length > 1 ? (
         <Button
           title={`Switch to ${role === 'driver' ? 'delivery partner' : 'ride driver'}`}

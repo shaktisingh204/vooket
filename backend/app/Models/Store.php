@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Services\OrderRulesService;
 use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Store extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, MasksPhoneForCustomers, SoftDeletes;
 
     /**
      * @var list<string>

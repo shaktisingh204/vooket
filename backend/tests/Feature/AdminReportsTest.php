@@ -197,6 +197,129 @@ class AdminReportsTest extends TestCase
         $this->assertSame(['Central Zone', 'North Zone'], array_column($response->json('data.zones'), 'name'));
     }
 
+    public function test_filter_options_list_services_then_zones_with_per_service_vendor_counts(): void
+    {
+        $northRestaurant = $this->makeVendor('Biryani House', 'restaurant', $this->northZone);
+        $unzonedStore = $this->makeVendor('Corner Mart', 'grocery', $this->northZone);
+        $unzonedStore->update(['zone_id' => null]);
+        Sanctum::actingAs($this->makeFinanceAdmin(['reports.view']), ['*']);
+
+        $response = $this->getJson('/api/v1/admin/reports/options')->assertOk();
+
+        $this->assertSame([
+            ['key' => 'food', 'label' => 'Food', 'has_vendors' => true],
+            ['key' => 'grocery', 'label' => 'Grocery', 'has_vendors' => true],
+            ['key' => 'ride', 'label' => 'Ride', 'has_vendors' => false],
+        ], $response->json('data.services'));
+
+        $zones = collect($response->json('data.zones'))->keyBy('id');
+        $this->assertSame(['food' => 1, 'grocery' => 0], $zones[$this->centralZone->id]['vendor_counts']);
+        $this->assertSame(['food' => 1, 'grocery' => 1], $zones[$this->northZone->id]['vendor_counts'], 'The unzoned store is not counted in any zone');
+        $this->assertSame(['food' => 2, 'grocery' => 2], $response->json('data.vendor_counts'), 'All zones counts every vendor, unzoned ones included');
+
+        $vendors = collect($response->json('data.vendors'))->keyBy('id');
+        $this->assertSame(['id' => $northRestaurant->id, 'name' => 'Biryani House', 'vendor_type' => 'restaurant', 'service' => 'food', 'zone_id' => $this->northZone->id], $vendors[$northRestaurant->id]);
+        $this->assertSame('grocery', $vendors[$unzonedStore->id]['service']);
+        $this->assertNull($vendors[$unzonedStore->id]['zone_id']);
+    }
+
+    public function test_service_zone_and_vendor_filters_combine_in_the_report_and_the_export(): void
+    {
+        $this->makeVendor('Biryani House', 'restaurant', $this->northZone);
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $range = 'from=2026-11-01&to=2026-11-10';
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=food&zone_id={$this->centralZone->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.gmv', 500)
+            ->assertJsonPath('data.totals.orders', 2)
+            ->assertJsonPath('data.totals.ride_fares', 0)
+            ->assertJsonPath('data.vendor_count', 1);
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=food&zone_id={$this->northZone->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.orders', 0)
+            ->assertJsonPath('data.vendor_count', 0);
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=grocery&zone_id={$this->northZone->id}&vendor_id={$this->groceryStore->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.gmv', 300)
+            ->assertJsonPath('data.filters.vendor_id', $this->groceryStore->id);
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=ride&zone_id={$this->centralZone->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.gmv', 250)
+            ->assertJsonPath('data.totals.orders', 2)
+            ->assertJsonCount(0, 'data.by_vendor');
+
+        $food = $this->get("/api/v1/admin/reports/export?{$range}&type=transactions&service=food&zone_id={$this->centralZone->id}")->assertOk();
+        $this->assertEqualsCanonicalizing(['ORD-FOOD', 'ORD-CANCELLED'], array_column(array_slice($this->csvRows($food->streamedContent()), 1), 1));
+
+        $rides = $this->get("/api/v1/admin/reports/export?{$range}&type=transactions&service=ride&zone_id={$this->centralZone->id}")->assertOk();
+        $this->assertEqualsCanonicalizing(['RIDE-DONE', 'RIDE-CANCELLED'], array_column(array_slice($this->csvRows($rides->streamedContent()), 1), 1));
+    }
+
+    public function test_a_zone_report_follows_the_vendors_zone_even_when_the_pickup_zone_differs(): void
+    {
+        $customer = User::factory()->create(['user_type' => 'customer']);
+        $northKitchen = $this->makeVendor('Biryani House', 'restaurant', $this->northZone);
+        $this->makeOrder('ORD-NORTH', $customer, $northKitchen, 'food', 'DELIVERED', 400, 0, '2026-11-09 10:00:00', $this->centralZone);
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $range = 'from=2026-11-01&to=2026-11-10';
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=food&zone_id={$this->northZone->id}&vendor_id={$northKitchen->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.gmv', 400)
+            ->assertJsonPath('data.totals.orders', 1);
+
+        $this->getJson("/api/v1/admin/reports?{$range}&service=food&zone_id={$this->centralZone->id}")
+            ->assertOk()
+            ->assertJsonPath('data.totals.gmv', 500)
+            ->assertJsonPath('data.vendor_count', 1);
+
+        $central = $this->get("/api/v1/admin/reports/export?{$range}&type=transactions&service=food&zone_id={$this->centralZone->id}")->assertOk();
+        $this->assertNotContains('ORD-NORTH', array_column(array_slice($this->csvRows($central->streamedContent()), 1), 1));
+    }
+
+    public function test_a_ride_report_refuses_a_vendor_filter(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $message = 'Rides have no vendor, so the ride report takes no vendor filter.';
+
+        $this->getJson("/api/v1/admin/reports?service=ride&vendor_id={$this->restaurant->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => $message]);
+
+        $this->getJson("/api/v1/admin/reports/export?type=transactions&service=ride&vendor_id={$this->restaurant->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => $message]);
+
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'reports.exported']);
+    }
+
+    public function test_a_vendor_outside_the_selected_service_or_zone_is_refused(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+
+        $this->getJson("/api/v1/admin/reports?service=food&vendor_id={$this->groceryStore->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => 'The selected vendor does not offer the selected service.']);
+
+        $this->getJson("/api/v1/admin/reports?service=food&zone_id={$this->northZone->id}&vendor_id={$this->restaurant->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => 'The selected vendor is not in the selected zone.']);
+
+        $this->restaurant->update(['zone_id' => null]);
+        $this->getJson("/api/v1/admin/reports?zone_id={$this->centralZone->id}&vendor_id={$this->restaurant->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => 'The selected vendor is not in the selected zone.']);
+
+        $this->getJson("/api/v1/admin/reports/export?type=vendor&service=grocery&zone_id={$this->centralZone->id}&vendor_id={$this->groceryStore->id}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['vendor_id' => 'The selected vendor is not in the selected zone.']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'reports.exported']);
+    }
+
     public function test_filter_options_are_refused_without_reports_view(): void
     {
         Sanctum::actingAs($this->makeFinanceAdmin(['vendors.view']), ['*']);

@@ -15,6 +15,7 @@ class ProductVariant extends Model
         'sku',
         'barcode',
         'price',
+        'vendor_price',
         'compare_at_price',
         'cost_price',
         'color',
@@ -26,10 +27,18 @@ class ProductVariant extends Model
         'attributes',
     ];
 
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'vendor_price',
+    ];
+
     protected function casts(): array
     {
         return [
             'price' => 'decimal:2',
+            'vendor_price' => 'decimal:2',
             'compare_at_price' => 'decimal:2',
             'cost_price' => 'decimal:2',
             'is_active' => 'boolean',

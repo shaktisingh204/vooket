@@ -37,6 +37,7 @@ export interface AdminVendor {
   id: number;
   business_name: string;
   vendor_type: VendorType;
+  zone_id?: number | null;
   owner_name: string | null;
   email: string | null;
   phone: string | null;
@@ -305,6 +306,12 @@ export interface AdminOrderItem {
   product_name: string;
   quantity: number;
   unit_price: string;
+  /** Markup pricing snapshot: what the vendor is owed per unit (null on legacy-priced lines). */
+  vendor_unit_price?: string | null;
+  customer_unit_price?: string | null;
+  /** Platform markup per unit. */
+  markup_amount?: string | null;
+  markup_rate?: string | null;
   line_total: string;
   selected_options: {
     group_id: number;
@@ -418,7 +425,12 @@ export interface AdminProduct {
   sku?: string | null;
   description?: string | null;
   type?: string | null;
+  /** Customer price. */
   price?: string;
+  /** The vendor's own price; with markup_rate set the customer price is derived from it. */
+  vendor_price?: string | null;
+  markup_rate?: string | null;
+  markup_capped_at_mrp?: boolean;
   compare_at_price?: string | null;
   unit_type?: string | null;
   unit_value?: string | null;
@@ -551,6 +563,27 @@ export type DriverRideStatus = 'online' | 'offline' | 'on_trip';
 
 export type PartnerReviewStatus = ApplicationStatus | DriverRideStatus | 'on_delivery';
 
+/**
+ * Personal details card for a rider (ride driver) or delivery partner, built
+ * by the API. The password itself is never sent; `has_password` only says
+ * whether the account signs in with one.
+ */
+export interface PartnerPersonalDetails {
+  partner_code: string;
+  name: string | null;
+  mobile: string | null;
+  email: string | null;
+  profile_photo_url: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  full_address: string | null;
+  rating: number;
+  rating_count: number;
+  has_password: boolean;
+}
+
 export interface AdminDriver {
   id: number;
   user_id: number;
@@ -577,6 +610,7 @@ export interface AdminDriver {
   last_location_at?: string | null;
   created_at: string;
   user?: { id: number; name?: string; email?: string; phone?: string | null } | null;
+  personal_details?: PartnerPersonalDetails | null;
 }
 
 export interface AdminDeliveryPartner {
@@ -605,6 +639,7 @@ export interface AdminDeliveryPartner {
   last_location_at?: string | null;
   created_at: string;
   user?: { id: number; name?: string; email?: string; phone?: string | null } | null;
+  personal_details?: PartnerPersonalDetails | null;
 }
 
 export interface AdminVendorDocument {
@@ -975,6 +1010,39 @@ export interface AdminPayout {
   vendor?: AdminVendor | null;
   driver?: { id: number; user?: { name?: string | null; phone?: string | null } | null } | null;
   delivery_partner?: { id: number; user?: { name?: string | null; phone?: string | null } | null } | null;
+  /** Payouts page category; null for payouts outside the four (customer wallet withdrawals). */
+  category?: AdminPayoutCategory | null;
+  category_details?: AdminPayoutCategoryDetails | null;
+}
+
+/**
+ * Payouts page categories. Grocery schedule partner: a delivery partner who has
+ * delivered at least one slot-scheduled grocery order or completed a grocery
+ * delivery batch; every other delivery partner is a plain partner.
+ */
+export type AdminPayoutCategory = 'vendor' | 'partner' | 'rider' | 'grocery_schedule_partner';
+
+/** Category-specific facts the list shows beside a payout. Fields depend on the category. */
+export interface AdminPayoutCategoryDetails {
+  /** Vendor */
+  business_name?: string | null;
+  vendor_type?: string | null;
+  owner_name?: string | null;
+  outlets?: string[];
+  /** Partner / rider */
+  name?: string | null;
+  phone?: string | null;
+  vehicle_type?: string | null;
+  vehicle_number?: string | null;
+  vehicle_model?: string | null;
+  zone?: string | null;
+  service_types?: string[];
+  total_deliveries?: number;
+  total_trips?: number;
+  /** Grocery schedule partner */
+  scheduled_orders_delivered?: number;
+  batches_completed?: number;
+  last_scheduled_delivery_at?: string | null;
 }
 
 export interface AdminSettlement {

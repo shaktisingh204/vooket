@@ -73,7 +73,7 @@ class OrderController extends BaseController
 
         $query = Order::with([
             'user:id,name,phone',
-            'items' => fn ($q) => $q->select('id', 'order_id', 'product_variant_id', 'product_name', 'quantity', 'unit_price', 'line_total', 'refunded_amount', 'selected_options', 'selected_addons', 'special_instructions', 'meta')
+            'items' => fn ($q) => $q->select('id', 'order_id', 'product_variant_id', 'product_name', 'quantity', 'unit_price', 'vendor_unit_price', 'line_total', 'refunded_amount', 'selected_options', 'selected_addons', 'special_instructions', 'meta')
                 ->with('productVariant:id,name'),
             'deliveryPartner.user:id,name,phone',
             'dispatchLogs' => fn ($q) => $q->where('status', DispatchLog::STATUS_PENDING)->latest('id'),
@@ -111,7 +111,12 @@ class OrderController extends BaseController
 
         $orders = $query->paginate(min(max($request->integer('per_page', 20), 1), 100));
 
-        $items = array_map(fn (Order $order) => $this->withVendorActions($order), $orders->items());
+        // The vendor sees what they are paid per unit on markup-priced lines.
+        $items = array_map(function (Order $order) {
+            $order->items->each->makeVisible(['vendor_unit_price']);
+
+            return $this->withVendorActions($order);
+        }, $orders->items());
 
         return $this->success($items, 'Orders retrieved', 200, [
             'pagination' => [
@@ -142,6 +147,9 @@ class OrderController extends BaseController
         if (! $order) {
             return $this->error('Order not found', null, 404);
         }
+
+        // The vendor sees what they are paid per unit on markup-priced lines.
+        $order->items->each->makeVisible(['vendor_unit_price']);
 
         return $this->success($this->withVendorActions($order));
     }

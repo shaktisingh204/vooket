@@ -78,6 +78,8 @@ export interface PenaltySummary {
 export interface PenaltyFilters {
   page?: number;
   per_page?: number;
+  /** Penalties of vendors in this zone (the vendor's `zone_id`). */
+  zone_id?: number | null;
   vendor_id?: number | null;
   order_id?: number | null;
   reason?: PenaltyReason | '' | null;
@@ -166,6 +168,7 @@ function query(filters: PenaltyFilters): string {
   const q = new URLSearchParams();
   if (filters.page) q.set('page', String(filters.page));
   if (filters.per_page) q.set('per_page', String(filters.per_page));
+  if (filters.zone_id) q.set('zone_id', String(filters.zone_id));
   if (filters.vendor_id) q.set('vendor_id', String(filters.vendor_id));
   if (filters.order_id) q.set('order_id', String(filters.order_id));
   if (filters.reason) q.set('reason', filters.reason);

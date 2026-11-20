@@ -73,7 +73,30 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'is_verified' => 'boolean',
             'rating' => 'decimal:2',
+            // Payment permissions: never mass assignable; changed only through
+            // CustomerPaymentPermissionService so every change is recorded.
+            'cod_enabled' => 'boolean',
+            'online_enabled' => 'boolean',
         ];
+    }
+
+    public function accountEvents()
+    {
+        return $this->hasMany(CustomerAccountEvent::class);
+    }
+
+    /**
+     * Cash on delivery / cash ride allowed. A missing column value (row not
+     * yet refreshed after insert) counts as the enabled default.
+     */
+    public function codEnabled(): bool
+    {
+        return $this->cod_enabled ?? true;
+    }
+
+    public function onlinePaymentEnabled(): bool
+    {
+        return $this->online_enabled ?? true;
     }
 
     public function roles()

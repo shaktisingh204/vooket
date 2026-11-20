@@ -43,12 +43,15 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
           </View>
         </View>
       ) : null}
+      {/* The API only ever sends a masked number (+9180xxxxxx78): customers
+          cannot call the restaurant directly, so this is display-only. */}
       {r.phone ? (
         <View style={s.infoRow}>
           <Phone size={18} color={colors.neutral[500]} />
           <View style={s.infoText}>
             <Text style={s.infoLabel}>Phone</Text>
-            <Text style={s.infoValue}>{r.phone}</Text>
+            <Text style={s.infoValue} selectable={false} testID="restaurant-phone">{r.phone}</Text>
+            <Text style={s.infoHint}>Hidden for privacy. For help with an order, use Help and support.</Text>
           </View>
         </View>
       ) : null}

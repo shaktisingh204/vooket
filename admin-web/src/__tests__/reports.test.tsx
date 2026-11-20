@@ -44,12 +44,25 @@ function report(overrides: Record<string, unknown> = {}) {
 }
 
 const options = {
-  vendors: [
-    { id: 3, name: 'Spice Route Kitchen', vendor_type: 'restaurant' },
-    { id: 5, name: 'FreshMart Saket', vendor_type: 'grocery' },
+  services: [
+    { key: 'food', label: 'Food', has_vendors: true },
+    { key: 'grocery', label: 'Grocery', has_vendors: true },
+    { key: 'ride', label: 'Ride', has_vendors: false },
   ],
-  zones: [{ id: 1, name: 'Balasore Central' }],
+  vendors: [
+    { id: 3, name: 'Spice Route Kitchen', vendor_type: 'restaurant', service: 'food', zone_id: 1 },
+    { id: 4, name: 'Biryani House', vendor_type: 'restaurant', service: 'food', zone_id: 2 },
+    { id: 6, name: 'Tandoor Express', vendor_type: 'restaurant', service: 'food', zone_id: 1 },
+    { id: 5, name: 'FreshMart Saket', vendor_type: 'grocery', service: 'grocery', zone_id: 1 },
+  ],
+  zones: [
+    { id: 1, name: 'Balasore Central', vendor_counts: { food: 2, grocery: 1 } },
+    { id: 2, name: 'Balasore North', vendor_counts: { food: 1, grocery: 0 } },
+  ],
+  vendor_counts: { food: 3, grocery: 1 },
 };
+
+const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
 
 const reportCalls = (calls: ApiCall[]) => calls.filter((c) => c.method === 'GET' && c.path === '/admin/reports');
 const lastReport = (calls: ApiCall[]) => reportCalls(calls).at(-1)!;
@@ -79,20 +92,90 @@ describe('Admin reports', () => {
     expect(days).toBe(29);
   });
 
-  it('refetches with the service, vendor and zone filters', async () => {
+  it('orders the filters service, zone, vendor and refetches with all three', async () => {
+    const api = mockApi({ 'GET /admin/orders': page([]), 'GET /admin/reports': report(), 'GET /admin/reports/options': options });
+    renderApp('/reports');
+    await screen.findByText('1,180 completed · 60 cancelled');
+
+    const labels = ['Service', 'Zone', 'From', 'To'].map((l) => screen.getByLabelText(l));
+    expect(labels[0].compareDocumentPosition(labels[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(optionTexts(screen.getByLabelText('Service'))).toEqual(['All services', 'Food', 'Grocery', 'Ride']);
+    expect(screen.queryByLabelText(/^Vendor/), 'No vendor control until a vendor service is chosen').toBeNull();
+
+    await userEvent.selectOptions(screen.getByLabelText('Service'), 'food');
+    await waitFor(() => expect(lastReport(api.calls).query.service).toBe('food'));
+    const zone = screen.getByLabelText('Zone');
+    const vendor = await screen.findByLabelText(/^Vendor/);
+    expect(zone.compareDocumentPosition(vendor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(optionTexts(vendor)).toEqual(['All vendors', 'Spice Route Kitchen', 'Biryani House', 'Tandoor Express']);
+    expect(screen.getByText('3 vendors across all zones')).toBeInTheDocument();
+
+    await userEvent.selectOptions(zone, '1');
+    await waitFor(() => expect(lastReport(api.calls).query.zone_id).toBe('1'));
+    expect(optionTexts(screen.getByLabelText(/^Vendor/))).toEqual(['All vendors', 'Spice Route Kitchen', 'Tandoor Express']);
+    expect(screen.getByText('2 vendors in this zone')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText(/^Vendor/), '3');
+    await waitFor(() => expect(lastReport(api.calls).query).toEqual(expect.objectContaining({ service: 'food', zone_id: '1', vendor_id: '3' })));
+  });
+
+  it('lists only grocery vendors of the zone for the grocery report', async () => {
+    mockApi({ 'GET /admin/orders': page([]), 'GET /admin/reports': report(), 'GET /admin/reports/options': options });
+    renderApp('/reports');
+    await screen.findByText('1,180 completed · 60 cancelled');
+
+    await userEvent.selectOptions(screen.getByLabelText('Service'), 'grocery');
+    await userEvent.selectOptions(screen.getByLabelText('Zone'), '2');
+
+    expect(optionTexts(await screen.findByLabelText(/^Vendor/))).toEqual(['All vendors']);
+    expect(screen.getByText('0 vendors in this zone')).toBeInTheDocument();
+  });
+
+  it('clears the vendor when the zone or service changes', async () => {
     const api = mockApi({ 'GET /admin/orders': page([]), 'GET /admin/reports': report(), 'GET /admin/reports/options': options });
     renderApp('/reports');
     await screen.findByText('1,180 completed · 60 cancelled');
 
     await userEvent.selectOptions(screen.getByLabelText('Service'), 'food');
-    await waitFor(() => expect(lastReport(api.calls).query.service).toBe('food'));
-
-    await userEvent.selectOptions(await screen.findByLabelText(/Vendor/), '3');
-    await waitFor(() => expect(lastReport(api.calls).query.vendor_id).toBe('3'));
-    expect(screen.getByText('Rides have no vendor and are excluded.')).toBeInTheDocument();
+    await userEvent.selectOptions(await screen.findByLabelText(/^Vendor/), '4');
+    await waitFor(() => expect(lastReport(api.calls).query.vendor_id).toBe('4'));
 
     await userEvent.selectOptions(screen.getByLabelText('Zone'), '1');
-    await waitFor(() => expect(lastReport(api.calls).query).toEqual(expect.objectContaining({ service: 'food', vendor_id: '3', zone_id: '1' })));
+    await waitFor(() => expect(lastReport(api.calls).query.zone_id).toBe('1'));
+    expect(lastReport(api.calls).query.vendor_id).toBeUndefined();
+    expect((screen.getByLabelText(/^Vendor/) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('shows only service and zone for the ride report and never sends a vendor', async () => {
+    const api = mockApi({ 'GET /admin/orders': page([]), 'GET /admin/reports': report(), 'GET /admin/reports/options': options });
+    renderApp('/reports');
+    await screen.findByText('1,180 completed · 60 cancelled');
+
+    await userEvent.selectOptions(screen.getByLabelText('Service'), 'food');
+    await userEvent.selectOptions(await screen.findByLabelText(/^Vendor/), '3');
+    await waitFor(() => expect(lastReport(api.calls).query.vendor_id).toBe('3'));
+
+    await userEvent.selectOptions(screen.getByLabelText('Service'), 'ride');
+    await userEvent.selectOptions(screen.getByLabelText('Zone'), '2');
+    await waitFor(() => expect(lastReport(api.calls).query).toEqual(expect.objectContaining({ service: 'ride', zone_id: '2' })));
+    expect(lastReport(api.calls).query.vendor_id).toBeUndefined();
+    expect(screen.queryByLabelText(/^Vendor/)).toBeNull();
+  });
+
+  it('drops the vendor breakdown and vendor-only exports from the ride report', async () => {
+    mockApi({ 'GET /admin/orders': page([]), 'GET /admin/reports': report(), 'GET /admin/reports/options': options });
+    renderApp('/reports');
+    await screen.findByText('1,180 completed · 60 cancelled');
+    expect(screen.getByText('By vendor', { selector: 'h3' })).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Export type'), 'penalties');
+    await userEvent.selectOptions(screen.getByLabelText('Service'), 'ride');
+
+    const exportType = screen.getByLabelText('Export type') as HTMLSelectElement;
+    expect(optionTexts(exportType)).not.toContain('By vendor');
+    expect(optionTexts(exportType)).not.toContain('Vendor penalties');
+    expect(exportType.value).toBe('transactions');
+    await waitFor(() => expect(screen.queryByText('By vendor', { selector: 'h3' })).toBeNull());
   });
 
   it('applies a date preset', async () => {

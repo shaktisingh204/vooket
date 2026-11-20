@@ -888,6 +888,11 @@ function ItemDetailRow({
                     <span>
                       {formatCurrency(item.unit_price)} each{options.some((o) => Number(o.price) > 0) ? ' (incl. options)' : ''}
                     </span>
+                    {item.vendor_unit_price != null && (
+                      <span title="Vendor price per unit and platform markup">
+                        Vendor {formatCurrency(item.vendor_unit_price)} · markup {formatCurrency(item.markup_amount ?? 0)}
+                      </span>
+                    )}
                   </div>
                   {options.length > 0 && (
                     <div className="mt-2 space-y-0.5 border-t border-neutral-100 pt-2">

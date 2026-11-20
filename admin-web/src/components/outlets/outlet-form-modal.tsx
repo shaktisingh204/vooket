@@ -48,6 +48,7 @@ type FormState = {
   vendor_phone: string;
   password: string;
   commission_rate: string;
+  referral_code: string;
 };
 
 const EMPTY: FormState = {
@@ -74,6 +75,7 @@ const EMPTY: FormState = {
   vendor_phone: '',
   password: '',
   commission_rate: '',
+  referral_code: '',
 };
 
 const num = (v: string): number | null => (v.trim() === '' ? null : Number(v));
@@ -157,6 +159,7 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
           phone: form.vendor_phone.trim(),
           password: form.password,
           commission_rate: num(form.commission_rate),
+          ...(form.referral_code.trim() ? { referral_code: form.referral_code.trim().toUpperCase() } : {}),
         };
       }
       return kind === 'restaurant' ? outletsApi.createRestaurant(body) : outletsApi.createStore(body);
@@ -282,6 +285,9 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
                 </Field>
                 <Field label="Commission %" hint="Blank uses the platform default">
                   <Input type="number" min={0} max={100} step="0.01" value={form.commission_rate} onChange={(e) => set('commission_rate', e.target.value)} />
+                </Field>
+                <Field label="Referral code" hint="Optional: code of the vendor, delivery partner or rider who referred them">
+                  <Input value={form.referral_code} maxLength={20} onChange={(e) => set('referral_code', e.target.value)} autoComplete="off" />
                 </Field>
               </div>
             )}

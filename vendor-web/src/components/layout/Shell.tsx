@@ -8,6 +8,7 @@ import {
   Package,
   FolderTree,
   Ticket,
+  Share2,
   Wallet,
   Store,
   CalendarClock,
@@ -140,7 +141,10 @@ export function Shell() {
     },
     {
       label: 'Growth',
-      items: [{ to: '/coupons', label: 'Coupons', icon: Ticket }],
+      items: [
+        { to: '/coupons', label: 'Coupons', icon: Ticket },
+        { to: '/referrals', label: 'Refer & earn', icon: Share2 },
+      ],
     },
     {
       label: 'Account',

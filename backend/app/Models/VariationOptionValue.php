@@ -13,15 +13,24 @@ class VariationOptionValue extends Model
         'variation_option_id',
         'name',
         'price_adjustment',
+        'vendor_price_adjustment',
         'is_default',
         'is_available',
         'sort_order',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'vendor_price_adjustment',
     ];
 
     protected function casts(): array
     {
         return [
             'price_adjustment' => 'decimal:2',
+            'vendor_price_adjustment' => 'decimal:2',
             'is_default' => 'boolean',
             'is_available' => 'boolean',
         ];

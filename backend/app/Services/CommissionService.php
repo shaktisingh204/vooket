@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Settlement;
 use App\Models\SettlementItem;
 use App\Services\Dispatch\OrderServiceTypeResolver;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Support\Money;
 use App\Support\SettlementCycle;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,113 @@ class CommissionService
             ->add(Money::fromMajor($order->subtotal ?? 0))
             ->sub(Money::fromMajor($order->discount_amount ?? 0));
 
+        $markup = app(PlatformMarkupService::class)->orderMarkupTotals($order);
+
+        if ($markup !== null) {
+            return $this->markupResolution($order, $service, $gross, $markup);
+        }
+
+        return $this->configuredResolution($order, $service, $gross);
+    }
+
+    /**
+     * Commission for an order with markup-priced lines.
+     *
+     *  - Markup-priced lines: the vendor is owed their vendor price; the
+     *    markup (customer price - vendor price) is the platform's revenue.
+     *  - Legacy-priced lines on the same order keep the configured
+     *    commission model (rule -> vendor rate -> platform default).
+     *  - Coupon discount is split across the two groups in proportion to
+     *    their customer value. On the markup group the platform bears it out
+     *    of the markup first; only a discount larger than the markup reduces
+     *    the vendor's share (the same vendor co-funding the legacy model
+     *    applies, where the commission base is taken after discounts).
+     *  - `pricing.markup_stack_commission` on: the configured commission is
+     *    also charged on the vendor's share of the markup-priced lines.
+     *
+     * @param  array{customer_paise: int, vendor_paise: int, markup_paise: int, lines: int}  $markup
+     * @return array{
+     *     service: string, rate: float, commission_amount: float,
+     *     gross_amount: float, net_amount: float, source: string, configured: bool,
+     *     breakdown: array<string, mixed>
+     * }
+     */
+    private function markupResolution(Order $order, string $service, Money $gross, array $markup): array
+    {
+        $subtotalPaise = Money::fromMajor($order->subtotal ?? 0)->paise();
+        $discountPaise = max(0, Money::fromMajor($order->discount_amount ?? 0)->paise());
+        $markupCustomer = min($markup['customer_paise'], max(0, $subtotalPaise));
+        $legacySubtotal = max(0, $subtotalPaise - $markupCustomer);
+
+        $markupDiscount = $legacySubtotal === 0 || $subtotalPaise <= 0
+            ? $discountPaise
+            : intdiv($discountPaise * $markupCustomer, $subtotalPaise);
+        $markupDiscount = min($markupDiscount, $markupCustomer);
+        $legacyDiscount = min($discountPaise - $markupDiscount, $legacySubtotal);
+
+        $platformMarkup = $markup['markup_paise'] - $markupDiscount;
+        $vendorShortfall = 0;
+        if ($platformMarkup < 0) {
+            $vendorShortfall = -$platformMarkup;
+            $platformMarkup = 0;
+        }
+        $vendorMarkupShare = max(0, $markup['vendor_paise'] - $vendorShortfall);
+
+        $stacked = app(PlatformMarkupService::class)->stacksCommission();
+        $configuredBase = ($legacySubtotal - $legacyDiscount) + ($stacked ? $vendorMarkupShare : 0);
+
+        $configured = $configuredBase > 0
+            ? $this->configuredResolution($order, $service, Money::fromPaise($configuredBase))
+            : null;
+        $configuredCommission = (int) ($configured['breakdown']['commission_paise'] ?? 0);
+
+        $commission = Money::fromPaise($platformMarkup + $configuredCommission);
+        $effectiveRate = $gross->paise() > 0 ? round($commission->paise() * 100 / $gross->paise(), 2) : 0.0;
+
+        $result = $this->resolution(
+            $order,
+            $service,
+            $effectiveRate,
+            $commission,
+            $gross,
+            'markup',
+            'percentage',
+            true,
+            $configured['breakdown']['rule_id'] ?? null,
+        );
+
+        $result['breakdown'] = array_merge($result['breakdown'], [
+            'pricing_model' => 'vendor_price_markup',
+            'markup_lines' => $markup['lines'],
+            'markup_customer_paise' => $markup['customer_paise'],
+            'markup_vendor_paise' => $markup['vendor_paise'],
+            'markup_paise' => $markup['markup_paise'],
+            'markup_discount_paise' => $markupDiscount,
+            'platform_markup_paise' => $platformMarkup,
+            'vendor_discount_share_paise' => $vendorShortfall,
+            'legacy_subtotal_paise' => $legacySubtotal,
+            'legacy_discount_paise' => $legacyDiscount,
+            'commission_stacked_on_markup' => $stacked,
+            'configured_commission_paise' => $configuredCommission,
+            'configured_rate' => $configured['rate'] ?? null,
+            'configured_source' => $configured['source'] ?? null,
+            'coupon_borne_by' => 'platform_markup_first',
+        ]);
+
+        return $result;
+    }
+
+    /**
+     * Commission from the configured rules on a commission base.
+     *
+     * @return array{
+     *     service: string, rate: float, commission_amount: float,
+     *     gross_amount: float, net_amount: float, source: string, configured: bool,
+     *     breakdown: array<string, mixed>
+     * }
+     */
+    private function configuredResolution(Order $order, string $service, Money $gross): array
+    {
         $base = $gross;
         $rate = 0.0;
         $source = 'app_settings';

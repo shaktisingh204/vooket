@@ -158,7 +158,8 @@ export default function ProductsScreen() {
                       {item.name}
                     </Text>
                     <Text style={styles.muted}>
-                      {money(item.price)}
+                      {money(item.vendor_price ?? item.price)}
+                      {item.vendor_price != null && item.markup_rate != null ? ` (customer ${money(item.price)})` : ''}
                       {item.unit_label ? ` · ${item.unit_label}` : ''}
                       {stock !== undefined && stock !== null ? ` · Stock ${Number(stock)}` : ''}
                     </Text>

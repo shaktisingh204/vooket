@@ -107,6 +107,7 @@ class CategoryController extends BaseController
             'id' => $p->id,
             'name' => $p->name,
             'price' => $p->price,
+            'vendor_price' => $p->vendor_price ?? $p->price,
             'is_active' => $p->is_active,
             'category' => $p->category ? ['id' => $p->category->id, 'name' => $p->category->name] : null,
         ]);

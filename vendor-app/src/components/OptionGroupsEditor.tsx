@@ -3,6 +3,7 @@ import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, colors, styles } from '@/components/ui';
 import type { ProductOptionGroup } from '@/lib/types';
+import { customerPriceFor, type VendorMarkupInfo } from '@/lib/markup';
 
 /**
  * Size / variant and add-on groups for a product, edited in place and sent
@@ -79,7 +80,7 @@ export function toGroupDrafts(groups: ProductOptionGroup[] | undefined | null): 
             key: nextKey(),
             id: v.id,
             name: v.name,
-            price: String(Number(v.price_adjustment ?? 0)),
+            price: String(Number(v.vendor_price_adjustment ?? v.price_adjustment ?? 0)),
             is_available: v.is_available !== false,
           })),
       };
@@ -146,7 +147,7 @@ export function buildOptionGroupsPayload(groups: OptionGroupDraft[]) {
         .map((o, i) => ({
           ...(o.id ? { id: o.id } : {}),
           name: o.name.trim(),
-          price: Number(o.price || 0),
+          vendor_price: Number(o.price || 0),
           is_available: o.is_available,
           sort_order: i + 1,
         })),
@@ -186,9 +187,12 @@ const smallInput = [styles.input, { paddingVertical: 8, fontSize: 14 }];
 export function OptionGroupsEditor({
   groups,
   onChange,
+  markup,
 }: {
   groups: OptionGroupDraft[];
   onChange: (groups: OptionGroupDraft[]) => void;
+  /** Platform markup, for the read-only customer price next to each option. */
+  markup?: VendorMarkupInfo | null;
 }) {
   const patchGroup = (index: number, patch: Partial<OptionGroupDraft>) =>
     onChange(groups.map((g, i) => (i === index ? { ...g, ...patch } : g)));
@@ -342,6 +346,11 @@ export function OptionGroupsEditor({
                   style={[...smallInput, { width: 76 }]}
                   accessibilityLabel={`Price for ${o.name || 'option'}`}
                 />
+                {markup?.enabled ? (
+                  <Text style={{ fontSize: 11, color: colors.muted, width: 52 }} accessibilityLabel={`Customer price for ${o.name || 'option'}`}>
+                    ₹{customerPriceFor(o.price || '0', markup) ?? '—'}
+                  </Text>
+                ) : null}
                 <Switch
                   value={o.is_available}
                   onValueChange={(is_available) => patchOption(gIndex, oIndex, { is_available })}

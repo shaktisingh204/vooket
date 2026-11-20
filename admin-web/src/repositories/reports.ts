@@ -64,15 +64,52 @@ export interface AdminReport {
   penalties?: unknown;
 }
 
+/** Services that have vendors (rides have none, so they take no vendor filter). */
+export type ReportVendorService = 'food' | 'grocery';
+
+export interface ReportFilterVendor {
+  id: number;
+  name: string;
+  vendor_type: string | null;
+  /** The service this vendor sells under, or null for an unknown vendor type. */
+  service?: ReportVendorService | null;
+  /** The vendor's zone; null when it has none (then only under "All zones"). */
+  zone_id?: number | null;
+}
+
+export interface ReportFilterZone {
+  id: number;
+  name: string;
+  /** Vendors of each service in this zone. */
+  vendor_counts?: Partial<Record<ReportVendorService, number>>;
+}
+
 export interface ReportFilterOptions {
-  vendors: { id: number; name: string; vendor_type: string | null }[];
-  zones: { id: number; name: string }[];
+  services?: { key: ReportService; label: string; has_vendors: boolean }[];
+  zones: ReportFilterZone[];
+  vendors: ReportFilterVendor[];
+  /** Vendors of each service across every zone. */
+  vendor_counts?: Partial<Record<ReportVendorService, number>>;
+}
+
+/** Whether a service is reported per vendor (food and grocery, never ride). */
+export function serviceHasVendors(service: ReportService | '' | undefined): service is ReportVendorService {
+  return service === 'food' || service === 'grocery';
+}
+
+/** The vendors of one service, narrowed to one zone when a zone is chosen. */
+export function vendorsFor(options: ReportFilterOptions | undefined, service: ReportVendorService, zoneId: number | ''): ReportFilterVendor[] {
+  const vendorType = service === 'food' ? 'restaurant' : 'grocery';
+  return (options?.vendors ?? []).filter(
+    (v) => (v.service ?? (v.vendor_type === vendorType ? service : null)) === service && (zoneId === '' || v.zone_id === zoneId),
+  );
 }
 
 function query(filters: ReportFilters, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams({ from: filters.from, to: filters.to, ...extra });
   if (filters.service) params.set('service', filters.service);
-  if (filters.vendor_id) params.set('vendor_id', String(filters.vendor_id));
+  // Only food and grocery are reported per vendor; never send a vendor with a ride or all-services report.
+  if (filters.vendor_id && serviceHasVendors(filters.service)) params.set('vendor_id', String(filters.vendor_id));
   if (filters.zone_id) params.set('zone_id', String(filters.zone_id));
   return params.toString();
 }

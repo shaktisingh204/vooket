@@ -1,13 +1,20 @@
 import type { Product } from '@/shared/types/catalog';
 
+/**
+ * Customer-facing amount. Catalogue prices are whole rupees (vendor price +
+ * platform markup, rounded on the server), so whole amounts are shown without
+ * decimals ("₹120"); an amount that really has paise keeps two digits.
+ */
 export function formatCurrency(value: string | number, currency = 'INR'): string {
   const num = typeof value === 'string' ? parseFloat(value) : value;
   if (Number.isNaN(num)) return '\u20B90';
+  const whole = Math.abs(num - Math.round(num)) < 0.005;
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,
-    maximumFractionDigits: 2,
-  }).format(num);
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(whole ? Math.round(num) : num);
 }
 
 export function formatDate(iso: string): string {

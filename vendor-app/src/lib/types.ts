@@ -98,6 +98,8 @@ export interface OrderItem {
   product_name: string;
   quantity: number;
   unit_price?: string;
+  /** The vendor's own price per unit on a markup-priced line (null on legacy-priced lines). */
+  vendor_unit_price?: string | null;
   /** Server-priced total for the line (unit price incl. options × quantity). */
   line_total?: string | null;
   /** Refund already issued for this line (grocery adjustments). */
@@ -154,7 +156,13 @@ export interface VendorProduct {
   name: string;
   description?: string | null;
   category_id?: number | null;
+  /** Customer price (vendor price + platform markup, whole rupees). */
   price: string;
+  /** The vendor's own price as entered. */
+  vendor_price?: string | null;
+  /** Markup on this product; null = older pricing where price is the vendor's price. */
+  markup_rate?: string | null;
+  markup_capped_at_mrp?: boolean;
   image?: string | null;
   is_veg?: boolean;
   is_active: boolean;
@@ -189,7 +197,10 @@ export type ProductUnitType = 'item' | 'piece' | 'g' | 'kg' | 'ml' | 'l' | 'pack
 export interface ProductOptionValue {
   id: number;
   name: string;
+  /** Customer price of the option. */
   price_adjustment?: string | number | null;
+  /** The vendor's own amount for the option. */
+  vendor_price_adjustment?: string | number | null;
   is_available?: boolean;
   sort_order?: number;
 }

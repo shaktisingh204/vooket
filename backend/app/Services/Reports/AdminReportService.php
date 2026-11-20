@@ -67,7 +67,12 @@ class AdminReportService
 
     private const RIDE_FARE_SQL = 'COALESCE(rides.final_fare, rides.estimated_fare, 0)';
 
-    private const ORDER_ZONE_SQL = 'COALESCE(orders.pickup_zone_id, report_vendors.zone_id)';
+    /**
+     * An order belongs to its vendor's zone (falling back to the pickup zone
+     * for a vendor without one), so a zone filter shows exactly the vendors
+     * the filter lists for that zone, and agrees with the penalty figures.
+     */
+    private const ORDER_ZONE_SQL = 'COALESCE(report_vendors.zone_id, orders.pickup_zone_id)';
 
     /**
      * Totals plus every breakdown the admin Reports screen renders.
@@ -96,6 +101,74 @@ class AdminReportService
             'by_zone' => $this->breakdown($filters, 'zone'),
             'series' => $this->series($filters),
             'penalties' => $this->penalties($filters),
+        ];
+    }
+
+    /**
+     * Choices for the Reports filters, in the order the screen asks for them:
+     * service first, then zone, then (food and grocery only) a vendor of that
+     * service in that zone. Every zone carries its vendor count per service,
+     * and each vendor names its service and zone so the client can list "the
+     * vendors of this service in this zone". Removed or suspended vendors stay
+     * listed because their past orders are still reportable; vendors without a
+     * zone only appear under "All zones".
+     *
+     * @return array{
+     *     services: list<array{key: string, label: string, has_vendors: bool}>,
+     *     zones: list<array{id: int, name: string, vendor_counts: array<string, int>}>,
+     *     vendors: list<array{id: int, name: string, vendor_type: string|null, service: string|null, zone_id: int|null}>,
+     *     vendor_counts: array<string, int>
+     * }
+     */
+    public function filterOptions(): array
+    {
+        $serviceByVendorType = array_flip(ReportFilters::SERVICE_VENDOR_TYPES);
+        $vendorServices = array_keys(ReportFilters::SERVICE_VENDOR_TYPES);
+
+        $vendors = DB::table('vendors')
+            ->orderBy('business_name')
+            ->orderBy('id')
+            ->get(['id', 'business_name', 'vendor_type', 'zone_id'])
+            ->map(fn (object $vendor) => [
+                'id' => (int) $vendor->id,
+                'name' => (string) $vendor->business_name,
+                'vendor_type' => $vendor->vendor_type,
+                'service' => $serviceByVendorType[$vendor->vendor_type] ?? null,
+                'zone_id' => $vendor->zone_id !== null ? (int) $vendor->zone_id : null,
+            ])
+            ->all();
+
+        $emptyCounts = array_fill_keys($vendorServices, 0);
+        $totals = $emptyCounts;
+        $byZone = [];
+        foreach ($vendors as $vendor) {
+            if ($vendor['service'] === null) {
+                continue;
+            }
+            $totals[$vendor['service']]++;
+            if ($vendor['zone_id'] !== null) {
+                $byZone[$vendor['zone_id']] ??= $emptyCounts;
+                $byZone[$vendor['zone_id']][$vendor['service']]++;
+            }
+        }
+
+        return [
+            'services' => array_map(fn (string $service) => [
+                'key' => $service,
+                'label' => self::SERVICE_LABELS[$service],
+                'has_vendors' => isset(ReportFilters::SERVICE_VENDOR_TYPES[$service]),
+            ], ReportFilters::SERVICES),
+            'zones' => DB::table('zones')
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (object $zone) => [
+                    'id' => (int) $zone->id,
+                    'name' => (string) $zone->name,
+                    'vendor_counts' => $byZone[(int) $zone->id] ?? $emptyCounts,
+                ])
+                ->all(),
+            'vendors' => $vendors,
+            'vendor_counts' => $totals,
         ];
     }
 
@@ -264,7 +337,7 @@ class AdminReportService
     }
 
     /**
-     * Orders are placed in their pickup zone (falling back to the vendor's
+     * Orders are placed in their vendor's zone (falling back to the pickup
      * zone); rides in their pickup zone. Unzoned activity is grouped under
      * "Unassigned".
      *

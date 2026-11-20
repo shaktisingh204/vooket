@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\Store;
 use App\Services\AuditService;
+use App\Services\Pricing\PlatformMarkupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -175,7 +176,8 @@ class CatalogController extends BaseController
         $query->latest();
         $products = $query->paginate($request->integer('per_page', 20));
 
-        return $this->success($products->items(), 'Products retrieved', 200, $this->paginationMeta($products));
+        // Admin sees both prices: the vendor's own and the customer price.
+        return $this->success(PlatformMarkupService::exposeVendorPricing($products->items()), 'Products retrieved', 200, $this->paginationMeta($products));
     }
 
     public function toggleProduct(Request $request, int $id)

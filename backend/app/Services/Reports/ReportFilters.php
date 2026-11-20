@@ -15,6 +15,12 @@ final readonly class ReportFilters
 {
     public const SERVICES = ['food', 'grocery', 'ride'];
 
+    /**
+     * The vendor type that serves each vendor-backed service. Rides have no
+     * vendor, so they are absent: a ride report takes no vendor filter.
+     */
+    public const SERVICE_VENDOR_TYPES = ['food' => 'restaurant', 'grocery' => 'grocery'];
+
     public function __construct(
         public CarbonImmutable $from,
         public CarbonImmutable $to,

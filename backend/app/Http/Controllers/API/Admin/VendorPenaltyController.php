@@ -114,6 +114,7 @@ class VendorPenaltyController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $validator = Validator::make($request->query(), [
+            'zone_id' => 'nullable|integer',
             'vendor_id' => 'nullable|integer',
             'order_id' => 'nullable|integer',
             'reason' => ['nullable', Rule::in(VendorPenaltyRule::REASONS)],
@@ -250,6 +251,8 @@ class VendorPenaltyController extends BaseController
     private function filtered(array $filters): Builder
     {
         return VendorPenalty::query()
+            // A vendor's zone is its `vendors.zone_id` (the zone its outlets are served from).
+            ->when($filters['zone_id'] ?? null, fn ($q, $v) => $q->whereHas('vendor', fn ($vendor) => $vendor->where('zone_id', $v)))
             ->when($filters['vendor_id'] ?? null, fn ($q, $v) => $q->where('vendor_id', $v))
             ->when($filters['order_id'] ?? null, fn ($q, $v) => $q->where('order_id', $v))
             ->when($filters['reason'] ?? null, fn ($q, $v) => $q->where('reason', $v))

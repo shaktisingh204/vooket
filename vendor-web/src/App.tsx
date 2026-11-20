@@ -15,6 +15,7 @@ import { CouponsPage } from '@/pages/coupons';
 import { EarningsPage } from '@/pages/earnings';
 import { ProfilePage } from '@/pages/profile';
 import { StoreSettingsPage } from '@/pages/store-settings';
+import { ReferralsPage } from '@/pages/referrals';
 import { NotFoundPage } from '@/pages/not-found';
 
 export default function App() {
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="products" element={<ProductsPage />} />
             <Route path="categories" element={<CategoriesPage />} />
             <Route path="coupons" element={<CouponsPage />} />
+            <Route path="referrals" element={<ReferralsPage />} />
             <Route path="earnings" element={<EarningsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="store-settings" element={<StoreSettingsPage />} />

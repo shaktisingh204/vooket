@@ -10,7 +10,9 @@ use App\Models\Product;
 use App\Models\VendorCategory;
 use App\Services\AuditService;
 use App\Services\InventoryService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\ProductOptionService;
+use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -63,7 +65,7 @@ class ProductController extends BaseController
 
         $products = $query->latest()->paginate($request->integer('per_page', 20));
 
-        return $this->success($products->items(), 'Products retrieved', 200, [
+        return $this->success(PlatformMarkupService::exposeVendorPricing($products->items()), 'Products retrieved', 200, [
             'pagination' => [
                 'current_page' => $products->currentPage(),
                 'last_page' => $products->lastPage(),
@@ -79,6 +81,31 @@ class ProductController extends BaseController
         $type = $vendor && $vendor->vendor_type === 'grocery' ? 'grocery' : 'food';
 
         return $this->success(Category::where('type', $type)->orderBy('sort_order')->get());
+    }
+
+    /**
+     * The markup this vendor's prices get, so the product form can show a
+     * read-only "Customer price" preview next to each price input. The
+     * preview uses the same rounding as the server (above ₹0.50 up).
+     */
+    public function pricing(Request $request)
+    {
+        $vendor = $request->user()->vendor;
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $markup = app(PlatformMarkupService::class);
+        $service = $vendor->vendor_type === 'grocery' ? 'grocery' : 'food';
+        $enabled = $markup->isEnabled() && ! $vendor->is_dark_store;
+
+        return $this->success([
+            'enabled' => $enabled,
+            'service' => $service,
+            'markup_percent' => $enabled ? $markup->rateFor($vendor, $service) : '0.00',
+            'mrp_cap' => $service === 'grocery',
+            'rounding' => 'A calculated price above ₹0.50 rounds up to the next rupee; ₹0.50 or below rounds down.',
+        ]);
     }
 
     public function uploadImage(Request $request)
@@ -112,7 +139,7 @@ class ProductController extends BaseController
         $this->deleteStoredImage($product->image, $product->id);
         $product->update(['image' => null]);
 
-        return $this->success($product->fresh(['category', 'inventory']), 'Image removed');
+        return $this->success(PlatformMarkupService::exposeVendorPricing($product->fresh(['category', 'inventory'])), 'Image removed');
     }
 
     public function store(Request $request)
@@ -128,7 +155,10 @@ class ProductController extends BaseController
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
             'vendor_category_id' => 'sometimes|nullable|integer',
-            'price' => 'required|numeric|min:0',
+            // The vendor's own price. `price` is the older field name and is
+            // read as the vendor price too; the customer price is derived.
+            'vendor_price' => 'required_without:price|numeric|min:0|max:1000000',
+            'price' => 'required_without:vendor_price|numeric|min:0|max:1000000',
             'compare_at_price' => 'sometimes|nullable|numeric|min:0',
             'cost_price' => 'sometimes|numeric|min:0',
             'description' => 'sometimes|nullable|string|max:5000',
@@ -185,10 +215,20 @@ class ProductController extends BaseController
             return $this->error('Vendor category does not belong to this vendor.', ['vendor_category_id' => ['Invalid vendor category.']], 422);
         }
 
+        $data['vendor_price'] = $data['vendor_price'] ?? $data['price'];
+        unset($data['price']);
+
         $data = $this->normalizeUnitType($data);
         if ($pricingErrors = $this->pricingAndQuantityErrors($data)) {
             return $this->error('Validation failed', $pricingErrors, 422);
         }
+
+        $data = array_merge($data, app(PlatformMarkupService::class)->productAttributes(
+            $vendor,
+            $type,
+            $data['vendor_price'],
+            $data['compare_at_price'] ?? null,
+        ));
 
         $inventoryData = [
             'track_inventory' => $data['track_inventory'] ?? false,
@@ -227,7 +267,7 @@ class ProductController extends BaseController
 
             $optionService->syncOptionGroups($product, $normalizedGroups);
 
-            return $this->success($product->fresh(['category', 'inventory'])->load('variationOptions.values'), 'Product created', 201);
+            return $this->success(PlatformMarkupService::exposeVendorPricing($product->fresh(['category', 'inventory'])->load('variationOptions.values')), 'Product created', 201);
         } catch (\InvalidArgumentException $e) {
             return $this->error($e->getMessage(), ['option_groups' => [$e->getMessage()]], 422);
         } catch (\Exception $e) {
@@ -248,7 +288,7 @@ class ProductController extends BaseController
             return $this->error('Product not found', null, 404);
         }
 
-        return $this->success($product);
+        return $this->success(PlatformMarkupService::exposeVendorPricing($product));
     }
 
     public function update(Request $request, int $id)
@@ -264,7 +304,8 @@ class ProductController extends BaseController
             'name' => 'sometimes|string|max:255',
             'category_id' => 'sometimes|exists:categories,id',
             'vendor_category_id' => 'sometimes|nullable|integer',
-            'price' => 'sometimes|numeric|min:0',
+            'vendor_price' => 'sometimes|numeric|min:0|max:1000000',
+            'price' => 'sometimes|numeric|min:0|max:1000000',
             'compare_at_price' => 'sometimes|nullable|numeric|min:0',
             'description' => 'sometimes|nullable|string|max:5000',
             'image' => 'sometimes|nullable|string|max:500',
@@ -303,10 +344,15 @@ class ProductController extends BaseController
             $data['tax_rate'] = 0;
         }
 
+        $data = $this->vendorPriceInput($data, $product);
+
         $data = $this->normalizeUnitType($data);
         if ($pricingErrors = $this->pricingAndQuantityErrors($data, $product)) {
             return $this->error('Validation failed', $pricingErrors, 422);
         }
+
+        $previousMarkupRate = $product->markup_rate;
+        $data = $this->repricedAttributes($data, $product, $vendor);
 
         $data = $this->mapManualAvailability($data);
 
@@ -351,7 +397,7 @@ class ProductController extends BaseController
         // Product fields, option groups and stock commit together: a stock
         // rejection (below reserved / stale form) rolls the whole save back.
         try {
-            DB::transaction(function () use ($product, $data, $normalizedGroups, $declaredProductType, $optionService, $touchesInventory, $inventoryInput, $trackInventory, $request) {
+            DB::transaction(function () use ($product, $data, $normalizedGroups, $declaredProductType, $optionService, $touchesInventory, $inventoryInput, $trackInventory, $request, $previousMarkupRate) {
                 $product->update($data);
 
                 if ($normalizedGroups !== null) {
@@ -360,6 +406,13 @@ class ProductController extends BaseController
 
                 if ($declaredProductType === 'simple') {
                     $optionService->syncOptionGroups($product, []);
+                }
+
+                // A product that just moved onto (or between) markup rates
+                // re-prices the option values it already had.
+                if ($normalizedGroups === null && $declaredProductType !== 'simple'
+                    && (string) $previousMarkupRate !== (string) $product->markup_rate) {
+                    app(PlatformMarkupService::class)->repriceOptionValues($product);
                 }
 
                 if ($touchesInventory) {
@@ -406,7 +459,7 @@ class ProductController extends BaseController
             );
         }
 
-        return $this->success($product->fresh(['category', 'inventory'])->load('variationOptions.values'), 'Product updated');
+        return $this->success(PlatformMarkupService::exposeVendorPricing($product->fresh(['category', 'inventory'])->load('variationOptions.values')), 'Product updated');
     }
 
     public function destroy(Request $request, int $id)
@@ -464,7 +517,7 @@ class ProductController extends BaseController
             );
         }
 
-        return $this->success($product->fresh(), 'Product availability updated');
+        return $this->success(PlatformMarkupService::exposeVendorPricing($product->fresh()), 'Product availability updated');
     }
 
     public function updateInventory(Request $request, int $id)
@@ -542,9 +595,11 @@ class ProductController extends BaseController
     {
         $errors = [];
 
-        $price = array_key_exists('price', $data) ? $data['price'] : $product?->price;
+        // The vendor's own price may never exceed the MRP; the customer price
+        // derived from it is capped at the MRP by PlatformMarkupService.
+        $price = array_key_exists('vendor_price', $data) ? $data['vendor_price'] : ($product?->vendor_price ?? $product?->price);
         $mrp = array_key_exists('compare_at_price', $data) ? $data['compare_at_price'] : $product?->compare_at_price;
-        $mrpTouched = array_key_exists('compare_at_price', $data) || array_key_exists('price', $data);
+        $mrpTouched = array_key_exists('compare_at_price', $data) || array_key_exists('vendor_price', $data);
         if ($mrpTouched && $mrp !== null && (float) $mrp > 0 && $price !== null && (float) $mrp < (float) $price) {
             $errors['compare_at_price'] = ['The MRP cannot be lower than the selling price.'];
         }
@@ -557,6 +612,68 @@ class ProductController extends BaseController
         }
 
         return $errors === [] ? null : $errors;
+    }
+
+    /**
+     * Read the vendor's price from the request. `vendor_price` is
+     * authoritative; the older `price` field is read as the vendor price,
+     * except when an older client echoes back the product's current customer
+     * price unchanged, which must not mark it up a second time.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function vendorPriceInput(array $data, Product $product): array
+    {
+        if (! array_key_exists('vendor_price', $data) && array_key_exists('price', $data)) {
+            $echoesCustomerPrice = $product->markup_rate !== null
+                && Money::fromMajor($data['price'])->compareTo(Money::fromMajor($product->price ?? 0)) === 0;
+
+            if (! $echoesCustomerPrice) {
+                $data['vendor_price'] = $data['price'];
+            }
+        }
+
+        unset($data['price']);
+
+        return $data;
+    }
+
+    /**
+     * Customer-price attributes for an update. Re-pricing happens only when
+     * the vendor price actually changes (or, for a markup-priced grocery
+     * item, the MRP cap changes), so saving an unchanged form never moves a
+     * customer price.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function repricedAttributes(array $data, Product $product, $vendor): array
+    {
+        $markup = app(PlatformMarkupService::class);
+        $service = $product->type === 'grocery' ? 'grocery' : 'food';
+        $currentVendor = Money::fromMajor($product->vendor_price ?? $product->price ?? 0);
+        $mrp = array_key_exists('compare_at_price', $data) ? $data['compare_at_price'] : $product->compare_at_price;
+
+        $vendorChanged = array_key_exists('vendor_price', $data)
+            && Money::fromMajor($data['vendor_price'])->compareTo($currentVendor) !== 0;
+
+        if ($vendorChanged) {
+            return array_merge($data, $markup->productAttributes($vendor, $service, $data['vendor_price'], $mrp));
+        }
+
+        unset($data['vendor_price']);
+
+        $mrpChanged = array_key_exists('compare_at_price', $data)
+            && (string) ($data['compare_at_price'] ?? '') !== (string) ($product->compare_at_price ?? '');
+
+        if ($mrpChanged && $service === 'grocery' && $product->markup_rate !== null) {
+            $quote = $markup->quote($currentVendor->major(), PlatformMarkupService::normaliseRate($product->markup_rate), $mrp);
+            $data['price'] = $quote['customer_price'];
+            $data['markup_capped_at_mrp'] = $quote['capped_at_mrp'];
+        }
+
+        return $data;
     }
 
     private function staleInventoryError(StaleInventoryException $e)

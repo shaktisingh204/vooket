@@ -7,6 +7,7 @@ use App\Exceptions\DeliveryGateException;
 use App\Exceptions\DeliverySlotException;
 use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\OrderRuleException;
+use App\Exceptions\PaymentMethodNotAllowedException;
 use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\Payment;
@@ -16,6 +17,7 @@ use App\Models\Review;
 use App\Models\Ride;
 use App\Models\Store;
 use App\Models\SupportTicket;
+use App\Services\CustomerPaymentPermissionService;
 use App\Services\DeliveryOtpService;
 use App\Services\Integration\GoLiveChecker;
 use App\Services\OrderService;
@@ -154,6 +156,15 @@ class OrderController extends BaseController
             $unavailable = new OnlinePaymentUnavailableException;
 
             return $this->error($unavailable->getMessage(), OnlinePaymentUnavailableException::errors(), 422);
+        }
+
+        // Per-customer payment permissions set by an admin or an automatic
+        // rule. An order without a method is cash on delivery.
+        try {
+            app(CustomerPaymentPermissionService::class)
+                ->assertAllowed($request->user(), $request->input('payment_method', 'cash_on_delivery'));
+        } catch (PaymentMethodNotAllowedException $e) {
+            return $this->error($e->getMessage(), $e->errors(), 422);
         }
 
         if ($request->input('order_type') === 'grocery'

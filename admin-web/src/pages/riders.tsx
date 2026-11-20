@@ -92,7 +92,7 @@ export function RidersPage() {
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
-            placeholder="Search by name, phone or vehicle…"
+            placeholder="Search by name, phone, email, rider ID or vehicle…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -150,12 +150,19 @@ export function RidersPage() {
                     <TRow key={r.id}>
                       <TCell>
                         <div className="flex items-center gap-3">
-                          <Avatar name={r.user?.name ?? 'Rider'} src={null} />
-                          <div>
+                          <Avatar name={r.user?.name ?? 'Rider'} src={r.personal_details?.profile_photo_url ?? null} />
+                          <div className="min-w-0">
                             <Link to={`/riders/${r.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">
-                              {r.user?.name ?? '—'}
+                              {r.personal_details?.name ?? r.user?.name ?? '—'}
                             </Link>
-                            <p className="text-xs text-neutral-400">{r.user?.phone ?? r.license_number ?? `#${r.id}`}</p>
+                            <p className="text-xs text-neutral-400">
+                              {[r.personal_details?.partner_code ?? `#${r.id}`, r.personal_details?.mobile ?? r.user?.phone].filter(Boolean).join(' · ')}
+                            </p>
+                            {(r.personal_details?.email || r.personal_details?.city) && (
+                              <p className="max-w-[16rem] truncate text-xs text-neutral-400">
+                                {[r.personal_details?.email, r.personal_details?.city].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </TCell>

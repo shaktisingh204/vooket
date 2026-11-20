@@ -33,6 +33,9 @@ class NotificationTemplateCatalog
         'order.cancelled' => ['name' => 'Order cancelled', 'type' => 'order', 'title' => 'Order cancelled', 'body' => 'Your order #{order_number} has been cancelled.'],
         'order.delivery_otp' => ['name' => 'Delivery OTP', 'type' => 'order', 'title' => 'Delivery OTP', 'body' => 'Share the delivery OTP with your delivery partner for order #{order_number}.', 'sms' => 'Your delivery OTP for order #{order_number} is {otp}. Share it only with your delivery partner.', 'sms_flow' => 'delivery_otp_flow_id'],
 
+        // Customer — account
+        'customer.cod_disabled' => ['name' => 'Customer: cash on delivery disabled', 'type' => 'system', 'title' => 'Cash on delivery turned off', 'body' => 'Cash on delivery has been disabled on your account after {count} cancellations. Please pay online or with your wallet.'],
+
         // Customer — food
         'restaurant.opened' => ['name' => 'Restaurant open again', 'type' => 'system', 'title' => '{restaurant_name} is open now', 'body' => '{restaurant_name} is taking orders again. Order now before it gets busy.'],
 
@@ -53,6 +56,14 @@ class NotificationTemplateCatalog
         'vendor.penalty_warning' => ['name' => 'Vendor: free penalty warning', 'type' => 'penalty', 'title' => 'Penalty warning', 'body' => '{reason_label}{order_suffix}: no charge this time, it was within your free limit for the month. Further cases will be charged.'],
         'vendor.penalty_waived' => ['name' => 'Vendor: penalty waived', 'type' => 'penalty', 'title' => 'Penalty waived', 'body' => 'Your penalty of ₹{amount}{order_suffix} has been waived. {waived_reason}'],
 
+        // Admin staff
+        'staff.task_assigned' => ['name' => 'Staff: task assigned', 'type' => 'system', 'title' => 'New task {task_number}', 'body' => '{title}{due_suffix}. Open My tasks in the admin panel to start it.'],
+
+        // Restaurant referrals (any referrer: vendor, delivery partner, rider)
+        'referral.vendor_approved' => ['name' => 'Referral: restaurant approved', 'type' => 'wallet', 'title' => '{restaurant_name} is now live', 'body' => 'The restaurant you referred was approved. You earn ₹{amount} once it delivers {required_orders} orders within {window_days} days.'],
+        'referral.vendor_completed' => ['name' => 'Referral: incentive credited', 'type' => 'wallet', 'title' => 'Referral reward ₹{amount} credited', 'body' => '₹{amount} has been credited to your wallet for referring {restaurant_name}.'],
+        'referral.vendor_rejected' => ['name' => 'Referral: rejected', 'type' => 'wallet', 'title' => 'Referral not approved', 'body' => 'Your referral of {restaurant_name} was not approved. {reason}'],
+
         // Delivery partner
         'partner.offer_new' => ['name' => 'Partner: new delivery request', 'type' => 'order', 'title' => 'New delivery request', 'body' => 'New delivery request for order #{order_number}{distance_suffix}. Accept before it expires.'],
         'partner.delivery_assigned' => ['name' => 'Partner: delivery assigned', 'type' => 'order', 'title' => 'Delivery assigned', 'body' => 'Order #{order_number} is assigned to you. Pick it up from {vendor_name}.'],
@@ -67,6 +78,9 @@ class NotificationTemplateCatalog
         'driver.trip_started' => ['name' => 'Driver: trip started', 'type' => 'ride', 'title' => 'Trip started', 'body' => 'Trip #{ride_number} started. Drop at {destination}.'],
         'driver.trip_completed' => ['name' => 'Driver: trip completed', 'type' => 'ride', 'title' => 'Trip completed', 'body' => 'Trip #{ride_number} completed. Fare: ₹{fare}.'],
         'driver.trip_cancelled' => ['name' => 'Driver: trip cancelled', 'type' => 'ride', 'title' => 'Trip cancelled', 'body' => 'Trip #{ride_number} has been cancelled.'],
+
+        // Account security
+        'account.password_set_by_admin' => ['name' => 'Account: password set by admin', 'type' => 'system', 'title' => 'Your password was changed', 'body' => 'Our support team set a temporary password on your account. Sign in with it and change it. If you did not ask for this, contact support.'],
 
         // Admin
         'admin.sos' => ['name' => 'Admin: SOS raised', 'type' => 'system', 'title' => 'SOS alert on ride #{ride_number}', 'body' => '{reporter} raised an SOS. {message}'],

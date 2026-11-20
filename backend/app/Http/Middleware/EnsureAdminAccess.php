@@ -57,6 +57,7 @@ class EnsureAdminAccess
         'vehicle-types' => 'vehicles',
         'delivery-fee-rules' => 'delivery_config',
         'fare-rules' => 'pricing',
+        'pricing-markup' => 'pricing',
         'tax-rules' => 'taxes',
         'commission-rules' => 'commissions',
         'integrations' => 'integrations',
@@ -67,6 +68,10 @@ class EnsureAdminAccess
         'support-tickets' => 'support',
         'audit-logs' => 'audit_logs',
         'roles' => 'roles',
+        'staff' => 'staff',
+        'staff-departments' => 'staff',
+        'staff-tasks' => 'staff',
+        'staff-reports' => 'staff',
     ];
 
     /**
@@ -88,6 +93,10 @@ class EnsureAdminAccess
         // Paying out a refund moves money, so it needs the refund permission
         // rather than the create/update fallback.
         'process' => 'refund',
+        // Admin password actions on a rider / delivery partner account are
+        // account updates, never a side effect of the create permission.
+        'password-reset' => 'update',
+        'temporary-password' => 'update',
     ];
 
     /**

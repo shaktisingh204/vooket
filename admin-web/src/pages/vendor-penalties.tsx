@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw, Settings2 } from 'lucide-react';
 import { penaltiesApi, PENALTY_REASONS } from '@/repositories/penalties';
 import type { PenaltyReason, PenaltyStatus, VendorPenalty } from '@/repositories/penalties';
-import { vendorsApi } from '@/repositories/admin';
+import { vendorsApi, zonesApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ export function VendorPenaltiesPage() {
   const canWaive = canWaivePenalties(profile);
   const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
+  const zoneId = Number(params.get('zone_id')) || null;
   const [reason, setReason] = useState<PenaltyReason | ''>(() => (PENALTY_REASONS.includes(params.get('reason') as PenaltyReason) ? (params.get('reason') as PenaltyReason) : ''));
   const [status, setStatus] = useState<PenaltyStatus | ''>('');
   const [range, setRange] = useState({ from: '', to: '' });
@@ -32,14 +33,22 @@ export function VendorPenaltiesPage() {
   const [adding, setAdding] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin-vendor-penalties', 'list', { page, vendorId, reason, status, ...range }],
-    queryFn: () => penaltiesApi.list({ page, vendor_id: vendorId, reason, status, from: range.from || null, to: range.to || null }),
+    queryKey: ['admin-vendor-penalties', 'list', { page, zoneId, vendorId, reason, status, ...range }],
+    queryFn: () =>
+      penaltiesApi.list({ page, zone_id: zoneId, vendor_id: vendorId, reason, status, from: range.from || null, to: range.to || null }),
     placeholderData: keepPreviousData,
   });
 
+  const zones = useQuery({
+    queryKey: ['admin-zones-for-penalties'],
+    queryFn: () => zonesApi.list({ per_page: 100 }),
+    staleTime: 5 * 60_000,
+  });
+
+  // The vendor list follows the zone filter: only vendors in the chosen zone.
   const vendors = useQuery({
-    queryKey: ['admin-vendors-for-penalties'],
-    queryFn: () => vendorsApi.list({ per_page: 500 }),
+    queryKey: ['admin-vendors-for-penalties', zoneId],
+    queryFn: () => vendorsApi.list({ per_page: 500, zone_id: zoneId }),
     staleTime: 5 * 60_000,
   });
   const selectedVendor = vendors.data?.data.find((v) => v.id === vendorId) ?? null;
@@ -48,6 +57,16 @@ export function VendorPenaltiesPage() {
     const next = new URLSearchParams(params);
     if (id) next.set('vendor_id', id);
     else next.delete('vendor_id');
+    setParams(next, { replace: true });
+    setPage(1);
+  };
+
+  const setZone = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set('zone_id', id);
+    else next.delete('zone_id');
+    // A vendor picked under another zone no longer matches the list.
+    next.delete('vendor_id');
     setParams(next, { replace: true });
     setPage(1);
   };
@@ -77,8 +96,16 @@ export function VendorPenaltiesPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Select aria-label="Filter by zone" className="w-48" value={zoneId ? String(zoneId) : ''} onChange={(e) => setZone(e.target.value)}>
+          <option value="">All zones</option>
+          {(zones.data?.data ?? []).map((z) => (
+            <option key={z.id} value={z.id}>
+              {z.name}
+            </option>
+          ))}
+        </Select>
         <Select aria-label="Filter by vendor" className="w-60" value={vendorId ? String(vendorId) : ''} onChange={(e) => setVendor(e.target.value)}>
-          <option value="">All vendors</option>
+          <option value="">{zoneId ? 'All vendors in zone' : 'All vendors'}</option>
           {(vendors.data?.data ?? []).map((v) => (
             <option key={v.id} value={v.id}>
               {v.business_name}

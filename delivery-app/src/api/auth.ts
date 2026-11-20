@@ -57,6 +57,15 @@ export const authApi = {
   logout: () => api<null>('/auth/logout', { method: 'POST', noRefresh: true }),
 };
 
+/** Account profile photo (POST /profile/avatar; JPEG/PNG/WebP up to 2 MB). Shown to admins and on tracking. */
+export const profilePhotoApi = {
+  upload: (file: LocalFile) => {
+    const form = new FormData();
+    appendFile(form, 'avatar', file);
+    return api<{ avatar: string }>('/profile/avatar', { method: 'POST', body: form });
+  },
+};
+
 /** C2 push tokens (see backend/tests/Feature/PushTokensTest.php). */
 export const pushApi = {
   register: (token: string, provider: 'expo' | 'fcm', appId: string) =>

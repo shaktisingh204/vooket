@@ -14,6 +14,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, OrderHistory } from '@/components/people/history';
 import { approvalStatus } from '@/components/people/status';
+import { PersonalDetailsCard } from '@/components/people/personal-details-card';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
@@ -85,6 +86,14 @@ export function DeliveryPartnerDetailPage() {
         <StatCard label="Delivered" value={earnings?.delivered_orders ?? partner.total_deliveries ?? 0} sub={`${earnings?.total_orders ?? 0} assigned`} icon={Bike} tone="violet" />
       </div>
 
+      <PersonalDetailsCard
+        kind="delivery_partner"
+        partnerId={partner.id}
+        details={partner.personal_details}
+        fallbackName={partner.user?.name}
+        canManagePassword={hasPermission(profile, 'delivery_partners.update')}
+      />
+
       <Card className="mb-4">
         <InfoGrid
           rows={[
@@ -102,7 +111,6 @@ export function DeliveryPartnerDetailPage() {
             ['Service', partner.service_type ?? '—'],
             ['Vehicle', [partner.vehicle_type, partner.vehicle_number, partner.vehicle_model].filter(Boolean).join(' · ') || '—'],
             ['Licence', partner.license_number ?? '—'],
-            ['Rating', partner.rating ? `${Number(partner.rating).toFixed(1)} (${partner.rating_count ?? 0})` : '—'],
             ['Rejection / suspension reason', partner.rejection_reason ?? '—'],
             ['Joined', formatDateTime(partner.created_at)],
           ]}

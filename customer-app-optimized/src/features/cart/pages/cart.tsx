@@ -49,6 +49,7 @@ import { hasActiveOptionGroups, optionSignature } from '@/shared/utils/productOp
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
 import { useCheckoutAttemptKey } from '@/shared/hooks/useCheckoutAttemptKey';
 import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
+import { COD_DISABLED_MESSAGE, useCodAvailability } from '@/shared/hooks/useCodAvailability';
 import { deliveryEtaText, serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
 import { coordsKey } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION, locationFromAddress } from '@/shared/utils/location';
@@ -412,6 +413,15 @@ function readFoodPayMethod(): FoodPayMethod {
   }
 }
 
+/** Shown when the wallet cannot cover the order: names only the methods still offered. */
+function walletShortMessage(onlineAvailable: boolean, codAllowed: boolean): string {
+  const others = [onlineAvailable ? 'Card / UPI' : null, codAllowed ? 'Cash on delivery' : null].filter(Boolean);
+  if (others.length === 0) return 'Not enough wallet balance for this order. Add money to your wallet to continue.';
+  return onlineAvailable
+    ? `Not enough wallet balance for this order. Add money, or pay with ${others.join(' or ')}.`
+    : `Not enough wallet balance for this order. Please pay with ${others.join(' or ')}.`;
+}
+
 /**
  * Zomato's payment bar: the `PAY USING` dropdown that opens the payment-options
  * sheet, and the red button carrying the total + `Place Order`. The order is
@@ -446,12 +456,19 @@ function FoodPaymentBar({
   const [payMethod, setPayMethod] = useState<FoodPayMethod>(readFoodPayMethod);
   const [sheetOpen, setSheetOpen] = useState(false);
   const onlinePayments = useOnlinePayments();
+  // COD is switched off on accounts with repeated cancellations.
+  const cod = useCodAvailability();
 
   // Without a configured payment gateway "Card / UPI" cannot be offered: a
   // remembered online choice falls back to the wallet instead of failing.
   useEffect(() => {
     if (!onlinePayments.available && payMethod === 'online') setPayMethod('wallet');
   }, [onlinePayments.available, payMethod]);
+
+  // A remembered cash choice falls back to the wallet once COD is disabled.
+  useEffect(() => {
+    if (!cod.codAllowed && payMethod === 'cash_on_delivery') setPayMethod('wallet');
+  }, [cod.codAllowed, payMethod]);
 
   const wallet = useQuery({
     queryKey: ['wallet'],
@@ -479,12 +496,11 @@ function FoodPaymentBar({
       if (payMethod === 'online' && !onlinePayments.available) {
         throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
       }
+      if (payMethod === 'cash_on_delivery' && !cod.codAllowed) {
+        throw new Error(cod.message ?? COD_DISABLED_MESSAGE);
+      }
       if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
-        throw new Error(
-          onlinePayments.available
-            ? 'Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.'
-            : 'Not enough wallet balance for this order. Please pay with Cash on delivery.'
-        );
+        throw new Error(walletShortMessage(onlinePayments.available, cod.codAllowed));
       }
       const order = await repositories.orders
         .createOrder({
@@ -583,7 +599,13 @@ function FoodPaymentBar({
       icon: CreditCard,
       disabled: !onlinePayments.available,
     },
-    { value: 'cash_on_delivery', label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
+    {
+      value: 'cash_on_delivery',
+      label: 'Cash on delivery',
+      desc: cod.codAllowed ? 'Pay when you receive' : (cod.message ?? COD_DISABLED_MESSAGE),
+      icon: Banknote,
+      disabled: !cod.codAllowed,
+    },
   ];
 
   return (
@@ -646,7 +668,14 @@ function FoodPaymentBar({
             return (
               <Pressable
                 key={o.value}
-                onPress={() => (o.disabled ? toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error') : chooseMethod(o.value))}
+                onPress={() =>
+                  o.disabled
+                    ? toast(
+                        o.value === 'cash_on_delivery' ? (cod.message ?? COD_DISABLED_MESSAGE) : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE,
+                        'error'
+                      )
+                    : chooseMethod(o.value)
+                }
                 accessibilityState={{ disabled: !!o.disabled, selected: active }}
                 style={[styles.payOption, active ? styles.payOptionActive : styles.payOptionIdle, o.disabled && { opacity: 0.5 }]}
               >
@@ -655,7 +684,7 @@ function FoodPaymentBar({
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.payOptionLabel}>{o.label}</Text>
-                  <Text style={styles.payOptionDesc} numberOfLines={1}>{o.desc}</Text>
+                  <Text style={styles.payOptionDesc} numberOfLines={o.disabled ? 2 : 1}>{o.desc}</Text>
                 </View>
                 <View style={[styles.payOptionRadio, active && { borderColor: colors.food[600] }]}>
                   {active && <View style={styles.payOptionRadioDot} />}
@@ -1099,10 +1128,16 @@ function GroceryCartPage() {
   const [payMethod, setPayMethod] = useState<FoodPayMethod>('wallet');
   const [payOpen, setPayOpen] = useState(false);
   const onlinePayments = useOnlinePayments();
+  // COD is switched off on accounts with repeated cancellations.
+  const cod = useCodAvailability();
 
   useEffect(() => {
     if (!onlinePayments.available && payMethod === 'online') setPayMethod('wallet');
   }, [onlinePayments.available, payMethod]);
+
+  useEffect(() => {
+    if (!cod.codAllowed && payMethod === 'cash_on_delivery') setPayMethod('wallet');
+  }, [cod.codAllowed, payMethod]);
   const groceryDeliveryNote = useCartStore((st) => st.groceryDeliveryNote);
   const clearDeliveryNote = useCartStore((st) => st.clearDeliveryNote);
   const resetGroceryDelivery = useCartStore((st) => st.resetGroceryDelivery);
@@ -1121,14 +1156,11 @@ function GroceryCartPage() {
       if (!cart) throw new Error('Cart is empty');
       if (deliveryMode === 'scheduled' && !selectedSlot) throw new Error('Choose a delivery slot');
       if (payMethod === 'online' && !onlinePayments.available) throw new Error(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE);
+      if (payMethod === 'cash_on_delivery' && !cod.codAllowed) throw new Error(cod.message ?? COD_DISABLED_MESSAGE);
       // A wallet order must be fully covered (the server rejects a short
       // balance); say so before placing instead of after.
       if (payMethod === 'wallet' && wallet.data && Number(wallet.data.balance) < Number(cart.total)) {
-        throw new Error(
-          onlinePayments.available
-            ? 'Not enough wallet balance for this order. Add money, or pay with Card / UPI or Cash on delivery.'
-            : 'Not enough wallet balance for this order. Please pay with Cash on delivery.'
-        );
+        throw new Error(walletShortMessage(onlinePayments.available, cod.codAllowed));
       }
       // Covers both instant and delivery-slot (scheduled) placement.
       const order = await repositories.orders
@@ -1487,7 +1519,13 @@ function GroceryCartPage() {
               icon: CreditCard,
               disabled: !onlinePayments.available,
             },
-            { value: 'cash_on_delivery' as const, label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
+            {
+              value: 'cash_on_delivery' as const,
+              label: 'Cash on delivery',
+              desc: cod.codAllowed ? 'Pay when you receive' : (cod.message ?? COD_DISABLED_MESSAGE),
+              icon: Banknote,
+              disabled: !cod.codAllowed,
+            },
           ].map((o) => {
             const Icon = o.icon;
             const active = payMethod === o.value;
@@ -1497,7 +1535,10 @@ function GroceryCartPage() {
                 key={o.value}
                 onPress={() => {
                   if (disabled) {
-                    toast(ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, 'error');
+                    toast(
+                      o.value === 'cash_on_delivery' ? (cod.message ?? COD_DISABLED_MESSAGE) : ONLINE_PAYMENT_UNAVAILABLE_MESSAGE,
+                      'error'
+                    );
                     return;
                   }
                   setPayMethod(o.value);
@@ -1517,7 +1558,7 @@ function GroceryCartPage() {
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.payOptionLabel}>{o.label}</Text>
-                  <Text style={styles.payOptionDesc} numberOfLines={1}>{o.desc}</Text>
+                  <Text style={styles.payOptionDesc} numberOfLines={disabled ? 2 : 1}>{o.desc}</Text>
                 </View>
                 <View style={[styles.payOptionRadio, active && { borderColor: colors.grocery[600] }]}>
                   {active && <View style={[styles.payOptionRadioDot, { backgroundColor: colors.grocery[600] }]} />}

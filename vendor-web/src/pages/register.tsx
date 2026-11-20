@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { UtensilsCrossed, ShoppingBasket, ArrowRight, ArrowLeft, Clock } from 'lucide-react';
 import { vendorAuthApi, type VendorRegistrationPayload } from '@/repositories/vendor';
 import { Input, Field } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { ApiError } from '@/lib/api';
 
 type VendorType = 'restaurant' | 'grocery';
 
@@ -29,7 +30,9 @@ const EMPTY: VendorRegistrationPayload = {
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState<VendorRegistrationPayload>(EMPTY);
+  // A shared referral link (/register?ref=CODE) prefills the referral code.
+  const [params] = useSearchParams();
+  const [form, setForm] = useState<VendorRegistrationPayload>(() => ({ ...EMPTY, referral_code: (params.get('ref') ?? '').trim().toUpperCase().slice(0, 20) }));
   const [busy, setBusy] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
 
@@ -100,16 +103,19 @@ export function RegisterPage() {
 
     setBusy(true);
     try {
+      const base: VendorRegistrationPayload = { ...form, referral_code: form.referral_code?.trim().toUpperCase() || undefined };
       const payload: VendorRegistrationPayload =
         vendorType === 'restaurant'
-          ? { ...form, avg_prep_time_min: Number(prepTime), opens_at: opensAt, closes_at: closesAt }
-          : form;
+          ? { ...base, avg_prep_time_min: Number(prepTime), opens_at: opensAt, closes_at: closesAt }
+          : base;
 
       await vendorAuthApi.register(payload);
       toast('Application submitted. We will review your business shortly.');
       navigate('/login');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Registration failed', 'error');
+      const referralError = err instanceof ApiError ? err.errors?.referral_code?.[0] : undefined;
+      if (referralError) setErrors((e) => ({ ...e, referral_code: referralError }));
+      toast(referralError ?? (err instanceof Error ? err.message : 'Registration failed'), 'error');
     } finally {
       setBusy(false);
     }
@@ -309,6 +315,26 @@ export function RegisterPage() {
               </Field>
               <Field label="IFSC">
                 <Input value={form.bank_ifsc ?? ''} onChange={(e) => set('bank_ifsc', e.target.value)} placeholder="HDFC0000123" />
+              </Field>
+            </div>
+          </section>
+
+          <section className="border-t border-ink-100 pt-6">
+            <h2 className="mb-3 text-sm font-bold text-neutral-900">Referred by someone?</h2>
+            <p className="mb-3 text-xs text-neutral-400">Enter the referral code of the restaurant, delivery partner or rider who invited you. Optional.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Referral code">
+                <Input
+                  value={form.referral_code ?? ''}
+                  onChange={(e) => {
+                    set('referral_code', e.target.value.toUpperCase());
+                    setErrors(({ referral_code: _ignored, ...rest }) => rest);
+                  }}
+                  placeholder="e.g. AB12CD"
+                  maxLength={20}
+                  autoComplete="off"
+                />
+                {errors.referral_code && <span className="mt-1.5 block text-xs font-medium text-red-500">{errors.referral_code}</span>}
               </Field>
             </div>
           </section>

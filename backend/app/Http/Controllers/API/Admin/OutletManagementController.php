@@ -8,7 +8,9 @@ use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorReferral;
 use App\Services\AuditService;
+use App\Services\VendorReferralService;
 use App\Services\WalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Admin create / edit for restaurants (food outlets) and grocery stores.
@@ -29,6 +32,7 @@ class OutletManagementController extends BaseController
     public function __construct(
         private WalletService $walletService,
         private AuditService $auditService,
+        private VendorReferralService $referralService,
     ) {}
 
     public function storeRestaurant(Request $request): JsonResponse
@@ -112,6 +116,8 @@ class OutletManagementController extends BaseController
             'vendor.phone' => 'required_with:vendor|string|max:20|unique:users,phone',
             'vendor.password' => 'required_with:vendor|string|min:8|max:255',
             'vendor.commission_rate' => 'sometimes|nullable|numeric|min:0|max:100',
+            // Who referred this new vendor (vendor / delivery partner / rider code).
+            'vendor.referral_code' => 'sometimes|nullable|string|max:20',
         ]);
 
         if ($validator->fails()) {
@@ -130,10 +136,55 @@ class OutletManagementController extends BaseController
             }
         }
 
-        $outlet = DB::transaction(function () use ($data, $vendorType) {
+        $referralCode = empty($data['vendor_id']) ? trim((string) ($data['vendor']['referral_code'] ?? '')) : '';
+
+        if ($referralCode !== '') {
+            try {
+                $this->referralService->resolveReferrer($referralCode, [
+                    'phone' => $data['vendor']['phone'] ?? null,
+                    'email' => $data['vendor']['email'] ?? null,
+                ]);
+            } catch (ValidationException $e) {
+                return $this->error('Validation failed', ['vendor.referral_code' => $e->errors()['referral_code'] ?? [$e->getMessage()]], 422);
+            }
+        }
+
+        try {
+            $outlet = $this->createOutletInTransaction($data, $vendorType, $referralCode, $request);
+        } catch (ValidationException $e) {
+            // A referral the full checks refuse (e.g. a self-referral) rolls the new vendor back.
+            return $this->error('Validation failed', ['vendor.referral_code' => $e->errors()['referral_code'] ?? [$e->getMessage()]], 422);
+        }
+
+        $this->auditService->log(
+            'outlet_created',
+            $outlet::class,
+            $outlet->id,
+            [],
+            ['name' => $outlet->name, 'vendor_id' => $outlet->vendor_id],
+            class_basename($outlet).' created by admin',
+        );
+
+        return $this->success($outlet->fresh('vendor'), class_basename($outlet).' created', 201);
+    }
+
+    /**
+     * Create the vendor (when new), its referral and the outlet atomically.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException when the referral is refused
+     */
+    private function createOutletInTransaction(array $data, string $vendorType, string $referralCode, Request $request): Restaurant|Store
+    {
+        return DB::transaction(function () use ($data, $vendorType, $referralCode, $request) {
             $vendor = ! empty($data['vendor_id'])
                 ? Vendor::findOrFail($data['vendor_id'])
                 : $this->createVendor($data['vendor'], $data, $vendorType);
+
+            if ($referralCode !== '') {
+                $this->referralService->record($vendor, $referralCode, VendorReferral::SOURCE_ADMIN, $request->user());
+            }
 
             $attributes = collect($data)->except(['vendor_id', 'vendor'])->all();
             $attributes['slug'] = $this->uniqueSlug($attributes['name'], $vendorType);
@@ -148,17 +199,6 @@ class OutletManagementController extends BaseController
 
             return $vendor->stores()->create($attributes);
         });
-
-        $this->auditService->log(
-            'outlet_created',
-            $outlet::class,
-            $outlet->id,
-            [],
-            ['name' => $outlet->name, 'vendor_id' => $outlet->vendor_id],
-            class_basename($outlet).' created by admin',
-        );
-
-        return $this->success($outlet->fresh('vendor'), class_basename($outlet).' created', 201);
     }
 
     private function updateOutlet(Request $request, Restaurant|Store $outlet, string $vendorType): JsonResponse

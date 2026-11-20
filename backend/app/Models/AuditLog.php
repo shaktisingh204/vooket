@@ -42,6 +42,18 @@ class AuditLog extends Model
 
     public $timestamps = false;
 
+    /**
+     * Stamp entries with the application clock (UTC) rather than relying on
+     * the column's database default, whose session timezone may differ.
+     * Staff activity and reports bucket audit entries by working day.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (AuditLog $log): void {
+            $log->created_at ??= now();
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

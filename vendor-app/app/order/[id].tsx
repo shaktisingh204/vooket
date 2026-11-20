@@ -143,6 +143,11 @@ export default function OrderDetailScreen() {
                   {money(it.unit_price)} each{itemCustomizations(it).some((c) => c.price > 0) ? ' incl. options' : ''}
                 </Text>
               ) : null}
+              {it.vendor_unit_price != null ? (
+                <Text style={[styles.muted, { fontSize: 12, paddingLeft: 12 }]} accessibilityLabel="Your price">
+                  Your price {money(it.vendor_unit_price)} × {it.quantity} = {money(Number(it.vendor_unit_price) * Number(it.quantity || 0))}
+                </Text>
+              ) : null}
               {Number(it.refunded_amount ?? 0) > 0 ? (
                 <Text style={[styles.muted, { fontSize: 12, paddingLeft: 12 }]}>Refunded {money(it.refunded_amount)}</Text>
               ) : null}

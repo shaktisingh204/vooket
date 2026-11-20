@@ -72,6 +72,29 @@ describe('Customer cart & checkout', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it('disables cash on delivery after repeated cancellations and explains why', async () => {
+    const message = 'Cash on delivery is disabled after 2 cancellations — pay online';
+    const api = mockApi({
+      ...cartRoutes(foodCart()),
+      'GET /profile/payment-permissions': {
+        cod_enabled: false,
+        online_enabled: true,
+        cod_disabled_reason: 'cancellation_limit',
+        cod_message: message,
+        cancellation_threshold: 2,
+      },
+    });
+    renderScreen(<CartScreen />);
+
+    await screen.findByText('Paneer Butter Masala');
+    fireEvent.press(screen.getByLabelText('Choose payment method'));
+    expect(await screen.findByText(message)).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByText('Cash on delivery'));
+    expect(useToastStore.getState().toasts).toContainEqual(expect.objectContaining({ type: 'error', message }));
+    expect(api.calls.some((c) => c.path === '/orders')).toBe(false);
+  });
+
   it('asks a signed-out customer to sign in instead of ordering', async () => {
     useAuthStore.setState({ user: null, isAuthenticated: false });
     const api = mockApi(cartRoutes(foodCart()));

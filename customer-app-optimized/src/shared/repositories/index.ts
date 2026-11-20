@@ -13,6 +13,7 @@ import type {
   PaymentHistoryEntry, SavedCard,
 } from '@/shared/types/models';
 import type { DeliverySlot } from '@/shared/types/slots';
+import type { PaymentPermissions } from '@/shared/hooks/useCodAvailability';
 import type { SupportFormOptions } from '@/shared/utils/support';
 import { fetchDiscoveryHome, mapFoodDiscovery, mapGroceryDiscovery } from './discovery';
 import { trackAiEvent } from '@/features/ai/tracker';
@@ -631,6 +632,10 @@ type NotificationItem = { id: number; title: string; body: string; is_read: bool
 export const user = {
   getProfile(): Promise<User> {
     return apiClient.get(`/profile`);
+  },
+  /** Whether cash on delivery / online payment is allowed on this account (and why not). */
+  getPaymentPermissions(): Promise<PaymentPermissions> {
+    return apiClient.get(`/profile/payment-permissions`);
   },
   updateProfile(data: Partial<User>): Promise<User & { email_verification_required?: boolean; pending_email?: string | null }> {
     return apiClient.put(`/profile`, data);

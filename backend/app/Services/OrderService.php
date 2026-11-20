@@ -127,6 +127,9 @@ class OrderService
                 // price comes from the database, never the cart row.
                 $variant = $this->orderRules->resolveVariant($product, $cartItem->product_variant_id);
                 $unitPrice = $variant ? (float) $variant->price : (float) $product->price;
+                $vendorUnitPrice = $variant
+                    ? (float) ($variant->vendor_price ?? $variant->price)
+                    : (float) ($product->vendor_price ?? $product->price);
 
                 $optionsSnapshot = $cartItem->selected_options;
 
@@ -141,6 +144,7 @@ class OrderService
                         // Always validated, so a required group can never be skipped.
                         $validated = $this->optionService->validateSelections($product, $selections);
                         $unitPrice = $this->optionService->resolveUnitPrice($product, $validated);
+                        $vendorUnitPrice = $this->optionService->resolveVendorUnitPrice($product, $validated);
                         $optionsSnapshot = $this->optionService->enrichSelections($product, $validated);
                     } elseif ($selections !== []) {
                         throw new \InvalidArgumentException('One or more selected options are no longer available.');
@@ -168,6 +172,10 @@ class OrderService
                     'sku' => $product->sku,
                     'unit_price' => $unitPrice,
                     'price_snapshot' => $unitPrice,
+                    // Markup-priced lines snapshot the vendor's own price and
+                    // the platform markup; legacy-priced lines leave them
+                    // empty and keep the commission-rule model.
+                    ...$this->markupLineSnapshot($product, $unitPrice, $vendorUnitPrice),
                     'quantity' => $quantity,
                     'line_total' => $lineTotal,
                     'selected_options' => $optionsSnapshot,
@@ -493,6 +501,39 @@ class OrderService
     }
 
     /**
+     * Per-unit pricing snapshot of an order line. For a markup-priced product
+     * the vendor is owed vendor_unit_price and the platform earns
+     * markup_amount; a legacy-priced product records only its customer price.
+     *
+     * @return array{customer_unit_price: float, vendor_unit_price: float|null, markup_amount: float, markup_rate: string|null}
+     */
+    private function markupLineSnapshot(Product $product, float $unitPrice, float $vendorUnitPrice): array
+    {
+        $customer = Money::fromMajor(round($unitPrice, 2));
+
+        if ($product->markup_rate === null) {
+            return [
+                'customer_unit_price' => (float) $customer->major(),
+                'vendor_unit_price' => null,
+                'markup_amount' => 0,
+                'markup_rate' => null,
+            ];
+        }
+
+        $vendor = Money::fromMajor(round($vendorUnitPrice, 2));
+        if ($vendor->compareTo($customer) > 0) {
+            $vendor = $customer;
+        }
+
+        return [
+            'customer_unit_price' => (float) $customer->major(),
+            'vendor_unit_price' => (float) $vendor->major(),
+            'markup_amount' => (float) $customer->sub($vendor)->major(),
+            'markup_rate' => (string) $product->markup_rate,
+        ];
+    }
+
+    /**
      * Rebuild the customer's cart for the order's vertical from the order's
      * still-available items (C6). Prices, variants, options and stock are
      * re-resolved from the catalogue; anything no longer orderable is
@@ -620,9 +661,20 @@ class OrderService
         });
     }
 
+    /**
+     * Customer cancellation (customer API). A cancellation the customer made
+     * of their own order counts towards the automatic COD rule.
+     */
     public function cancelOrder(Order $order, User $user, ?string $reason = null): Order
     {
-        return $this->deliveryService->cancelOrder($order, $user, $reason);
+        $cancelled = $this->deliveryService->cancelOrder($order, $user, $reason);
+
+        if ((int) $cancelled->cancelled_by === (int) $user->id
+            && (int) $cancelled->user_id === (int) $user->id) {
+            app(CodCancellationRuleService::class)->handleCustomerCancellation($user);
+        }
+
+        return $cancelled;
     }
 
     /**

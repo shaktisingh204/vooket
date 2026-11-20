@@ -456,6 +456,10 @@ class RideService
                 'changed_by' => $user->id,
             ]);
 
+            // Customer cancellations count towards the automatic COD rule
+            // (evaluated once this transaction commits).
+            app(CodCancellationRuleService::class)->handleCustomerCancellation($user);
+
             return $ride->fresh('vehicleType');
         });
     }

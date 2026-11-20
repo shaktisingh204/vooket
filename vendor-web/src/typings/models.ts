@@ -260,6 +260,8 @@ export interface ProductOption {
   /** Canonical contract key; backend serializes this as `price_adjustment`. */
   price?: string | null;
   price_adjustment?: string | null;
+  /** The vendor's own amount; `price_adjustment` is the customer price derived from it. */
+  vendor_price_adjustment?: string | null;
   is_default?: boolean;
   /** Backend serialization key for availability. */
   is_available?: boolean;
@@ -309,7 +311,13 @@ export interface VendorProduct {
   type?: string;
   product_type?: ProductType;
   category_id?: number | null;
+  /** Customer price (vendor price + platform markup, whole rupees). */
   price: string;
+  /** The vendor's own price as entered; null on products created before markup pricing. */
+  vendor_price?: string | null;
+  /** Markup applied to this product; null = old pricing (price is what the vendor entered). */
+  markup_rate?: string | null;
+  markup_capped_at_mrp?: boolean;
   compare_at_price?: string | null;
   cost_price?: string | null;
   image?: string | null;
@@ -348,6 +356,8 @@ export interface VendorOrderItem {
   product_name: string;
   quantity: number;
   unit_price: string;
+  /** The vendor's own price per unit on a markup-priced line (null on legacy-priced lines). */
+  vendor_unit_price?: string | null;
   line_total: string;
   line_signature?: string | null;
   selected_options?: VendorOrderItemOption[] | null;

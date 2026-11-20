@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\VariationOption;
+use App\Models\VariationOptionValue;
+use App\Services\Pricing\PlatformMarkupService;
+use App\Support\Money;
 
 /**
  * Product option groups ("variation_options" + "variation_option_values").
@@ -97,7 +100,11 @@ class ProductOptionService
                 }
                 $seenOptionNames[] = mb_strtolower($optionName);
 
-                $price = (float) ($option['price'] ?? $option['price_adjustment'] ?? 0);
+                // The vendor enters their own price for an option. `vendor_price`
+                // is authoritative; `price` / `price_adjustment` (older clients)
+                // are read as the vendor amount too.
+                $hasVendorPrice = isset($option['vendor_price']) && $option['vendor_price'] !== '';
+                $price = (float) ($hasVendorPrice ? $option['vendor_price'] : ($option['price'] ?? $option['price_adjustment'] ?? 0));
                 if ($price < 0) {
                     throw new \InvalidArgumentException("Option \"{$optionName}\" in \"{$name}\" cannot have a negative price.");
                 }
@@ -106,6 +113,7 @@ class ProductOptionService
                     'id' => isset($option['id']) && $option['id'] !== null && $option['id'] !== '' ? (int) $option['id'] : null,
                     'name' => $optionName,
                     'price_adjustment' => round($price, 2),
+                    'vendor_price_explicit' => $hasVendorPrice,
                     'is_available' => (bool) ($option['is_available'] ?? true),
                     'sort_order' => (int) ($option['sort_order'] ?? $optionIndex + 1),
                 ];
@@ -178,9 +186,11 @@ class ProductOptionService
             $incomingValueIds = [];
 
             foreach ($group['options'] as $option) {
+                $vendorAmount = $this->vendorOptionAmount($product, $option, $existingValues->get($option['id'] ?? 0));
                 $optionPayload = [
                     'name' => $option['name'],
-                    'price_adjustment' => $option['price_adjustment'],
+                    'vendor_price_adjustment' => $vendorAmount,
+                    'price_adjustment' => app(PlatformMarkupService::class)->optionCustomerPrice($product, $vendorAmount),
                     'is_available' => $option['is_available'],
                     'sort_order' => $option['sort_order'],
                 ];
@@ -199,6 +209,28 @@ class ProductOptionService
         $existingGroups->whereNotIn('id', $incomingGroupIds)->each->delete();
 
         $product->update(['product_type' => 'variable']);
+    }
+
+    /**
+     * The vendor amount of an option being saved. An older client that sends
+     * back an existing option's current customer price (`price_adjustment`)
+     * keeps the stored vendor amount instead of being marked up twice.
+     *
+     * @param  array<string, mixed>  $option  normalized option
+     */
+    private function vendorOptionAmount(Product $product, array $option, ?VariationOptionValue $existing): string
+    {
+        $submitted = Money::fromMajor($option['price_adjustment'] ?? 0);
+
+        if (! ($option['vendor_price_explicit'] ?? false)
+            && $existing !== null
+            && $product->markup_rate !== null
+            && $existing->vendor_price_adjustment !== null
+            && $submitted->compareTo(Money::fromMajor($existing->price_adjustment ?? 0)) === 0) {
+            return Money::fromMajor($existing->vendor_price_adjustment)->major();
+        }
+
+        return $submitted->major();
     }
 
     /**
@@ -310,9 +342,39 @@ class ProductOptionService
      */
     public function resolveUnitPrice(Product $product, array $selections): float
     {
+        return $this->resolvePriceWith(
+            $product,
+            $selections,
+            (float) $product->price,
+            fn ($option): float => (float) $option->price_adjustment,
+        );
+    }
+
+    /**
+     * The vendor's side of resolveUnitPrice(): the same options decide the
+     * price (the replacing SINGLE option is chosen exactly as for the
+     * customer), but every amount is the vendor's own, unmarked-up price.
+     *
+     * @param  array<int, array{group_id: int, option_id: int}>  $selections
+     */
+    public function resolveVendorUnitPrice(Product $product, array $selections): float
+    {
+        return $this->resolvePriceWith(
+            $product,
+            $selections,
+            (float) ($product->vendor_price ?? $product->price),
+            fn ($option): float => (float) ($option->vendor_price_adjustment ?? $option->price_adjustment),
+        );
+    }
+
+    /**
+     * @param  array<int, array{group_id: int, option_id: int}>  $selections
+     * @param  callable(VariationOptionValue): float  $optionAmount
+     */
+    private function resolvePriceWith(Product $product, array $selections, float $base, callable $optionAmount): float
+    {
         $product->loadMissing(['variationOptions.values']);
 
-        $base = (float) $product->price;
         $groups = $product->variationOptions
             ->where('is_active', true)
             ->sortBy('sort_order')
@@ -339,7 +401,7 @@ class ProductOptionService
                 // Pattern A: every selected option of a MULTIPLE group adds its
                 // price on top, regardless of how it sorts relative to SINGLE groups.
                 foreach ($groupOptions as $option) {
-                    $addOnTotal += (float) $option->price_adjustment;
+                    $addOnTotal += $optionAmount($option);
                 }
             } else {
                 // Pattern B: the first SINGLE group (lowest sort_order) with a
@@ -349,7 +411,7 @@ class ProductOptionService
                 if (! $priceDefined) {
                     $pricedOption = $groupOptions->first(fn ($o) => (float) $o->price_adjustment > 0);
                     if ($pricedOption) {
-                        $unit = (float) $pricedOption->price_adjustment;
+                        $unit = $optionAmount($pricedOption);
                         $priceDefined = true;
                     }
                 }

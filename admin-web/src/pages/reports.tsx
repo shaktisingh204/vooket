@@ -11,7 +11,7 @@ import {
   Truck,
   Wallet,
 } from 'lucide-react';
-import { reportsApi } from '@/repositories/reports';
+import { reportsApi, serviceHasVendors, vendorsFor } from '@/repositories/reports';
 import { normalizeSummary } from '@/repositories/penalties';
 import type { PenaltySummary } from '@/repositories/penalties';
 import { REASON_LABELS } from '@/components/penalties/penalty-meta';
@@ -37,6 +37,9 @@ const SERVICE_COLORS: Record<ReportService, string> = {
 };
 
 const SERVICE_LABELS: Record<ReportService, string> = { food: 'Food', grocery: 'Grocery', ride: 'Ride' };
+
+/** Service choices until the options endpoint answers (same order: Food, Grocery, Ride). */
+const DEFAULT_SERVICES: { key: ReportService; label: string }[] = (['food', 'grocery', 'ride'] as const).map((key) => ({ key, label: SERVICE_LABELS[key] }));
 
 const EXPORT_TYPES: { value: ReportExportType; label: string }[] = [
   { value: 'transactions', label: 'Every order and ride' },
@@ -108,10 +111,25 @@ export function ReportsPage() {
 
   const update = (patch: Partial<ReportFilters>) => setFilters((current) => ({ ...current, ...patch }));
 
+  // Filters go Service -> Zone -> Vendor. Changing the service or zone clears
+  // the vendor, because the vendor list depends on both (and rides have none).
+  const vendorService = serviceHasVendors(filters.service) ? filters.service : null;
+  const zoneId = filters.zone_id ?? '';
+  const zoneVendors = vendorService ? vendorsFor(options.data, vendorService, zoneId) : [];
+  const vendorCountHint =
+    vendorService && options.data
+      ? `${formatNumber(zoneVendors.length)} ${zoneVendors.length === 1 ? 'vendor' : 'vendors'} ${zoneId === '' ? 'across all zones' : 'in this zone'}`
+      : undefined;
+
+  // A ride report has no vendors: no vendor breakdown, vendor export or penalties.
+  const isRideReport = filters.service === 'ride';
+  const exportTypes = isRideReport ? EXPORT_TYPES.filter((t) => t.value !== 'vendor' && t.value !== 'penalties') : EXPORT_TYPES;
+  const activeExportType = exportTypes.some((t) => t.value === exportType) ? exportType : 'transactions';
+
   const download = async () => {
     setDownloading(true);
     try {
-      await reportsApi.download(filters, exportType);
+      await reportsApi.download(filters, activeExportType);
       toast('Report downloaded');
     } catch (error) {
       toast(error instanceof ApiError ? error.message : 'Could not download the report.', 'error');
@@ -133,10 +151,10 @@ export function ReportsPage() {
               <Select
                 aria-label="Export type"
                 className="w-48"
-                value={exportType}
+                value={activeExportType}
                 onChange={(e) => setExportType(e.target.value as ReportExportType)}
               >
-                {EXPORT_TYPES.map((t) => (
+                {exportTypes.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
@@ -170,32 +188,26 @@ export function ReportsPage() {
           })}
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <Field label="From" htmlFor="report-from">
-            <Input id="report-from" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => update({ from: e.target.value })} />
-          </Field>
-          <Field label="To" htmlFor="report-to">
-            <Input id="report-to" type="date" value={filters.to} min={filters.from || undefined} max={ymd(new Date())} onChange={(e) => update({ to: e.target.value })} />
-          </Field>
           <Field label="Service" htmlFor="report-service">
-            <Select id="report-service" value={filters.service ?? ''} onChange={(e) => update({ service: e.target.value as ReportService | '' })}>
+            <Select
+              id="report-service"
+              value={filters.service ?? ''}
+              onChange={(e) => update({ service: e.target.value as ReportService | '', vendor_id: '' })}
+            >
               <option value="">All services</option>
-              <option value="food">Food</option>
-              <option value="grocery">Grocery</option>
-              <option value="ride">Ride</option>
-            </Select>
-          </Field>
-          <Field label="Vendor" htmlFor="report-vendor" hint={filters.vendor_id ? 'Rides have no vendor and are excluded.' : undefined}>
-            <Select id="report-vendor" value={filters.vendor_id ?? ''} onChange={(e) => update({ vendor_id: e.target.value ? Number(e.target.value) : '' })}>
-              <option value="">All vendors</option>
-              {(options.data?.vendors ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
+              {(options.data?.services ?? DEFAULT_SERVICES).map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
                 </option>
               ))}
             </Select>
           </Field>
           <Field label="Zone" htmlFor="report-zone">
-            <Select id="report-zone" value={filters.zone_id ?? ''} onChange={(e) => update({ zone_id: e.target.value ? Number(e.target.value) : '' })}>
+            <Select
+              id="report-zone"
+              value={zoneId}
+              onChange={(e) => update({ zone_id: e.target.value ? Number(e.target.value) : '', vendor_id: '' })}
+            >
               <option value="">All zones</option>
               {(options.data?.zones ?? []).map((z) => (
                 <option key={z.id} value={z.id}>
@@ -203,6 +215,28 @@ export function ReportsPage() {
                 </option>
               ))}
             </Select>
+          </Field>
+          {vendorService && (
+            <Field label="Vendor" htmlFor="report-vendor" hint={vendorCountHint}>
+              <Select
+                id="report-vendor"
+                value={filters.vendor_id ?? ''}
+                onChange={(e) => update({ vendor_id: e.target.value ? Number(e.target.value) : '' })}
+              >
+                <option value="">All vendors</option>
+                {zoneVendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field label="From" htmlFor="report-from">
+            <Input id="report-from" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => update({ from: e.target.value })} />
+          </Field>
+          <Field label="To" htmlFor="report-to">
+            <Input id="report-to" type="date" value={filters.to} min={filters.from || undefined} max={ymd(new Date())} onChange={(e) => update({ to: e.target.value })} />
           </Field>
         </div>
         {rangeError && <p className="mt-3 text-sm text-red-600">{rangeError}</p>}
@@ -230,19 +264,21 @@ export function ReportsPage() {
             <BreakdownCard title="By zone" rows={data.by_zone} firstColumn="Zone" />
           </section>
 
-          <Card className="mt-6 px-0 py-0">
-            <CardHeader className="px-5 pt-5">
-              <CardTitle>By vendor</CardTitle>
-              <p className="text-xs text-neutral-500">
-                {data.vendor_count > data.by_vendor.length
-                  ? `Top ${data.by_vendor.length} of ${formatNumber(data.vendor_count)} vendors by GMV. Download "By vendor" for the full list.`
-                  : `${formatNumber(data.vendor_count)} vendors with orders in this range`}
-              </p>
-            </CardHeader>
-            <MetricsTable rows={data.by_vendor} firstColumn="Vendor" subLabel={(row) => ('vendor_type' in row && row.vendor_type ? String(row.vendor_type) : null)} />
-          </Card>
+          {!isRideReport && (
+            <Card className="mt-6 px-0 py-0">
+              <CardHeader className="px-5 pt-5">
+                <CardTitle>By vendor</CardTitle>
+                <p className="text-xs text-neutral-500">
+                  {data.vendor_count > data.by_vendor.length
+                    ? `Top ${data.by_vendor.length} of ${formatNumber(data.vendor_count)} vendors by GMV. Download "By vendor" for the full list.`
+                    : `${formatNumber(data.vendor_count)} vendors with orders in this range`}
+                </p>
+              </CardHeader>
+              <MetricsTable rows={data.by_vendor} firstColumn="Vendor" subLabel={(row) => ('vendor_type' in row && row.vendor_type ? String(row.vendor_type) : null)} />
+            </Card>
+          )}
 
-          {data.penalties != null && <PenaltiesCard summary={normalizeSummary(data.penalties)} />}
+          {data.penalties != null && !isRideReport && <PenaltiesCard summary={normalizeSummary(data.penalties)} />}
         </div>
       ) : null}
     </>

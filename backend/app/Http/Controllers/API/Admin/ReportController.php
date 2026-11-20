@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\AuditService;
 use App\Services\Reports\AdminReportService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -35,29 +34,14 @@ class ReportController extends BaseController
     }
 
     /**
-     * Vendor and zone choices for the report filters. Served under
-     * `reports.view` so a finance admin without `vendors.view` or
-     * `zones.view` can still narrow a report. Removed vendors stay listed
-     * because their past orders are still reportable.
+     * Service, zone and vendor choices for the report filters, with each
+     * zone's vendor count per service. Served under `reports.view` so a
+     * finance admin without `vendors.view` or `zones.view` can still narrow
+     * a report.
      */
     public function options(): JsonResponse
     {
-        return $this->success([
-            'vendors' => DB::table('vendors')
-                ->orderBy('business_name')
-                ->get(['id', 'business_name', 'vendor_type'])
-                ->map(fn (object $vendor) => [
-                    'id' => (int) $vendor->id,
-                    'name' => (string) $vendor->business_name,
-                    'vendor_type' => $vendor->vendor_type,
-                ])
-                ->all(),
-            'zones' => DB::table('zones')
-                ->orderBy('name')
-                ->get(['id', 'name'])
-                ->map(fn (object $zone) => ['id' => (int) $zone->id, 'name' => (string) $zone->name])
-                ->all(),
-        ]);
+        return $this->success($this->reports->filterOptions());
     }
 
     public function export(ReportFilterRequest $request): StreamedResponse|JsonResponse

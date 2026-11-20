@@ -27,6 +27,11 @@ class DeliveryPartner extends Model
         'bank_name',
         'documents',
         'kyc_data',
+        // Home address: owner and admin only, never on ride/order payloads.
+        'address',
+        'city',
+        'state',
+        'pincode',
     ];
 
     /**
@@ -36,6 +41,10 @@ class DeliveryPartner extends Model
 
     protected $fillable = [
         'user_id',
+        'address',
+        'city',
+        'state',
+        'pincode',
         'status',
         'service_type',
         'service_types',

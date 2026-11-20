@@ -144,7 +144,7 @@ describe('Vendor catalogue editor', () => {
     expect(await screen.findByText('Enter a product name.')).toBeOnTheScreen();
 
     fireEvent.changeText(screen.getByLabelText('Name *'), 'Curd 400g');
-    fireEvent.changeText(screen.getByLabelText('Selling price (₹) *'), '50');
+    fireEvent.changeText(screen.getByLabelText('Your price (₹) *'), '50');
     fireEvent.changeText(screen.getByLabelText('MRP (₹)'), '40');
     fireEvent.press(add);
     expect(await screen.findByText('MRP cannot be lower than the selling price.')).toBeOnTheScreen();
@@ -168,7 +168,7 @@ describe('Vendor catalogue editor', () => {
     expect(body).toEqual(
       expect.objectContaining({
         name: 'Curd 400g',
-        price: 50,
+        vendor_price: 50,
         compare_at_price: 60,
         category_id: 4,
         is_available: true,
@@ -188,13 +188,13 @@ describe('Vendor catalogue editor', () => {
     renderScreen(<ProductEditScreen />);
 
     expect(await screen.findByDisplayValue('Toned Milk')).toBeOnTheScreen();
-    fireEvent.changeText(screen.getByLabelText('Selling price (₹) *'), '28');
+    fireEvent.changeText(screen.getByLabelText('Your price (₹) *'), '28');
     fireEvent.changeText(screen.getByLabelText('In stock'), '60');
     fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     expect(request(api, 'PUT', '/vendor/products/801')?.body).toEqual(
-      expect.objectContaining({ price: 28, quantity: 60, expected_quantity: 40, category_id: 4 }),
+      expect.objectContaining({ vendor_price: 28, quantity: 60, expected_quantity: 40, category_id: 4 }),
     );
   });
 
@@ -247,7 +247,7 @@ describe('Vendor catalogue editor', () => {
 
     await screen.findByText('Dairy');
     fireEvent.changeText(screen.getByLabelText('Name *'), 'Paneer Tikka');
-    fireEvent.changeText(screen.getByLabelText('Selling price (₹) *'), '220');
+    fireEvent.changeText(screen.getByLabelText('Your price (₹) *'), '220');
     fireEvent.press(screen.getByText('Dairy'));
     fireEvent.press(screen.getByRole('button', { name: '+ Size group' }));
     fireEvent.changeText(screen.getByLabelText('Price for Large'), '320');
@@ -260,8 +260,41 @@ describe('Vendor catalogue editor', () => {
       expect.objectContaining({
         name: 'Size',
         selection_type: 'SINGLE',
-        options: [expect.objectContaining({ name: 'Regular', price: 0 }), expect.objectContaining({ name: 'Large', price: 320 })],
+        options: [expect.objectContaining({ name: 'Regular', vendor_price: 0 }), expect.objectContaining({ name: 'Large', vendor_price: 320 })],
       }),
     ]);
+  });
+});
+
+describe('Vendor pricing with platform markup', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ user: groceryUser as never, isAuthenticated: true, initialized: true, bootError: null });
+  });
+
+  it('edits the vendor price and previews the capped customer price', async () => {
+    setParams({ id: '801' });
+    const api = mockApi(
+      editorRoutes({
+        'GET /vendor/products/pricing': { enabled: true, service: 'grocery', markup_percent: '20.00', mrp_cap: true },
+        'GET /vendor/products/801': product({ price: '32.00', vendor_price: '27.00', markup_rate: '20.00' }),
+        'PUT /vendor/products/801': product(),
+      }),
+    );
+    renderScreen(<ProductEditScreen />);
+
+    // The form shows the vendor's own price, not the customer price.
+    expect(await screen.findByDisplayValue('27')).toBeOnTheScreen();
+    // 27 x 1.2 = 32.40 -> 32 (and within the ₹32 MRP).
+    expect(await screen.findByLabelText('Customer price')).toHaveTextContent(/Customer price: ₹32 /);
+
+    fireEvent.changeText(screen.getByLabelText('Your price (₹) *'), '30');
+    // 30 x 1.2 = 36 is above the MRP: capped at ₹32.
+    expect(screen.getByLabelText('Customer price')).toHaveTextContent(/Customer price: ₹32 /);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    const body = request(api, 'PUT', '/vendor/products/801')?.body;
+    expect(body).toEqual(expect.objectContaining({ vendor_price: 30 }));
+    expect(body).not.toHaveProperty('price');
   });
 });

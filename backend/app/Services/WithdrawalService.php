@@ -12,6 +12,8 @@ use App\Models\DriverEarning;
 use App\Models\Payout;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorReferral;
+use App\Models\VendorReferralRule;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Support\BankDetails;
@@ -58,7 +60,7 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-            $available = $earnings->sub($withdrawn);
+            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'driver'))->sub($withdrawn);
 
             $this->guardPartnerWalletFloor($user, 'driver', $amount, $available);
 
@@ -101,7 +103,7 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-            $available = $earnings->sub($withdrawn);
+            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'delivery_partner'))->sub($withdrawn);
 
             $this->guardPartnerWalletFloor($user, 'delivery_partner', $amount, $available);
 
@@ -186,7 +188,28 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-        return $earnings->sub($withdrawn);
+        return $earnings->add($this->referralIncentivesCredited($user->id, $walletType))->sub($withdrawn);
+    }
+
+    /**
+     * Restaurant referral incentives credited to the user's wallet of this
+     * type (completed referrals that booked a wallet credit). They are earned
+     * money, so they are withdrawable alongside earnings / settlements, and
+     * every payout taken from them is already netted by the caller.
+     */
+    private function referralIncentivesCredited(int $userId, string $walletType): Money
+    {
+        $referrerType = match ($walletType) {
+            'driver' => VendorReferralRule::TYPE_DRIVER,
+            'delivery_partner' => VendorReferralRule::TYPE_DELIVERY_PARTNER,
+            default => VendorReferralRule::TYPE_VENDOR,
+        };
+
+        return Money::fromMajor((string) VendorReferral::where('referrer_user_id', $userId)
+            ->where('referrer_type', $referrerType)
+            ->where('status', VendorReferral::STATUS_COMPLETED)
+            ->whereNotNull('wallet_transaction_id')
+            ->sum('incentive_amount'));
     }
 
     /**
@@ -298,7 +321,14 @@ class WithdrawalService
             ->whereIn('status', SettlementService::IN_FLIGHT_PAYOUT_STATUSES)
             ->sum('amount'));
 
+        // Restaurant referral incentives credited to the owner's vendor wallet
+        // (one vendor profile per user) are withdrawable like settled sales.
+        $referralIncentives = $vendor->user_id
+            ? $this->referralIncentivesCredited((int) $vendor->user_id, 'vendor')
+            : Money::zero();
+
         return $outstanding
+            ->add($referralIncentives)
             ->sub($settlementService->unallocatedPaid('vendor', $vendor->id))
             ->sub($requested);
     }

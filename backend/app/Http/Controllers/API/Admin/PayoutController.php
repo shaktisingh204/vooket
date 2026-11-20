@@ -9,12 +9,16 @@ use App\Services\SettlementService;
 use App\Services\WithdrawalService;
 use App\Support\BankDetails;
 use App\Support\Money;
+use App\Support\PayoutCategory;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class PayoutController extends BaseController
 {
+    private const STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED'];
+
     public function __construct(
         private WithdrawalService $withdrawalService,
         private SettlementService $settlementService,
@@ -22,9 +26,34 @@ class PayoutController extends BaseController
 
     public function index(Request $request)
     {
+        $validator = Validator::make($request->query(), [
+            'category' => ['sometimes', 'nullable', Rule::in(PayoutCategory::ALL)],
+            'status' => ['sometimes', 'nullable', Rule::in(self::STATUSES)],
+            'search' => 'sometimes|nullable|string|max:100',
+            'per_page' => 'sometimes|nullable|integer|min:1|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
         $query = Payout::query()
-            ->with(['vendor.user', 'driver.user', 'deliveryPartner.user'])
+            ->with([
+                'vendor.user',
+                'vendor.zone:id,name',
+                'vendor.restaurants:id,vendor_id,name',
+                'vendor.stores:id,vendor_id,name',
+                'driver.user',
+                'driver.vehicleType:id,name',
+                'driver.currentZone:id,name',
+                'deliveryPartner.user',
+                'deliveryPartner.currentZone:id,name',
+            ])
             ->withCount('linkedSettlements');
+
+        if ($request->filled('category')) {
+            PayoutCategory::apply($query, (string) $request->query('category'));
+        }
 
         if ($request->filled('status')) {
             $query->where('status', $request->input('status'));
@@ -39,7 +68,8 @@ class PayoutController extends BaseController
             $query->where(function ($q) use ($search) {
                 $q->where('payout_number', 'like', "%{$search}%")
                     ->orWhere('utr', 'like', '%'.(BankDetails::normalizeUtr($search) ?? $search).'%')
-                    ->orWhere(fn ($w) => $w->whereHas('vendor.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
+                    ->orWhere(fn ($w) => $w->whereHas('vendor', fn ($v) => $v->where('business_name', 'like', "%{$search}%"))
+                        ->orWhereHas('vendor.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
                         ->orWhereHas('driver.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
                         ->orWhereHas('deliveryPartner.user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")));
             });
@@ -53,7 +83,112 @@ class PayoutController extends BaseController
             $query->where('driver_id', $request->input('driver_id'));
         }
 
-        return $this->success($query->latest()->paginate($request->integer('per_page', 20)));
+        $page = $query->latest()->paginate(min(100, max(1, $request->integer('per_page', 20))));
+
+        $partnerIds = collect($page->items())->pluck('delivery_partner_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $groceryStats = PayoutCategory::scheduledGroceryStats($partnerIds);
+
+        $page->through(fn (Payout $payout) => $payout->toArray() + [
+            'category' => PayoutCategory::of($payout, $groceryStats),
+            'category_details' => $this->categoryDetails($payout, $groceryStats),
+        ]);
+
+        return $this->success($page, '', 200, [
+            'category_counts' => $this->categoryCounts($request),
+        ]);
+    }
+
+    /**
+     * Payout count per category under the current status filter, so the
+     * category selector can show what is waiting in each.
+     *
+     * @return array<string, int>
+     */
+    private function categoryCounts(Request $request): array
+    {
+        $counts = [];
+
+        foreach (PayoutCategory::ALL as $category) {
+            $query = PayoutCategory::apply(Payout::query(), $category);
+
+            if ($request->filled('status')) {
+                $query->where('status', $request->input('status'));
+            }
+
+            $counts[$category] = $query->count();
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Category-specific facts shown beside a payout: the vendor's outlets and
+     * zone, or the partner/rider's vehicle, zone and delivery record.
+     *
+     * @param  array<int, array{scheduled_orders_delivered: int, batches_completed: int, last_scheduled_delivery_at: string|null}>  $groceryStats
+     * @return array<string, mixed>|null
+     */
+    private function categoryDetails(Payout $payout, array $groceryStats): ?array
+    {
+        if ($payout->party_type === 'vendor') {
+            $vendor = $payout->vendor;
+
+            if (! $vendor) {
+                return null;
+            }
+
+            return [
+                'business_name' => $vendor->business_name,
+                'vendor_type' => $vendor->vendor_type,
+                'owner_name' => $vendor->owner_name,
+                'phone' => $vendor->phone ?? $vendor->user?->phone,
+                'zone' => $vendor->zone?->name,
+                'outlets' => $vendor->restaurants->pluck('name')->merge($vendor->stores->pluck('name'))->filter()->values()->all(),
+            ];
+        }
+
+        if ($payout->party_type === 'driver') {
+            $driver = $payout->driver;
+
+            if (! $driver) {
+                return null;
+            }
+
+            return [
+                'name' => $driver->user?->name,
+                'phone' => $driver->user?->phone,
+                'vehicle_type' => $driver->vehicleType?->name,
+                'vehicle_number' => $driver->vehicle_number,
+                'vehicle_model' => $driver->vehicle_model,
+                'zone' => $driver->currentZone?->name,
+                'total_trips' => (int) ($driver->total_trips ?? 0),
+            ];
+        }
+
+        if ($payout->party_type === 'delivery_partner') {
+            $partner = $payout->deliveryPartner;
+
+            if (! $partner) {
+                return null;
+            }
+
+            $stats = $groceryStats[(int) $partner->id] ?? null;
+
+            return [
+                'name' => $partner->user?->name,
+                'phone' => $partner->user?->phone,
+                'vehicle_type' => $partner->vehicle_type,
+                'vehicle_number' => $partner->vehicle_number,
+                'zone' => $partner->currentZone?->name,
+                'service_types' => $partner->serviceTypes(),
+                'total_deliveries' => (int) ($partner->total_deliveries ?? 0),
+                'scheduled_orders_delivered' => $stats['scheduled_orders_delivered'] ?? 0,
+                'batches_completed' => $stats['batches_completed'] ?? 0,
+                'last_scheduled_delivery_at' => $stats['last_scheduled_delivery_at'] ?? null,
+            ];
+        }
+
+        return null;
     }
 
     public function show(Payout $payout)

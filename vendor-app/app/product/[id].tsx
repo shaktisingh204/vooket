@@ -14,6 +14,8 @@ import {
 import { ApiError, errorMessage } from '@/lib/api';
 import type { ProductUnitType, VendorProduct } from '@/lib/types';
 import { menuSectionsApi, productsApi } from '@/repositories/vendor';
+import { useVendorMarkup } from '@/repositories/pricing';
+import { customerPriceFor, effectiveMarkupFor } from '@/lib/markup';
 import { useAuthStore, usesPickPackFlow } from '@/store/authStore';
 
 const UNIT_TYPES: { key: ProductUnitType; label: string }[] = [
@@ -71,6 +73,7 @@ export default function ProductEditScreen() {
   const product = useQuery({ queryKey: ['products', 'detail', productId], queryFn: () => productsApi.get(productId), enabled: !isNew });
   const categories = useQuery({ queryKey: ['products', 'categories'], queryFn: productsApi.categories });
   const sections = useQuery({ queryKey: ['menu-sections', 'list'], queryFn: () => menuSectionsApi.list() });
+  const vendorMarkup = useVendorMarkup();
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -101,7 +104,8 @@ export default function ProductEditScreen() {
   const loadInto = (p: VendorProduct) => {
     setName(p.name);
     setDescription(p.description ?? '');
-    setPrice(numberText(p.price));
+    // The vendor edits their own price; the customer price is derived on the server.
+    setPrice(numberText(p.vendor_price ?? p.price));
     setMrp(numberText(p.compare_at_price));
     setUnitType((p.unit_type as ProductUnitType) || 'item');
     setUnitValue(numberText(p.unit_value));
@@ -132,11 +136,17 @@ export default function ProductEditScreen() {
     }
   }, [product.data]);
 
+  /** The markup the server applies on save (an unchanged price keeps the product's own). */
+  const markup = { data: effectiveMarkupFor(vendorMarkup.data, isNew ? null : product.data, price) };
+
+  /** Read-only preview of what customers pay for the vendor's price. */
+  const customerPrice = price.trim() === '' ? null : customerPriceFor(price, markup.data, mrp);
+
   const discount = useMemo(() => {
-    const p = Number(price);
+    const p = customerPrice ?? Number(price);
     const m = Number(mrp);
     return mrp && price && m > p && p >= 0 ? Math.round(((m - p) / m) * 100) : 0;
-  }, [price, mrp]);
+  }, [price, mrp, customerPrice]);
 
   const pickImage = async (camera: boolean) => {
     const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -265,7 +275,8 @@ export default function ProductEditScreen() {
     return {
       name: name.trim(),
       description: description.trim() || null,
-      price: priceNum,
+      // Vendors send only their own price; the platform adds its markup.
+      vendor_price: priceNum,
       compare_at_price: mrpNum,
       unit_type: unitType,
       unit_value: unitValueNum,
@@ -350,12 +361,18 @@ export default function ProductEditScreen() {
             <Text style={styles.h2}>Pricing</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Field label="Selling price (₹) *" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+                <Field label="Your price (₹) *" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
               </View>
               <View style={{ flex: 1 }}>
                 <Field label="MRP (₹)" value={mrp} onChangeText={setMrp} keyboardType="decimal-pad" placeholder="Optional" />
               </View>
             </View>
+            {markup.data?.enabled ? (
+              <Text style={[styles.muted, { marginTop: -4, marginBottom: 4 }]} accessibilityLabel="Customer price">
+                Customer price: {customerPrice === null ? '—' : `₹${customerPrice}`} (includes {Number(markup.data.markup_percent)}% platform charge
+                {markup.data.mrp_cap ? ', never above MRP' : ''})
+              </Text>
+            ) : null}
             {discount > 0 ? <Text style={[styles.muted, { color: colors.success, marginTop: -4 }]}>Customers see {discount}% off the MRP.</Text> : null}
           </Card>
 
@@ -448,7 +465,7 @@ export default function ProductEditScreen() {
           {!grocery ? (
             <View style={{ marginBottom: 12 }}>
               <Text style={[styles.h2, { marginTop: 4 }]}>Sizes & add-ons</Text>
-              <OptionGroupsEditor groups={groups} onChange={setGroups} />
+              <OptionGroupsEditor groups={groups} onChange={setGroups} markup={markup.data} />
             </View>
           ) : null}
 
