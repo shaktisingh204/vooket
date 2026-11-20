@@ -39,6 +39,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/sos-incidents': 'rides',
   '/coupons': 'coupons',
   '/referrals': 'referrals',
+  '/partner-referrals': 'referrals',
   '/banners': 'banners',
   '/feature-flags': 'feature_flags',
   '/settings': 'settings',

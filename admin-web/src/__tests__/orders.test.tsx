@@ -64,6 +64,19 @@ describe('Admin orders list', () => {
     expect(within(screen.getByText('VK-4401').closest('tr')!).getByText('confirmed')).toBeInTheDocument();
   });
 
+  it('filters to one customer from ?user_id= and clears the filter', async () => {
+    const api = mockApi({ 'GET /admin/orders': page([adminOrder()]) });
+    renderApp('/orders?user_id=42&user_name=Asha%20Rao');
+
+    const chip = await screen.findByRole('button', { name: 'Ordered by Asha Rao · Clear' });
+    await waitFor(() => expect(api.calls.filter(isPageList).some((c) => c.query.user_id === '42')).toBe(true));
+
+    await userEvent.click(chip);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Ordered by/ })).toBeNull());
+    const last = api.calls.filter(isPageList).at(-1)!;
+    expect(last.query.user_id).toBeUndefined();
+  });
+
   it('shows the empty state when no orders match', async () => {
     mockApi({ 'GET /admin/orders': page([]) });
     renderApp('/orders');

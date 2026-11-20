@@ -1,0 +1,13 @@
+# Maestro end-to-end UI flows for the customer app (Android/iOS build).
+# Run against an installed preview build:  npm run e2e
+# Credentials and fixture ids come from the environment, e.g.
+#   maestro test .maestro -e CUSTOMER_LOGIN=9876543210 -e CUSTOMER_PASSWORD=... -e RESTAURANT_ID=1
+flows:
+  - "flows/*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - sign-in
+    - restaurant-menu-and-deals
+    - food-cart-bill
+    - profile

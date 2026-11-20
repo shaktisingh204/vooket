@@ -25,7 +25,7 @@ import { isRestaurantDelivering } from '@/modules/food/components/restaurant/res
  * The compact restaurant card used by every restaurant grid and by the Food
  * recommendation rail.
  *
- * The design is the Swiggy-style "notched" card: a photo with rounded top
+ * The design is the food-reference-style "notched" card: a photo with rounded top
  * corners, an offer chip in the top-left corner and a green rating pill
  * sitting in a white notch cut into the bottom-left of the photo.
  *

@@ -133,6 +133,26 @@ describe('Customer detail', () => {
     expect(await screen.findByText('Payment permissions updated')).toBeInTheDocument();
   });
 
+  it('links to the full, paginated order and ride history of the customer', async () => {
+    const api = mockApi(
+      routes({
+        'GET /admin/rides': page([]),
+        'GET /admin/users/42': { ...customer, summary: { ...customer.summary, orders_count: 57, rides_count: 31 } },
+      }),
+    );
+    renderApp('/users/42');
+
+    const allOrders = await screen.findByRole('link', { name: 'View all orders (57)' });
+    expect(allOrders).toHaveAttribute('href', '/orders?user_id=42&user_name=Asha+Rao');
+    expect(screen.getByRole('link', { name: 'View all rides (31)' })).toHaveAttribute('href', '/rides?user_id=42&user_name=Asha+Rao');
+
+    await userEvent.click(allOrders);
+    expect(await screen.findByRole('button', { name: 'Ordered by Asha Rao · Clear' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.calls.some((c) => c.path === '/admin/orders' && c.query.user_id === '42' && c.query.per_page !== '40')).toBe(true),
+    );
+  });
+
   it('shows who changed the account, why and when on the History tab', async () => {
     mockApi(routes());
     renderApp('/users/42?tab=history');

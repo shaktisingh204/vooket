@@ -57,6 +57,8 @@ type FilterParams = {
   cod?: 'enabled' | 'disabled' | '' | null;
   vendor_id?: number | null;
   delivery_partner_id?: number | null;
+  /** Orders list: one customer's full history. */
+  user_id?: number | null;
   low_stock?: boolean;
   vendor_type?: 'restaurant' | 'grocery' | null;
   /** Payouts page category (vendor / partner / rider / grocery_schedule_partner). */
@@ -94,6 +96,7 @@ async function listEndpoint<T>(path: string, params: FilterParams): Promise<Pagi
   if (params.cod) query.set('cod', params.cod);
   if (params.vendor_id) query.set('vendor_id', String(params.vendor_id));
   if (params.delivery_partner_id) query.set('delivery_partner_id', String(params.delivery_partner_id));
+  if (params.user_id) query.set('user_id', String(params.user_id));
   if (params.low_stock) query.set('low_stock', '1');
   if (params.vendor_type) query.set('vendor_type', params.vendor_type);
   if (params.category) query.set('category', params.category);

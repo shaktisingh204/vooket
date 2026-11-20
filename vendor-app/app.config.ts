@@ -15,8 +15,9 @@ const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
 
 /**
  * Preview and production builds read their public API and realtime settings
- * from eas.json (API URL, Reverb host/port/scheme) and from the EAS
- * environment (EXPO_PUBLIC_REVERB_APP_KEY, plaintext; it is public). A build
+ * from eas.json (API URL and the Reverb key/host/port/scheme; the Reverb key
+ * is public, the API serves it at /app-config). An EAS environment variable of
+ * the same name can supply a value a profile leaves out. A build
  * without the API URL cannot reach any server, so it fails; a missing Reverb
  * value only disables live updates (the app polls), so it warns in the build
  * log. See docs/DEPLOYMENT.md, "Mobile builds (EAS)".
@@ -54,8 +55,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: true,
     bundleIdentifier: bundleId,
     infoPlist: {
-      NSCameraUsageDescription: 'Take photos of your products to show them to customers.',
-      NSPhotoLibraryUsageDescription: 'Choose product photos to show them to customers.',
+      NSCameraUsageDescription: 'Take photos of your products for customers and of your KYC documents for verification.',
+      NSPhotoLibraryUsageDescription: 'Choose product photos for customers and KYC document photos for verification.',
       NSLocationWhenInUseUsageDescription: 'Use your current location to pin your store on the map.',
       UIBackgroundModes: ['remote-notification', 'audio'],
     },

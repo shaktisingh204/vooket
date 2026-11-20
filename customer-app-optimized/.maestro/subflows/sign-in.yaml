@@ -1,0 +1,21 @@
+# Signs in with phone/email + password (works without the SMS provider).
+appId: com.superbasket.customer
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
+- tapOn:
+    text: "you@example.com or 9876543210"
+    optional: true
+- inputText: ${CUSTOMER_LOGIN}
+- tapOn: "Your password"
+- inputText: ${CUSTOMER_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 15000

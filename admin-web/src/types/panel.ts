@@ -401,6 +401,10 @@ export interface DashboardCounts {
   total_gross_order_value: string | number;
   today_platform_revenue: string | number;
   total_platform_revenue: string | number;
+  today_ride_fare_value?: string | number;
+  total_ride_fare_value?: string | number;
+  today_gross_value?: string | number;
+  total_gross_value?: string | number;
   delivered_orders: number;
 }
 
@@ -408,6 +412,8 @@ export interface RevenuePoint {
   date: string;
   orders: number;
   gross_order_value: string | number;
+  rides?: number;
+  ride_fare_value?: string | number;
   commission: string | number;
 }
 

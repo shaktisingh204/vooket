@@ -11,6 +11,8 @@ export interface MarkupSettings {
   food_markup_percent: string | null;
   grocery_markup_percent: string | null;
   markup_stack_commission: boolean;
+  /** Grocery customer prices never exceed the whole rupee under the MRP (default on). */
+  markup_cap_at_mrp: boolean;
 }
 
 export interface ResolvedRate {
@@ -25,6 +27,8 @@ export interface VendorMarkupRow {
   service: 'food' | 'grocery';
   price_markup_rate: string | null;
   effective: ResolvedRate;
+  /** Set after an override change: that vendor's products were re-priced. */
+  repriced?: RepriceSummary | null;
 }
 
 export interface MarkupOverview {
@@ -34,6 +38,8 @@ export interface MarkupOverview {
   rounding_examples: { calculated: string; customer_price: string }[];
   vendor_overrides: VendorMarkupRow[];
   catalogue: { markup_priced: number; legacy_priced: number; capped_at_mrp: number };
+  /** Set after a save that moved prices: the catalogue was re-priced automatically. */
+  repriced?: RepriceSummary | null;
 }
 
 export interface RepriceRow {
@@ -59,6 +65,7 @@ export type MarkupSettingsUpdate = Partial<{
   food_markup_percent: number | null;
   grocery_markup_percent: number | null;
   markup_stack_commission: boolean;
+  markup_cap_at_mrp: boolean;
 }>;
 
 export const pricingMarkupApi = {
@@ -87,7 +94,10 @@ export function markupCustomerPaise(vendorPaise: number, rate: string | number):
   return Number((remainder > 500_000n ? rupees + 1n : rupees) * 100n);
 }
 
-/** Customer price with the Legal Metrology MRP cap (grocery). */
+/**
+ * Customer price with the Legal Metrology MRP cap (grocery): never above the
+ * whole rupee under the MRP, so it never shows paise (backend quote()).
+ */
 export function markupQuote(vendorPrice: string, rate: string, mrp?: string | null) {
   const vendorPaise = toPaise(vendorPrice);
   if (vendorPaise === null) return null;
@@ -97,8 +107,7 @@ export function markupQuote(vendorPrice: string, rate: string, mrp?: string | nu
   const mrpPaise = mrp ? toPaise(mrp) : null;
   if (mrpPaise !== null && mrpPaise > 0 && customer > mrpPaise) {
     capped = true;
-    const floored = Math.floor(mrpPaise / 100) * 100;
-    customer = floored >= vendorPaise ? floored : Math.max(mrpPaise, vendorPaise);
+    customer = Math.floor(mrpPaise / 100) * 100;
   }
   return { vendorPaise, customerPaise: customer, markupPaise: customer - vendorPaise, capped };
 }

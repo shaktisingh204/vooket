@@ -235,8 +235,9 @@ class CouponSecurityTest extends TestCase
         // single authoritative discount bucket: coupon_discount === discount_amount
         $this->assertSame($order->coupon_discount, $order->discount_amount);
         // total = subtotal (tax-inclusive, product tax NOT added) + delivery
-        // + delivery GST (18% of 20) - discount (ONCE), no tip
-        $this->assertSame('343.60', $order->total_amount);
+        // + delivery GST (18% of 20 = 3.60, a whole ₹4 under the client
+        // rounding rule) - discount (ONCE), no tip
+        $this->assertSame('344.00', $order->total_amount);
     }
 
     public function test_9_coupon_cannot_be_double_applied_even_if_cart_discount_is_set(): void
@@ -253,7 +254,7 @@ class CouponSecurityTest extends TestCase
 
         // Discount must have been applied exactly once (80, not 160)
         $this->assertSame('80.00', $order->discount_amount);
-        $this->assertSame('343.60', $order->total_amount); // 400 + 20 + 3.60 GST - 80
+        $this->assertSame('344.00', $order->total_amount); // 400 + 20 + 4 GST (3.60 rounded) - 80
 
         $this->assertSame(1, CouponUsage::where('coupon_id', $coupon->id)->count());
         $this->assertSame(1, $coupon->fresh()->total_uses);
@@ -382,7 +383,7 @@ class CouponSecurityTest extends TestCase
         ]);
 
         $this->assertSame('40.00', $order->coupon_discount); // expected server 10% of 400
-        $this->assertSame('383.60', $order->total_amount);   // 400 + 20 + 3.60 GST - 40
+        $this->assertSame('384.00', $order->total_amount);   // 400 + 20 + 4 GST (3.60 rounded) - 40
     }
 
     public function test_19_payable_amount_matches_payment_amount(): void
@@ -399,7 +400,7 @@ class CouponSecurityTest extends TestCase
 
         $expectedPaise = Money::fromMajor($order->total_amount)->paise();
         $this->assertSame($expectedPaise, (int) $payment->amount_paise);
-        $this->assertSame('383.60', $order->total_amount); // 400 + 20 + 3.60 GST - 40
+        $this->assertSame('384.00', $order->total_amount); // 400 + 20 + 4 GST (3.60 rounded) - 40
     }
 
     public function test_20_cancellation_releases_coupon_usage(): void
@@ -491,16 +492,29 @@ class CouponSecurityTest extends TestCase
         ], $headers)->assertStatus(422);
     }
 
-    public function test_24_percentage_discount_uses_money_rounding(): void
+    public function test_24_percentage_discount_is_whole_rupees_with_the_client_rounding_rule(): void
     {
         $service = app(CouponService::class);
 
+        // Client rule: a fraction above 50 paise rounds up, 50 paise or below down.
         $coupon = $this->makeCoupon(['type' => 'percentage', 'value' => '12.5', 'max_discount' => null]);
-        $this->assertSame('0.13', $service->calculateDiscount($coupon, Money::fromMajor('1.00'))->major());
-        $this->assertSame('12.50', $service->calculateDiscount($coupon, Money::fromMajor('100.00'))->major());
+        $this->assertSame('0.00', $service->calculateDiscount($coupon, Money::fromMajor('1.00'))->major());   // 0.125
+        $this->assertSame('12.00', $service->calculateDiscount($coupon, Money::fromMajor('100.00'))->major()); // 12.50
+        $this->assertSame('13.00', $service->calculateDiscount($coupon, Money::fromMajor('105.00'))->major()); // 13.125
+        $this->assertSame('14.00', $service->calculateDiscount($coupon, Money::fromMajor('109.00'))->major()); // 13.625
 
         $coupon2 = $this->makeCoupon(['type' => 'percentage', 'value' => '33.33', 'max_discount' => null]);
-        $this->assertSame('33.33', $service->calculateDiscount($coupon2, Money::fromMajor('100.00'))->major());
+        $this->assertSame('33.00', $service->calculateDiscount($coupon2, Money::fromMajor('100.00'))->major());
+
+        // Rounding up never crosses the coupon cap: 13.625 capped at 13.60
+        // would round to 14, so it is rounded down instead.
+        $capped = $this->makeCoupon(['type' => 'percentage', 'value' => '12.5', 'max_discount' => '13.60']);
+        $this->assertSame('13.00', $service->calculateDiscount($capped, Money::fromMajor('109.00'))->major());
+
+        // ...nor the amount being discounted, nor a flat coupon's face value.
+        $fixed = $this->makeCoupon(['type' => 'fixed', 'value' => '75.80']);
+        $this->assertSame('75.00', $service->calculateDiscount($fixed, Money::fromMajor('75.60'))->major());
+        $this->assertSame('75.00', $service->calculateDiscount($fixed, Money::fromMajor('200.00'))->major());
     }
 
     public function test_25_negative_payable_amount_prevented(): void
@@ -534,7 +548,7 @@ class CouponSecurityTest extends TestCase
 
         // discount capped at eligible subtotal (50), never negative payable
         $this->assertSame('50.00', $order->discount_amount);
-        $this->assertSame('11.80', $order->total_amount); // 50 + 10 + 1.80 GST - 50
+        $this->assertSame('12.00', $order->total_amount); // 50 + 10 + 2 GST (1.80 rounded) - 50
         $this->assertGreaterThanOrEqual(0, (float) $order->total_amount);
     }
 

@@ -45,34 +45,32 @@ function basisPoints(rate: string): number | null {
 export function customerPriceFor(vendorPrice: string | number, info: VendorMarkupInfo | undefined, mrp?: string | null): number | null {
   const vendorPaise = toPaise(vendorPrice);
   if (vendorPaise === null) return null;
-  if (!info || !info.enabled) return vendorPaise / 100;
-  const bp = basisPoints(info.markup_percent);
+  // Markup off: the vendor price itself, still shown as a whole rupee.
+  const bp = !info || !info.enabled ? 0 : basisPoints(info.markup_percent);
   if (bp === null) return null;
   const scaled = BigInt(vendorPaise) * BigInt(10000 + bp);
   const rupees = scaled / 1_000_000n;
   let customerPaise = Number((scaled % 1_000_000n > 500_000n ? rupees + 1n : rupees) * 100n);
-  const mrpPaise = info.mrp_cap ? toPaise(mrp) : null;
+  const mrpPaise = info?.mrp_cap ? toPaise(mrp) : null;
   if (mrpPaise !== null && mrpPaise > 0 && customerPaise > mrpPaise) {
-    const floored = Math.floor(mrpPaise / 100) * 100;
-    customerPaise = floored >= vendorPaise ? floored : Math.max(mrpPaise, vendorPaise);
+    // Never paise and never above MRP: the whole rupee at or below it.
+    customerPaise = Math.floor(mrpPaise / 100) * 100;
   }
   return customerPaise / 100;
 }
 
 /**
- * The markup the server will actually apply on save. The current rate applies
- * to a new product or a changed vendor price; an unchanged price keeps the
- * product's own pricing (its stored markup, or none on a product still on the
- * old pricing), because saving an unchanged form never moves a customer price.
+ * The markup the server will actually apply on save. Pricing is automatic:
+ * every save prices the product with the CURRENT markup (a product still on
+ * the old pricing moves onto it), so this is always the current
+ * configuration. Kept so callers need not change.
  */
 export function effectiveMarkupFor(
   info: VendorMarkupInfo | undefined,
   product: { price?: string | null; vendor_price?: string | null; markup_rate?: string | null; type?: string | null } | null | undefined,
   formPrice: string,
 ): VendorMarkupInfo | undefined {
-  if (!info || !product) return info;
-  const unchanged = toPaise(formPrice) !== null && toPaise(formPrice) === toPaise(product.vendor_price ?? product.price);
-  if (!unchanged) return info;
-  if (product.markup_rate == null) return { ...info, enabled: false };
-  return { ...info, enabled: true, markup_percent: String(product.markup_rate) };
+  void product;
+  void formPrice;
+  return info;
 }

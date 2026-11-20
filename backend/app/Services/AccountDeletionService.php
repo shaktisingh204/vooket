@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AccountDeletionBlockedException;
 use App\Models\Address;
+use App\Models\CustomerAccountEvent;
 use App\Models\Order;
 use App\Models\PushToken;
 use App\Models\Ride;
@@ -45,6 +46,16 @@ class AccountDeletionService
             User::whereKey($user->id)->lockForUpdate()->first();
 
             $this->assertDeletable($user);
+
+            // Admin "History" tab: the account was deleted by its owner. No
+            // personal data is copied into the (immutable) history row.
+            app(CustomerAccountHistoryService::class)->recordByCustomer(
+                $user,
+                CustomerAccountEvent::EVENT_ACCOUNT_DELETED,
+                $reason !== null && trim($reason) !== '' ? 'Account deleted by the customer: '.$reason : 'Account deleted by the customer',
+                ['is_active' => (bool) $user->is_active],
+                ['is_active' => false, 'anonymized' => true],
+            );
 
             $user->tokens()->delete();
 

@@ -48,11 +48,18 @@ class VendorReferralController extends BaseController
             ])
             ->values();
 
+        // Only an eligible referrer gets (or generates) a code.
+        $code = $type ? $this->referrals->ensureCode($user) : null;
+        $canRefer = $type !== null && (bool) $rule?->is_enabled;
+
         return $this->success([
-            // Only an eligible referrer gets (or generates) a code.
-            'referral_code' => $type ? $this->referrals->ensureCode($user) : null,
+            'referral_code' => $code,
             'referrer_type' => $type,
-            'can_refer' => $type !== null && (bool) $rule?->is_enabled,
+            'can_refer' => $canRefer,
+            // Sign-up link on the vendor portal with the code prefilled, for the
+            // apps' share sheet. Null when the referrer cannot refer or the
+            // portal URL is not configured for this environment.
+            'register_url' => $canRefer && $code ? $this->registerUrl($code) : null,
             'program' => $rule ? [
                 'is_enabled' => (bool) $rule->is_enabled,
                 'incentive_amount' => Money::fromMajor($rule->incentive_amount)->major(),
@@ -62,5 +69,27 @@ class VendorReferralController extends BaseController
             'summary' => $this->referrals->totals($query),
             'referrals' => $rows,
         ]);
+    }
+
+    /**
+     * The vendor portal's registration page with the referral code prefilled
+     * (vendor-web reads `?ref=`). A production environment still on the
+     * localhost default has no public portal, so no link is offered there.
+     */
+    private function registerUrl(string $code): ?string
+    {
+        $base = (string) config('frontend.vendor_web_url');
+        $scheme = parse_url($base, PHP_URL_SCHEME);
+        $host = (string) parse_url($base, PHP_URL_HOST);
+
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return null;
+        }
+
+        if (app()->isProduction() && ($scheme !== 'https' || in_array($host, ['localhost', '127.0.0.1', '::1'], true))) {
+            return null;
+        }
+
+        return rtrim($base, '/').'/register?ref='.rawurlencode($code);
     }
 }

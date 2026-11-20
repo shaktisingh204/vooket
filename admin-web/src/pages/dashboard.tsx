@@ -56,7 +56,8 @@ export function DashboardPage() {
         { label: 'Failed payments today', value: issues.failed_payments_today, to: '/payments' },
       ]
     : [];
-  const maxRevenue = Math.max(1, ...revenue_series.map((p) => Number(p.gross_order_value)));
+  const dayGross = (p: (typeof revenue_series)[number]) => Number(p.gross_order_value) + Number(p.ride_fare_value ?? 0);
+  const maxRevenue = Math.max(1, ...revenue_series.map(dayGross));
 
   return (
     <>
@@ -72,8 +73,12 @@ export function DashboardPage() {
 
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Today's Orders" value={formatNumber(counts.today_orders)} icon={ReceiptText} tone="brand" />
-        <StatCard label="Today's Gross Order Value" value={formatCompactCurrency(counts.today_gross_order_value)} icon={TrendingUp} tone="success" />
-        <StatCard label="Total Gross Order Value" value={formatCompactCurrency(counts.total_gross_order_value)} icon={Wallet} tone="accent" />
+        <StatCard label="Today's Gross Order Value" value={formatCompactCurrency(counts.today_gross_order_value)} sub="food & grocery" icon={TrendingUp} tone="success" />
+        <StatCard label="Total Gross Order Value" value={formatCompactCurrency(counts.total_gross_order_value)} sub="food & grocery" icon={Wallet} tone="accent" />
+        <StatCard label="Today's Ride Fares" value={formatCompactCurrency(counts.today_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="success" />
+        <StatCard label="Total Ride Fares" value={formatCompactCurrency(counts.total_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="accent" />
+        <StatCard label="Today's Gross Value" value={formatCompactCurrency(counts.today_gross_value ?? counts.today_gross_order_value)} sub="orders + rides" icon={TrendingUp} tone="brand" />
+        <StatCard label="Total Gross Value" value={formatCompactCurrency(counts.total_gross_value ?? counts.total_gross_order_value)} sub="orders + rides" icon={Wallet} tone="brand" />
         <StatCard label="Today's Platform Revenue" value={formatCompactCurrency(counts.today_platform_revenue)} sub="commission earned" icon={TrendingUp} tone="success" />
         <StatCard label="Total Platform Revenue" value={formatCompactCurrency(counts.total_platform_revenue)} sub="commission earned" icon={Wallet} tone="accent" />
         <StatCard
@@ -161,13 +166,26 @@ export function DashboardPage() {
       <section className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Orders & Gross Order Value — last 7 days</CardTitle>
+            <CardTitle>Orders, rides & gross value — last 7 days</CardTitle>
           </CardHeader>
+          <div className="mb-2 flex gap-4 text-xs text-neutral-500">
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-brand-500" /> Order value</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-violet-500" /> Ride fares</span>
+          </div>
           <div className="flex h-56 items-end gap-2">
             {revenue_series.map((point) => (
               <div key={point.date} className="group flex flex-1 flex-col items-center gap-2">
-                <div className="flex w-full flex-1 items-end">
-                  <div className="w-full rounded-t-lg bg-brand-500 transition-all group-hover:bg-brand-600" style={{ height: `${Math.max(4, (Number(point.gross_order_value) / maxRevenue) * 100)}%` }} title={formatCurrency(point.gross_order_value)} />
+                <div
+                  className="flex w-full flex-1 flex-col justify-end"
+                  title={`${formatCurrency(point.gross_order_value)} orders · ${formatCurrency(point.ride_fare_value ?? 0)} rides`}
+                >
+                  {Number(point.ride_fare_value ?? 0) > 0 && (
+                    <div className="w-full rounded-t-lg bg-violet-500 transition-all group-hover:bg-violet-600" style={{ height: `${(Number(point.ride_fare_value) / maxRevenue) * 100}%` }} />
+                  )}
+                  <div
+                    className={`w-full bg-brand-500 transition-all group-hover:bg-brand-600 ${Number(point.ride_fare_value ?? 0) > 0 ? '' : 'rounded-t-lg'}`}
+                    style={{ height: dayGross(point) > 0 ? `${(Number(point.gross_order_value) / maxRevenue) * 100}%` : '4%' }}
+                  />
                 </div>
                 <span className="text-[10px] font-medium text-neutral-500">
                   {new Date(point.date).toLocaleDateString('en-IN', { weekday: 'short' })}
@@ -179,7 +197,9 @@ export function DashboardPage() {
             {revenue_series.map((point) => (
               <span key={point.date} className="flex items-center gap-1">
                 <span className="font-semibold text-neutral-800">{formatNumber(point.orders)}</span> orders ·{' '}
-                {formatCurrency(point.gross_order_value)} GV · {formatCurrency(point.commission)} commission
+                {formatCurrency(point.gross_order_value)} GV ·{' '}
+                <span className="font-semibold text-neutral-800">{formatNumber(point.rides ?? 0)}</span> rides ·{' '}
+                {formatCurrency(point.ride_fare_value ?? 0)} fares · {formatCurrency(point.commission)} commission
               </span>
             ))}
           </div>

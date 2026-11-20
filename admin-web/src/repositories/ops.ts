@@ -45,7 +45,14 @@ async function list<T>(path: string, params: Params): Promise<Paginated<T>> {
 
 export const ridesAdminApi = {
   list: (
-    params: { page?: number; status?: string | null; search?: string | null; per_page?: number; driver_id?: number | null } = {},
+    params: {
+      page?: number;
+      status?: string | null;
+      search?: string | null;
+      per_page?: number;
+      driver_id?: number | null;
+      user_id?: number | null;
+    } = {},
   ) => list<AdminRide>('/admin/rides', params),
   get: (id: number) => api<AdminRideDetail>(`/admin/rides/${id}`),
   cancel: (id: number, reason: string, refund = false) =>

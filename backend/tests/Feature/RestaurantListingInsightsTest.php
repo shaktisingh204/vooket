@@ -314,11 +314,11 @@ class RestaurantListingInsightsTest extends TestCase
         $this->assertFalse($products['Sundae']['is_spicy']);
         $this->assertEquals(279, $products['Sundae']['original_price']);
         $this->assertSame(50, $products['Sundae']['discount_percent']);
-        // Checkout discounts the whole subtotal, so no dish is ever reported
-        // as excluded from coupons.
+        // Dishes are coupon-eligible unless the vendor excluded them; the
+        // flag is the one CouponService honours at checkout.
         $this->assertTrue($products['Sundae']['coupon_eligible']);
 
-        $this->assertTrue($products['Plain']['coupon_eligible']);
+        $this->assertFalse($products['Plain']['coupon_eligible']);
         $this->assertSame(0, $products['Plain']['discount_percent']);
 
         // The menu endpoint carries the same dish fields.

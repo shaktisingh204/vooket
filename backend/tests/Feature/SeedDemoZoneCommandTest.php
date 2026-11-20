@@ -97,7 +97,10 @@ class SeedDemoZoneCommandTest extends TestCase
         Storage::disk('public')->assertExists('demo/BLS-TEST/dishes/dalma.webp');
         $this->assertSame('variable', $dalma->product_type);
 
+        $this->assertEquals(168, (float) $dalma->price, 'Seeded dish prices carry the 20% markup (140 -> 168).');
+        $this->assertEquals(140, (float) $dalma->vendor_price);
         $group = VariationOption::where('product_id', $dalma->id)->with('values')->sole();
+        $this->assertEquals([24, 12], $group->values->sortBy('sort_order')->pluck('price_adjustment')->map(fn ($p) => (float) $p)->all());
         $this->assertTrue($group->is_multi_select);
         $this->assertSame(['Ghee', 'Papad'], $group->values->sortBy('sort_order')->pluck('name')->all());
 
@@ -109,6 +112,9 @@ class SeedDemoZoneCommandTest extends TestCase
         $rice = Product::where('slug', 'basmati-rice-1kg')->firstOrFail();
         $this->assertSame('grocery', $rice->type);
         $this->assertEquals(120, (float) $rice->compare_at_price);
+        // Dark store: platform-priced, never marked up.
+        $this->assertEquals(105, (float) $rice->price);
+        $this->assertNull($rice->markup_rate);
         $this->assertNull($rice->getRawOriginal('image'));
         $inventory = Inventory::where('product_id', $rice->id)->sole();
         $this->assertSame(40, $inventory->quantity);
@@ -152,7 +158,13 @@ class SeedDemoZoneCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame($counts, $this->counts());
-        $this->assertEquals(155, (float) Product::where('slug', 'dalma')->value('price'));
+        // The catalog price is the restaurant's own price; customers see it
+        // with the platform markup (155 x 1.2 = 186), and a re-run never
+        // marks it up twice.
+        $dalma = Product::where('slug', 'dalma')->sole();
+        $this->assertEquals(186, (float) $dalma->price);
+        $this->assertEquals(155, (float) $dalma->vendor_price);
+        $this->assertSame('20.00', $dalma->markup_rate);
         $this->assertSame($passwordHash, User::where('email', 'ravi@demo.vooket.sabnode.com')->value('password'));
     }
 

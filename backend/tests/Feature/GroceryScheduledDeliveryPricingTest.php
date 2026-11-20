@@ -20,6 +20,7 @@ use App\Models\WalletTransaction;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Services\Pricing\PlatformMarkupService;
 use Database\Seeders\ConfigurationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -140,10 +141,11 @@ class GroceryScheduledDeliveryPricingTest extends TestCase
         $distanceKm = $this->deliveryDistanceKm();
         $this->assertGreaterThan(5, $distanceKm);
 
-        $this->assertEqualsWithDelta(round($distanceKm * 9, 2), (float) $order->delivery_fee, 0.02);
+        // Customer bill lines are whole rupees (client rounding rule).
+        $this->assertEqualsWithDelta(PlatformMarkupService::roundCustomerAmount($distanceKm * 9), (float) $order->delivery_fee, 0.001);
         $this->assertEqualsWithDelta(18.0, (float) $order->delivery_gst_percent, 0.01);
         $this->assertEqualsWithDelta(
-            round((float) $order->delivery_fee * 0.18, 2),
+            PlatformMarkupService::roundCustomerAmount((float) $order->delivery_fee * 0.18),
             (float) $order->delivery_gst_amount,
             0.01
         );
@@ -212,7 +214,7 @@ class GroceryScheduledDeliveryPricingTest extends TestCase
 
         $scheduled = $this->placeScheduledOrder();
 
-        $this->assertEqualsWithDelta(round($distanceKm * 10, 2), (float) $instant->delivery_fee, 0.02);
+        $this->assertEqualsWithDelta(PlatformMarkupService::roundCustomerAmount($distanceKm * 10), (float) $instant->delivery_fee, 0.001);
         $this->assertEqualsWithDelta(5.0, (float) $instant->delivery_gst_percent, 0.01);
         $this->assertEqualsWithDelta(0.0, (float) $instant->packaging_fee, 0.001);
         $this->assertEqualsWithDelta(0.0, (float) $instant->handling_fee, 0.001);
@@ -318,7 +320,7 @@ class GroceryScheduledDeliveryPricingTest extends TestCase
 
         $instant = $this->recalculate($cart, GroceryDeliveryConfigService::MODE_INSTANT);
         $this->assertEqualsWithDelta(
-            round($this->deliveryDistanceKm() * 10, 2),
+            PlatformMarkupService::roundCustomerAmount($this->deliveryDistanceKm() * 10),
             (float) $instant->delivery_fee,
             0.02
         );

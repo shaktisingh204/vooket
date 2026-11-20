@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -187,14 +186,9 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
     void Share.share({ message: `${label}: ${address}` }).catch(() => undefined);
   };
 
-  // Grocery's two extra address actions. Both hand off to the external service —
-  // the app has no address-import API of its own.
+  // Grocery's extra address action: hands off to the system share sheet.
   const requestAddressFromSomeone = () => {
     void Share.share({ message: REQUEST_ADDRESS_MESSAGE }).catch(() => undefined);
-  };
-
-  const importFromZomato = () => {
-    void Linking.openURL('https://www.zomato.com').catch(() => undefined);
   };
 
   const dismissShareBanner = () => {
@@ -306,20 +300,6 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                   </View>
                   <View style={styles.gActionBody}>
                     <Text style={styles.gActionLabel}>Request address from someone else</Text>
-                  </View>
-                  <ChevronRight size={18} color={colors.neutral[300]} />
-                </Pressable>
-
-                <Pressable
-                  style={styles.gActionCard}
-                  onPress={importFromZomato}
-                  accessibilityLabel="Import your addresses from Zomato"
-                >
-                  <View style={styles.gZomatoChip}>
-                    <Text style={styles.gZomatoText}>Z</Text>
-                  </View>
-                  <View style={styles.gActionBody}>
-                    <Text style={styles.gActionLabel}>Import your addresses from Zomato</Text>
                   </View>
                   <ChevronRight size={18} color={colors.neutral[300]} />
                 </Pressable>
@@ -759,19 +739,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
     color: colors.neutral[500],
-  },
-  gZomatoChip: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.food[600],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gZomatoText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 15,
-    color: '#fff',
   },
   gSection: {
     gap: 10,

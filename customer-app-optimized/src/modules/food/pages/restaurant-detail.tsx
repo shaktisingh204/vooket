@@ -127,6 +127,9 @@ const TOP_ROW_H = 60;
 /** The shared BottomNav is hidden on the restaurant page (like other food apps), so nothing extra is reserved. */
 const BOTTOM_NAV_SPACE = 0;
 
+/** Key of the pinned "Items at X% off" section above the menu categories. */
+const DEALS_SECTION_KEY = 'deals';
+
 type FilterKey = 'veg' | 'nonveg' | 'reordered' | 'spicy' | 'discounted';
 
 interface MenuSection {
@@ -258,6 +261,27 @@ export default function RestaurantScreen() {
     [menu.data, filters, query]
   );
 
+  // The pinned deals section (reference layout: "Items at 40% off" above the
+  // menu): every discounted dish, biggest saving first. It repeats dishes from
+  // their own categories, so it is left out while the list is being narrowed
+  // (the "Items @ X% OFF" filter already does that job then).
+  const dealsSection = useMemo<MenuSection | null>(() => {
+    if (narrowing) return null;
+    const deals = allProducts
+      .filter((p) => p.is_available !== false && productDiscountPercent(p) !== null)
+      .sort((a, b) => (productDiscountPercent(b) ?? 0) - (productDiscountPercent(a) ?? 0));
+    if (deals.length === 0) return null;
+    const pcts = new Set(deals.map((p) => productDiscountPercent(p)));
+    const top = productDiscountPercent(deals[0]) ?? 0;
+    return {
+      key: DEALS_SECTION_KEY,
+      title: pcts.size === 1 ? `Items at ${top}% off` : `Items at up to ${top}% off`,
+      products: deals,
+    };
+  }, [allProducts, narrowing]);
+  const menuSections = useMemo(() => (dealsSection ? [dealsSection, ...sections] : sections), [dealsSection, sections]);
+  const hasCouponDetails = !!r && restaurantOffers(r).list.length > 0;
+
   // Sections start expanded while the restaurant takes orders (and whenever
   // the list is being narrowed), collapsed when it is closed; a tap flips one.
   const defaultExpanded = open || narrowing;
@@ -341,6 +365,12 @@ export default function RestaurantScreen() {
     expandSection(key);
     const y = menuY.current + (sectionY.current[key] ?? 0) - headerBlockH - filterH.current;
     scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true });
+  };
+
+  // "View coupon details": open the restaurant's offer list in the header.
+  const showCouponDetails = () => {
+    setOffersOpen(true);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const scrollToMenuTop = () => {
@@ -660,8 +690,9 @@ export default function RestaurantScreen() {
                 </View>
               )}
 
-              {sections.map((sec) => {
+              {menuSections.map((sec) => {
                 const expanded = isExpanded(sec.key);
+                const isDeals = sec.key === DEALS_SECTION_KEY;
                 return (
                   <View
                     key={sec.key}
@@ -675,10 +706,16 @@ export default function RestaurantScreen() {
                       count={narrowing ? sec.products.length : undefined}
                       expanded={expanded}
                       onPress={() => toggleSection(sec.key)}
+                      action={isDeals && hasCouponDetails ? { label: 'View coupon details', onPress: showCouponDetails } : undefined}
                     />
                     {expanded &&
                       sec.products.map((p, i) => (
-                        <DishRow key={p.id} product={p} last={i === sec.products.length - 1} onAddBlocked={blockedFor(p.id)} />
+                        <DishRow
+                          key={`${sec.key}-${p.id}`}
+                          product={p}
+                          last={i === sec.products.length - 1}
+                          onAddBlocked={blockedFor(p.id)}
+                        />
                       ))}
                   </View>
                 );
@@ -751,7 +788,7 @@ export default function RestaurantScreen() {
           <MenuIndexSheet
             visible={sheet === 'menu'}
             onClose={() => setSheet(null)}
-            sections={sections.map((sec) => ({ key: sec.key, title: sec.title, count: sec.products.length }))}
+            sections={menuSections.map((sec) => ({ key: sec.key, title: sec.title, count: sec.products.length }))}
             onPick={(key) => {
               setSheet(null);
               scrollToSection(key);
@@ -1115,12 +1152,15 @@ function SectionHeader({
   count,
   expanded,
   onPress,
+  action,
 }: {
   title: string;
   subtitle?: string;
   count?: number;
   expanded: boolean;
   onPress: () => void;
+  /** A link under the title, e.g. the deals section's "View coupon details". */
+  action?: { label: string; onPress: () => void };
 }) {
   return (
     <Pressable onPress={onPress} style={styles.sectionHead} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={title}>
@@ -1130,6 +1170,11 @@ function SectionHeader({
           {count !== undefined ? <Text style={styles.sectionCount}>{`  (${count})`}</Text> : null}
         </Text>
         {subtitle ? <Text style={styles.sectionSub}>{subtitle}</Text> : null}
+        {action ? (
+          <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={action.label} style={styles.sectionAction}>
+            <Text style={styles.sectionActionText}>{action.label}</Text>
+          </Pressable>
+        ) : null}
       </View>
       <Caret up={expanded} size={14} color={colors.ink[800]} />
     </Pressable>
@@ -1356,6 +1401,14 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'Outfit_800ExtraBold', fontSize: 18, color: colors.ink[900] },
   sectionCount: { fontFamily: 'Outfit_500Medium', fontSize: 14, color: colors.neutral[500] },
   sectionSub: { marginTop: 2, fontFamily: 'Outfit_400Regular', fontSize: 13, color: colors.neutral[500] },
+  sectionAction: { marginTop: 4, alignSelf: 'flex-start' },
+  sectionActionText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 13,
+    color: colors.food[600],
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'dashed',
+  },
   noMatch: { backgroundColor: '#fff', paddingVertical: 48, alignItems: 'center', gap: 10 },
   noMatchText: { fontFamily: 'Outfit_400Regular', fontSize: 14, color: colors.neutral[500] },
   noMatchReset: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.food[600] },

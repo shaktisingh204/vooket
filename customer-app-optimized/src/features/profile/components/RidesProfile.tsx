@@ -20,7 +20,7 @@ import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
 import type { ProfileVariantProps } from './GroceryProfile';
 
-/** One flat list row in the Rapido menu style: icon, label, chevron. */
+/** One flat list row in the rides-reference menu style: icon, label, chevron. */
 function RRow({
   icon: Icon,
   label,
@@ -61,7 +61,7 @@ function RRow({
 }
 
 /**
- * The Rides module's profile screen — Rapido's flat menu list: the account row
+ * The Rides module's profile screen — rides-reference's flat menu list: the account row
  * on top, then the ride-centric rows down to Log out. Every row maps to a
  * real destination or action in this app.
  */

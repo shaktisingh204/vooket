@@ -418,7 +418,7 @@ function OrderCard({
 
   const refundNote =
     order.refund_amount && order.refund_status
-      ? `Refund of ₹${Number(order.refund_amount).toLocaleString('en-IN')} (${order.refund_status.replace(/_/g, ' ').toLowerCase()})`
+      ? `Refund of ${formatCurrency(order.refund_amount)} (${order.refund_status.replace(/_/g, ' ').toLowerCase()})`
       : null;
 
   return (

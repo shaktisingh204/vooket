@@ -47,10 +47,14 @@ export function RidesPage() {
   const [cancelFor, setCancelFor] = useState<AdminRide | null>(null);
   const driverId = Number(params.get('driver_id')) || null;
   const driverName = params.get('driver_name');
+  // `?user_id=` comes from a customer's "View all rides" link.
+  const userId = Number(params.get('user_id')) || null;
+  const userName = params.get('user_name');
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['admin-rides', page, status, search, driverId],
-    queryFn: () => ridesAdminApi.list({ page, status: status || null, search: search || null, driver_id: driverId }),
+    queryKey: ['admin-rides', page, status, search, driverId, userId],
+    queryFn: () =>
+      ridesAdminApi.list({ page, status: status || null, search: search || null, driver_id: driverId, user_id: userId }),
     refetchInterval: 15000,
   });
 
@@ -69,6 +73,18 @@ export function RidesPage() {
             }}
           >
             Driven by {driverName ?? `driver #${driverId}`} · Clear
+          </Button>
+        )}
+        {userId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Booked by {userName ?? `customer #${userId}`} · Clear
           </Button>
         )}
         <div className="relative">

@@ -8,7 +8,7 @@
 import type { Product, Restaurant } from '@/shared/types/catalog';
 import { deliveryDistanceKm, formatWallClock } from '@/shared/utils/deliveryEta';
 import { formatDistanceKm, serverOutletDistanceKm } from '@/shared/utils/geo';
-import { discountPercent } from '@/shared/utils/utils';
+import { discountPercent, roundRupees } from '@/shared/utils/utils';
 import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 
 export interface RestaurantOfferInfo {
@@ -144,7 +144,7 @@ export function closingSoonMinutes(r: DetailRestaurant): number | null {
 export function restaurantOffers(r: DetailRestaurant): { best: string | null; list: RestaurantOfferInfo[]; count: number } {
   const list = (r.offers ?? []).filter((o): o is RestaurantOfferInfo => !!o && typeof o.title === 'string' && o.title.length > 0);
   const freeAbove = num(r.free_delivery_above);
-  const fallback = freeAbove && freeAbove > 0 ? `Free delivery above ₹${Math.round(freeAbove)}` : null;
+  const fallback = freeAbove && freeAbove > 0 ? `Free delivery above ${rupees(freeAbove)}` : null;
   const best = r.best_offer_label?.trim() || list[0]?.title || fallback;
   const count = num(r.offers_count) ?? list.length;
   return { best, list, count: Math.max(0, Math.round(count)) };
@@ -180,11 +180,11 @@ export const isSpicy = (p: DetailProduct) => p.is_spicy === true;
 export const isHighlyReordered = (p: DetailProduct) => p.is_highly_reordered === true;
 export const isBestseller = (p: DetailProduct) => p.is_bestseller === true || (p.is_bestseller == null && p.is_featured === true);
 
-/** "₹139.50" / "₹279": whole rupees without decimals, paise with two. */
+/** "₹279": always whole rupees (client rule: no decimals shown to customers). */
 export function rupees(value: number | string | null | undefined): string {
   const n = num(value);
   if (n === null) return '₹0';
-  return Number.isInteger(n) ? `₹${n.toLocaleString('en-IN')}` : `₹${n.toFixed(2)}`;
+  return `₹${roundRupees(n).toLocaleString('en-IN')}`;
 }
 
 /* ------------------------------------------------------------------ */

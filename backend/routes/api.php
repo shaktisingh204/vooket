@@ -12,6 +12,7 @@ use App\Http\Controllers\API\Admin\DarkStoreProductController;
 use App\Http\Controllers\API\Admin\DashboardController;
 use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
+use App\Http\Controllers\API\Admin\FleetReferralController as AdminFleetReferralController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\MyStaffWorkController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
@@ -51,6 +52,7 @@ use App\Http\Controllers\API\CouponController;
 use App\Http\Controllers\API\DeliveryPartnerController;
 use App\Http\Controllers\API\DiscoveryController;
 use App\Http\Controllers\API\DriverController;
+use App\Http\Controllers\API\FleetReferralController;
 use App\Http\Controllers\API\FoodController;
 use App\Http\Controllers\API\GeocodeController;
 use App\Http\Controllers\API\GroceryController;
@@ -338,6 +340,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/referral', [ReferralController::class, 'show']);
         // Restaurant referrals: the signed-in vendor / delivery partner / rider's code, referrals and earnings
         Route::get('/restaurant-referrals', [VendorReferralController::class, 'show']);
+        // Partner / rider referrals: an approved partner or rider refers new partners and riders
+        Route::get('/partner-referrals', [FleetReferralController::class, 'show']);
 
         // AI
         Route::prefix('ai')->group(function () {
@@ -566,6 +570,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/referrals/rules', [AdminVendorReferralController::class, 'rules']);
         Route::put('/referrals/rules', [AdminVendorReferralController::class, 'updateRules']);
         Route::post('/referrals/{id}/review', [AdminVendorReferralController::class, 'review'])->whereNumber('id');
+        // Partner / rider referrals (module referrals): register, per-referrer commission, rules, manual review
+        Route::get('/referrals/fleet', [AdminFleetReferralController::class, 'index']);
+        Route::post('/referrals/fleet', [AdminFleetReferralController::class, 'store']);
+        Route::get('/referrals/fleet/referrers', [AdminFleetReferralController::class, 'referrers']);
+        Route::get('/referrals/fleet/rules', [AdminFleetReferralController::class, 'rules']);
+        Route::put('/referrals/fleet/rules', [AdminFleetReferralController::class, 'updateRules']);
+        Route::post('/referrals/fleet/{id}/review', [AdminFleetReferralController::class, 'review'])->whereNumber('id');
         // Trailing `review` maps to vendors.approve, the same right that approves the vendor itself.
         Route::put('/vendors/{id}/documents/{document}/review', [PartnerOnboardingController::class, 'reviewVendorDocument'])->whereNumber(['id', 'document']);
 

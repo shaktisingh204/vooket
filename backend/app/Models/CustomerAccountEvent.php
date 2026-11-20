@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * One entry of a customer's account history (admin "History" tab).
  *
- * Rows are append-only: who changed the account (admin/staff name snapshot or
- * "System"), why, when, and the before/after values. Written only through
+ * Rows are append-only: who changed the account (admin/staff name snapshot,
+ * "System", or the customer themselves in the app), why, when, and the
+ * before/after values. Written only through
  * App\Services\CustomerAccountHistoryService.
  */
 class CustomerAccountEvent extends Model
@@ -19,6 +20,9 @@ class CustomerAccountEvent extends Model
     public const ACTOR_ADMIN = 'admin';
 
     public const ACTOR_SYSTEM = 'system';
+
+    /** The customer changed their own account in the app. */
+    public const ACTOR_CUSTOMER = 'customer';
 
     public const EVENT_PAYMENT_PERMISSION_CHANGED = 'payment_permission_changed';
 
@@ -35,6 +39,18 @@ class CustomerAccountEvent extends Model
     public const EVENT_PASSWORD_RESET_SENT = 'password_reset_sent';
 
     public const EVENT_TEMPORARY_PASSWORD_SET = 'temporary_password_set';
+
+    public const EVENT_ROLE_ASSIGNED = 'role_assigned';
+
+    public const EVENT_ROLE_REMOVED = 'role_removed';
+
+    public const EVENT_PHONE_CHANGED = 'phone_changed';
+
+    public const EVENT_EMAIL_CHANGED = 'email_changed';
+
+    public const EVENT_AVATAR_CHANGED = 'avatar_changed';
+
+    public const EVENT_ACCOUNT_DELETED = 'account_deleted';
 
     protected $fillable = [
         'user_id',

@@ -10,6 +10,7 @@ const response = {
   referral_code: 'PART01',
   referrer_type: 'delivery_partner',
   can_refer: true,
+  register_url: 'https://vendor.vooket.test/register?ref=PART01',
   program: { is_enabled: true, incentive_amount: '500.00', min_delivered_orders: 10, window_days: 60 },
   summary: { total: 1, pending: 0, approved: 1, completed: 0, rejected: 0, expired: 0, total_earned: '0.00', pending_incentive: '500.00' },
   referrals: [
@@ -34,6 +35,18 @@ describe('Refer a restaurant (delivery partner / rider)', () => {
 
     fireEvent.press(screen.getByText('Share invite'));
     expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining('referral code PART01') });
+    expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining('https://vendor.vooket.test/register?ref=PART01') });
+  });
+
+  it('shares the code without a link when the server has no portal URL', async () => {
+    mockApi({ 'GET /restaurant-referrals': { ...response, register_url: null } });
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
+    renderScreen(<Referrals />);
+
+    fireEvent.press(await screen.findByText('Share invite'));
+    expect(shareSpy).toHaveBeenLastCalledWith({
+      message: 'List your restaurant or store on Vooket and enter my referral code PART01 when you register.',
+    });
   });
 
   it('does not offer sharing before the account is approved', async () => {

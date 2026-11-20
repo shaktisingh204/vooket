@@ -57,6 +57,25 @@ class NotificationInboxAudienceTest extends TestCase
         $this->getJson('/api/v1/notifications?audience=unknown')->assertOk()->assertJsonCount(0, 'data.data');
     }
 
+    public function test_referral_and_account_events_reach_partner_driver_and_vendor_inboxes(): void
+    {
+        $user = User::factory()->create();
+        $this->notification($user, 'referral.vendor_completed');
+        $this->notification($user, 'account.password_set_by_admin');
+        $this->notification($user, 'order.placed');
+        Sanctum::actingAs($user, ['*']);
+
+        foreach (['delivery_partner', 'driver', 'vendor'] as $audience) {
+            $this->getJson('/api/v1/notifications?audience='.$audience)
+                ->assertOk()
+                ->assertJsonCount(2, 'data.data');
+        }
+
+        // Customer orders still stay out of the partner inbox.
+        $this->getJson('/api/v1/notifications?audience=delivery_partner')
+            ->assertJsonMissing(['event' => 'order.placed']);
+    }
+
     private function notification(User $user, string $event): Notification
     {
         return Notification::create([

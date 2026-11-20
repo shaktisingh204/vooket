@@ -86,9 +86,9 @@ function Row({
 }
 
 /**
- * Zomato's profile screen — the Food module's variant. Grocery and Rides get
- * their own layouts from the components beside this screen (Blinkit's
- * "Your account" and Rapido's flat menu).
+ * food-reference's profile screen — the Food module's variant. Grocery and Rides get
+ * their own layouts from the components beside this screen (grocery-reference's
+ * "Your account" and rides-reference's flat menu).
  */
 function FoodProfile({
   brand,
@@ -207,8 +207,8 @@ function FoodProfile({
 
 /**
  * The account screen is cross-module: it renders the profile layout of the
- * module the switcher selected — Food (Zomato), Grocery (Blinkit) or Rides
- * (Rapido). The shared sheets and modals stay here so every variant reuses them.
+ * module the switcher selected — Food (food-reference), Grocery (grocery-reference) or Rides
+ * (rides-reference). The shared sheets and modals stay here so every variant reuses them.
  */
 export default function ProfileScreen() {
   const { user, isAuthenticated, logout } = useAuthStore();

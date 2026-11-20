@@ -64,6 +64,11 @@ class NotificationTemplateCatalog
         'referral.vendor_completed' => ['name' => 'Referral: incentive credited', 'type' => 'wallet', 'title' => 'Referral reward ₹{amount} credited', 'body' => '₹{amount} has been credited to your wallet for referring {restaurant_name}.'],
         'referral.vendor_rejected' => ['name' => 'Referral: rejected', 'type' => 'wallet', 'title' => 'Referral not approved', 'body' => 'Your referral of {restaurant_name} was not approved. {reason}'],
 
+        // Partner / rider referrals (a partner or rider refers a new one)
+        'referral.fleet_approved' => ['name' => 'Partner referral: approved', 'type' => 'wallet', 'title' => '{partner_name} is now approved', 'body' => 'The partner you referred was approved. You earn ₹{amount} once they complete {required_jobs} {jobs_label} within {window_days} days.'],
+        'referral.fleet_completed' => ['name' => 'Partner referral: incentive credited', 'type' => 'wallet', 'title' => 'Referral reward ₹{amount} credited', 'body' => '₹{amount} has been credited to your wallet for referring {partner_name}.'],
+        'referral.fleet_rejected' => ['name' => 'Partner referral: rejected', 'type' => 'wallet', 'title' => 'Referral not approved', 'body' => 'Your referral of {partner_name} was not approved. {reason}'],
+
         // Delivery partner
         'partner.offer_new' => ['name' => 'Partner: new delivery request', 'type' => 'order', 'title' => 'New delivery request', 'body' => 'New delivery request for order #{order_number}{distance_suffix}. Accept before it expires.'],
         'partner.delivery_assigned' => ['name' => 'Partner: delivery assigned', 'type' => 'order', 'title' => 'Delivery assigned', 'body' => 'Order #{order_number} is assigned to you. Pick it up from {vendor_name}.'],

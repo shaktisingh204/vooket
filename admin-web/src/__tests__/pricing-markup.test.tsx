@@ -8,7 +8,7 @@ import { markupCustomerPaise, markupQuote, rateToBasisPoints } from '@/repositor
 import { validateRate } from '@/pages/pricing-markup';
 
 const overview = {
-  settings: { markup_enabled: true, markup_percent: '20.00', food_markup_percent: null, grocery_markup_percent: null, markup_stack_commission: false },
+  settings: { markup_enabled: true, markup_percent: '20.00', food_markup_percent: null, grocery_markup_percent: null, markup_stack_commission: false, markup_cap_at_mrp: true },
   effective: { food: { rate: '20.00', source: 'platform' }, grocery: { rate: '20.00', source: 'platform' } },
   default_rate: '20.00',
   rounding_examples: [
@@ -38,6 +38,8 @@ describe('markup math (mirrors the backend integer rule)', () => {
   it('caps at the MRP and rejects bad rates', () => {
     expect(markupQuote('95', '20', '110')).toEqual({ vendorPaise: 9500, customerPaise: 11000, markupPaise: 1500, capped: true });
     expect(markupQuote('99', '20', '105.50')?.customerPaise).toBe(10500);
+    // Never paise, never above MRP, even when that undercuts the vendor price.
+    expect(markupQuote('99.50', '20', '99.50')).toEqual({ vendorPaise: 9950, customerPaise: 9900, markupPaise: -50, capped: true });
     expect(markupQuote('abc', '20')).toBeNull();
     expect(rateToBasisPoints('100.01')).toBeNull();
     expect(rateToBasisPoints('-1')).toBeNull();
@@ -78,6 +80,7 @@ describe('Vendor pricing & markup page', () => {
     expect(api.calls.find((c) => c.method === 'PUT')!.body).toEqual({
       markup_enabled: true,
       markup_stack_commission: false,
+      markup_cap_at_mrp: true,
       markup_percent: 20,
       food_markup_percent: null,
       grocery_markup_percent: 12.5,

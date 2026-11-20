@@ -761,6 +761,12 @@ export interface AdminDashboard {
     total_gross_order_value: number;
     today_platform_revenue: number;
     total_platform_revenue: number;
+    /** Fares of completed, non-refunded rides. */
+    today_ride_fare_value?: number;
+    total_ride_fare_value?: number;
+    /** Gross order value plus ride fare value. */
+    today_gross_value?: number;
+    total_gross_value?: number;
     delivered_orders: number;
     total_dark_stores?: number;
     total_rides?: number;
@@ -776,7 +782,7 @@ export interface AdminDashboard {
     pending_refunds: number;
     failed_payments_today: number;
   };
-  revenue_series: { date: string; gross_order_value: number; commission: number; orders: number }[];
+  revenue_series: { date: string; gross_order_value: number; commission: number; orders: number; rides?: number; ride_fare_value?: number }[];
   order_status_distribution: { status: string; total: number }[];
   recent_orders: AdminOrder[];
   top_vendors: {

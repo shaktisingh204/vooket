@@ -471,6 +471,48 @@ class VendorReferralTest extends TestCase
             ->assertJsonPath('data.referral_code', null);
     }
 
+    public function test_referrer_gets_a_vendor_portal_sign_up_link_with_the_code_only_when_they_can_refer(): void
+    {
+        config(['frontend.vendor_web_url' => 'https://vendor.vooket.test']);
+        $partner = $this->makePartner('PART01');
+        Sanctum::actingAs($partner->user, ['*']);
+
+        $this->getJson('/api/v1/restaurant-referrals')
+            ->assertOk()
+            ->assertJsonPath('data.register_url', 'https://vendor.vooket.test/register?ref=PART01');
+
+        // Programme switched off for this referrer type: no invite link.
+        VendorReferralRule::where('referrer_type', VendorReferralRule::TYPE_DELIVERY_PARTNER)->update(['is_enabled' => false]);
+        $this->getJson('/api/v1/restaurant-referrals')
+            ->assertOk()
+            ->assertJsonPath('data.can_refer', false)
+            ->assertJsonPath('data.register_url', null);
+
+        // A customer never gets one.
+        Sanctum::actingAs(User::factory()->create(['user_type' => 'customer', 'is_active' => true]), ['*']);
+        $this->getJson('/api/v1/restaurant-referrals')->assertOk()->assertJsonPath('data.register_url', null);
+    }
+
+    public function test_production_without_a_public_vendor_portal_url_shares_no_link(): void
+    {
+        $partner = $this->makePartner('PART01');
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->app->detectEnvironment(fn () => 'production');
+
+        foreach (['http://localhost:5175', 'http://vendor.vooket.test', 'not a url'] as $url) {
+            config(['frontend.vendor_web_url' => $url]);
+            $this->getJson('/api/v1/restaurant-referrals')
+                ->assertOk()
+                ->assertJsonPath('data.referral_code', 'PART01')
+                ->assertJsonPath('data.register_url', null);
+        }
+
+        config(['frontend.vendor_web_url' => 'https://vendor.vooket.test']);
+        $this->getJson('/api/v1/restaurant-referrals')
+            ->assertOk()
+            ->assertJsonPath('data.register_url', 'https://vendor.vooket.test/register?ref=PART01');
+    }
+
     public function test_an_approved_vendor_without_a_code_gets_one_generated(): void
     {
         [$owner] = $this->makeVendor('Spice Villa');

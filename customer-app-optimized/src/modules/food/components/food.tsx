@@ -502,7 +502,7 @@ const FILTER_TABS = [
 const FILTER_PANE_H = Math.max(380, Math.min(560, Math.round(Dimensions.get('window').height * 0.6)));
 
 /**
- * Zomato's "Filters and sorting" sheet (native port): a vertical tab rail on
+ * food-reference's "Filters and sorting" sheet (native port): a vertical tab rail on
  * the left and one scrolling column of grouped option cards on the right.
  * Tapping a rail tab scrolls the column to that section, and the rail marks the
  * section in view while scrolling. Edits happen on a draft copy — `Close`
@@ -841,7 +841,7 @@ export function FoodDishCard({ product }: { product: Product }) {
           <View style={styles.dishPrices}>
             <Text style={styles.dishPrice}>{formatCurrency(price)}</Text>
             {compare && compare > price && (
-              <Text style={styles.dishCompare}>₹{compare.toLocaleString('en-IN')}</Text>
+              <Text style={styles.dishCompare}>{formatCurrency(compare)}</Text>
             )}
           </View>
           <View style={styles.dishAdd}>
@@ -1068,9 +1068,9 @@ export function spotLightOfferLine(offer: Offer): string | null {
   const min = offer.min_order ? parseFloat(offer.min_order) : null;
   let head: string | null = null;
   if (value !== null && offer.type === 'percentage') head = `${value}% OFF`;
-  else if (value !== null && offer.type === 'flat') head = `₹${value} OFF`;
+  else if (value !== null && offer.type === 'flat') head = `${formatCurrency(value)} OFF`;
   if (head && min !== null && Number.isFinite(min) && min > 0) {
-    return `${head} above ₹${min.toLocaleString('en-IN')}`;
+    return `${head} above ${formatCurrency(min)}`;
   }
   return head;
 }
@@ -2469,7 +2469,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: colors.neutral[200],
   },
-  /* Zomato filter sheet — rail + grouped option tiles */
+  /* food-reference filter sheet — rail + grouped option tiles */
   filterPanes: {
     flexDirection: 'row',
     height: FILTER_PANE_H,

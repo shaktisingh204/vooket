@@ -13,9 +13,9 @@ export const colors = {
     50: '#fff4ed', 100: '#ffe6d5', 200: '#fec9aa', 300: '#fda274', 400: '#fb703c',
     500: '#f94d16', 600: '#ea320c', 700: '#c2230c', 800: '#9a1e12', 900: '#7c1c12',
   }, food: {
-    /* Food module palette — Zomato red, matching customer-web/src/index.css.
+    /* Food module palette — food-reference red, matching customer-web/src/index.css.
        Scoped to Food: Grocery and Rides read their own scales. The 600 step is
-       the exact Zomato red. */
+       the exact food-reference red. */
     50: '#fdecee', 100: '#fbdde0', 200: '#f7bcc1', 300: '#f19aa2', 400: '#ec6b78',
     500: '#e64252', 600: '#e23242', 700: '#c72232', 800: '#a81d2b', 900: '#8a1924',
     950: '#4e0d11', 1000: '#000000',
@@ -35,9 +35,9 @@ export const colors = {
   danger: '#dc2626',
   warning: '#f59e0b',
   /* -------------------------------------------------------------------- */
-  /* Zomato design tokens (food module only) — exact equivalents of the
+  /* food-reference design tokens (food module only) — exact equivalents of the
      reference app's oklch palette:
-       primary   oklch(0.6 0.21 22)    -> #e23242 Zomato red
+       primary   oklch(0.6 0.21 22)    -> #e23242 food-reference red
        dark      oklch(0.24 0.01 260)  -> #1c1f24 nav / dark surface
        veg       oklch(0.55 0.15 150)  -> #05893e veg green
        gold      oklch(0.72 0.11 75)   -> #cd9a50 PRO gold
@@ -100,7 +100,7 @@ export const spacing = {
 };
 
 /**
- * Geometry of the "notched" restaurant card — the Swiggy-style card with a
+ * Geometry of the "notched" restaurant card — the food-reference-style card with a
  * rounded-top photo, an offer chip in the top-left corner and a green rating
  * pill sitting in a white notch cut into the bottom-left of the photo.
  *
@@ -115,7 +115,7 @@ export const spacing = {
 export const notch = {
   /** The notch's own surface — the white cut-out in the photo's corner. */
   surface: colors.white,
-  /** Rating pill fill — Zomato's rating green. */
+  /** Rating pill fill — food-reference's rating green. */
   ratingBg: colors.zGreen,
   /** How far the rating pill dips below the photo. */
   overhang: 6,
@@ -229,7 +229,7 @@ export const HERO_THEMES: Record<'neutral' | 'food' | 'grocery' | 'rides', HeroT
     moduleDark: colors.food[700],
   },
   grocery: {
-    /* Blinkit's Grocery top: a pale-yellow surface running from the very top
+    /* grocery-reference's Grocery top: a pale-yellow surface running from the very top
        down through the category strip (`grocery-200` is exactly the stop the
        gradient lands on, so header and navigation row read as one surface).
        Replaces the old dark bronze band, which made the cream strip underneath

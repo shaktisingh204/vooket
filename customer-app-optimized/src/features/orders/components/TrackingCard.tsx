@@ -21,7 +21,7 @@ interface TrackingCardProps {
 }
 
 /**
- * The compact Zomato-style tracking card shown in the collapsed layout
+ * The compact food-reference-style tracking card shown in the collapsed layout
  * (native port of customer-web's `TrackingCard`), sitting directly below the
  * promotional banner and pulled up to overlap its bottom edge.
  *

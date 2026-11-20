@@ -1,17 +1,17 @@
 # Vooket Test Report
 
-**Run date:** 2026-11-18 · **Branch:** `proposal-completion` · **Plan:** [`TEST_PLAN.md`](TEST_PLAN.md)
+**Run date:** 2026-11-18, backend and app suites re-run 2026-11-20 · **Branch:** `proposal-completion` · **Plan:** [`TEST_PLAN.md`](TEST_PLAN.md)
 
 ## 1. Summary
 
 | Area | What was run | Result |
 |---|---|---|
-| Backend suite (unit + feature + API) | `vendor/bin/phpunit` (all of `backend/tests`), re-run 2026-11-18 23:50 IST | **1,711 tests, 10,046 assertions, 0 failures, 0 errors, 2 skipped** (37 s). The 2 skips are the MySQL-only trigger cases, which pass on MySQL (§7) |
+| Backend suite (unit + feature + API) | `vendor/bin/phpunit` (all of `backend/tests`), re-run 2026-11-20 | **2,044 tests, 12,664 assertions, 0 failures, 0 errors, 2 skipped** (53 s). The 2 skips are the MySQL-only trigger cases, which pass on MySQL (§7). New this round: `PlatformMarkupPricingTest` (automatic 20% markup on the whole catalogue, deploy re-price, whole-rupee prices, MRP cap switch), `FoodCategoryRailTest`, `CustomerSelfServiceHistoryTest`, `FleetReferralTest`, `VendorPenaltyTest` (default "other issue" charge) |
 | Finance immutability (§8.2) | `FinancialRecordGuardsTest`, `WriteOnceFinanceRecordsTest`, `FinanceResetCommandTest` on SQLite **and on MySQL 9.6** | **26/26 pass on MySQL, 163 assertions, including the database-trigger cases**. Details in §7 |
 | Location/tracking (§8.4) | `PartnerTripSimulationTest` (simulated drive), plus `OrderLiveTrackingTest`, `PartnerLocationPlausibilityTest`, `DeliveryEtaQuoteTest`, `Realtime/*`; `scripts/simulate-trip.mjs` against a local API + Reverb | **39 tests, 286 assertions, pass**. Scripted trip: 45/45 pings accepted, 45 + 45 realtime pushes received over a real Reverb socket. Details in §8 |
 | Cross-app consistency (§8.4) | `CrossAppConsistencyTest`: food order, grocery order and ride end to end through the HTTP API as all four actors, plus an isolation test | **4 tests, 647 assertions, pass** |
-| Mobile UI tests | Jest + React Native Testing Library | customer app 12/12, vendor app 11/11, delivery app 11/11 **pass** |
-| Admin panel UI | Vitest route harness (`admin-web/src/test`) | 3/3 pass |
+| Mobile UI tests | Jest + React Native Testing Library, re-run 2026-11-20 | customer app 103/103, vendor app 70/70, delivery app 49/49 **pass** |
+| Admin panel UI | Vitest route harness (`admin-web/src/test`), re-run 2026-11-20 | 126/126 pass |
 | Static checks | `tsc -b` (admin-web, vendor-web, partner-web), `tsc --noEmit` (3 Expo apps) | Web panels and customer app clean. Vendor and delivery apps: one `TS7031` each, in test files that were being added in parallel at run time (`__tests__/order-detail.test.tsx`, `__tests__/home.test.tsx`); app source is clean |
 | Load test (§8.4 performance) | k6, 3 scenarios (customer browse, COD checkout, staff-app polling), 2 profiles | **0.00 % errors** in the recorded runs; all thresholds met. Details in §4 |
 
@@ -102,13 +102,21 @@ Data integrity under load: the orders table grew by exactly the number of `201` 
 
 No application defect was found by the new tests. The cross-app, UI and load runs passed on first execution once the fixtures matched the app's existing rules: a partner location jump is rejected unless it is physically plausible, and a driver must be inside the ride's pickup zone. Both rules behaved as designed.
 
+Fixed on 2026-11-20 (each with a regression test):
+
+- Existing products kept their pre-markup price until an operator ran the re-price by hand. The catalogue is now re-priced on deploy (migration `2026_11_25_090000`) and whenever a markup rate, switch or vendor override changes; saving a product always prices it with the current markup.
+- Customer prices could show paise (grocery MRP with paise, admin-priced dark-store items, markup switched off, legacy option values). Every customer price is now a whole rupee.
+- The food category rail listed categories with no restaurant at the customer's location, and seeded placeholder images. It is now limited to categories served there, with a dish photo as fallback.
+- The "other issue" vendor penalty rule charged ₹0 automatically; it now defaults to ₹50 (editable in Penalty rules).
+- Customer self-service changes (profile, mobile, email, photo, account deletion) and admin role changes were missing from the customer's History tab.
+
 ## 6. Known limitations and what still needs a device or client keys
 
 | Item | Why not covered here | How to close |
 |---|---|---|
 | Push delivery to phones (FCM/APNs) | Needs the client's Firebase project and APNs key. Payloads and audience are tested against faked HTTP | Add keys, install EAS builds, then trigger each lifecycle event and confirm the notification arrives on Android and iOS, with the app in foreground, background and killed |
 | Background GPS and live tracking on a moving device | The server side of a moving partner is now covered: an automated simulated drive (`PartnerTripSimulationTest`) and a scripted GPS trip over HTTP and a real Reverb socket (§8). What only real hardware shows is the phone side: OS background-location rules, battery optimisation and GPS quality | Drive a real delivery and a real ride with the delivery app in the background; watch the customer tracking map and the admin live board. For a demo without driving, run `scripts/simulate-trip.mjs` with test accounts (§8) |
-| Realtime socket delivery to apps | The PHPUnit tests fake the broadcaster at the publish boundary. Socket delivery itself was checked with `scripts/simulate-trip.mjs` against a local Reverb (§8), and the production socket at `wss://vooket-api.sabnode.com` accepts a Pusher-protocol connection from an allowed origin. The demo APKs had no `EXPO_PUBLIC_REVERB_*` settings, so they fall back to polling | Configure Reverb (`REVERB_*`, `EXPO_PUBLIC_REVERB_*`) on staging and confirm that updates arrive without a refresh |
+| Realtime socket delivery to apps | The PHPUnit tests fake the broadcaster at the publish boundary. Socket delivery was checked with `scripts/simulate-trip.mjs` against a local Reverb (§8). On production (2026-11-20) a socket sending the Origin a React Native WebSocket sends (`https://vooket-api.sabnode.com`) was first refused with `4009 Origin not allowed`; after adding the API host to `REVERB_ALLOWED_ORIGINS` (and making `config/reverb.php` always add it, `ReverbConfigurationTest`) it gets `pusher:connection_established`, a server-side `Broadcast` reached it over `wss://vooket-api.sabnode.com`, and an unlisted origin is still refused. All three `eas.json` profiles now carry the sabnode API URL and the Reverb key/host/port/scheme. Earlier demo APKs had no `EXPO_PUBLIC_REVERB_*` settings and pointed at an older backend, so they poll | Build the preview APKs from this branch, open a tracked order on a phone and confirm that status and the partner marker update without a refresh |
 | Real payments, SMS OTP, e-mail, AI | Coded against provider interfaces and tested with mocks. The client's Razorpay, MSG91, SMTP and AI keys are not available | Staging run with test-mode keys; `php artisan go-live:check` must pass |
 | Recorded four-app run on devices | The same journey is automated at the API level (§2). A screen recording needs four devices or emulators | Record the food journey in `TEST_PLAN.md` §6 on customer, vendor and delivery apps plus the admin panel |
 | Write-once finance triggers | Closed in this cycle: run on MySQL 9.6 locally (26/26 pass) and added to CI as the `backend-mysql` job (§7) | Check that the production database user may create triggers (the migration logs a warning and keeps the model guards if it may not) |
@@ -167,4 +175,4 @@ Recorded run on 2026-11-18. The setup was a local API (`php artisan serve`, MySQ
 
 Against production, the script's socket step was checked only up to the handshake: `wss://vooket-api.sabnode.com/app/<key>` returns `pusher:connection_established` for an allowed origin (`--origin`, default `https://vooket.sabnode.com`) and `4009 Origin not allowed` otherwise. No pings were sent to production, because that needs test partner and customer accounts there and moves a real partner record.
 
-**Still device-only:** background location on Android and iOS, battery optimisation, real GPS noise while moving, and the apps' own socket clients. The APKs need `EXPO_PUBLIC_REVERB_*` before they use realtime instead of polling. See §6.
+**Still device-only:** background location on Android and iOS, battery optimisation, real GPS noise while moving, and the apps' own socket clients on a phone. The `eas.json` preview/production profiles now set `EXPO_PUBLIC_REVERB_*` for `vooket-api.sabnode.com`, and production Reverb accepts the apps' Origin (see §6), so APKs built from this branch use realtime; earlier APKs poll. See §6.

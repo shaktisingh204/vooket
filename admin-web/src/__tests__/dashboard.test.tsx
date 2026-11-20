@@ -22,6 +22,10 @@ describe('Admin dashboard', () => {
     expect(screen.getByText('Open support tickets')).toBeInTheDocument();
     expect(screen.getAllByText('Spice Route Kitchen').length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'View all orders' })).toHaveAttribute('href', '/orders');
+    // Ride fares are reported next to food & grocery order value.
+    expect(screen.getByText("Today's Ride Fares").parentElement!).toHaveTextContent('₹31.5k');
+    expect(screen.getByText('Total Gross Value').parentElement!).toHaveTextContent('₹1.1Cr');
+    expect(document.body).toHaveTextContent(/210 rides · ₹31,500(\.00)? fares/);
     expect(api.calls).toContainEqual(expect.objectContaining({ path: '/admin/dashboard', query: { days: '7' } }));
   });
 

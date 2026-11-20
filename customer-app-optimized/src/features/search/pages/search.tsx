@@ -63,9 +63,9 @@ export default function SearchScreen() {
   const moduleScoped = typeParam !== 'all';
   const [globalScope, setGlobalScope] = useState<Scope>('all');
   const scope: Scope = moduleScoped ? typeParam : globalScope;
-  // Grocery gets Blinkit's search chrome (neutral pill, grocery placeholder,
+  // Grocery gets grocery-reference's search chrome (neutral pill, grocery placeholder,
   // recent-search rail with a clear action). Food and the global search keep
-  // the existing Zomato styling untouched.
+  // the existing food-reference styling untouched.
   const grocery = scope === 'grocery';
   const [sort, setSort] = useState<Sort>('relevance');
   const [recent, setRecent] = useState<string[]>([]);
@@ -440,8 +440,8 @@ export default function SearchScreen() {
 /**
  * The search pill.
  *
- * Food keeps Zomato's chrome (red chevron and mic, food placeholder). Grocery
- * uses Blinkit's instead — neutral chevron on an off-white band, the grocery
+ * Food keeps food-reference's chrome (red chevron and mic, food placeholder). Grocery
+ * uses grocery-reference's instead — neutral chevron on an off-white band, the grocery
  * placeholder, a hairline divider before the mic and dark grey icons — so the
  * grocery module reads as its own service and never as a Food screen.
  */
@@ -499,7 +499,7 @@ function SearchTopBar({
 }
 
 /**
- * Zomato's "WHAT'S ON YOUR MIND" grid: a three-column wall of food imagery
+ * food-reference's "WHAT'S ON YOUR MIND" grid: a three-column wall of food imagery
  * with the label underneath. Tapping a tile runs that term through the search.
  */
 function WhatsOnYourMind({ scope, onPick }: { scope: Scope; onPick: (q: string) => void }) {
@@ -518,7 +518,10 @@ function WhatsOnYourMind({ scope, onPick }: { scope: Scope; onPick: (q: string) 
         });
         return { list: g.categories, kind: 'grocery' as const };
       }
-      const f = await repositories.food.getCategories();
+      const f = await repositories.food.getCategories({
+        latitude: location.latitude,
+        longitude: location.longitude,
+      });
       return { list: f, kind: 'food' as const };
     },
   });
@@ -712,7 +715,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  /* Blinkit's hairline separator between the query field and the mic. */
+  /* grocery-reference's hairline separator between the query field and the mic. */
   pillDivider: {
     width: 1,
     height: 20,
@@ -819,7 +822,7 @@ const styles = StyleSheet.create({
     color: colors.neutral[700],
   },
   /* Grocery recent-search pills: a small search glyph inside the pill, like
-     Blinkit's, and a slightly heavier label. */
+     grocery-reference's, and a slightly heavier label. */
   recentChipGrocery: {
     flexDirection: 'row',
     alignItems: 'center',

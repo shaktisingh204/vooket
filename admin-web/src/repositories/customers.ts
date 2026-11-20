@@ -58,7 +58,7 @@ export interface CustomerAccountEvent {
   id: number;
   user_id: number;
   event: CustomerAccountEventType;
-  actor_type: 'admin' | 'system';
+  actor_type: 'admin' | 'system' | 'customer';
   actor_id: number | null;
   actor_name: string | null;
   actor_role: string | null;
@@ -123,6 +123,12 @@ export const CUSTOMER_EVENT_LABELS: Record<string, string> = {
   level_overridden: 'Level changed',
   password_reset_sent: 'Password reset link sent',
   temporary_password_set: 'Temporary password set',
+  role_assigned: 'Role assigned',
+  role_removed: 'Role removed',
+  phone_changed: 'Mobile number changed',
+  email_changed: 'Email changed',
+  avatar_changed: 'Profile photo changed',
+  account_deleted: 'Account deleted',
 };
 
 /** Exact rupee amount with paise (wallet balances must not be rounded). */

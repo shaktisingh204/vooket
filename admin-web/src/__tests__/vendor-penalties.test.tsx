@@ -334,6 +334,34 @@ describe('Vendor penalties list', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This penalty is already waived.');
   });
 
+  it('adds a manual penalty without filtering by vendor first, picking the vendor in the dialog', async () => {
+    const api = mockApi(
+      routes({
+        'GET /admin/vendor-penalty-rules': seededRules,
+        'POST /admin/vendors/3/penalties': (c: ApiCall) => penalty({ id: 610, ...(c.body as object) }),
+      }),
+    );
+    renderApp('/vendor-penalties');
+    await screen.findByTestId('penalty-total-out_of_stock');
+
+    await userEvent.click(screen.getByRole('button', { name: /Add penalty/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add penalty' });
+    expect(within(dialog).queryByLabelText(/Amount/)).toBeNull();
+    await userEvent.selectOptions(await within(dialog).findByLabelText(/^Vendor/), '3');
+
+    await userEvent.selectOptions(within(dialog).getByLabelText(/Reason/), 'other');
+    await userEvent.clear(within(dialog).getByLabelText(/Amount/));
+    await userEvent.type(within(dialog).getByLabelText(/Amount/), '75');
+    await userEvent.type(within(dialog).getByLabelText(/Description/), 'Rude to the rider');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add penalty' }));
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({ method: 'POST', path: '/admin/vendors/3/penalties', body: expect.objectContaining({ reason: 'other', amount: 75 }) }),
+      ),
+    );
+  });
+
   it('hides waive and add actions from admins who can only view vendors', async () => {
     signInAs(restricted(['vendors.view']));
     mockApi(routes());

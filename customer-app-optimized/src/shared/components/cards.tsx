@@ -58,8 +58,8 @@ export function RestaurantCard({
 }) {
   const riskfree = parseFloat(restaurant.delivery_fee) === 0 || restaurant.free_delivery_above !== null;
   const prep = restaurant.avg_delivery_time_min || restaurant.avg_prep_time_min || '—';
-  const fee = riskfree ? 'Free' : `₹${restaurant.delivery_fee}`;
-  const minOrder = restaurant.min_order_amount ? `₹${restaurant.min_order_amount}+` : '—';
+  const fee = riskfree ? 'Free' : formatCurrency(restaurant.delivery_fee);
+  const minOrder = restaurant.min_order_amount ? `${formatCurrency(restaurant.min_order_amount)}+` : '—';
 
   return (
     <NotchRestaurantCard
@@ -105,7 +105,7 @@ export function StoreCard({ store, horizontal = false }: { store: Store; horizon
           <View style={[styles.offerBadge, { backgroundColor: colors.grocery[600] }]}>
             <BadgePercent size={13} color="#fff" />
             <Text style={styles.offerBadgeText}>
-              {freeAbove != null ? `Free above ₹${freeAbove}` : 'Free delivery'}
+              {freeAbove != null ? `Free above ${formatCurrency(freeAbove)}` : 'Free delivery'}
             </Text>
           </View>
         ) : (
@@ -836,7 +836,7 @@ export function MenuItemRow({ product, type = 'food' }: { product: Product; type
   };
 
   /*
-   * Zomato's menu row, mirrored: the veg mark, name, price and description
+   * food-reference's menu row, mirrored: the veg mark, name, price and description
    * stack in the left column with the save/share actions underneath, while the
    * dish photo sits on the right with the ADD pill straddling its bottom edge
    * and the `customisable` caption beneath it.
@@ -1138,7 +1138,7 @@ const itemStyles = StyleSheet.create({
     color: colors.neutral[400],
     textAlign: 'center',
   },
-  /* Zomato row: photo left (veg mark on its corner), ADD column right */
+  /* food-reference row: photo left (veg mark on its corner), ADD column right */
   thumbColLeft: {
     alignSelf: 'flex-start',
   },

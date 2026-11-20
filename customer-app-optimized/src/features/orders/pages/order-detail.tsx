@@ -264,7 +264,7 @@ export default function OrderDetailScreen() {
               promos never bleed into Grocery and vice versa. */}
           {showBanner && <OrderTrackingPromo banners={promoBanners} loading={bannersLoading} />}
 
-          {/* B. Compact Zomato-style tracking card, pulled up to overlap the
+          {/* B. Compact food-reference-style tracking card, pulled up to overlap the
               banner's bottom edge. Its mini-map is the only Maps instance in this
               state, so the two layouts never double-mount the map; the card
               simply drops the map column when none is available. */}

@@ -105,7 +105,7 @@ const HERO_MAROON = '#7a1e3b';
  *
  * The Admin-uploaded `grocery_home_hero` banner is the background. `expo-image`
  * zooms into the artwork's maroon panel, so the compact header, search and
- * category navigation sit on the same saturated surface as Blinkit instead of
+ * category navigation sit on the same saturated surface as grocery-reference instead of
  * the source's cream lights strip. The view ends immediately after the
  * navigation. A top scrim guarantees the white header controls stay legible.
  *
@@ -324,7 +324,7 @@ export function GroceryCategoryHeader({
 }
 
 /* ------------------------------------------------------------------ */
-/* Category carousel — compact Blinkit-style navigation                */
+/* Category carousel — compact grocery-reference-style navigation                */
 /* ------------------------------------------------------------------ */
 
 const CAT_TILE_W = 68;
@@ -517,7 +517,7 @@ interface CategoryGridProps {
 }
 
 /**
- * Dense Blinkit-style image-tile grid of grocery categories — native port of the
+ * Dense grocery-reference-style image-tile grid of grocery categories — native port of the
  * web `CategoryGrid`. Each item is a bare two-part stack: a soft, category-tinted
  * square tile holding only the illustration (contained, never cropped or
  * stretched), with the category name centred underneath — no outer white card,
@@ -913,7 +913,7 @@ const FESTIVE_W = Math.floor((SCREEN_WIDTH - GUTTER * 2 - 12) / 2) - 1;
 const FESTIVE_H = FESTIVE_W;
 
 /**
- * Blinkit-style festive promo cards — native port of the web
+ * grocery-reference-style festive promo cards — native port of the web
  * `GroceryFestivePromoGrid`. A dense two-column grid of tall image cards that
  * sits directly under the main category sections. Only the Admin-managed
  * `grocery_home_festive_promo` placement is rendered (the page filters it), so

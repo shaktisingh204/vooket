@@ -65,7 +65,7 @@ interface GroceryCategoryViewProps {
  * category filter applied server-side, exactly like the web. `is_veg`, brand,
  * offers and sort are applied to the fetched page, so every control maps to
  * real data and no control is ever a dead end. The filter/sort toolbar sits
- * directly above the product grid to match Blinkit. The view is keyed by
+ * directly above the product grid to match grocery-reference. The view is keyed by
  * category id by the caller, so switching categories resets the filters.
  */
 export function GroceryCategoryView({

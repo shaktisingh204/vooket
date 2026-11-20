@@ -6,7 +6,9 @@ use App\Models\City;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\User;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -23,6 +25,16 @@ class CouponService
     /** Coupon usage statuses that count against limits / redemption counts. */
     private const ACTIVE_REDEEMED_STATUSES = ['applied', 'used'];
 
+    /**
+     * Discount for a coupon on the amount it applies to (the coupon-eligible
+     * part of the cart; see eligibleSubtotal()).
+     *
+     * The result is whole rupees under the client rounding rule ("do not
+     * display decimal values to customers": > 50 paise rounds up, otherwise
+     * down), and it never exceeds the coupon's cap, a flat coupon's face
+     * value or the amount itself; when rounding up would cross one of those
+     * limits the discount is rounded down.
+     */
     public function calculateDiscount(Coupon $coupon, Money $subtotal): Money
     {
         if (! $subtotal->isPositive()) {
@@ -34,18 +46,54 @@ class CouponService
             default => Money::fromMajor($coupon->value),
         };
 
+        $limit = $subtotal->paise();
+
+        // A flat coupon is worth at most its face value.
+        if ($coupon->type !== 'percentage') {
+            $limit = min($limit, $discount->paise());
+        }
+
         if ($coupon->type === 'percentage' && $coupon->max_discount !== null) {
             $max = Money::fromMajor($coupon->max_discount);
-            if ($max->isPositive() && $discount->compareTo($max) > 0) {
-                $discount = $max;
+            if ($max->isPositive()) {
+                $limit = min($limit, $max->paise());
             }
         }
 
-        if ($discount->compareTo($subtotal) > 0) {
-            $discount = $subtotal;
+        $paise = min($discount->paise(), $limit);
+        $rounded = PlatformMarkupService::roundToRupeePaise($paise);
+
+        if ($rounded > $limit) {
+            $rounded = intdiv($paise, 100) * 100;
         }
 
-        return $discount;
+        return Money::fromPaise(max(0, $rounded));
+    }
+
+    /**
+     * The part of a cart or order a coupon may discount: the line totals of
+     * the items whose product is coupon-eligible (Product::isCouponEligible).
+     * Lines whose product was not loaded or no longer exists count as
+     * eligible, matching the behaviour before per-item exclusions existed.
+     *
+     * @param  iterable<int, mixed>  $lines  cart items / order lines exposing `product` and `line_total`
+     */
+    public function eligibleSubtotal(iterable $lines): Money
+    {
+        $paise = 0;
+
+        foreach ($lines as $line) {
+            $product = is_array($line) ? ($line['product'] ?? null) : $line->product;
+            $lineTotal = is_array($line) ? ($line['line_total'] ?? 0) : $line->line_total;
+
+            if ($product instanceof Product && ! $product->isCouponEligible()) {
+                continue;
+            }
+
+            $paise += Money::fromMajor($lineTotal ?? 0)->paise();
+        }
+
+        return Money::fromPaise($paise);
     }
 
     /**
@@ -57,7 +105,7 @@ class CouponService
      * not yet know the delivery location omit the keys; redemption always
      * supplies them (see resolveForRedemption).
      *
-     * @param  array{service?: string|null, vendor_id?: int|null, payment_method?: string|null, category_ids?: array<int, int>, product_ids?: array<int, int>, zone_id?: int|null, city?: string|null}  $context
+     * @param  array{service?: string|null, vendor_id?: int|null, payment_method?: string|null, category_ids?: array<int, int>, product_ids?: array<int, int>, zone_id?: int|null, city?: string|null, eligible_subtotal?: Money}  $context
      *
      * @throws RuntimeException with a customer-safe message on any failure
      */
@@ -97,6 +145,14 @@ class CouponService
             throw new RuntimeException('Minimum order amount of '.$coupon->min_order_amount.' required');
         }
 
+        // Items the restaurant/store excluded from coupons are never
+        // discounted; a cart made only of them cannot take a coupon at all.
+        if (array_key_exists('eligible_subtotal', $context)
+            && $context['eligible_subtotal'] instanceof Money
+            && ! $context['eligible_subtotal']->isPositive()) {
+            throw new RuntimeException('The items in your cart are not eligible for coupons');
+        }
+
         $this->validateCsvRestriction($coupon->category_ids, $context['category_ids'] ?? [], 'This coupon is not valid for items in your cart');
         $this->validateCsvRestriction($coupon->product_ids, $context['product_ids'] ?? [], 'This coupon is not valid for items in your cart');
         $this->validateLocation($coupon, $context);
@@ -132,7 +188,11 @@ class CouponService
 
         $this->validateForUser($coupon, $user, $subtotal, $context);
 
-        return [$coupon, $this->calculateDiscount($coupon, $subtotal)];
+        $base = ($context['eligible_subtotal'] ?? null) instanceof Money
+            ? $context['eligible_subtotal']
+            : $subtotal;
+
+        return [$coupon, $this->calculateDiscount($coupon, $base)];
     }
 
     /**

@@ -209,13 +209,21 @@ export default function EditProfileScreen() {
         email: email.trim() || undefined,
       }),
     onSuccess: (updated) => {
-      const result = updated as typeof updated & { email_verification_required?: boolean; pending_email?: string | null };
+      const result = updated;
       setUser(updated);
       queryClient.invalidateQueries({ queryKey: ['auth-profile'] });
       // A changed email stays pending until the emailed code is confirmed.
       if (result.email_verification_required) {
         setPendingEmail(result.pending_email ?? email.trim());
         toast('Enter the code sent to your new email');
+        return;
+      }
+      // The code could not be emailed (mail provider unavailable): the other
+      // changes saved, the email did not change. Stay on the form so the
+      // customer can retry later.
+      if (result.email_delivery_failed) {
+        setEmail(updated.email ?? '');
+        toast("Profile saved, but we couldn't send a code to that email. Your email was not changed — try again later.", 'error');
         return;
       }
       toast('Profile updated');

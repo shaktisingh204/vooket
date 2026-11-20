@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Vendor;
 use App\Services\AuditService;
 use App\Services\InventoryService;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -349,6 +350,12 @@ class DarkStoreProductController extends BaseController
             if ($price !== null && $mrp !== null && $mrp !== '' && is_numeric($price) && is_numeric($mrp) && (float) $mrp < (float) $price) {
                 $validator->errors()->add('compare_at_price', 'MRP must be at least the selling price.');
             }
+
+            // Customers never see paise: a dark-store price is a whole rupee.
+            if (array_key_exists('price', $data) && is_numeric($data['price'])
+                && Money::fromMajor($data['price'])->paise() % 100 !== 0) {
+                $validator->errors()->add('price', 'The selling price must be a whole rupee amount (no paise).');
+            }
         });
     }
 
@@ -365,6 +372,14 @@ class DarkStoreProductController extends BaseController
 
         if (array_key_exists('is_available', $data)) {
             $attributes['manual_available'] = (bool) $data['is_available'];
+        }
+
+        // Platform-priced: there is no vendor to pay, so the vendor price
+        // follows the selling price and a catalogue re-price never moves it.
+        if (array_key_exists('price', $attributes)) {
+            $attributes['vendor_price'] = $attributes['price'];
+            $attributes['markup_rate'] = null;
+            $attributes['markup_capped_at_mrp'] = false;
         }
 
         return $attributes;

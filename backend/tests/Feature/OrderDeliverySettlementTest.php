@@ -21,6 +21,7 @@ use App\Services\CommissionService;
 use App\Services\DeliveryService;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryFeeService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -94,7 +95,8 @@ class OrderDeliverySettlementTest extends TestCase
         $this->assertEqualsWithDelta(19.05, (float) $order->tax_amount, 0.01);
         $this->assertEqualsWithDelta(400.0, (float) $order->subtotal, 0.01);
         $this->assertEqualsWithDelta(
-            400.0 + 20.0 + round(20.0 * (float) app(DeliveryFeeService::class)->gstPercent('food') / 100, 2),
+            // Delivery GST is a whole-rupee customer bill line (client rounding rule).
+            400.0 + 20.0 + PlatformMarkupService::roundCustomerAmount(20.0 * (float) app(DeliveryFeeService::class)->gstPercent('food') / 100),
             (float) $order->total_amount,
             0.01,
             'Total = tax-inclusive subtotal + delivery fee + delivery GST (product tax is never added on top).'

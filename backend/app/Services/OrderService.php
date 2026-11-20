@@ -22,6 +22,7 @@ use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
@@ -90,6 +91,8 @@ class OrderService
             $storeId = null;
 
             $subtotal = 0;
+            // Coupon base: line totals of the items not excluded from coupons.
+            $couponEligiblePaise = 0;
             $taxAmount = 0.0;
             // Items without their own tax_rate fall back to the admin tax rule
             // for the service (prices are tax-inclusive, so this only splits
@@ -187,6 +190,10 @@ class OrderService
                 ];
 
                 $subtotal += $lineTotal;
+
+                if ($product->isCouponEligible()) {
+                    $couponEligiblePaise += Money::fromMajor($lineTotal)->paise();
+                }
             }
 
             $taxAmount = round($taxAmount, 2);
@@ -292,11 +299,13 @@ class OrderService
                 $dropZone
             );
 
-            $deliveryFee = round((float) $pricing['delivery_fee'], 2);
+            // Every customer-facing bill line is whole rupees (client rounding
+            // rule), computed exactly as the cart quote computes them.
+            $deliveryFee = PlatformMarkupService::roundCustomerAmount($pricing['delivery_fee']);
             $deliveryGstPercent = (float) $pricing['delivery_gst_percent'];
-            $deliveryGstAmount = round($deliveryFee * $deliveryGstPercent / 100, 2);
-            $packagingFee = round((float) $pricing['packaging_fee'], 2);
-            $handlingFee = round((float) $pricing['handling_fee'], 2);
+            $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount($deliveryFee * $deliveryGstPercent / 100);
+            $packagingFee = PlatformMarkupService::roundCustomerAmount($pricing['packaging_fee']);
+            $handlingFee = PlatformMarkupService::roundCustomerAmount($pricing['handling_fee']);
             $platformFee = 0;
 
             // The order is authoritative, but never silently reprices a cart the
@@ -341,6 +350,7 @@ class OrderService
                         'product_ids' => $cart->items->pluck('product_id')->all(),
                         'zone_id' => $dropZone?->id,
                         'city' => ($addressSnapshot['city'] ?? null) ?: $dropZone?->city,
+                        'eligible_subtotal' => Money::fromPaise($couponEligiblePaise),
                     ]
                 );
                 $couponCode = $coupon->code;

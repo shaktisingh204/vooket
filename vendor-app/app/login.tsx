@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { Button, Field, Screen, Segmented, colors, styles } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
 import { authApi } from '@/repositories/vendor';
@@ -39,7 +40,7 @@ export default function LoginScreen() {
     <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.content, { paddingTop: 48 }]} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.h1, { color: colors.primary }]}>SuperBasket</Text>
+          <Text style={[styles.h1, { color: colors.primary }]}>Vooket</Text>
           <Text style={[styles.h1, { marginBottom: 4 }]}>Store Partner</Text>
           <Text style={[styles.muted, { marginBottom: 20 }]}>
             Sign in to manage orders, menu and earnings for your restaurant, grocery or dark store.
@@ -117,9 +118,13 @@ export default function LoginScreen() {
               </>
             )}
           </View>
-          <Text style={[styles.muted, { marginTop: 24, fontSize: 12 }]}>
-            New store? Register on the SuperBasket vendor portal. Once approved you can sign in here.
-          </Text>
+          <View style={{ marginTop: 28, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 16 }}>
+            <Text style={[styles.muted, { marginBottom: 10 }]}>
+              New store? Register your restaurant or grocery store with Vooket and upload your KYC documents here. You can take orders
+              once our team approves it.
+            </Text>
+            <Button title="Register your store" variant="secondary" onPress={() => router.push('/register')} />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

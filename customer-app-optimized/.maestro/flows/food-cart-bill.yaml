@@ -1,0 +1,29 @@
+# Adds a dish, opens the cart and checks the bill: every line whole rupees,
+# no struck price below the price paid.
+appId: com.superbasket.customer
+name: food-cart-bill
+tags: [food, checkout]
+---
+- runFlow: ../subflows/sign-in.yaml
+- openLink: superbasket://restaurant/${RESTAURANT_ID}
+- extendedWaitUntil:
+    visible: "Add to cart"
+    timeout: 15000
+- tapOn:
+    text: "Add to cart"
+    index: 0
+# A customisable dish opens its options sheet first.
+- runFlow:
+    when:
+      visible: "Add item.*"
+    commands:
+      - tapOn: "Add item.*"
+- tapOn: "View Cart"
+- extendedWaitUntil:
+    visible: "To pay"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "To pay"
+    direction: DOWN
+- assertNotVisible:
+    text: ".*₹[0-9,]+\\.[0-9]+.*"

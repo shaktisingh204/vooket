@@ -93,8 +93,17 @@ export const food = {
   cancelNotifyWhenOpen(id: number): Promise<unknown> {
     return apiClient.delete(`/food/restaurants/${id}/notify-when-open`);
   },
-  getCategories(): Promise<Category[]> {
-    return apiClient.get(`/food/categories`);
+  /**
+   * Food category rail. With coordinates only the categories served at that
+   * location come back (each with `restaurant_count`), so no tile leads to an
+   * empty list; an unserviceable location gets none.
+   */
+  getCategories(location?: { latitude?: number; longitude?: number }): Promise<Category[]> {
+    const qs = new URLSearchParams();
+    if (location?.latitude != null) qs.set('latitude', String(location.latitude));
+    if (location?.longitude != null) qs.set('longitude', String(location.longitude));
+    const query = qs.toString();
+    return apiClient.get(`/food/categories${query ? `?${query}` : ''}`);
   },
   /**
    * Individual cuisines (comma-separated restaurant cuisines are split
@@ -637,7 +646,9 @@ export const user = {
   getPaymentPermissions(): Promise<PaymentPermissions> {
     return apiClient.get(`/profile/payment-permissions`);
   },
-  updateProfile(data: Partial<User>): Promise<User & { email_verification_required?: boolean; pending_email?: string | null }> {
+  updateProfile(
+    data: Partial<User>,
+  ): Promise<User & { email_verification_required?: boolean; email_delivery_failed?: boolean; pending_email?: string | null }> {
     return apiClient.put(`/profile`, data);
   },
   /** Confirm a pending email change with the code emailed to the new address. */

@@ -50,8 +50,12 @@ class OfferSuggestionService
                 'vendor_id' => $cart->vendor_id,
                 'category_ids' => $cart->items->pluck('product.category_id')->filter()->all(),
                 'product_ids' => $cart->items->pluck('product_id')->all(),
+                // Items excluded from coupons are never discounted at checkout.
+                'eligible_subtotal' => $this->coupons->eligibleSubtotal($cart->items),
             ];
         }
+        // The part of the cart a coupon cannot discount.
+        $excluded = $hasCart ? $subtotal->sub($context['eligible_subtotal']) : Money::zero();
 
         $rows = [];
 
@@ -90,7 +94,7 @@ class OfferSuggestionService
                 continue;
             }
 
-            $saving = $this->coupons->calculateDiscount($coupon, $basis);
+            $saving = $this->coupons->calculateDiscount($coupon, $basis->sub($excluded));
             if (! $saving->isPositive()) {
                 continue;
             }

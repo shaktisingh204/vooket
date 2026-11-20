@@ -1,5 +1,49 @@
 <?php
 
+/**
+ * Hosts allowed to open a Reverb socket.
+ *
+ * Reverb compares only the host part of the Origin header (Str::is, so
+ * `*.example.com` works). Entries may therefore be written as bare hosts or
+ * as full origins (`https://admin.example.com`, as in CORS_ALLOWED_ORIGINS);
+ * the scheme, port and path are stripped here.
+ *
+ * React Native's WebSocket (Android OkHttp and iOS) has no page origin, so it
+ * sends an Origin built from the socket URL itself, i.e. the public API/Reverb
+ * host. Unless `*` is configured, the hosts of APP_URL and REVERB_PUBLIC_HOST
+ * are always added so the mobile apps are never refused with
+ * "4009 Origin not allowed".
+ *
+ * @return list<string>
+ */
+$reverbAllowedOrigins = static function (): array {
+    $toHost = static function (?string $value): string {
+        $value = trim((string) $value);
+        $value = (string) preg_replace('#^[a-z][a-z0-9+.\-]*://#i', '', $value);
+
+        return strtolower((string) preg_replace('#[:/?].*$#', '', $value));
+    };
+
+    $configured = array_values(array_filter(array_map(
+        $toHost,
+        explode(',', (string) env('REVERB_ALLOWED_ORIGINS', '*')),
+    ), static fn (string $host): bool => $host !== ''));
+
+    if ($configured === [] || in_array('*', $configured, true)) {
+        return ['*'];
+    }
+
+    foreach ([env('APP_URL'), env('REVERB_PUBLIC_HOST')] as $ownHost) {
+        $host = $toHost(is_string($ownHost) ? $ownHost : null);
+
+        if ($host !== '' && $host !== 'localhost' && ! in_array($host, $configured, true)) {
+            $configured[] = $host;
+        }
+    }
+
+    return $configured;
+};
+
 return [
 
     /*
@@ -58,6 +102,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Public Socket Address
+    |--------------------------------------------------------------------------
+    |
+    | Where browsers and the mobile apps reach Reverb (through the edge
+    | proxy). REVERB_HOST/PORT/SCHEME are only the API's internal hop to the
+    | Reverb process (e.g. `reverb:8080` in Docker), so they must never be
+    | handed to clients. Unset values fall back to APP_URL when it is https
+    | (nginx proxies /app and /apps on the API host), otherwise to the
+    | internal address, which is what local development uses.
+    |
+    */
+
+    'public' => [
+        'host' => env('REVERB_PUBLIC_HOST'),
+        'port' => env('REVERB_PUBLIC_PORT'),
+        'scheme' => env('REVERB_PUBLIC_SCHEME'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Reverb Applications
     |--------------------------------------------------------------------------
     |
@@ -82,7 +146,7 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) env('REVERB_ALLOWED_ORIGINS', '*'))))),
+                'allowed_origins' => $reverbAllowedOrigins(),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

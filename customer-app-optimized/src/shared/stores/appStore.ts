@@ -18,7 +18,7 @@ interface AppState {
    * Food "Veg Mode": a persistent preference that narrows the Food restaurant
    * directory to pure-veg kitchens (`is_veg`). It is a real filter — the Food
    * home applies it to the recommendations and the restaurant feed — kept in the
-   * app store so it survives navigation and app restarts, exactly like Zomato's
+   * app store so it survives navigation and app restarts, exactly like food-reference's
    * Veg Mode. Other services never read it.
    */
   vegMode: boolean;

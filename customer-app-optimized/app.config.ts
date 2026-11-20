@@ -17,8 +17,9 @@ const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
 
 /**
  * Preview and production builds read their public API and realtime settings
- * from eas.json (API URL, Reverb host/port/scheme) and from the EAS
- * environment (EXPO_PUBLIC_REVERB_APP_KEY, plaintext; it is public). A build
+ * from eas.json (API URL and the Reverb key/host/port/scheme; the Reverb key
+ * is public, the API serves it at /app-config). An EAS environment variable of
+ * the same name can supply a value a profile leaves out. A build
  * without the API URL cannot reach any server, so it fails; a missing Reverb
  * value only disables live updates (the app polls), so it warns in the build
  * log. See docs/DEPLOYMENT.md, "Mobile builds (EAS)".

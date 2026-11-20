@@ -74,6 +74,7 @@ function SettingsForm({ overview, canEdit }: { overview: MarkupOverview; canEdit
   const s = overview.settings;
   const [enabled, setEnabled] = useState(s.markup_enabled);
   const [stack, setStack] = useState(s.markup_stack_commission);
+  const [mrpCap, setMrpCap] = useState(s.markup_cap_at_mrp ?? true);
   const [percent, setPercent] = useState(s.markup_percent);
   const [food, setFood] = useState(s.food_markup_percent ?? '');
   const [grocery, setGrocery] = useState(s.grocery_markup_percent ?? '');
@@ -84,12 +85,13 @@ function SettingsForm({ overview, canEdit }: { overview: MarkupOverview; canEdit
       pricingMarkupApi.update({
         markup_enabled: enabled,
         markup_stack_commission: stack,
+        markup_cap_at_mrp: mrpCap,
         markup_percent: Number(percent),
         food_markup_percent: food.trim() === '' ? null : Number(food),
         grocery_markup_percent: grocery.trim() === '' ? null : Number(grocery),
       }),
     onSuccess: (saved) => {
-      toast('Pricing settings saved');
+      toast(saved.repriced ? `Pricing settings saved. ${saved.repriced.changed} product price(s) updated.` : 'Pricing settings saved');
       qc.setQueryData(QUERY_KEY, saved);
     },
     onError: (err) => setError(errorMessage(err)),
@@ -115,7 +117,7 @@ function SettingsForm({ overview, canEdit }: { overview: MarkupOverview; canEdit
               {enabled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}
             </h2>
             <p className="mt-0.5 text-sm text-neutral-500">
-              Applies to prices vendors enter from now on. Existing customer prices change only when you re-price the catalogue below.
+              Automatic: saving a new rate re-prices every existing product at once, and new or edited products always use it.
             </p>
             <p className="mt-1 text-xs text-neutral-400">
               Now in effect: food {overview.effective.food.rate}% ({SOURCE_LABEL[overview.effective.food.source]}), grocery {overview.effective.grocery.rate}% (
@@ -143,6 +145,15 @@ function SettingsForm({ overview, canEdit }: { overview: MarkupOverview; canEdit
             </p>
           </div>
           <Switch checked={stack} disabled={!canEdit} onChange={setStack} label={stack ? 'Stacked' : 'Not stacked'} />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ink-50/60 px-3 py-2">
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold text-neutral-800">Cap grocery prices at MRP</p>
+            <p className="text-neutral-500">
+              On (recommended, Legal Metrology): a grocery item never sells above its printed MRP, so its markup can be below the full rate. Off: the full markup always applies.
+            </p>
+          </div>
+          <Switch checked={mrpCap} disabled={!canEdit} onChange={setMrpCap} label={mrpCap ? 'Capped at MRP' : 'Not capped'} />
         </div>
         <p className="mt-3 text-xs text-neutral-500">
           Coupons apply to the customer price. On marked-up items the discount comes out of the platform markup first; only a discount larger than the markup reduces the vendor's payout.
@@ -237,7 +248,8 @@ function VendorOverrides({ overview, canEdit }: { overview: MarkupOverview; canE
   const save = useMutation({
     mutationFn: ({ vendorId, rate }: { vendorId: number; rate: number | null }) => pricingMarkupApi.setVendorRate(vendorId, rate),
     onSuccess: (row) => {
-      toast(row.price_markup_rate === null ? 'Vendor override removed' : 'Vendor markup saved');
+      const repriced = row.repriced ? ` ${row.repriced.changed} product price(s) updated.` : '';
+      toast((row.price_markup_rate === null ? 'Vendor override removed.' : 'Vendor markup saved.') + repriced);
       setDrafts((d) => {
         const next = { ...d };
         delete next[row.vendor_id];
@@ -350,8 +362,8 @@ function Reprice({ overview, canEdit }: { overview: MarkupOverview; canEdit: boo
     <Card role="group" aria-label="Re-price catalogue">
       <h2 className="text-base font-bold text-neutral-900">Re-price existing products</h2>
       <p className="mt-0.5 text-sm text-neutral-500">
-        {catalogue.markup_priced} product(s) use markup pricing, {catalogue.legacy_priced} still use their old price, {catalogue.capped_at_mrp} are capped at MRP. Re-pricing
-        recomputes customer prices from the stored vendor prices with the current markup. Always preview first.
+        {catalogue.markup_priced} product(s) use markup pricing, {catalogue.legacy_priced} still use their old price, {catalogue.capped_at_mrp} are capped at MRP. The
+        catalogue is re-priced automatically when the markup changes; use this to check the current prices or to re-run it by hand. Preview first.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <Field label="Service" htmlFor="reprice-service">

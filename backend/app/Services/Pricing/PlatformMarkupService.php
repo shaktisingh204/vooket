@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Vendor;
+use App\Services\AuditService;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -24,8 +25,17 @@ use InvalidArgumentException;
  * is exact integer paise / basis-point arithmetic, never floats.
  *
  * Legal Metrology: a grocery item with an MRP is never sold above it; the
- * customer price is capped at the MRP and the reduced markup is what the
- * platform earns on that line.
+ * customer price is capped at the whole rupee at or below the MRP and the
+ * reduced markup is what the platform earns on that line (setting
+ * `pricing.markup_cap_at_mrp`, on by default).
+ *
+ * No decimals reach customers: every customer price this service produces
+ * (marked up, legacy, markup switched off, dark store) is a whole rupee.
+ *
+ * Automatic: the whole catalogue follows the current configuration. A change
+ * of rate, switch or vendor override re-prices the affected products at once
+ * (applyToCatalogue), and saving a product always prices it with the current
+ * configuration.
  *
  * Markup rate resolution (first match wins):
  *   1. the vendor's own `price_markup_rate` override;
@@ -69,6 +79,18 @@ class PlatformMarkupService
     }
 
     /**
+     * A customer-facing money amount (bill line, fee, discount) as whole
+     * rupees under the client rounding rule. The client rule is "do not
+     * display decimal values to customers", so every line the customer sees
+     * on the cart and the order is priced in whole rupees, and the lines and
+     * the grand total add up exactly.
+     */
+    public static function roundCustomerAmount(mixed $amount): float
+    {
+        return self::roundToRupeePaise(Money::fromMajor($amount ?? 0)->paise()) / 100;
+    }
+
+    /**
      * Customer price in paise for a vendor price in paise at a markup rate.
      *
      * The rounding decision is taken on the EXACT product (paise x basis
@@ -95,6 +117,13 @@ class PlatformMarkupService
     /**
      * Customer price for a vendor price, with the optional MRP cap.
      *
+     * The cap is the whole rupee at or below the MRP, so the customer price
+     * never shows paise and never exceeds the MRP. When the MRP and the
+     * vendor price both carry paise inside the same rupee (vendor 99.50,
+     * MRP 99.75) that whole rupee is below the vendor price; the line then
+     * has a small negative markup and the vendor is paid the customer price
+     * (see orderMarkupTotals), never more than the customer paid.
+     *
      * @return array{vendor_price: string, customer_price: string, markup_amount: string, capped_at_mrp: bool, effective_rate: string}
      */
     public function quote(mixed $vendorPrice, string $rate, mixed $mrp = null): array
@@ -103,17 +132,9 @@ class PlatformMarkupService
         $customerPaise = self::customerPaise($vendor->paise(), $rate);
         $capped = false;
 
-        if ($mrp !== null && $mrp !== '' && (float) $mrp > 0) {
-            $mrpPaise = Money::fromMajor($mrp)->paise();
-
-            if ($customerPaise > $mrpPaise) {
-                $capped = true;
-                // Stay a whole rupee where the MRP allows it; when the MRP has
-                // paise and flooring it would undercut the vendor price, sell
-                // at the exact MRP (the legal maximum) instead.
-                $floored = intdiv($mrpPaise, 100) * 100;
-                $customerPaise = $floored >= $vendor->paise() ? $floored : max($mrpPaise, $vendor->paise());
-            }
+        if (($mrpPaise = $this->mrpCapPaise($mrp)) !== null && $customerPaise > $mrpPaise) {
+            $capped = true;
+            $customerPaise = $mrpPaise;
         }
 
         $markupPaise = $customerPaise - $vendor->paise();
@@ -139,6 +160,46 @@ class PlatformMarkupService
     public function stacksCommission(): bool
     {
         return filter_var($this->setting('markup_stack_commission') ?? false, FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Whether a grocery customer price is capped at the item's MRP (Legal
+     * Metrology). On unless an admin switches it off.
+     */
+    public function capsAtMrp(): bool
+    {
+        $value = $this->setting('markup_cap_at_mrp');
+
+        return $value === null ? true : filter_var($value, FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * The whole-rupee customer price for an amount that is not marked up
+     * (markup off, a dark store, a legacy option value): the client rounding
+     * rule, and for a grocery item never above the whole rupee under its MRP.
+     */
+    public function wholeRupeePrice(mixed $amount, mixed $mrp = null): string
+    {
+        $paise = self::roundToRupeePaise(Money::fromMajor($amount ?? 0)->paise());
+
+        if (($mrpPaise = $this->mrpCapPaise($mrp)) !== null && $paise > $mrpPaise) {
+            $paise = $mrpPaise;
+        }
+
+        return Money::fromPaise($paise)->major();
+    }
+
+    /**
+     * The cap in paise for an MRP (the whole rupee at or below it), or null
+     * when there is no usable MRP or the cap is switched off.
+     */
+    private function mrpCapPaise(mixed $mrp): ?int
+    {
+        if ($mrp === null || $mrp === '' || ! is_numeric($mrp) || (float) $mrp <= 0 || ! $this->capsAtMrp()) {
+            return null;
+        }
+
+        return intdiv(Money::fromMajor($mrp)->paise(), 100) * 100;
     }
 
     /**
@@ -204,9 +265,19 @@ class PlatformMarkupService
         $vendorMajor = Money::fromMajor($vendorPrice ?? 0)->major();
 
         // Dark stores are platform-operated: their admin-set price already
-        // is the customer price, so there is nobody to mark up for.
+        // is the customer price, so there is nobody to mark up for. It is
+        // still shown to customers as a whole rupee.
         if (! $this->isEnabled() || ($vendor && $vendor->is_dark_store)) {
-            return ['vendor_price' => $vendorMajor, 'price' => $vendorMajor, 'markup_rate' => null, 'markup_capped_at_mrp' => false];
+            $price = $this->wholeRupeePrice($vendorMajor, $service === 'grocery' ? $mrp : null);
+
+            // A dark store has no vendor to pay: its vendor price is simply
+            // the (whole-rupee) price it sells at.
+            return [
+                'vendor_price' => ($vendor && $vendor->is_dark_store) ? $price : $vendorMajor,
+                'price' => $price,
+                'markup_rate' => null,
+                'markup_capped_at_mrp' => false,
+            ];
         }
 
         $rate = $this->rateFor($vendor, $service);
@@ -229,7 +300,7 @@ class PlatformMarkupService
         $vendorMajor = Money::fromMajor($vendorAmount ?? 0)->major();
 
         if ($product->markup_rate === null) {
-            return $vendorMajor;
+            return $this->wholeRupeePrice($vendorMajor);
         }
 
         return $this->quote($vendorMajor, self::normaliseRate($product->markup_rate))['customer_price'];
@@ -263,14 +334,18 @@ class PlatformMarkupService
     {
         $vendor = $product->vendor_id ? ($product->relationLoaded('vendor') ? $product->vendor : Vendor::find($product->vendor_id)) : null;
         $service = $product->type === 'grocery' ? 'grocery' : 'food';
-        $vendorPrice = $product->vendor_price ?? $product->price;
+        // A dark store's admin sets the customer price directly, so that (not
+        // a possibly stale vendor_price) is the base it is rounded from.
+        $isDarkStore = (bool) $vendor?->is_dark_store;
+        $vendorPrice = $isDarkStore ? ($product->price ?? $product->vendor_price) : ($product->vendor_price ?? $product->price);
 
         $attributes = $this->productAttributes($vendor, $service, $vendorPrice, $product->compare_at_price);
         $oldPrice = Money::fromMajor($product->price ?? 0)->major();
         $changed = $oldPrice !== $attributes['price']
             || self::nullableRate($product->markup_rate) !== $attributes['markup_rate']
             || (bool) $product->markup_capped_at_mrp !== $attributes['markup_capped_at_mrp']
-            || $product->vendor_price === null;
+            || $product->vendor_price === null
+            || Money::fromMajor($product->vendor_price)->major() !== $attributes['vendor_price'];
 
         $variantsChanged = 0;
         $optionsChanged = 0;
@@ -279,15 +354,20 @@ class PlatformMarkupService
 
         foreach ($product->variants()->get() as $variant) {
             /** @var ProductVariant $variant */
-            $variantVendor = $variant->vendor_price ?? $variant->price;
+            $variantVendor = $isDarkStore ? ($variant->price ?? $variant->vendor_price) : ($variant->vendor_price ?? $variant->price);
             $variantPrice = $attributes['markup_rate'] === null
-                ? Money::fromMajor($variantVendor ?? 0)->major()
+                ? $this->wholeRupeePrice($variantVendor, $service === 'grocery' ? $variant->compare_at_price : null)
                 : $this->quote($variantVendor, $attributes['markup_rate'], $service === 'grocery' ? $variant->compare_at_price : null)['customer_price'];
 
-            if (Money::fromMajor($variant->price ?? 0)->major() !== $variantPrice || $variant->vendor_price === null) {
+            // A dark store's vendor price simply follows its (whole-rupee) price.
+            $variantVendorToStore = $isDarkStore ? $variantPrice : Money::fromMajor($variantVendor ?? 0)->major();
+
+            if (Money::fromMajor($variant->price ?? 0)->major() !== $variantPrice
+                || $variant->vendor_price === null
+                || Money::fromMajor($variant->vendor_price)->major() !== $variantVendorToStore) {
                 $variantsChanged++;
                 if ($persist) {
-                    $variant->forceFill(['vendor_price' => Money::fromMajor($variantVendor ?? 0)->major(), 'price' => $variantPrice])->save();
+                    $variant->forceFill(['vendor_price' => $variantVendorToStore, 'price' => $variantPrice])->save();
                 }
             }
         }
@@ -327,9 +407,10 @@ class PlatformMarkupService
     }
 
     /**
-     * Re-price the vendor catalogue (all non-dark-store products, optionally
-     * one vendor and/or one service) from the stored vendor prices with the
-     * current markup configuration. With $persist false it is a dry run.
+     * Re-price the catalogue (optionally one vendor and/or one service) from
+     * the stored vendor prices with the current markup configuration. Dark
+     * stores are never marked up; their admin-set prices are only brought to
+     * a whole rupee. With $persist false it is a dry run.
      *
      * @return array{scanned: int, changed: int, persisted: bool, sample: list<array<string, mixed>>}
      */
@@ -337,7 +418,7 @@ class PlatformMarkupService
     {
         $query = Product::query()
             ->whereNotNull('vendor_id')
-            ->whereHas('vendor', fn ($vendor) => $vendor->where(fn ($q) => $q->where('is_dark_store', false)->orWhereNull('is_dark_store')))
+            ->whereHas('vendor')
             ->with('vendor')
             ->orderBy('id');
 
@@ -375,6 +456,31 @@ class PlatformMarkupService
         });
 
         return ['scanned' => $scanned, 'changed' => $changed, 'persisted' => $persist, 'sample' => $sample];
+    }
+
+    /**
+     * Re-price the catalogue now and audit it: the automatic step run after
+     * a markup setting or vendor override changes, and once on deploy.
+     *
+     * @return array{scanned: int, changed: int, persisted: bool, sample: list<array<string, mixed>>}
+     */
+    public function applyToCatalogue(string $via, ?int $vendorId = null, ?string $service = null, int $sampleLimit = 25): array
+    {
+        $this->rateMemo = [];
+
+        $summary = $this->repriceCatalogue(true, $vendorId, $service, $sampleLimit);
+
+        if ($summary['changed'] > 0) {
+            app(AuditService::class)->log(
+                action: 'pricing.markup.applied',
+                entityType: Product::class,
+                newValues: ['scanned' => $summary['scanned'], 'changed' => $summary['changed']],
+                description: 'Customer prices recomputed from vendor prices',
+                meta: ['vendor_id' => $vendorId, 'service' => $service, 'via' => $via],
+            );
+        }
+
+        return $summary;
     }
 
     /**

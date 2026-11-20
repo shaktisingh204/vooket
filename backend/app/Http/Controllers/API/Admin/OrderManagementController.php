@@ -41,6 +41,7 @@ class OrderManagementController extends BaseController
         $vendorId = $request->query('vendor_id');
         $deliveryPartnerId = $request->query('delivery_partner_id');
         $driverId = $request->query('driver_id');
+        $userId = $request->filled('user_id') ? $request->integer('user_id') : null;
         $search = $request->query('search');
         $from = $request->query('from');
         $to = $request->query('to');
@@ -59,6 +60,7 @@ class OrderManagementController extends BaseController
                 ])
                 ->when($status, fn ($q) => $q->where('status', $status))
                 ->when($driverId, fn ($q) => $q->where('driver_id', (int) $driverId))
+                ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
                 ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
                     $q->where('ride_number', 'like', "%{$search}%")
                         ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
@@ -77,6 +79,7 @@ class OrderManagementController extends BaseController
                 ->when($status, fn ($q) => $q->where('status', $status))
                 ->when($vendorId, fn ($q) => $q->where('vendor_id', $vendorId))
                 ->when($deliveryPartnerId, fn ($q) => $q->where('delivery_partner_id', (int) $deliveryPartnerId))
+                ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
                 ->when($search, fn ($q) => $q->where(function ($q) use ($search) {
                     $q->where('order_number', 'like', "%{$search}%")
                         ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))

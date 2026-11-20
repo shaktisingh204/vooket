@@ -22,7 +22,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const PUBLIC_ROUTES = ['login'];
+const PUBLIC_ROUTES = ['login', 'register'];
 
 export default function RootLayout() {
   const initialized = useAuthStore((s) => s.initialized);
@@ -66,7 +66,7 @@ export default function RootLayout() {
     }
     const approved = user?.vendor?.status === 'approved';
     if (!approved && first !== 'application-status') router.replace('/application-status');
-    else if (approved && (first === 'login' || first === 'application-status')) router.replace('/');
+    else if (approved && (first === 'login' || first === 'register' || first === 'application-status')) router.replace('/');
   }, [initialized, bootError, isAuthenticated, user?.vendor?.status, segments]);
 
   if (!initialized) {

@@ -25,6 +25,8 @@ export interface MyReferral {
 export interface MyReferrals {
   referral_code: string | null;
   can_refer: boolean;
+  /** Vendor-portal sign-up link with the code prefilled (`/register?ref=CODE`); null when not configured. */
+  register_url: string | null;
   program: { is_enabled: boolean; incentive_amount: number; min_delivered_orders: number; window_days: number } | null;
   summary: { total: number; pending: number; approved: number; completed: number; total_earned: number; pending_incentive: number };
   referrals: MyReferral[];
@@ -50,6 +52,7 @@ export function normaliseReferrals(raw: Record<string, unknown> | null | undefin
   return {
     referral_code: typeof r.referral_code === 'string' && r.referral_code ? r.referral_code : null,
     can_refer: r.can_refer === true,
+    register_url: typeof r.register_url === 'string' && /^https?:\/\//i.test(r.register_url) ? r.register_url : null,
     program: program
       ? {
           is_enabled: program.is_enabled === true,
@@ -91,7 +94,9 @@ export function referralProgress(r: MyReferral): string {
   return r.rejection_reason ? `Not approved: ${r.rejection_reason}` : 'Not approved';
 }
 
-/** Invite text shared from the app. */
+/** Invite text shared from the app; carries the sign-up link when the server provides one. */
 export function referralShareMessage(code: string, registerUrl?: string | null): string {
-  return `List your restaurant or store on Vooket${registerUrl ? ` (${registerUrl})` : ''} and enter my referral code ${code} when you register.`;
+  return registerUrl
+    ? `List your restaurant or store on Vooket with my referral code ${code}. Sign up here: ${registerUrl}`
+    : `List your restaurant or store on Vooket and enter my referral code ${code} when you register.`;
 }

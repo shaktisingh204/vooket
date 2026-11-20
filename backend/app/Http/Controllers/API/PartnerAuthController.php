@@ -6,10 +6,12 @@ use App\Exceptions\PhoneVerificationException;
 use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
+use App\Models\FleetReferral;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuthService;
 use App\Services\DriverVehicleService;
+use App\Services\FleetReferralService;
 use App\Services\WalletService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
@@ -17,10 +19,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PartnerAuthController extends BaseController
 {
-    public function __construct(private WalletService $walletService) {}
+    public function __construct(
+        private WalletService $walletService,
+        private FleetReferralService $fleetReferrals,
+    ) {}
 
     public function register(Request $request)
     {
@@ -53,6 +59,8 @@ class PartnerAuthController extends BaseController
             'bank_account_number' => 'sometimes|nullable|string|max:40',
             'bank_ifsc' => 'sometimes|nullable|string|max:20',
             'bank_name' => 'sometimes|nullable|string|max:100',
+            // Code of the approved delivery partner / rider who referred them.
+            'referral_code' => 'sometimes|nullable|string|max:20',
         ]);
 
         if ($validator->fails()) {
@@ -62,6 +70,7 @@ class PartnerAuthController extends BaseController
         try {
             $data = $validator->validated();
             $roleSlug = $data['role'];
+            $referralCode = trim((string) ($data['referral_code'] ?? ''));
 
             // One canonical spelling per handset, in a supported country.
             $data['country_code'] = PhoneNumber::normaliseCountryCode($data['country_code'] ?? null);
@@ -70,10 +79,25 @@ class PartnerAuthController extends BaseController
             // Never reuse or modify an existing account (by email OR phone).
             AuthService::assertCredentialsAvailable($data['phone'], $data['email']);
 
+            // Reject a bad referral code before any account is created.
+            if ($referralCode !== '') {
+                try {
+                    $this->fleetReferrals->resolveReferrer($referralCode, $roleSlug, [
+                        'phone' => $data['phone'],
+                        'email' => $data['email'],
+                        'aadhar_number' => $data['aadhar_number'] ?? null,
+                        'license_number' => $data['license_number'] ?? null,
+                        'vehicle_number' => $data['vehicle_number'] ?? null,
+                    ]);
+                } catch (ValidationException $e) {
+                    return $this->error('Validation failed', $e->errors(), 422);
+                }
+            }
+
             // Prove control of the phone before creating the account.
             app(AuthService::class)->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null, $data['country_code']);
 
-            $user = DB::transaction(function () use ($data, $roleSlug) {
+            $user = DB::transaction(function () use ($data, $roleSlug, $referralCode) {
                 $user = User::create([
                     'name' => $data['name'],
                     'email' => $data['email'],
@@ -95,6 +119,13 @@ class PartnerAuthController extends BaseController
 
                 $this->createProfile($user, $data, $roleSlug);
 
+                if ($referralCode !== '') {
+                    $profile = $roleSlug === 'driver'
+                        ? Driver::where('user_id', $user->id)->firstOrFail()
+                        : DeliveryPartner::where('user_id', $user->id)->firstOrFail();
+                    $this->fleetReferrals->record($profile, $referralCode, FleetReferral::SOURCE_REGISTRATION);
+                }
+
                 return $user;
             });
 
@@ -112,6 +143,10 @@ class PartnerAuthController extends BaseController
             );
         } catch (PhoneVerificationException $e) {
             return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
+        } catch (ValidationException $e) {
+            // The referral could not be recorded (e.g. the referrer was
+            // deactivated meanwhile): nothing was created.
+            return $this->error('Validation failed', $e->errors(), 422);
         } catch (QueryException $e) {
             return $this->isUniqueViolation($e)
                 ? $this->error(AuthService::ACCOUNT_ALREADY_EXISTS_MESSAGE, null, 422)

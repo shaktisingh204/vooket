@@ -12,6 +12,7 @@ const response = {
   referral_code: 'SPICE1',
   referrer_type: 'vendor',
   can_refer: true,
+  register_url: 'https://vendor.vooket.test/register?ref=SPICE1',
   program: { is_enabled: true, incentive_amount: '500.00', min_delivered_orders: 10, window_days: 60 },
   summary: { total: 2, pending: 1, approved: 0, completed: 1, rejected: 0, expired: 0, total_earned: '500.00', pending_incentive: '500.00' },
   referrals: [
@@ -36,6 +37,18 @@ describe('Refer a restaurant', () => {
 
     fireEvent.press(screen.getByText('Share invite'));
     expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining('referral code SPICE1') });
+    expect(shareSpy).toHaveBeenCalledWith({ message: expect.stringContaining('https://vendor.vooket.test/register?ref=SPICE1') });
+  });
+
+  it('shares the code without a link when the server has no portal URL', async () => {
+    mockApi({ 'GET /restaurant-referrals': { ...response, register_url: null } });
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
+    renderScreen(<ReferralsScreen />);
+
+    fireEvent.press(await screen.findByText('Share invite'));
+    expect(shareSpy).toHaveBeenLastCalledWith({
+      message: 'List your restaurant or store on Vooket and enter my referral code SPICE1 when you register.',
+    });
   });
 
   it('explains when the vendor cannot refer yet', async () => {
@@ -48,6 +61,8 @@ describe('Refer a restaurant', () => {
   it('normalises decimals and describes progress', () => {
     const data = normaliseReferrals(response);
     expect(data.summary.total_earned).toBe(500);
+    expect(data.register_url).toBe('https://vendor.vooket.test/register?ref=SPICE1');
+    expect(normaliseReferrals({ ...response, register_url: 'javascript:alert(1)' }).register_url).toBeNull();
     expect(referralProgress({ ...data.referrals[0]!, status: 'approved', qualifying_orders: 4 })).toBe('4 of 10 orders delivered');
     expect(referralProgress({ ...data.referrals[0]!, status: 'rejected', rejection_reason: 'Duplicate' })).toBe('Not approved: Duplicate');
   });

@@ -55,6 +55,7 @@ export default function Register() {
     license_expiry: '',
     aadhar_number: '',
     pan_number: '',
+    referral_code: '',
   });
   const [serviceType, setServiceType] = useState<'food' | 'grocery'>('food');
   const [vehicleType, setVehicleType] = useState<string>('bike');
@@ -93,9 +94,11 @@ export default function Register() {
     setBusy(true);
     setError(null);
     setErrors({});
+    const { referral_code: referralCode, ...fields } = f;
     const body: PartnerRegistrationPayload & { otp?: string; otp_token?: string } = {
       role,
-      ...f,
+      ...fields,
+      ...(referralCode.trim() ? { referral_code: referralCode.trim().toUpperCase() } : {}),
       country_code: '+91',
       ...(role === 'delivery_partner'
         ? { service_type: serviceType, vehicle_type: vehicleType, zone_id: zoneId }
@@ -186,6 +189,17 @@ export default function Register() {
         <Field label="Aadhaar number" value={f.aadhar_number} onChangeText={set('aadhar_number')} keyboardType="number-pad" error={errors.aadhar_number} />
         <Field label="PAN (optional)" value={f.pan_number} onChangeText={set('pan_number')} autoCapitalize="characters" />
         <Muted>You can upload licence, RC, insurance and Aadhaar photos on the next screen.</Muted>
+      </Card>
+
+      <Card>
+        <Label>Referred by a partner?</Label>
+        <Field
+          label="Referral code (optional)"
+          value={f.referral_code}
+          onChangeText={(t) => set('referral_code')(t.replace(/\s/g, '').toUpperCase().slice(0, 20))}
+          autoCapitalize="characters"
+          error={errors.referral_code}
+        />
       </Card>
 
       <ErrorText>{error}</ErrorText>

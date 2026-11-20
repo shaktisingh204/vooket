@@ -80,7 +80,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /**
- * The Grocery module's profile screen — the Blinkit "Your account" layout: a
+ * The Grocery module's profile screen — the grocery-reference "Your account" layout: a
  * soft yellow gradient header with the centred identity, three quick-action
  * cards, then the "Your information / Payment and coupons / Other" groups.
  * Every row maps to a real destination or action in this app (no fake entries).
@@ -101,7 +101,7 @@ export function GroceryProfile({
 
   return (
     <View style={styles.root}>
-      {/* Blinkit's soft yellow header; the module palette is already that gold. */}
+      {/* grocery-reference's soft yellow header; the module palette is already that gold. */}
       <LinearGradient
         colors={[colors.grocery[200], colors.grocery[100], colors.grocery[50]]}
         start={{ x: 0, y: 0 }}
@@ -126,7 +126,7 @@ export function GroceryProfile({
         </View>
       </LinearGradient>
 
-      {/* The three quick actions Blinkit leads with. */}
+      {/* The three quick actions grocery-reference leads with. */}
       <View style={styles.quickRow}>
         <Pressable style={styles.quickCard} onPress={() => router.push('/orders' as never)}>
           <ShoppingBasket size={26} color={colors.grocery[700]} />

@@ -16,6 +16,7 @@ use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Services\ProductOptionService;
 use App\Support\Money;
@@ -498,12 +499,11 @@ class CartController extends BaseController
                     'payment_method' => null,
                     'category_ids' => $cart->items->pluck('product.category_id')->filter()->all(),
                     'product_ids' => $cart->items->pluck('product_id')->all(),
+                    'eligible_subtotal' => $this->couponService->eligibleSubtotal($cart->items),
                 ]);
             } catch (\Exception $e) {
                 return $this->error($this->safeMessage($e), null, 400);
             }
-
-            $discount = $this->couponService->calculateDiscount($coupon, $subtotal);
 
             $cart->update([
                 'coupon_code' => $coupon->code,
@@ -667,14 +667,16 @@ class CartController extends BaseController
 
             if ($coupon && $cart->user) {
                 try {
+                    $eligibleSubtotal = $this->couponService->eligibleSubtotal($cart->items);
                     $this->couponService->validateForUser($coupon, $cart->user, Money::fromMajor($subtotal), [
                         'service' => $cart->cart_type,
                         'vendor_id' => $cart->vendor_id,
                         'payment_method' => null,
                         'category_ids' => $cart->items->pluck('product.category_id')->filter()->all(),
                         'product_ids' => $cart->items->pluck('product_id')->all(),
+                        'eligible_subtotal' => $eligibleSubtotal,
                     ]);
-                    $discountPaise = $this->couponService->calculateDiscount($coupon, Money::fromMajor($subtotal))->paise();
+                    $discountPaise = $this->couponService->calculateDiscount($coupon, $eligibleSubtotal)->paise();
                 } catch (\Exception $e) {
                     $couponCode = null;
                 }
@@ -765,20 +767,21 @@ class CartController extends BaseController
                 $deliveryDistance
             );
             $deliveryGstPercent = (float) $config['gst_percent'];
-            $packagingFee = round((float) $config['packaging_charge'], 2);
-            $handlingFee = round((float) $config['handling_fee'], 2);
+            $packagingFee = PlatformMarkupService::roundCustomerAmount($config['packaging_charge']);
+            $handlingFee = PlatformMarkupService::roundCustomerAmount($config['handling_fee']);
         } else {
             $foodSettings = $this->deliveryFeeService->settings($cart->cart_type, $deliveryZone);
             $deliveryFee = $this->deliveryFeeService->calculateWithSettings($foodSettings, $subtotal, $deliveryDistance);
             $deliveryGstPercent = (float) $foodSettings['gst_percent'];
             $charges = $this->deliveryFeeService->serviceCharges($cart->cart_type, $deliveryZone);
-            $packagingFee = $charges['packaging_charge'];
-            $handlingFee = $charges['handling_fee'];
+            $packagingFee = PlatformMarkupService::roundCustomerAmount($charges['packaging_charge']);
+            $handlingFee = PlatformMarkupService::roundCustomerAmount($charges['handling_fee']);
         }
 
         $discount = $discountPaise / 100;
 
-        $deliveryGstAmount = round($deliveryFee * $deliveryGstPercent / 100, 2);
+        // Every customer-facing bill line is whole rupees (client rule).
+        $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount($deliveryFee * $deliveryGstPercent / 100);
 
         $total = round($subtotal + $tax + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
 

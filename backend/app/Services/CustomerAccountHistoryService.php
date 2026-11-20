@@ -20,6 +20,13 @@ class CustomerAccountHistoryService
     public const SYSTEM_ACTOR_NAME = 'System';
 
     /**
+     * Actor name snapshot for a change the customer made themselves. Not the
+     * customer's name: history rows are immutable and must not keep personal
+     * data after an account is deleted and anonymised.
+     */
+    public const CUSTOMER_ACTOR_NAME = 'Customer (in app)';
+
+    /**
      * Record a change made by an admin / staff member. A null actor records
      * the change as made by the system.
      *
@@ -81,6 +88,71 @@ class CustomerAccountHistoryService
             'new_values' => $newValues ?: null,
             'meta' => $meta ?: null,
         ]);
+    }
+
+    /**
+     * Record a change the customer made to their own account in the app
+     * (profile, mobile number, email, photo, account deletion).
+     *
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     * @param  array<string, mixed>  $meta
+     */
+    public function recordByCustomer(
+        User $customer,
+        string $event,
+        ?string $reason = null,
+        array $oldValues = [],
+        array $newValues = [],
+        array $meta = [],
+    ): CustomerAccountEvent {
+        return CustomerAccountEvent::create([
+            'user_id' => $customer->id,
+            'event' => $event,
+            'actor_type' => CustomerAccountEvent::ACTOR_CUSTOMER,
+            'actor_id' => $customer->id,
+            'actor_name' => self::CUSTOMER_ACTOR_NAME,
+            'actor_role' => 'customer',
+            'reason' => $this->clip($reason),
+            'old_values' => $oldValues ?: null,
+            'new_values' => $newValues ?: null,
+            'meta' => $meta ?: null,
+        ]);
+    }
+
+    /**
+     * A phone number for the history: country code, first two and last two
+     * digits only (e.g. +91 98xxxxxx10).
+     */
+    public static function maskPhone(?string $phone, ?string $countryCode = null): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $masked = strlen($digits) <= 4
+            ? str_repeat('x', strlen($digits))
+            : substr($digits, 0, 2).str_repeat('x', strlen($digits) - 4).substr($digits, -2);
+
+        return trim(($countryCode ? $countryCode.' ' : '').$masked);
+    }
+
+    /**
+     * An email for the history: first letter and the domain (r***@gmail.com).
+     */
+    public static function maskEmail(?string $email): ?string
+    {
+        $email = trim((string) $email);
+
+        if ($email === '' || ! str_contains($email, '@')) {
+            return $email === '' ? null : '***';
+        }
+
+        [$local, $domain] = explode('@', $email, 2);
+
+        return mb_substr($local, 0, 1).'***@'.$domain;
     }
 
     /**

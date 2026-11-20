@@ -223,6 +223,35 @@ class AiSuggestionsTest extends TestCase
         $this->assertSame('Add ₹100 more to save ₹100 with FEAST100', $offers['FEAST100']['message']);
     }
 
+    public function test_offer_suggestions_leave_items_excluded_from_coupons_out_of_the_saving(): void
+    {
+        $biryani = $this->food('Veg Biryani', ['price' => 200]);
+        $thali = $this->food('Special Thali', ['price' => 300, 'meta' => ['coupon_eligible' => false]]);
+        $this->cartWith('food', [$biryani, $thali]);
+
+        $this->coupon('TENOFF', ['type' => 'percentage', 'value' => 10, 'service' => 'food']);
+
+        $offers = collect($this->actingAs($this->customer, 'sanctum')
+            ->getJson('/api/v1/ai/offers?cart_type=food')
+            ->assertOk()
+            ->json('data.offers'))->keyBy('code');
+
+        // 10% of the eligible ₹200, not of the ₹500 cart.
+        $this->assertSame('20.00', $offers['TENOFF']['estimated_saving']);
+    }
+
+    public function test_offer_suggestions_skip_every_coupon_when_no_cart_item_is_eligible(): void
+    {
+        $thali = $this->food('Special Thali', ['price' => 300, 'meta' => ['coupon_eligible' => false]]);
+        $this->cartWith('food', [$thali]);
+        $this->coupon('FLAT50', ['value' => 50, 'service' => 'food']);
+
+        $this->actingAs($this->customer, 'sanctum')
+            ->getJson('/api/v1/ai/offers?cart_type=food')
+            ->assertOk()
+            ->assertJsonPath('data.offers', []);
+    }
+
     public function test_offer_suggestions_skip_coupons_the_customer_cannot_redeem(): void
     {
         $this->orderOf($this->customer, [$this->food('Masala Dosa')]);

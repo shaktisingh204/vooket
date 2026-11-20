@@ -87,6 +87,7 @@ export default function ProductEditScreen() {
   const [prepTime, setPrepTime] = useState('');
   const [isVeg, setIsVeg] = useState(true);
   const [available, setAvailable] = useState(true);
+  const [couponEligible, setCouponEligible] = useState(true);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [sectionId, setSectionId] = useState<number | null>(null);
   const [trackStock, setTrackStock] = useState(false);
@@ -115,6 +116,7 @@ export default function ProductEditScreen() {
     setPrepTime(numberText(p.preparation_time_min));
     setIsVeg(p.is_veg ?? true);
     setAvailable(p.manual_available ?? p.is_available);
+    setCouponEligible(p.meta?.coupon_eligible !== false);
     setCategoryId(p.category_id ?? p.category?.id ?? null);
     setSectionId(p.vendor_category_id ?? p.vendor_category?.id ?? null);
     const tracked = !!p.inventory?.track_inventory;
@@ -286,6 +288,7 @@ export default function ProductEditScreen() {
       category_id: categoryId,
       vendor_category_id: sectionId,
       is_available: available,
+      coupon_eligible: couponEligible,
       ...(grocery ? {} : { is_veg: isVeg, preparation_time_min: prepNum }),
       ...(isNew ? (image ? { image } : {}) : image !== (product.data?.image ?? null) ? { image } : {}),
       ...stockFields,
@@ -408,6 +411,12 @@ export default function ProductEditScreen() {
               hint="Turn off to hide it for now. Sold-out items come back automatically when restocked."
               value={available}
               onChange={setAvailable}
+            />
+            <SwitchRow
+              label="Coupons apply to this item"
+              hint="Turn off to keep it out of coupon discounts; customers see “Not eligible for coupons”."
+              value={couponEligible}
+              onChange={setCouponEligible}
             />
             {!grocery ? (
               <>

@@ -33,6 +33,8 @@ interface AddPenaltyModalProps {
   /** When set the penalty is tied to this order and the order picker is hidden. */
   order?: PenaltyOrderRef | null;
   onCreated?: () => void;
+  /** With no `vendor`, the admin picks one of these in the dialog. */
+  vendorOptions?: PenaltyVendorRef[];
 }
 
 /** Upper bound for a single manual charge; protects against a mistyped extra zero. */
@@ -43,15 +45,34 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Could not add the penalty';
 }
 
-export function AddPenaltyModal({ open, onOpenChange, vendor, order, onCreated }: AddPenaltyModalProps) {
+export function AddPenaltyModal({ open, onOpenChange, vendor, order, onCreated, vendorOptions }: AddPenaltyModalProps) {
+  const [pickedId, setPickedId] = useState('');
+  const picked = vendor ?? vendorOptions?.find((v) => String(v.id) === pickedId) ?? null;
+  const close = (next: boolean) => {
+    if (!next) setPickedId('');
+    onOpenChange(next);
+  };
+
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={close}
       title="Add penalty"
-      description={vendor ? `Charge ${vendor.business_name}${order ? ` for ${order.order_number}` : ''}` : undefined}
+      description={picked ? `Charge ${picked.business_name}${order ? ` for ${order.order_number}` : ''}` : 'Pick the vendor to charge'}
     >
-      {vendor && <AddPenaltyForm vendor={vendor} order={order ?? null} onClose={() => onOpenChange(false)} onCreated={onCreated} />}
+      {!vendor && vendorOptions && (
+        <Field label="Vendor" htmlFor="penalty-vendor">
+          <Select id="penalty-vendor" value={pickedId} onChange={(e) => setPickedId(e.target.value)}>
+            <option value="">Select a vendor</option>
+            {vendorOptions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.business_name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      {picked && <AddPenaltyForm key={picked.id} vendor={picked} order={order ?? null} onClose={() => close(false)} onCreated={onCreated} />}
     </Modal>
   );
 }

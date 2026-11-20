@@ -19,6 +19,13 @@ const FIELD_LABELS: Record<string, string> = {
   amount: 'Amount',
   type: 'Type',
   balance_after: 'Balance after',
+  phone: 'Mobile',
+  email: 'Email',
+  role: 'Role',
+  language: 'Language',
+  timezone: 'Time zone',
+  currency: 'Currency',
+  anonymized: 'Personal data removed',
 };
 
 function formatValue(key: string, value: unknown): string {
@@ -86,6 +93,8 @@ export function CustomerHistoryTab({ customerId }: { customerId: number }) {
                   <TCell>
                     {event.actor_type === 'system' ? (
                       <Badge tone="slate">System</Badge>
+                    ) : event.actor_type === 'customer' ? (
+                      <Badge tone="info">Customer (in app)</Badge>
                     ) : (
                       <>
                         <p className="text-sm">{event.actor_name ?? '—'}</p>

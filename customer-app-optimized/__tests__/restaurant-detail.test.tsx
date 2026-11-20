@@ -226,7 +226,7 @@ describe('Restaurant page', () => {
     const api = mockApi(routes(openRestaurant, { 'POST /cart/items': foodCart() }));
     renderScreen(<RestaurantScreen />);
 
-    await screen.findByText('Chocolate Truffle Sundae');
+    await screen.findAllByText('Chocolate Truffle Sundae');
     fireEvent.press(screen.getAllByLabelText('Add to cart')[0]);
 
     await waitFor(() => expect(api.calls.some((c) => c.method === 'POST' && c.path === '/cart/items')).toBe(true));
@@ -276,17 +276,47 @@ describe('Restaurant page', () => {
     fireEvent.press(screen.getByText('2 offers'));
     expect(await screen.findByText('Use code FLAT150')).toBeOnTheScreen();
 
-    // Dish row details (sections start expanded while open).
-    expect(await screen.findByText('Chocolate Truffle Sundae')).toBeOnTheScreen();
-    // The dish's reorder bar caption plus the "Highly reordered" filter chip.
-    expect(screen.getAllByText('Highly reordered')).toHaveLength(2);
-    expect(screen.getByText('50% OFF')).toBeOnTheScreen();
-    expect(screen.getByText('₹279')).toBeOnTheScreen();
-    expect(screen.getByText('NOT ELIGIBLE FOR COUPONS')).toBeOnTheScreen();
+    // Dish row details (sections start expanded while open). The discounted
+    // sundae is listed twice: in the pinned deals section and in Desserts.
+    expect(await screen.findAllByText('Chocolate Truffle Sundae')).toHaveLength(2);
+    // The two reorder bar captions plus the "Highly reordered" filter chip.
+    expect(screen.getAllByText('Highly reordered')).toHaveLength(3);
+    expect(screen.getAllByText('50% OFF')).toHaveLength(2);
+    expect(screen.getAllByText('₹279')).toHaveLength(2);
+    // Whole rupees only (client rule): 139.50 is shown as ₹139.
+    expect(screen.getAllByText('₹139')).toHaveLength(2);
+    expect(screen.queryByText('₹139.50')).toBeNull();
+    expect(screen.getAllByText('NOT ELIGIBLE FOR COUPONS')).toHaveLength(2);
     expect(screen.getByLabelText('Items @ 50% OFF')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Spicy' })).toBeOnTheScreen();
     // Every dish has an ADD control, with or without a photo.
     expect(screen.getAllByLabelText('Add to cart').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('pins a deals section above the menu with a link to the coupon details', async () => {
+    mockApi(routes(openRestaurant));
+    renderScreen(<RestaurantScreen />);
+
+    expect(await screen.findByLabelText('Items at 50% off')).toBeOnTheScreen();
+    // Only discounted dishes are pinned: the full-price chicken is listed once.
+    expect(screen.getAllByText('Chilli Chicken')).toHaveLength(1);
+    expect(screen.queryByText('Use code FLAT150')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('View coupon details'));
+    expect(await screen.findByText('Use code FLAT150')).toBeOnTheScreen();
+
+    // The menu index lists the deals section too.
+    fireEvent.press(screen.getByLabelText('Browse menu sections'));
+    expect(await screen.findByLabelText('Items at 50% off, 1 items')).toBeOnTheScreen();
+  });
+
+  it('shows no deals section when no dish is discounted', async () => {
+    mockApi(routes(openRestaurant, { 'GET /food/restaurants/11/menu': [{ id: 2, name: 'Starters', slug: 'starters', products: [chicken] }] }));
+    renderScreen(<RestaurantScreen />);
+
+    expect(await screen.findByText('Chilli Chicken')).toBeOnTheScreen();
+    expect(screen.queryByText(/Items at .*% off/)).toBeNull();
+    expect(screen.queryByLabelText('View coupon details')).toBeNull();
   });
 
   it('filters the menu with the Veg chip', async () => {
@@ -296,7 +326,9 @@ describe('Restaurant page', () => {
     expect(await screen.findByText('Chilli Chicken')).toBeOnTheScreen();
     fireEvent.press(screen.getAllByLabelText('Veg')[0]);
     await waitFor(() => expect(screen.queryByText('Chilli Chicken')).toBeNull());
-    expect(screen.getByText('Chocolate Truffle Sundae')).toBeOnTheScreen();
+    // Narrowed: the pinned deals section steps aside, the dish shows once.
+    expect(screen.getAllByText('Chocolate Truffle Sundae')).toHaveLength(1);
+    expect(screen.queryByLabelText('Items at 50% off')).toBeNull();
     expect(screen.getByText('Filters (1)')).toBeOnTheScreen();
   });
 

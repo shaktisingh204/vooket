@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Model;
  * `amount` is rupees for a `fixed` rule and a percentage of the order value
  * (merchandise subtotal) for a `percent` rule, clamped to min/max. The first
  * `free_per_month` automatic penalties of the reason in a calendar month are
- * free (recorded at ₹0 as a warning). An `other` rule with amount 0 means the
- * admin decides the amount case by case, so nothing is charged automatically.
+ * free (recorded at ₹0 as a warning). The `other` rule defaults to a fixed
+ * ₹50 (client request: other issues are charged too); setting its amount to
+ * 0 leaves the amount to the admin case by case, so nothing is charged
+ * automatically.
  */
 class VendorPenaltyRule extends Model
 {

@@ -103,7 +103,7 @@ class ProductController extends BaseController
             'enabled' => $enabled,
             'service' => $service,
             'markup_percent' => $enabled ? $markup->rateFor($vendor, $service) : '0.00',
-            'mrp_cap' => $service === 'grocery',
+            'mrp_cap' => $service === 'grocery' && $markup->capsAtMrp(),
             'rounding' => 'A calculated price above ₹0.50 rounds up to the next rupee; ₹0.50 or below rounds down.',
         ]);
     }
@@ -165,6 +165,8 @@ class ProductController extends BaseController
             'image' => 'sometimes|string|max:500',
             'is_veg' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
+            // false = excluded from coupon discounts ("Not eligible for coupons").
+            'coupon_eligible' => 'sometimes|boolean',
             'is_available' => 'sometimes|boolean',
             'unit_type' => ['sometimes', 'nullable', Rule::in(self::UNIT_TYPES)],
             'unit_value' => 'sometimes|nullable|numeric|min:0',
@@ -205,6 +207,7 @@ class ProductController extends BaseController
         }
 
         $data = $this->mapManualAvailability($data);
+        $data = $this->mapCouponEligibility($data);
         $data['vendor_id'] = $vendor->id;
         $data['type'] = $type;
         $data['slug'] = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
@@ -311,6 +314,8 @@ class ProductController extends BaseController
             'image' => 'sometimes|nullable|string|max:500',
             'is_veg' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
+            // false = excluded from coupon discounts ("Not eligible for coupons").
+            'coupon_eligible' => 'sometimes|boolean',
             'is_active' => 'sometimes|boolean',
             'is_available' => 'sometimes|boolean',
             'unit_type' => ['sometimes', 'nullable', Rule::in(self::UNIT_TYPES)],
@@ -355,6 +360,7 @@ class ProductController extends BaseController
         $data = $this->repricedAttributes($data, $product, $vendor);
 
         $data = $this->mapManualAvailability($data);
+        $data = $this->mapCouponEligibility($data, $product);
 
         $inventoryInput = array_intersect_key($data, array_flip(['track_inventory', 'quantity', 'expected_quantity', 'low_stock_threshold']));
         unset($data['track_inventory'], $data['quantity'], $data['expected_quantity'], $data['low_stock_threshold']);
@@ -640,10 +646,12 @@ class ProductController extends BaseController
     }
 
     /**
-     * Customer-price attributes for an update. Re-pricing happens only when
-     * the vendor price actually changes (or, for a markup-priced grocery
-     * item, the MRP cap changes), so saving an unchanged form never moves a
-     * customer price.
+     * Customer-price attributes for an update. The product is always priced
+     * with the CURRENT markup configuration from its vendor price (the new
+     * one when it changed, else the stored one), so a product still on the
+     * old pricing or on an old rate is brought onto the platform markup
+     * automatically the next time it is saved. Nothing is written when the
+     * derived prices are unchanged.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -655,30 +663,45 @@ class ProductController extends BaseController
         $currentVendor = Money::fromMajor($product->vendor_price ?? $product->price ?? 0);
         $mrp = array_key_exists('compare_at_price', $data) ? $data['compare_at_price'] : $product->compare_at_price;
 
-        $vendorChanged = array_key_exists('vendor_price', $data)
-            && Money::fromMajor($data['vendor_price'])->compareTo($currentVendor) !== 0;
-
-        if ($vendorChanged) {
-            return array_merge($data, $markup->productAttributes($vendor, $service, $data['vendor_price'], $mrp));
-        }
-
+        $vendorPrice = array_key_exists('vendor_price', $data) ? $data['vendor_price'] : $currentVendor->major();
         unset($data['vendor_price']);
 
-        $mrpChanged = array_key_exists('compare_at_price', $data)
-            && (string) ($data['compare_at_price'] ?? '') !== (string) ($product->compare_at_price ?? '');
+        $attributes = $markup->productAttributes($vendor, $service, $vendorPrice, $mrp);
 
-        if ($mrpChanged && $service === 'grocery' && $product->markup_rate !== null) {
-            $quote = $markup->quote($currentVendor->major(), PlatformMarkupService::normaliseRate($product->markup_rate), $mrp);
-            $data['price'] = $quote['customer_price'];
-            $data['markup_capped_at_mrp'] = $quote['capped_at_mrp'];
-        }
+        $unchanged = Money::fromMajor($attributes['vendor_price'])->compareTo($currentVendor) === 0
+            && Money::fromMajor($attributes['price'])->compareTo(Money::fromMajor($product->price ?? 0)) === 0
+            && ($product->markup_rate === null ? null : PlatformMarkupService::normaliseRate($product->markup_rate)) === $attributes['markup_rate']
+            && (bool) $product->markup_capped_at_mrp === $attributes['markup_capped_at_mrp']
+            && $product->vendor_price !== null;
 
-        return $data;
+        return $unchanged ? $data : array_merge($data, $attributes);
     }
 
     private function staleInventoryError(StaleInventoryException $e)
     {
         return $this->error($e->getMessage(), ['quantity' => [$e->getMessage()]], 409);
+    }
+
+    /**
+     * Fold the vendor's "coupon eligible" switch into the product meta, where
+     * Product::isCouponEligible() and CouponService read it. Other meta keys
+     * are kept.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function mapCouponEligibility(array $data, ?Product $product = null): array
+    {
+        if (! array_key_exists('coupon_eligible', $data)) {
+            return $data;
+        }
+
+        $meta = is_array($product?->meta) ? $product->meta : [];
+        $meta['coupon_eligible'] = (bool) $data['coupon_eligible'];
+        $data['meta'] = $meta;
+        unset($data['coupon_eligible']);
+
+        return $data;
     }
 
     /**

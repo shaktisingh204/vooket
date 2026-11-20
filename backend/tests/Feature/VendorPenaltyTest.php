@@ -125,10 +125,18 @@ class VendorPenaltyTest extends TestCase
         $this->putJson("/api/v1/vendor/orders/{$outOfStock->id}/status", ['status' => 'cancelled', 'reason' => 'Item unavailable today'])->assertOk();
         $this->assertSame('out_of_stock', VendorPenalty::where('order_id', $outOfStock->id)->sole()->reason);
 
-        // No reason at all is an "other" issue, whose ₹0 rule leaves the amount to the admin.
+        // No reason at all is an "other" issue, charged with the default ₹50 rule.
         $plain = $this->makeOrder($vendor, $restaurant, 'PENDING');
         $this->putJson("/api/v1/vendor/orders/{$plain->id}/status", ['status' => 'cancelled'])->assertOk();
-        $this->assertFalse(VendorPenalty::where('order_id', $plain->id)->exists());
+        $other = VendorPenalty::where('order_id', $plain->id)->sole();
+        $this->assertSame('other', $other->reason);
+        $this->assertSame('50.00', $other->amount);
+
+        // Set to ₹0 by an admin, the amount is left to the admin: nothing automatic.
+        VendorPenaltyRule::where('reason', 'other')->update(['amount' => 0]);
+        $zero = $this->makeOrder($vendor, $restaurant, 'PENDING');
+        $this->putJson("/api/v1/vendor/orders/{$zero->id}/status", ['status' => 'cancelled', 'reason_code' => 'other', 'reason' => 'Packaging ran out'])->assertOk();
+        $this->assertFalse(VendorPenalty::where('order_id', $zero->id)->exists());
 
         $fresh = $this->makeOrder($vendor, $restaurant, 'PENDING');
         $this->putJson("/api/v1/vendor/orders/{$fresh->id}/status", ['status' => 'cancelled', 'reason_code' => 'made_up'])

@@ -20,9 +20,11 @@ use Illuminate\Support\Facades\Validator;
  * the preview calculator, update to change the markup or a vendor override,
  * create/update to re-price the catalogue. Every change is audited.
  *
- * Changing a rate never moves an existing customer price on its own: it
- * applies to prices vendors enter from now on, and the catalogue is
- * re-priced only through `apply` (or `php artisan pricing:apply-markup`).
+ * Automatic: saving a change to a rate, the markup switch or the MRP cap
+ * re-prices the whole catalogue at once (a vendor override re-prices that
+ * vendor), so every existing product follows the current markup. `apply`
+ * (or `php artisan pricing:apply-markup`) stays available to preview with a
+ * dry run or to re-run the re-pricing by hand.
  */
 class PricingMarkupController extends BaseController
 {
@@ -35,7 +37,24 @@ class PricingMarkupController extends BaseController
         'food_markup_percent',
         'grocery_markup_percent',
         'markup_stack_commission',
+        'markup_cap_at_mrp',
     ];
+
+    /**
+     * Settings whose change moves customer prices (commission stacking only
+     * changes the vendor / platform split).
+     *
+     * @var list<string>
+     */
+    private const PRICE_KEYS = [
+        'markup_enabled',
+        'markup_percent',
+        'food_markup_percent',
+        'grocery_markup_percent',
+        'markup_cap_at_mrp',
+    ];
+
+    private const SWITCH_KEYS = ['markup_enabled', 'markup_stack_commission', 'markup_cap_at_mrp'];
 
     public function __construct(
         private PlatformMarkupService $markup,
@@ -55,6 +74,7 @@ class PricingMarkupController extends BaseController
             'food_markup_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:'.PlatformMarkupService::MAX_RATE, 'decimal:0,2'],
             'grocery_markup_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:'.PlatformMarkupService::MAX_RATE, 'decimal:0,2'],
             'markup_stack_commission' => 'sometimes|boolean',
+            'markup_cap_at_mrp' => 'sometimes|boolean',
         ]);
 
         if ($validator->fails()) {
@@ -70,7 +90,7 @@ class PricingMarkupController extends BaseController
 
         DB::transaction(function () use ($input) {
             foreach ($input as $key => $value) {
-                $isSwitch = in_array($key, ['markup_enabled', 'markup_stack_commission'], true);
+                $isSwitch = in_array($key, self::SWITCH_KEYS, true);
                 $stored = match (true) {
                     $isSwitch => filter_var($value, FILTER_VALIDATE_BOOL) ? '1' : '0',
                     $value === null || $value === '' => null,
@@ -94,7 +114,14 @@ class PricingMarkupController extends BaseController
             description: 'Platform markup settings updated',
         );
 
-        return $this->success($this->payload(), 'Pricing settings saved');
+        // Automatic: a change that moves customer prices re-prices the
+        // existing catalogue straight away.
+        $priceKeysChanged = array_filter(self::PRICE_KEYS, fn (string $key) => array_key_exists($key, $input) && ($before[$key] ?? null) !== ($after[$key] ?? null));
+        $repriced = $priceKeysChanged !== [] ? $this->markup->applyToCatalogue('admin_settings') : null;
+
+        return $this->success($this->payload() + ['repriced' => $repriced], $repriced
+            ? "Pricing settings saved. {$repriced['changed']} product price(s) updated."
+            : 'Pricing settings saved');
     }
 
     /**
@@ -180,7 +207,11 @@ class PricingMarkupController extends BaseController
             description: "Markup override for vendor [{$vendor->business_name}] ".($rate === null ? 'removed' : 'set'),
         );
 
-        return $this->success($this->vendorRow($vendor->fresh()), 'Vendor markup saved');
+        $repriced = (string) ($old ?? '') !== (string) ($vendor->price_markup_rate ?? '')
+            ? $this->markup->applyToCatalogue('admin_vendor_override', $vendor->id)
+            : null;
+
+        return $this->success($this->vendorRow($vendor->fresh()) + ['repriced' => $repriced], 'Vendor markup saved');
     }
 
     /**
@@ -264,6 +295,7 @@ class PricingMarkupController extends BaseController
             'food_markup_percent' => $this->rateOrNull($rows['food_markup_percent'] ?? null),
             'grocery_markup_percent' => $this->rateOrNull($rows['grocery_markup_percent'] ?? null),
             'markup_stack_commission' => $this->markup->stacksCommission(),
+            'markup_cap_at_mrp' => $this->markup->capsAtMrp(),
         ];
     }
 

@@ -13,6 +13,7 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors, shadows } from '@/shared/theme';
 import { completeWalletTopup } from '@/shared/utils/payments';
+import { roundRupees } from '@/shared/utils/utils';
 import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
 
 const TOPUPS = [100, 500, 1000];
@@ -23,9 +24,10 @@ const TX_PAGE_SIZE = 20;
 /** Brand gradient — `brand-600 → brand-700`, the same one customer-web's wallet hero paints. */
 const BALANCE_GRADIENT = [colors.brand[600], colors.brand[700]] as const;
 
+/** Whole rupees, client rounding rule (no decimals shown to customers). */
 function formatPrice(value: number | string) {
   const n = Number(value ?? 0);
-  return `\u20B9${n.toLocaleString('en-IN')}`;
+  return `\u20B9${roundRupees(Number.isFinite(n) ? n : 0).toLocaleString('en-IN')}`;
 }
 
 export default function WalletScreen() {

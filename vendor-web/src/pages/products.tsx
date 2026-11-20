@@ -511,7 +511,7 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
             hint={
               markup?.enabled
                 ? `Customer price: ${form.price === '' ? '—' : formatCurrency(customerPriceFor(form.price, markup, form.compare_at_price) ?? 0)} (includes ${Number(markup.markup_percent)}% platform charge${markup.mrp_cap ? ', never above MRP' : ''})`
-                : 'Customers pay this price'
+                : 'Customers pay this price, rounded to a whole rupee'
             }
           >
             <Input type="number" min={0} step="0.01" value={form.price} onChange={(e) => set('price', e.target.value)} />

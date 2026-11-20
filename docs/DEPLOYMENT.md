@@ -70,7 +70,8 @@ production:
 | `CORS_ALLOWED_ORIGIN_PATTERNS` | Optional regexes, e.g. `#^https://.*\.example\.com$#` |
 | `CUSTOMER_WEB_URL`, `ADMIN_WEB_URL`, `VENDOR_WEB_URL` | Public origins (used for password-reset and other links) |
 
-Mobile apps do not send an `Origin` header, so they need no CORS entry.
+Mobile apps do not send an `Origin` header on HTTP calls, so they need no CORS
+entry. Their websocket does send one (see `REVERB_ALLOWED_ORIGINS` below).
 
 ### Realtime (Laravel Reverb)
 
@@ -80,7 +81,8 @@ Mobile apps do not send an `Origin` header, so they need no CORS entry.
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | Random strings; the key is public, the secret is not |
 | `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | How the **API** reaches Reverb: `127.0.0.1` / `8080` / `http` on a VPS; Compose sets `reverb` / `8080` / `http` |
 | `REVERB_SERVER_HOST`, `REVERB_SERVER_PORT` | Where Reverb listens: `0.0.0.0` / `8080` |
-| `REVERB_ALLOWED_ORIGINS` | Same origins as CORS (not `*` in production) |
+| `REVERB_PUBLIC_HOST`, `REVERB_PUBLIC_PORT`, `REVERB_PUBLIC_SCHEME` | Where **clients** reach Reverb, returned by `GET /app-config` (`realtime.host/port/scheme`): `api.example.com` / `443` / `https`. Compose sets them from `API_DOMAIN`, `REVERB_PUBLIC_PORT`, `REVERB_PUBLIC_SCHEME`. Left empty, an `https` `APP_URL` is used; never the internal `REVERB_HOST` |
+| `REVERB_ALLOWED_ORIGINS` | Comma-separated **host names** of the web panels, e.g. `admin.example.com,vendor.example.com,partner.example.com,www.example.com` (not `*` in production). Reverb compares only the host of the `Origin` header (`*.example.com` works); full origins as in CORS are reduced to their host. The hosts of `APP_URL` and `REVERB_PUBLIC_HOST` are always added, because the apps' React Native WebSocket sends the socket's own host (`https://api.example.com`) as `Origin`; a socket refused here closes with `4009 Origin not allowed` and the apps silently fall back to polling |
 | `REVERB_SCALING_ENABLED` | `true` only when running more than one Reverb process (uses Redis) |
 
 ### Third-party providers
@@ -137,11 +139,15 @@ Vite inlines `VITE_*` values into the public bundle, so they are **public**.
 sensitive) and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
 
 Everything `EXPO_PUBLIC_*` is inlined into the app bundle, so only public
-values go there. The API URL and Reverb host/port/scheme are committed in the
-`preview` **and** `production` profiles of each app's `eas.json`. The Reverb
-app key (public, but deployment-specific) is read from the EAS environment
-that each profile names (`"environment": "preview"` / `"production"`):
-`eas env:create --environment <preview|production> --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext`.
+values go there. The API URL and the Reverb key/host/port/scheme are committed
+in the `preview` **and** `production` profiles of each app's `eas.json`; they
+currently point at the live demo backend `https://vooket-api.sabnode.com/api/v1`
+(socket `wss://vooket-api.sabnode.com`, key `9112665c357dea26b8ff`, which the
+API also serves publicly at `/app-config`). When the client's own domain goes
+live, change these values in all three `eas.json` files (the Reverb key must
+equal the backend's `REVERB_APP_KEY`) and rebuild. A value a profile leaves out
+can also come from the EAS environment the profile names
+(`eas env:create --environment <preview|production> --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext`).
 Secrets (`GOOGLE_MAPS_ANDROID_API_KEY`, `GOOGLE_SERVICES_JSON`) go in EAS
 environment variables with `--visibility sensitive` (or `secret`), never in
 `eas.json`. Each `app.config.ts` fails a preview/production build that has no
@@ -386,8 +392,6 @@ an `eas.json` with `development`, `preview` (internal APK) and `production`
 npm i -g eas-cli && eas login
 cd customer-app-optimized
 eas env:create --environment production --name GOOGLE_MAPS_ANDROID_API_KEY --visibility sensitive
-eas env:create --environment production --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext
-eas env:create --environment preview --name EXPO_PUBLIC_REVERB_APP_KEY --visibility plaintext
 eas env:create --environment preview --name GOOGLE_MAPS_ANDROID_API_KEY --visibility sensitive
 eas build --platform android --profile preview       # internal APK for testers
 eas build --platform all --profile production
@@ -396,9 +400,19 @@ eas submit --platform ios --profile production       # needs an App Store Connec
 ```
 
 Repeat the `eas env:create` lines in `vendor-app/` and `delivery-app/`. The
-API URL and Reverb host/port/scheme for preview and store builds are set in
-the `preview` and `production` profiles of `eas.json`; point them at your own
-API domain before the first build. Production builds no longer fall back to `localhost`: a build
+API URL and the Reverb key/host/port/scheme for preview and store builds are
+set in the `preview` and `production` profiles of `eas.json` (currently the
+`vooket-api.sabnode.com` demo backend); point them at your own API domain and
+`REVERB_APP_KEY` before the first client build.
+
+Check the socket before building (it must print `pusher:connection_established`,
+not `4009 Origin not allowed`). The `Origin` below is what a React Native
+WebSocket sends:
+
+```bash
+node -e 'const ws=new WebSocket("wss://api.example.com/app/<REVERB_APP_KEY>?protocol=7",{headers:{Origin:"https://api.example.com"}});ws.onmessage=e=>{console.log(e.data);process.exit(0)}'
+# or: curl -s https://api.example.com/api/v1/app-config | jq .data.realtime   (public host, 443, https)
+``` Production builds no longer fall back to `localhost`: a build
 without `EXPO_PUBLIC_API_BASE_URL` cannot reach any API, so check the profile
 before building. Version codes are incremented remotely (`appVersionSource: remote`).
 
@@ -461,7 +475,7 @@ git log --all --name-only --pretty=format: | sort -u \
 2. **Reverb**: new `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`.
    The key is public but changing it means rebuilding the web panels
    (`VITE_REVERB_APP_KEY`) and updating `EXPO_PUBLIC_REVERB_APP_KEY` in the
-   EAS environments, then shipping new app builds.
+   three `eas.json` files, then shipping new app builds.
 3. **APP_KEY** (encrypts KYC/bank fields, integration settings and OTPs):
    ```bash
    php artisan key:generate --show            # copy the new key

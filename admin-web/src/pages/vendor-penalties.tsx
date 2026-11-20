@@ -86,7 +86,7 @@ export function VendorPenaltiesPage() {
                 <Settings2 className="h-3.5 w-3.5" /> Rules
               </Link>
             </Button>
-            {canManage && selectedVendor && (
+            {canManage && (
               <Button size="sm" variant="danger" onClick={() => setAdding(true)}>
                 <Plus className="h-3.5 w-3.5" /> Add penalty
               </Button>
@@ -173,6 +173,7 @@ export function VendorPenaltiesPage() {
         open={adding}
         onOpenChange={setAdding}
         vendor={selectedVendor ? { id: selectedVendor.id, business_name: selectedVendor.business_name, vendor_type: selectedVendor.vendor_type } : null}
+        vendorOptions={(vendors.data?.data ?? []).map((v) => ({ id: v.id, business_name: v.business_name, vendor_type: v.vendor_type }))}
       />
     </>
   );

@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\AccountDeletionBlockedException;
+use App\Models\CustomerAccountEvent;
 use App\Models\Order;
 use App\Models\Ride;
 use App\Models\SavedPlace;
 use App\Models\User;
 use App\Notifications\EmailChangeVerificationNotification;
 use App\Services\AccountDeletionService;
+use App\Services\CustomerAccountHistoryService;
+use App\Services\Mail\MailConfigurationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,6 +20,16 @@ use Illuminate\Support\Facades\Validator;
 
 class UserController extends BaseController
 {
+    /**
+     * Profile fields whose before / after values are kept in the customer's
+     * account history; preference blobs are recorded as "changed" only.
+     */
+    private const HISTORY_FIELDS = ['name', 'language', 'currency', 'timezone'];
+
+    private const HISTORY_PREFERENCE_FIELDS = ['notification_preferences', 'privacy_settings'];
+
+    public function __construct(private CustomerAccountHistoryService $history) {}
+
     public function show(Request $request)
     {
         $user = $request->user()->load(['addresses', 'wallet' => fn ($q) => $q->where('wallet_type', 'customer')]);
@@ -45,6 +58,7 @@ class UserController extends BaseController
             $user = $request->user();
             $data = $validator->validated();
             $emailVerificationRequired = false;
+            $emailDeliveryFailed = false;
 
             // A new email is never applied directly: it stays pending until the
             // emailed code is confirmed, so an unproven address can never be
@@ -54,30 +68,85 @@ class UserController extends BaseController
                 unset($data['email']);
 
                 if ($newEmail !== strtolower((string) $user->email)) {
-                    $this->startEmailChange($user, $newEmail);
-                    $emailVerificationRequired = true;
+                    $emailVerificationRequired = $this->startEmailChange($user, $newEmail);
+                    $emailDeliveryFailed = ! $emailVerificationRequired;
                 }
             }
 
-            $user->update($data);
+            $before = $user->only(array_merge(self::HISTORY_FIELDS, self::HISTORY_PREFERENCE_FIELDS));
+
+            DB::transaction(function () use ($user, $data, $before, $emailVerificationRequired) {
+                $user->update($data);
+                $this->recordProfileChange($user, $before, $emailVerificationRequired);
+            });
 
             $fresh = $user->fresh();
 
             return $this->success(
                 array_merge($fresh->toArray(), [
                     'email_verification_required' => $emailVerificationRequired,
+                    'email_delivery_failed' => $emailDeliveryFailed,
                     'pending_email' => $fresh->pending_email,
                 ]),
-                $emailVerificationRequired
-                    ? 'Profile updated. Enter the code sent to your new email to confirm it.'
-                    : 'Profile updated'
+                match (true) {
+                    $emailVerificationRequired => 'Profile updated. Enter the code sent to your new email to confirm it.',
+                    $emailDeliveryFailed => 'Profile updated, but we could not send a verification code to that email right now. Your email was not changed; please try again later.',
+                    default => 'Profile updated',
+                }
             );
         } catch (\Exception $e) {
             return $this->serverError($e);
         }
     }
 
-    private function startEmailChange(User $user, string $newEmail): void
+    /**
+     * Customer account history for a self-service profile edit (admin
+     * "History" tab). Nothing is written when nothing changed.
+     *
+     * @param  array<string, mixed>  $before
+     */
+    private function recordProfileChange(User $user, array $before, bool $emailChangeStarted): void
+    {
+        $old = [];
+        $new = [];
+
+        foreach (self::HISTORY_FIELDS as $field) {
+            if ((string) ($before[$field] ?? '') !== (string) ($user->{$field} ?? '')) {
+                $old[$field] = $before[$field] ?? null;
+                $new[$field] = $user->{$field};
+            }
+        }
+
+        $preferences = array_values(array_filter(
+            self::HISTORY_PREFERENCE_FIELDS,
+            fn (string $field) => json_encode($before[$field] ?? null) !== json_encode($user->{$field} ?? null),
+        ));
+
+        if ($old === [] && $preferences === [] && ! $emailChangeStarted) {
+            return;
+        }
+
+        $this->history->recordByCustomer(
+            $user,
+            CustomerAccountEvent::EVENT_PROFILE_UPDATED,
+            'Profile updated by the customer in the app',
+            $old,
+            $new,
+            array_filter([
+                'preferences_changed' => $preferences ?: null,
+                'email_change_requested' => $emailChangeStarted ? CustomerAccountHistoryService::maskEmail($user->pending_email) : null,
+            ]),
+        );
+    }
+
+    /**
+     * Park the new email as pending and send its confirmation code. Returns
+     * false, with nothing left pending, when the code could not be sent (no
+     * mail provider configured or the provider failing), so the rest of the
+     * profile update still saves and the customer is told the email did not
+     * change instead of waiting for a code that never arrives.
+     */
+    private function startEmailChange(User $user, string $newEmail): bool
     {
         $code = (string) random_int(100000, 999999);
         $ttl = (int) config('auth.email_change.code_ttl_minutes', 30);
@@ -88,7 +157,47 @@ class UserController extends BaseController
             'pending_email_expires_at' => now()->addMinutes($ttl),
         ])->save();
 
-        Notification::route('mail', $newEmail)->notify(new EmailChangeVerificationNotification($code, $ttl));
+        try {
+            $this->sendEmailChangeCode($newEmail, new EmailChangeVerificationNotification($code, $ttl));
+        } catch (\Throwable $e) {
+            report($e);
+
+            $user->forceFill([
+                'pending_email' => null,
+                'pending_email_code' => null,
+                'pending_email_expires_at' => null,
+            ])->save();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Deliver the email-change code on the transport that really sends mail:
+     * the admin-configured SMTP (Admin -> Integrations -> SMTP / Email), the
+     * same transport password resets use. Without it, a production server
+     * whose default mailer only logs or buffers mail cannot deliver the code,
+     * so that is reported as a failure instead of a code nobody receives.
+     *
+     * @throws \RuntimeException when no transport can deliver the code
+     */
+    private function sendEmailChangeCode(string $email, EmailChangeVerificationNotification $notification): void
+    {
+        $mail = app(MailConfigurationService::class);
+
+        if ($mail->isConfigured()) {
+            $mail->withSmtpMailer(fn () => Notification::route('mail', $email)->notifyNow($notification));
+
+            return;
+        }
+
+        if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array'], true)) {
+            throw new \RuntimeException('No email provider is configured.');
+        }
+
+        Notification::route('mail', $email)->notify($notification);
     }
 
     /**
@@ -127,6 +236,8 @@ class UserController extends BaseController
         }
 
         DB::transaction(function () use ($user) {
+            $oldEmail = $user->email;
+
             $user->forceFill([
                 'email' => $user->pending_email,
                 'email_verified_at' => now(),
@@ -134,6 +245,14 @@ class UserController extends BaseController
                 'pending_email_code' => null,
                 'pending_email_expires_at' => null,
             ])->save();
+
+            $this->history->recordByCustomer(
+                $user,
+                CustomerAccountEvent::EVENT_EMAIL_CHANGED,
+                'Email changed by the customer (confirmed with the emailed code)',
+                ['email' => CustomerAccountHistoryService::maskEmail($oldEmail)],
+                ['email' => CustomerAccountHistoryService::maskEmail($user->email)],
+            );
         });
 
         return $this->success($user->fresh(), 'Email updated');
@@ -152,7 +271,14 @@ class UserController extends BaseController
         try {
             $user = $request->user();
             $path = $request->file('avatar')->store('avatars', 'public');
+            $hadAvatar = ! empty($user->getRawOriginal('avatar'));
             $user->update(['avatar' => $path]);
+
+            $this->history->recordByCustomer(
+                $user,
+                CustomerAccountEvent::EVENT_AVATAR_CHANGED,
+                $hadAvatar ? 'Profile photo replaced by the customer' : 'Profile photo added by the customer',
+            );
 
             return $this->success(['avatar' => $user->fresh()->avatar], 'Avatar uploaded');
         } catch (\Exception $e) {

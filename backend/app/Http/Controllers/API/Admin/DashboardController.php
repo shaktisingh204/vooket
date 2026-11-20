@@ -53,19 +53,33 @@ class DashboardController extends BaseController
             'today_orders' => Order::whereDate('created_at', today())->count(),
             // Gross order value is the money customers paid, NOT platform
             // revenue. Platform revenue is the commission the platform keeps.
-            'today_gross_order_value' => (float) Order::whereDate('created_at', today())->where('payment_status', '!=', 'failed')->sum('total_amount'),
-            'total_gross_order_value' => (float) Order::where('payment_status', '!=', 'failed')->sum('total_amount'),
+            // Cancelled, rejected, failed and fully refunded orders and
+            // failed payments are not counted.
+            'today_gross_order_value' => (float) Order::whereDate('created_at', today())->whereRaw(self::COUNTED_ORDER_SQL)->sum('total_amount'),
+            'total_gross_order_value' => (float) Order::whereRaw(self::COUNTED_ORDER_SQL)->sum('total_amount'),
+            // Ride fare value: fares of completed rides not refunded.
+            'today_ride_fare_value' => (float) Ride::whereDate('created_at', today())->whereRaw(self::COUNTED_RIDE_SQL)->sum(DB::raw(self::RIDE_FARE_SQL)),
+            'total_ride_fare_value' => (float) Ride::whereRaw(self::COUNTED_RIDE_SQL)->sum(DB::raw(self::RIDE_FARE_SQL)),
             'today_platform_revenue' => $this->platformRevenue(today()),
             'total_platform_revenue' => $this->platformRevenue(),
             'delivered_orders' => Order::whereIn('status', ['DELIVERED', 'delivered'])->count(),
         ];
+        $counts['today_gross_value'] = round($counts['today_gross_order_value'] + $counts['today_ride_fare_value'], 2);
+        $counts['total_gross_value'] = round($counts['total_gross_order_value'] + $counts['total_ride_fare_value'], 2);
 
         // One grouped query per metric instead of 3 queries per day.
         $since = today()->subDays($days - 1);
         $ordersByDay = Order::query()
             ->where('created_at', '>=', $since)
             ->selectRaw('DATE(created_at) as day, count(*) as orders')
-            ->selectRaw("SUM(CASE WHEN payment_status != 'failed' THEN total_amount ELSE 0 END) as gross")
+            ->selectRaw('SUM(CASE WHEN '.self::COUNTED_ORDER_SQL.' THEN total_amount ELSE 0 END) as gross')
+            ->groupBy('day')
+            ->get()
+            ->keyBy('day');
+        $ridesByDay = Ride::query()
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as day, count(*) as rides')
+            ->selectRaw('SUM(CASE WHEN '.self::COUNTED_RIDE_SQL.' THEN '.self::RIDE_FARE_SQL.' ELSE 0 END) as fares')
             ->groupBy('day')
             ->get()
             ->keyBy('day');
@@ -83,6 +97,8 @@ class DashboardController extends BaseController
                 'date' => $date,
                 'orders' => (int) ($ordersByDay[$date]->orders ?? 0),
                 'gross_order_value' => (float) ($ordersByDay[$date]->gross ?? 0),
+                'rides' => (int) ($ridesByDay[$date]->rides ?? 0),
+                'ride_fare_value' => (float) ($ridesByDay[$date]->fares ?? 0),
                 'commission' => (float) ($commissionByDay[$date] ?? 0),
             ];
         }
@@ -99,7 +115,7 @@ class DashboardController extends BaseController
             ->map(fn ($o) => $this->orderShape($o));
 
         $topVendors = Vendor::withCount(['orders' => fn ($q) => $q->whereNotIn('status', ['CANCELLED', 'cancelled'])])
-            ->withSum(['orders' => fn ($q) => $q->where('payment_status', '!=', 'failed')], 'total_amount')
+            ->withSum(['orders' => fn ($q) => $q->whereRaw(self::COUNTED_ORDER_SQL)], 'total_amount')
             ->orderByDesc('orders_sum_total_amount')
             ->limit(5)
             ->get();
@@ -146,6 +162,19 @@ class DashboardController extends BaseController
             'pending_issues' => $pendingIssues,
         ]);
     }
+
+    /**
+     * Orders that count toward gross order value: not cancelled, rejected,
+     * failed or fully refunded, and whose payment did not fail or get
+     * fully refunded. Case-insensitive because legacy rows use lowercase.
+     */
+    private const COUNTED_ORDER_SQL = "UPPER(COALESCE(orders.status, '')) NOT IN ('CANCELLED', 'REJECTED', 'FAILED', 'REFUNDED') AND UPPER(COALESCE(orders.payment_status, '')) NOT IN ('FAILED', 'REFUNDED')";
+
+    /** Rides that count toward ride fare value: completed and not refunded. */
+    private const COUNTED_RIDE_SQL = "UPPER(COALESCE(rides.status, '')) IN ('COMPLETED', 'TRIP_COMPLETED') AND UPPER(COALESCE(rides.payment_status, '')) <> 'REFUNDED'";
+
+    /** The fare a ride is worth: the final fare, else the estimate. */
+    private const RIDE_FARE_SQL = 'COALESCE(rides.final_fare, rides.estimated_fare, 0)';
 
     /** Order statuses that are finished and no longer on the live board. */
     private const TERMINAL_ORDER_STATUSES = ['DELIVERED', 'CANCELLED', 'REFUNDED', 'FAILED', 'REJECTED', 'COMPLETED'];

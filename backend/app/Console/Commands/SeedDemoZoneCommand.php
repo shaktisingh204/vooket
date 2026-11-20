@@ -19,6 +19,7 @@ use App\Models\Zone;
 use App\Services\DriverVehicleService;
 use App\Services\InventoryService;
 use App\Services\Maps\ZoneService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\ProductOptionService;
 use App\Services\WalletService;
 use App\Services\WeeklyOperatingHours;
@@ -402,7 +403,6 @@ class SeedDemoZoneCommand extends Command
             'type' => 'food',
             'name' => $item['name'],
             'description' => $item['description'] ?? null,
-            'price' => $item['price'],
             'is_veg' => (bool) ($item['is_veg'] ?? true),
             'is_featured' => (bool) ($item['is_bestseller'] ?? false),
             'is_active' => true,
@@ -412,6 +412,9 @@ class SeedDemoZoneCommand extends Command
             'preparation_time_min' => $prepTime,
             'meta' => array_merge((array) $product->meta, ['is_bestseller' => (bool) ($item['is_bestseller'] ?? false)]),
         ] + ($image !== null ? ['image' => $image] : []));
+        // Catalog prices are the restaurant's own (vendor) prices: customers
+        // see them with the platform markup, as for any vendor-entered price.
+        $product->forceFill(app(PlatformMarkupService::class)->productAttributes($vendor, 'food', $item['price']));
         $product->save();
 
         $this->productOptions->syncOptionGroups($product, $this->optionGroups($product, (array) ($item['addons'] ?? [])));
@@ -438,7 +441,6 @@ class SeedDemoZoneCommand extends Command
             'type' => 'grocery',
             'name' => $data['name'],
             'description' => $data['description'] ?? ($data['name'].' ('.$unit.')'),
-            'price' => $price,
             'compare_at_price' => $mrp > $price ? $mrp : null,
             'is_veg' => (bool) ($data['is_veg'] ?? true),
             'is_active' => true,
@@ -446,6 +448,9 @@ class SeedDemoZoneCommand extends Command
             'tax_rate' => 0,
             'min_order_qty' => 1,
         ] + $this->unitAttributes($unit) + ($image !== null ? ['image' => $image] : []));
+        // The store's own price, marked up (capped at MRP); a dark store's
+        // price is the customer price, only rounded to a whole rupee.
+        $product->forceFill(app(PlatformMarkupService::class)->productAttributes($vendor, 'grocery', $price, $mrp > $price ? $mrp : null));
         $product->save();
 
         $this->productOptions->syncOptionGroups($product, []);

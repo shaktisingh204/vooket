@@ -1,0 +1,6 @@
+appId: com.superbasket.customer
+name: sign-in
+tags: [smoke]
+---
+- runFlow: ../subflows/sign-in.yaml
+- assertNotVisible: "Your password"

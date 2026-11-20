@@ -218,7 +218,10 @@ class DiscoveryController extends BaseController
             ->where('is_available', true)
             ->where('type', 'food')
             ->whereNotNull('compare_at_price')
-            ->whereColumn('compare_at_price', '>', 'price')
+            // A food compare-at price is on the vendor scale (the customer
+            // sees it marked up like the price), so it is compared with the
+            // vendor's own price.
+            ->whereRaw('compare_at_price > COALESCE(vendor_price, price)')
             ->with(['brand', 'variationOptions.values'])
             ->latest()
             ->limit(10)

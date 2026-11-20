@@ -11,7 +11,7 @@ interface GroceryCategoryGroups {
   /** Top-level grocery categories in backend sort order. */
   parents: Category[];
   /**
-   * Blinkit-style sections: one per parent that may render in the main content
+   * grocery-reference-style sections: one per parent that may render in the main content
    * area, with its active child (sub)categories as the image tiles beneath the
    * parent heading. Parents without any main-content children are dropped so
    * the home never renders an empty heading.

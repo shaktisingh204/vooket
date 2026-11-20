@@ -198,6 +198,26 @@ describe('Vendor catalogue editor', () => {
     );
   });
 
+  it('loads and saves whether coupons apply to the item', async () => {
+    setParams({ id: '801' });
+    const api = mockApi(
+      editorRoutes({
+        'GET /vendor/products/801': product({ meta: { coupon_eligible: false } }),
+        'PUT /vendor/products/801': product(),
+      }),
+    );
+    renderScreen(<ProductEditScreen />);
+
+    await screen.findByDisplayValue('Toned Milk');
+    const toggle = screen.getByLabelText('Coupons apply to this item');
+    expect(toggle.props.value).toBe(false);
+    fireEvent(toggle, 'valueChange', true);
+    fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(request(api, 'PUT', '/vendor/products/801')?.body).toEqual(expect.objectContaining({ coupon_eligible: true }));
+  });
+
   it('reloads live stock when an order changed it while editing (409)', async () => {
     setParams({ id: '801' });
     let reads = 0;

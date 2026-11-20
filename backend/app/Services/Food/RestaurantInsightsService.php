@@ -118,7 +118,9 @@ class RestaurantInsightsService
             $row = $stats[(int) $product->id] ?? ['customers' => 0, 'repeat_customers' => 0, 'units' => 0];
             $ratio = $row['customers'] > 0 ? round($row['repeat_customers'] / $row['customers'], 2) : 0.0;
             $price = (float) $product->price;
-            $compareAt = $product->compare_at_price === null ? null : (float) $product->compare_at_price;
+            // Customer scale: a marked-up dish has a marked-up original price.
+            $customerCompare = $product->customerCompareAtPrice();
+            $compareAt = $customerCompare === null ? null : (float) $customerCompare;
             $originalPrice = ($compareAt !== null && $compareAt > $price) ? round($compareAt, 2) : null;
             $discount = $originalPrice !== null ? (int) round(($originalPrice - $price) / $originalPrice * 100) : 0;
             $meta = is_array($product->meta) ? $product->meta : [];
@@ -132,11 +134,9 @@ class RestaurantInsightsService
             // vendor's "featured" toggle is a promotion, not sales data.
             $product->setAttribute('is_bestseller', (bool) ($meta['is_bestseller'] ?? false)
                 || in_array((int) $product->id, $bestsellers, true));
-            // CouponService discounts the whole cart subtotal and never leaves
-            // a line out, so every dish is coupon-eligible. Reporting false
-            // ("Not eligible for coupons") would promise an exclusion checkout
-            // does not apply.
-            $product->setAttribute('coupon_eligible', true);
+            // The same flag CouponService honours at checkout: an excluded
+            // dish is left out of the amount a coupon discounts.
+            $product->setAttribute('coupon_eligible', $product->isCouponEligible());
         }
     }
 

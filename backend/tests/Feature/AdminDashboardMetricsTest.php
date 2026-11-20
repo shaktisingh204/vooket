@@ -10,9 +10,11 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Ride;
 use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
+use App\Models\VehicleType;
 use App\Models\Vendor;
 use App\Services\CommissionReversalService;
 use App\Services\CommissionService;
@@ -103,6 +105,100 @@ class AdminDashboardMetricsTest extends TestCase
         $response = $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
         $this->assertSame(0.0, (float) $response->json('data.counts.total_platform_revenue'));
+    }
+
+    public function test_gross_order_value_excludes_cancelled_refunded_and_failed_orders(): void
+    {
+        $customer = $this->makeCustomer();
+        $vendor = $this->makeVendor();
+        $product = $this->makeProduct($vendor, 10);
+        $this->makeCartWithProduct($customer, $vendor, $product);
+        $order = $this->checkoutAndPay($customer);
+        $gross = (float) $order->total_amount;
+
+        // Each of these must stay out of every gross figure.
+        $this->cloneOrder($order, ['status' => 'CANCELLED', 'payment_method' => 'cash', 'payment_status' => 'pending']);
+        $this->cloneOrder($order, ['status' => 'cancelled', 'payment_method' => 'cash', 'payment_status' => 'pending']);
+        $this->cloneOrder($order, ['status' => 'DELIVERED', 'payment_status' => 'REFUNDED']);
+        $this->cloneOrder($order, ['status' => 'REFUNDED', 'payment_status' => 'refunded']);
+        $this->cloneOrder($order, ['status' => 'REJECTED', 'payment_status' => 'paid']);
+        $this->cloneOrder($order, ['status' => 'PENDING', 'payment_status' => 'failed']);
+        // A live COD order still counts.
+        $this->cloneOrder($order, ['status' => 'PREPARING', 'payment_method' => 'cash', 'payment_status' => 'pending']);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+        $response = $this->getJson('/api/v1/admin/dashboard')->assertOk();
+
+        $expected = round($gross * 2, 2);
+        $this->assertSame($expected, round((float) $response->json('data.counts.total_gross_order_value'), 2));
+        $this->assertSame($expected, round((float) $response->json('data.counts.today_gross_order_value'), 2));
+
+        $series = collect($response->json('data.revenue_series'))->firstWhere('date', today()->toDateString());
+        $this->assertSame($expected, round((float) $series['gross_order_value'], 2));
+        $this->assertSame(8, (int) $series['orders']);
+
+        $topVendor = collect($response->json('data.top_vendors'))->firstWhere('id', $vendor->id);
+        $this->assertSame($expected, round((float) $topVendor['gross_order_value'], 2));
+    }
+
+    public function test_dashboard_reports_ride_fare_value_from_completed_rides_only(): void
+    {
+        $customer = $this->makeCustomer();
+        $vehicleTypeId = VehicleType::factory()->create()->id;
+
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_COMPLETED, 'estimated_fare' => 180, 'final_fare' => 200, 'payment_status' => Ride::PAYMENT_STATUS_PAID]);
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_COMPLETED, 'estimated_fare' => 150, 'final_fare' => null, 'payment_status' => Ride::PAYMENT_STATUS_PENDING]);
+        // Not counted: cancelled, never matched, in progress, refunded.
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_CANCELLED, 'estimated_fare' => 500]);
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_NO_DRIVER_FOUND, 'estimated_fare' => 500]);
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_IN_PROGRESS, 'estimated_fare' => 500]);
+        $this->makeRide($customer, $vehicleTypeId, ['status' => Ride::STATUS_COMPLETED, 'final_fare' => 500, 'payment_status' => 'REFUNDED']);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+        $response = $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $counts = $response->json('data.counts');
+
+        $this->assertSame(350.0, (float) $counts['total_ride_fare_value']);
+        $this->assertSame(350.0, (float) $counts['today_ride_fare_value']);
+        $this->assertSame(0.0, (float) $counts['total_gross_order_value']);
+        $this->assertSame(350.0, (float) $counts['total_gross_value']);
+        $this->assertSame(350.0, (float) $counts['today_gross_value']);
+
+        $series = collect($response->json('data.revenue_series'))->firstWhere('date', today()->toDateString());
+        $this->assertSame(350.0, (float) $series['ride_fare_value']);
+        $this->assertSame(6, (int) $series['rides']);
+
+        $yesterday = collect($response->json('data.revenue_series'))->firstWhere('date', today()->subDay()->toDateString());
+        $this->assertSame(0.0, (float) $yesterday['ride_fare_value']);
+    }
+
+    private function cloneOrder(Order $order, array $attributes): Order
+    {
+        $copy = $order->replicate();
+        $copy->forceFill(array_merge(['order_number' => 'ORD_'.Str::upper(Str::random(10))], $attributes));
+        $copy->save();
+
+        return $copy;
+    }
+
+    private function makeRide(User $customer, int $vehicleTypeId, array $attributes): Ride
+    {
+        return Ride::create(array_merge([
+            'ride_number' => 'RIDE_'.Str::upper(Str::random(8)),
+            'user_id' => $customer->id,
+            'vehicle_type_id' => $vehicleTypeId,
+            'status' => Ride::STATUS_REQUESTING,
+            'pickup_address' => 'Airport Road',
+            'pickup_latitude' => 28.5562,
+            'pickup_longitude' => 77.1000,
+            'destination_address' => 'Connaught Place',
+            'destination_latitude' => 28.6315,
+            'destination_longitude' => 77.2167,
+            'estimated_fare' => 200,
+            'payment_method' => 'cash',
+            'payment_status' => Ride::PAYMENT_STATUS_PENDING,
+            'otp' => '1234',
+        ], $attributes));
     }
 
     private function checkoutAndPay(User $customer): Order

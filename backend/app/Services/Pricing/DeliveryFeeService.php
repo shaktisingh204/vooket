@@ -111,7 +111,10 @@ class DeliveryFeeService
             return ['fee' => 0.0, 'free' => true, 'reason' => 'distance_allowance'];
         }
 
-        $feePaise = (int) round($chargeableKm * Money::fromMajor($settings['per_km'])->paise());
+        // Whole rupees for the customer (client rounding rule: > 50 paise up).
+        $feePaise = PlatformMarkupService::roundToRupeePaise(
+            (int) round($chargeableKm * Money::fromMajor($settings['per_km'])->paise())
+        );
 
         return ['fee' => $feePaise / 100, 'free' => false, 'reason' => null];
     }
@@ -429,7 +432,7 @@ class DeliveryFeeService
      */
     public function gstAmount(string $service, float $fee, ?Zone $zone = null): float
     {
-        return round($fee * $this->gstPercent($service, $zone) / 100, 2);
+        return PlatformMarkupService::roundCustomerAmount($fee * $this->gstPercent($service, $zone) / 100);
     }
 
     private function moduleForService(string $service): string

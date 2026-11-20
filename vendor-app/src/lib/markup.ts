@@ -44,32 +44,29 @@ export function customerPaise(vendorPaise: number, rate: string | number): numbe
 export function customerPriceFor(vendorPrice: string | number, info: VendorMarkupInfo | null | undefined, mrp?: string | null): number | null {
   const vendor = toPaise(vendorPrice);
   if (vendor === null) return null;
-  if (!info || !info.enabled) return vendor / 100;
-  let customer = customerPaise(vendor, info.markup_percent);
+  // Markup off: the vendor price itself, still shown as a whole rupee.
+  let customer = !info || !info.enabled ? customerPaise(vendor, 0) : customerPaise(vendor, info.markup_percent);
   if (customer === null) return null;
-  const mrpPaise = info.mrp_cap ? toPaise(mrp) : null;
+  const mrpPaise = info?.mrp_cap ? toPaise(mrp) : null;
   if (mrpPaise !== null && mrpPaise > 0 && customer > mrpPaise) {
-    const floored = Math.floor(mrpPaise / 100) * 100;
-    customer = floored >= vendor ? floored : Math.max(mrpPaise, vendor);
+    // Never paise and never above MRP: the whole rupee at or below it.
+    customer = Math.floor(mrpPaise / 100) * 100;
   }
   return customer / 100;
 }
 
 /**
- * The markup the server will actually apply on save. The current rate applies
- * to a new product or a changed vendor price; an unchanged price keeps the
- * product's own pricing (its stored markup, or none on a product still on the
- * old pricing), because saving an unchanged form never moves a customer price.
+ * The markup the server will actually apply on save. Pricing is automatic:
+ * every save prices the product with the CURRENT markup (a product still on
+ * the old pricing moves onto it), so this is always the current
+ * configuration. Kept so callers need not change.
  */
 export function effectiveMarkupFor(
   info: VendorMarkupInfo | null | undefined,
   product: { price?: string | number | null; vendor_price?: string | number | null; markup_rate?: string | number | null } | null | undefined,
   formPrice: string,
 ): VendorMarkupInfo | null | undefined {
-  if (!info || !product) return info;
-  const entered = toPaise(formPrice);
-  const unchanged = entered !== null && entered === toPaise(product.vendor_price ?? product.price);
-  if (!unchanged) return info;
-  if (product.markup_rate == null) return { ...info, enabled: false };
-  return { ...info, enabled: true, markup_percent: String(product.markup_rate) };
+  void product;
+  void formPrice;
+  return info;
 }

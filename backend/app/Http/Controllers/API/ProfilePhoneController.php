@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\OtpCooldownException;
+use App\Models\CustomerAccountEvent;
 use App\Models\OtpCode;
 use App\Models\User;
 use App\Services\AuthService;
+use App\Services\CustomerAccountHistoryService;
 use App\Support\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,11 +130,21 @@ class ProfilePhoneController extends BaseController
 
             $record->update(['attempts' => $record->attempts + 1, 'used_at' => now()]);
 
+            $oldPhone = CustomerAccountHistoryService::maskPhone($user->phone, $user->country_code);
+
             $user->forceFill([
                 'phone' => $phone,
                 'country_code' => $countryCode,
                 'phone_verified_at' => now(),
             ])->save();
+
+            app(CustomerAccountHistoryService::class)->recordByCustomer(
+                $user,
+                CustomerAccountEvent::EVENT_PHONE_CHANGED,
+                'Mobile number changed by the customer (verified by OTP)',
+                ['phone' => $oldPhone],
+                ['phone' => CustomerAccountHistoryService::maskPhone($phone, $countryCode)],
+            );
         });
 
         if ($failure) {

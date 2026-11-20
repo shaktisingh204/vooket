@@ -48,7 +48,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
   const dim = size === 'sm' ? 24 : 32;
   const iconOnly = size === 'icon';
   const outline = size === 'outline';
-  // The `add` size is the compact Zomato-style recommendation-card action: a
+  // The `add` size is the compact food-reference-style recommendation-card action: a
   // small white control with a hairline service border, red ADD label and `+`,
   // sized to sit beside the price inside the narrow `Complete your meal` card.
   const add = size === 'add';
@@ -56,7 +56,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
   const addDiameter = iconOnly ? (grocery ? 44 : 32) : dim;
 
   /**
-   * The `outline` size is the Zomato menu action: a wide tinted pill carrying a
+   * The `outline` size is the food-reference menu action: a wide tinted pill carrying a
    * large `ADD` with a small `+` tucked into its top-right corner — the shape
    * that straddles the bottom edge of the dish photo. Used by the food menu
    * list rows for both simple and configurable items.
@@ -153,7 +153,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
 
   /**
    * Once an item is in the cart, the `outline` (menu-row) action becomes the
-   * compact Zomato-style selector: a solid service-coloured pill with a minus on
+   * compact food-reference-style selector: a solid service-coloured pill with a minus on
    * the left, the live quantity centred and a plus on the right, all in the
    * service text colour. It overhangs the bottom edge of the product image (the
    * row positions it), and every tap drives the real cart mutation — there is no
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  // Compact recommendation-card action (Zomato style): hairline service border,
+  // Compact recommendation-card action (food-reference style): hairline service border,
   // matching uppercase label and small `+`, kept short so it fits beside the
   // price without widening the card.
   addBtn: {
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textTransform: 'uppercase',
   },
-  // Zomato-style active selector (menu rows): solid service pill, white/ink
+  // food-reference-style active selector (menu rows): solid service pill, white/ink
   // icons and count. It mirrors the ADD pill's 136x44 footprint so the swap
   // between the two never nudges the photo or the caption below it.
   pill: {

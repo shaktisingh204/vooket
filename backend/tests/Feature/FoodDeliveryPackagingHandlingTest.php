@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryFeeService;
+use App\Services\Pricing\PlatformMarkupService;
+use App\Support\Money;
 use Database\Seeders\ConfigurationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -90,7 +92,8 @@ class FoodDeliveryPackagingHandlingTest extends TestCase
             self::ADDRESS_LNG
         );
         $expectedDeliveryFee = app(DeliveryFeeService::class)->calculate('food', $cart->subtotal, $distanceKm);
-        $expectedGst = round($expectedDeliveryFee * 18 / 100, 2);
+        // Whole rupees for the customer (client rounding rule).
+        $expectedGst = PlatformMarkupService::roundCustomerAmount($expectedDeliveryFee * 18 / 100);
 
         $this->recalculate($cart);
 
@@ -119,6 +122,51 @@ class FoodDeliveryPackagingHandlingTest extends TestCase
             (float) $order->total_amount,
             0.02
         );
+    }
+
+    public function test_every_customer_bill_line_is_whole_rupees_on_the_cart_and_the_order(): void
+    {
+        // Paise everywhere: a fractional per-km rate and paise in both charges.
+        AppSetting::where('key', 'food_delivery_fee_per_km')->update(['value' => '7.3']);
+        $this->setFoodCharges(packaging: 10.40, handling: 4.60);
+
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $cart = $this->makeCart($customer, $address->id);
+
+        $distanceKm = app(DeliveryFeeService::class)->distanceKm(self::VENDOR_LAT, self::VENDOR_LNG, self::ADDRESS_LAT, self::ADDRESS_LNG);
+        $rawFee = ($distanceKm - 2) * 7.3;
+        $this->assertNotEquals(round($rawFee), round($rawFee, 2), 'the raw fee must carry paise for this test to mean anything');
+
+        $cart = $this->recalculate($cart);
+
+        $expectedFee = PlatformMarkupService::roundCustomerAmount($rawFee);
+        $this->assertSame($expectedFee, (float) $cart->delivery_fee);
+        $this->assertSame(PlatformMarkupService::roundCustomerAmount($expectedFee * 18 / 100), (float) $cart->delivery_gst_amount);
+        $this->assertSame(10.0, (float) $cart->packaging_fee);  // 10.40 -> 10
+        $this->assertSame(5.0, (float) $cart->handling_fee);    // 4.60 -> 5
+
+        foreach (['subtotal', 'delivery_fee', 'delivery_gst_amount', 'packaging_fee', 'handling_fee', 'discount', 'total'] as $field) {
+            $this->assertSame(0, Money::fromMajor($cart->{$field})->paise() % 100, "cart {$field} shows paise: {$cart->{$field}}");
+        }
+        $this->assertSame(
+            (float) $cart->subtotal + (float) $cart->delivery_fee + (float) $cart->delivery_gst_amount + 10.0 + 5.0,
+            (float) $cart->total
+        );
+
+        // The order prices exactly what the cart showed (no "quote changed").
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'cash_on_delivery',
+            'address_id' => $address->id,
+        ])->fresh();
+
+        foreach (['delivery_fee', 'delivery_gst_amount', 'packaging_fee', 'handling_fee', 'total_amount'] as $field) {
+            $this->assertSame(0, Money::fromMajor($order->{$field})->paise() % 100, "order {$field} shows paise: {$order->{$field}}");
+        }
+        $this->assertSame((float) $cart->delivery_fee, (float) $order->delivery_fee);
+        $this->assertSame((float) $cart->delivery_gst_amount, (float) $order->delivery_gst_amount);
+        $this->assertSame((float) $cart->total, (float) $order->total_amount);
     }
 
     public function test_zero_charges_leave_the_food_bill_exactly_as_it_was(): void

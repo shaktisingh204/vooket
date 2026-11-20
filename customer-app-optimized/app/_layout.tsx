@@ -24,7 +24,7 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    // Zomato's typeface. The food-module styles reference these faces by name
+    // food-reference's typeface. The food-module styles reference these faces by name
     // (`fontFamily: 'Outfit'`); everything else keeps the system default.
     Outfit_400Regular,
     Outfit_500Medium,

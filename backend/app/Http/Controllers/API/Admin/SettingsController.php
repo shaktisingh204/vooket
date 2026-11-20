@@ -150,6 +150,11 @@ class SettingsController extends BaseController
                 'Platform markup setting changed from the settings editor',
                 'warning',
             );
+
+            // Automatic: the existing catalogue follows the new markup at once.
+            if ($setting->key !== 'markup_stack_commission') {
+                app(PlatformMarkupService::class)->applyToCatalogue('settings_editor');
+            }
         }
 
         return $this->success($setting->fresh(), 'Setting updated');

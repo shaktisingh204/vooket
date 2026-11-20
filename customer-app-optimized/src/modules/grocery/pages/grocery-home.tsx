@@ -211,7 +211,7 @@ export default function GroceryHomeScreen() {
   );
 
   /* ------------------------------------------------------------------ */
-  /* Pinned search + category navigation (Blinkit's sticky top)          */
+  /* Pinned search + category navigation (grocery-reference's sticky top)          */
   /* ------------------------------------------------------------------ */
 
   const insets = useSafeAreaInsets();
@@ -419,7 +419,7 @@ export default function GroceryHomeScreen() {
                 storeCount={eligibleStoreCount}
               />
 
-              {/* 1. Blinkit-style category sections: parent names are the
+              {/* 1. grocery-reference-style category sections: parent names are the
                   section headings and the parent's own active child categories
                   are the image tiles beneath them. Built from the backend
                   hierarchy — no flat parent-card grid, no hardcoded lists. */}

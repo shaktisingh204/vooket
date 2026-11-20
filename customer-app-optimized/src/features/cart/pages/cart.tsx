@@ -53,7 +53,7 @@ import { COD_DISABLED_MESSAGE, useCodAvailability } from '@/shared/hooks/useCodA
 import { deliveryEtaText, serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
 import { coordsKey } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION, locationFromAddress } from '@/shared/utils/location';
-import { formatCurrency } from '@/shared/utils/utils';
+import { cartLineCompareTotal, formatCurrency } from '@/shared/utils/utils';
 import { getBranding } from '@/shared/utils/branding';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
@@ -280,7 +280,7 @@ function FoodScheduleStrip({
 }
 
 /**
- * Zomato's cart header: the restaurant's name over the delivery line — green
+ * food-reference's cart header: the restaurant's name over the delivery line — green
  * ETA, "to {label}", the address and a chevron that opens the address picker,
  * so the location is chosen right here in the cart.
  */
@@ -337,7 +337,7 @@ function FoodCartHeader({
 }
 
 /**
- * Zomato's delivery block: green "Delivery in … mins", then a tappable row
+ * food-reference's delivery block: green "Delivery in … mins", then a tappable row
  * that opens the address picker (the location is chosen in the cart).
  */
 function DeliveryBlock({
@@ -423,7 +423,7 @@ function walletShortMessage(onlineAvailable: boolean, codAllowed: boolean): stri
 }
 
 /**
- * Zomato's payment bar: the `PAY USING` dropdown that opens the payment-options
+ * food-reference's payment bar: the `PAY USING` dropdown that opens the payment-options
  * sheet, and the red button carrying the total + `Place Order`. The order is
  * placed right here — Food has no checkout screen; address and payment are
  * both chosen in the cart.
@@ -659,7 +659,7 @@ function FoodPaymentBar({
         </View>
       </View>
 
-      {/* Zomato's payment-options screen, presented as the PAY USING sheet. */}
+      {/* food-reference's payment-options screen, presented as the PAY USING sheet. */}
       <BottomSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} title="Payment options">
         <View style={{ gap: 8 }}>
           {options.map((o) => {
@@ -824,6 +824,10 @@ function CartLine({
   const accent = tone === 'grocery' ? colors.grocery[600] : colors.food[600];
   const name = item.product?.name ?? 'Item';
   const unitOff = discountPercent(item.unit_price, item.product?.compare_at_price ?? null);
+  // The struck "original" amount is shown only when it is really above what
+  // the customer pays for the line; a compare-at price at or below the price
+  // (or one that does not cover paid options) would contradict the bill.
+  const compareTotal = cartLineCompareTotal(item.product?.compare_at_price, item.quantity, item.line_total);
 
   return (
     <View style={styles.cartLine}>
@@ -859,8 +863,11 @@ function CartLine({
           </View>
           <View style={styles.cartLineTotalWrap}>
             <Text style={styles.cartLineTotal}>{formatCurrency(Number(item.line_total))}</Text>
-            {item.product?.compare_at_price && (
-              <Text style={styles.mrpText}>MRP {formatCurrency(Number(item.product.compare_at_price) * item.quantity)}</Text>
+            {compareTotal !== null && (
+              <Text style={styles.mrpText}>
+                {tone === 'food' ? '' : 'MRP '}
+                {formatCurrency(compareTotal)}
+              </Text>
             )}
           </View>
         </View>
@@ -1119,10 +1126,10 @@ function GroceryCartPage() {
   const modePayload = deliveryMode === 'scheduled' ? 'scheduled' : 'instant';
 
   /* ---------------------------------------------------------------- */
-  /* Payment + placing the order from the cart (Blinkit's flow)        */
+  /* Payment + placing the order from the cart (grocery-reference's flow)        */
   /* ---------------------------------------------------------------- */
 
-  // Blinkit has no separate checkout screen: the payment choice and the place
+  // grocery-reference has no separate checkout screen: the payment choice and the place
   // order button live in the cart, so the order is placed right here with the
   // same payload the checkout screen used to send.
   const [payMethod, setPayMethod] = useState<FoodPayMethod>('wallet');
@@ -1322,7 +1329,7 @@ function GroceryCartPage() {
           ) : (
             <Pressable
               onPress={() => {
-                // No delivery address yet: Blinkit's flow asks for it right
+                // No delivery address yet: grocery-reference's flow asks for it right
                 // here — open the add-address screen (map + details) directly.
                 openLocationSelector('grocery-cart');
               }}
@@ -1502,7 +1509,7 @@ function GroceryCartPage() {
         }}
       />
 
-      {/* Grocery's PAY USING sheet — Blinkit's payment options screen. */}
+      {/* Grocery's PAY USING sheet — grocery-reference's payment options screen. */}
       <BottomSheet visible={payOpen} onClose={() => setPayOpen(false)} title="Payment options">
         <View style={{ gap: 8 }}>
           {[
@@ -1968,7 +1975,7 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     gap: 16,
-    /* Food cart: Zomato's cart sits on plain white with bordered cards.
+    /* Food cart: food-reference's cart sits on plain white with bordered cards.
        The grocery cart overrides this with its own tint inline. */
     backgroundColor: colors.white,
   },
@@ -2202,6 +2209,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_400Regular',
     fontSize: 11,
     color: colors.neutral[400],
+    textDecorationLine: 'line-through',
   },
   rail: {
     gap: 10,
@@ -2726,7 +2734,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutral[100],
   },
 
-  /* ---- Zomato food cart (header, delivery, payment bar) ---- */
+  /* ---- food-reference food cart (header, delivery, payment bar) ---- */
   scheduleStrip: {
     flexDirection: 'row',
     alignItems: 'center',

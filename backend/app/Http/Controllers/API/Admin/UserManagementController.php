@@ -220,7 +220,20 @@ class UserManagementController extends BaseController
         }
 
         $roleId = (int) $request->input('role');
+        $alreadyHad = $user->roles()->whereKey($roleId)->exists();
         $user->roles()->syncWithoutDetaching([$roleId]);
+        $roleSlug = Role::find($roleId)?->slug;
+
+        if (! $alreadyHad) {
+            $this->customerHistory->record(
+                $user,
+                CustomerAccountEvent::EVENT_ROLE_ASSIGNED,
+                $request->user(),
+                $request->input('reason') ?: 'Role assigned by admin',
+                [],
+                ['role' => $roleSlug],
+            );
+        }
 
         $this->auditService->log(
             'role_assigned',
@@ -246,7 +259,19 @@ class UserManagementController extends BaseController
             return $this->error('User not found', null, 404);
         }
 
-        $user->roles()->detach($roleId);
+        $roleSlug = Role::find($roleId)?->slug;
+        $removed = $user->roles()->detach($roleId);
+
+        if ($removed > 0) {
+            $this->customerHistory->record(
+                $user,
+                CustomerAccountEvent::EVENT_ROLE_REMOVED,
+                $request->user(),
+                $request->input('reason') ?: 'Role removed by admin',
+                ['role' => $roleSlug],
+                [],
+            );
+        }
 
         $this->auditService->log(
             'role_removed',

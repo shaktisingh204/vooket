@@ -1,7 +1,7 @@
 import type { Category } from '@/shared/types/catalog';
 
 /**
- * Grocery category helpers for the Blinkit-style category-detail screen.
+ * Grocery category helpers for the grocery-reference-style category-detail screen.
  *
  * Mirrors customer-web's `resolveCategoryNav`, so both clients derive the same
  * sidebar + active-product state from the existing `GET /grocery/categories`
@@ -29,7 +29,7 @@ export function showsInMainContent(placement: string | null | undefined): boolea
 }
 
 /**
- * Blinkit-inspired pastel tile backgrounds. Every value is a soft, low-saturation
+ * grocery-reference-inspired pastel tile backgrounds. Every value is a soft, low-saturation
  * wash so the category illustration stays clearly legible on top, and none of
  * them tint or recolour the image asset itself. Mirrors customer-web.
  */
@@ -131,7 +131,7 @@ export interface CategoryNav {
 
 /**
  * Turns the selected category id into the sidebar + active-product state the
- * Blinkit-style category-detail screen renders.
+ * grocery-reference-style category-detail screen renders.
  *
  * - Selecting a parent with subcategories lists those subcategories in the
  *   sidebar and auto-selects the first one.

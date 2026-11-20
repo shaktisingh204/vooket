@@ -66,6 +66,7 @@ export default function RootLayout() {
           <Stack.Screen name="wallet-topup" options={{ headerShown: true, title: 'Add money' }} />
           <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
           <Stack.Screen name="referrals" options={{ headerShown: true, title: 'Refer a restaurant' }} />
+          <Stack.Screen name="partner-referrals" options={{ headerShown: true, title: 'Refer a partner' }} />
         </Stack>
       </SafeAreaProvider>
     </QueryClientProvider>

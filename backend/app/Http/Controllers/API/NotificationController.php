@@ -16,9 +16,11 @@ class NotificationController extends BaseController
      * @var array<string, list<string>>
      */
     public const AUDIENCE_EVENT_PREFIXES = [
-        'delivery_partner' => ['partner.'],
-        'driver' => ['driver.'],
-        'vendor' => ['vendor.'],
+        // Referral rewards and admin account actions concern the person in
+        // every app they use, so they are listed in each role's inbox.
+        'delivery_partner' => ['partner.', 'referral.', 'account.'],
+        'driver' => ['driver.', 'referral.', 'account.'],
+        'vendor' => ['vendor.', 'referral.', 'account.'],
         'customer' => ['order.', 'ride.'],
     ];
 

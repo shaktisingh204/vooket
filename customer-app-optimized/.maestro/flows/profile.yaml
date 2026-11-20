@@ -1,0 +1,21 @@
+# Profile management: the edit form, the change-phone entry point and the
+# delete-account sheet open (deletion itself is not confirmed).
+appId: com.superbasket.customer
+name: profile
+tags: [profile]
+---
+- runFlow: ../subflows/sign-in.yaml
+- openLink: superbasket://profile/edit
+- extendedWaitUntil:
+    visible: "Save Changes"
+    timeout: 15000
+- assertVisible: "Full name"
+- assertVisible: "Email"
+- assertVisible: "Mobile number"
+- openLink: superbasket://profile/settings
+- scrollUntilVisible:
+    element: ".*[Dd]elete.*account.*"
+    direction: DOWN
+- tapOn: ".*[Dd]elete.*account.*"
+- assertVisible: ".*[Dd]elete.*"
+- back

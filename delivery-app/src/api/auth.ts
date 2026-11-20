@@ -24,6 +24,8 @@ export interface PartnerRegistrationPayload {
   bank_account_number?: string;
   bank_ifsc?: string;
   bank_name?: string;
+  /** Code of the approved partner / rider who referred this applicant. */
+  referral_code?: string;
 }
 
 export const authApi = {

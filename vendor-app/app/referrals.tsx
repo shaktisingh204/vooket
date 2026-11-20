@@ -41,7 +41,7 @@ export default function ReferralsScreen() {
   const data = q.data;
   const share = () => {
     if (!data.referral_code) return;
-    void Share.share({ message: referralShareMessage(data.referral_code) });
+    void Share.share({ message: referralShareMessage(data.referral_code, data.register_url) });
   };
 
   return (

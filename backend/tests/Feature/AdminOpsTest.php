@@ -44,6 +44,13 @@ class AdminOpsTest extends TestCase
 
         $this->assertCount(2, $this->getJson('/api/v1/admin/rides?status=active')->assertOk()->json('data'));
 
+        // A customer's full ride history, without other customers' rides.
+        $otherRide = $this->makeRide($this->makeCustomer(), $driver, Ride::STATUS_COMPLETED);
+        $mine = $this->getJson('/api/v1/admin/rides?user_id='.$customer->id)->assertOk();
+        $this->assertSame(3, $mine->json('meta.pagination.total'));
+        $this->assertNotContains($otherRide->ride_number, array_column($mine->json('data'), 'ride_number'));
+        $this->assertSame(0, $this->getJson('/api/v1/admin/rides?user_id='.$this->makeCustomer()->id)->assertOk()->json('meta.pagination.total'));
+
         $this->getJson("/api/v1/admin/rides/{$active->id}")
             ->assertOk()
             ->assertJsonPath('data.ride_number', $active->ride_number)

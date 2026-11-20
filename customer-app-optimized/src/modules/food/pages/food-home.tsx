@@ -68,9 +68,11 @@ export default function FoodHomeScreen() {
   // so switching modules never downloads the same envelope twice.
   const discovery = useDiscoveryHome({ latitude: origin.latitude, longitude: origin.longitude });
   const home = { ...discovery, data: discovery.data?.food };
+  // Only the categories served at the delivery location (keyed by it), so a
+  // tile never opens an empty restaurant list.
   const categories = useQuery({
-    queryKey: ['food-categories'],
-    queryFn: () => repositories.food.getCategories(),
+    queryKey: ['food-categories', origin.latitude, origin.longitude],
+    queryFn: () => repositories.food.getCategories({ latitude: origin.latitude, longitude: origin.longitude }),
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -173,7 +175,7 @@ export default function FoodHomeScreen() {
 
   const insets = useSafeAreaInsets();
 
-  // Zomato-style two-stage sticky header. Stage A pins the compact search +
+  // food-reference-style two-stage sticky header. Stage A pins the compact search +
   // Veg Mode row the moment the hero's own search scrolls up to the top of the
   // usable viewport (below the status bar). Stage B pins the category row: it is
   // the ScrollView's single native sticky child (`stickyHeaderIndices`), and the

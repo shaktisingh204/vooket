@@ -35,6 +35,14 @@ export interface VendorProfile {
   address?: string | null;
   status: VendorStatus;
   rejection_reason?: string | null;
+  /** Tax, licence and payout details; revealed to the owner by GET /vendor/me. */
+  gst_number?: string | null;
+  pan_number?: string | null;
+  fssai_number?: string | null;
+  bank_account_name?: string | null;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  bank_ifsc?: string | null;
   commission_rate: string;
   is_active: boolean;
   is_open?: boolean | null;
@@ -177,6 +185,8 @@ export interface VendorProduct {
   inventory?: Inventory | null;
   /** MRP shown struck through next to the selling price. */
   compare_at_price?: string | null;
+  /** Free-form product flags; `coupon_eligible: false` keeps the item out of coupon discounts. */
+  meta?: { coupon_eligible?: boolean | null; [key: string]: unknown } | null;
   unit_type?: ProductUnitType | null;
   unit_value?: string | number | null;
   min_order_qty?: number | null;

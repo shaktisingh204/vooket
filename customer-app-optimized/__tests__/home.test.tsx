@@ -29,6 +29,9 @@ describe('Customer home', () => {
     expect(api.calls.map((c) => c.path)).toEqual(
       expect.arrayContaining(['/discovery/home', '/food/categories', '/food/restaurants']),
     );
+    // The category rail is limited to what is served at the delivery location.
+    const rail = api.calls.find((c) => c.path === '/food/categories');
+    expect(rail?.query).toEqual(expect.objectContaining({ latitude: expect.any(String), longitude: expect.any(String) }));
     const feed = api.calls.find((c) => c.path === '/food/restaurants');
     expect(feed?.query).toEqual(expect.objectContaining({ page: '1', latitude: expect.any(String), longitude: expect.any(String) }));
   });

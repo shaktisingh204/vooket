@@ -22,10 +22,10 @@ import { colors, withAlpha } from '@/shared/theme';
 
 const COLLAPSE_THRESHOLD = 3;
 
-/** Max length of Zomato's per-item "cooking request" note. */
+/** Max length of food-reference's per-item "cooking request" note. */
 const NOTE_MAX = 100;
 
-/** Zomato's group caption: `Required • Select any 1 option`. */
+/** food-reference's group caption: `Required • Select any 1 option`. */
 function groupSubtitle(group: OptionGroup): string {
   const min = groupMinSelect(group);
   const max = groupMaxSelect(group);
@@ -60,9 +60,9 @@ interface ProductConfiguratorSheetProps {
 /**
  * Native port of customer-web's variable-product sheet
  * (components/product/variable-product-modal.tsx + product-configurator.tsx),
- * styled to match Zomato: group cards with a `Required • Select any 1 option`
+ * styled to match food-reference: group cards with a `Required • Select any 1 option`
  * caption, options with the price then a hard-right red radio/checkbox, an
- * optional "cooking request" note for food, and a Zomato footer (bordered
+ * optional "cooking request" note for food, and a food-reference footer (bordered
  * stepper + full-width red "Add item" carrying the struck compare price).
  */
 export function ProductConfiguratorSheet({
@@ -177,7 +177,7 @@ export function ProductConfiguratorSheet({
     );
   };
 
-  // Zomato's food footer: bordered stepper hard left, one full-width red
+  // food-reference's food footer: bordered stepper hard left, one full-width red
   // "Add item" button carrying the struck original and the effective total.
   const footer = (
     <View style={styles.footer}>

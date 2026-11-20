@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Casts\MediaUrlCast;
+use App\Services\Pricing\PlatformMarkupService;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -109,6 +111,74 @@ class Product extends Model
             $product->is_available = (bool) ($product->manual_available ?? true)
                 && (bool) ($product->in_stock ?? true);
         });
+    }
+
+    /**
+     * The "original price" a customer sees struck through, in the same
+     * currency scale as the price they pay.
+     *
+     * A grocery MRP is a legal maximum printed on the pack and is shown as
+     * entered. A food item's compare-at price is the vendor's own
+     * pre-discount price, entered on the vendor scale; when the item is
+     * marked up (customer price = vendor price + markup) the original price
+     * is marked up with the same rate and rounding, so the strike-through
+     * stays above the price paid and the discount the vendor gave is kept.
+     * Without that, a vendor price of 100 with an original price of 110
+     * would be sold at 120 next to a struck "110".
+     */
+    public function customerCompareAtPrice(): ?string
+    {
+        $compare = $this->getAttributeFromArray('compare_at_price');
+
+        if ($compare === null || $compare === '' || ! is_numeric($compare)) {
+            return null;
+        }
+
+        $rate = $this->getAttributeFromArray('markup_rate');
+
+        if ($this->type === 'grocery' || $rate === null || $rate === '' || ! is_numeric($rate)) {
+            return Money::fromMajor($compare)->major();
+        }
+
+        return Money::fromPaise(PlatformMarkupService::customerPaise(
+            Money::fromMajor($compare)->paise(),
+            PlatformMarkupService::normaliseRate($rate)
+        ))->major();
+    }
+
+    /**
+     * Customer responses carry the customer-scale compare-at price (see
+     * customerCompareAtPrice). Vendor and admin responses, which opt in to
+     * the vendor-price fields with PlatformMarkupService::exposeVendorPricing,
+     * keep the value as the vendor entered it so their forms round-trip.
+     *
+     * @return array<string, mixed>
+     */
+    public function attributesToArray()
+    {
+        $attributes = parent::attributesToArray();
+
+        if (array_key_exists('compare_at_price', $attributes) && in_array('vendor_price', $this->getHidden(), true)) {
+            $attributes['compare_at_price'] = $this->customerCompareAtPrice();
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Whether coupons may discount this item. Vendors exclude an item by
+     * saving `coupon_eligible = false` (stored in meta); every other item,
+     * including all items created before the flag existed, is eligible.
+     */
+    public function isCouponEligible(): bool
+    {
+        $meta = is_array($this->meta) ? $this->meta : [];
+
+        if (! array_key_exists('coupon_eligible', $meta) || $meta['coupon_eligible'] === null) {
+            return true;
+        }
+
+        return filter_var($meta['coupon_eligible'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== false;
     }
 
     public function vendor()

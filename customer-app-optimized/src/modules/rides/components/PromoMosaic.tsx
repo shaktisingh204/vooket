@@ -6,7 +6,7 @@ import { bannerRoute } from '@/shared/utils/banner';
 import { colors } from '@/modules/rides/styles/theme';
 
 /**
- * Rapido-style "Everything in Minutes" promo mosaic for the Rides home
+ * rides-reference-style "Everything in Minutes" promo mosaic for the Rides home
  * (native port of customer-web's `RidesPromoMosaic`).
  *
  * Cards are Admin-managed banners from the dedicated `rides_promotions`

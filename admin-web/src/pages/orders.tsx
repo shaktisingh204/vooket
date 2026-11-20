@@ -339,6 +339,9 @@ export function OrdersPage() {
   const vendorName = params.get('vendor_name');
   const deliveryPartnerId = Number(params.get('delivery_partner_id')) || null;
   const deliveryPartnerName = params.get('delivery_partner_name');
+  // `?user_id=` comes from a customer's "View all orders" link.
+  const userId = Number(params.get('user_id')) || null;
+  const userName = params.get('user_name');
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [assignFor, setAssignFor] = useState<AdminOrder | null>(null);
   const [adjustFor, setAdjustFor] = useState<AdminOrder | null>(null);
@@ -346,7 +349,7 @@ export function OrdersPage() {
   const canAddPenalty = canManagePenalties(useAuthStore((s) => s.profile));
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-orders', page, search, status, service, vendorId, deliveryPartnerId, dateFrom, dateTo],
+    queryKey: ['admin-orders', page, search, status, service, vendorId, deliveryPartnerId, userId, dateFrom, dateTo],
     queryFn: () =>
       ordersApi.list({
         page,
@@ -355,6 +358,7 @@ export function OrdersPage() {
         service: (service || null) as 'food' | 'grocery' | 'ride' | null,
         vendor_id: vendorId,
         delivery_partner_id: deliveryPartnerId,
+        user_id: userId,
         from: dateFrom || null,
         to: dateTo || null,
       }),
@@ -487,6 +491,18 @@ export function OrdersPage() {
             }}
           >
             Delivered by {deliveryPartnerName ?? `partner #${deliveryPartnerId}`} · Clear
+          </Button>
+        )}
+        {userId && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setParams({});
+              setPage(1);
+            }}
+          >
+            Ordered by {userName ?? `customer #${userId}`} · Clear
           </Button>
         )}
         <div className="relative">

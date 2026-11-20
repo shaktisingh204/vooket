@@ -20,6 +20,7 @@ use App\Services\JournalService;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\Pricing\DeliveryFeeService;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\WalletService;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -145,7 +146,8 @@ class JournalWiringTest extends TestCase
         // The only revenue still owed out of the clearing account is the
         // delivery GST charged on top of the delivery fee (product tax is
         // tax-inclusive and already inside the vendor/commission split).
-        $expectedGst = round(20.0 * (float) app(DeliveryFeeService::class)->gstPercent('food') / 100, 2);
+        // A whole-rupee customer bill line (client rounding rule).
+        $expectedGst = PlatformMarkupService::roundCustomerAmount(20.0 * (float) app(DeliveryFeeService::class)->gstPercent('food') / 100);
         $this->assertEqualsWithDelta(-$expectedGst, $balances['order_revenue_clearing']['net'], 0.01);
 
         // Every money movement is recorded: capture + earning + settlement

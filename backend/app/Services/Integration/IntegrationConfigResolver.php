@@ -435,9 +435,7 @@ class IntegrationConfigResolver
                 'enabled' => true,
                 'provider' => 'reverb',
                 'key' => $this->envValue('REVERB_APP_KEY'),
-                'host' => $this->envValue('REVERB_HOST', '127.0.0.1'),
-                'port' => (int) ($this->envValue('REVERB_PORT', '8080') ?: 8080),
-                'scheme' => $this->envValue('REVERB_SCHEME', 'http'),
+                ...$this->publicRealtimeAddress(),
             ],
             'ai' => [
                 'enabled' => (bool) $this->resolve('ai')['enabled'] && $this->resolve('ai')['provider'] !== 'mock',
@@ -617,6 +615,53 @@ class IntegrationConfigResolver
             's3', 'r2' => 'local',
             default => $provider,
         };
+    }
+
+    /**
+     * Where clients (browsers, mobile apps) reach Reverb.
+     *
+     * REVERB_HOST/PORT/SCHEME are the API's internal hop to the Reverb process
+     * (`reverb:8080` over http in Docker) and are unreachable from a phone.
+     * Clients get REVERB_PUBLIC_* when set; otherwise an https APP_URL (the
+     * edge proxy serves /app on the API host); otherwise the internal address,
+     * which is what local development uses.
+     *
+     * @return array{host: string, port: int, scheme: string}
+     */
+    protected function publicRealtimeAddress(): array
+    {
+        $appUrl = (string) config('app.url');
+        $appUrlParts = parse_url($appUrl) ?: [];
+        $appUrlIsHttps = strtolower((string) ($appUrlParts['scheme'] ?? '')) === 'https'
+            && ! blank($appUrlParts['host'] ?? null);
+
+        $publicHost = trim((string) config('reverb.public.host'));
+        $publicScheme = strtolower(trim((string) config('reverb.public.scheme')));
+        $publicPort = (int) config('reverb.public.port');
+
+        if ($publicHost !== '') {
+            $scheme = in_array($publicScheme, ['http', 'https'], true) ? $publicScheme : 'https';
+
+            return [
+                'host' => $publicHost,
+                'port' => $publicPort > 0 ? $publicPort : ($scheme === 'https' ? 443 : 80),
+                'scheme' => $scheme,
+            ];
+        }
+
+        if ($appUrlIsHttps) {
+            return [
+                'host' => (string) $appUrlParts['host'],
+                'port' => $publicPort > 0 ? $publicPort : (int) ($appUrlParts['port'] ?? 443),
+                'scheme' => 'https',
+            ];
+        }
+
+        return [
+            'host' => $this->envValue('REVERB_HOST', '127.0.0.1'),
+            'port' => (int) ($this->envValue('REVERB_PORT', '8080') ?: 8080),
+            'scheme' => $this->envValue('REVERB_SCHEME', 'http'),
+        ];
     }
 
     protected function envValue(string $key, string $default = ''): string|false

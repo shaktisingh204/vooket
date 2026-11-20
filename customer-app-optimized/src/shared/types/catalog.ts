@@ -129,6 +129,8 @@ export interface Category {
   sort_order: number;
   is_active: boolean;
   children?: Category[];
+  /** Food rail with a location: restaurants delivering there that serve it. */
+  restaurant_count?: number;
 }
 
 export interface FeaturedItem {

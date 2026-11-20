@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Permission;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Restaurant;
 use App\Models\Role;
 use App\Models\User;
@@ -21,6 +22,7 @@ use App\Services\CommissionService;
 use App\Services\DeliveryService;
 use App\Services\OrderService;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Support\Money;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -106,10 +108,14 @@ class PlatformMarkupPricingTest extends TestCase
         // An MRP with paise caps at the whole rupee below it (never above MRP).
         $this->assertSame('105.00', $service->quote('99', '20', '105.50')['customer_price']);
 
-        // When flooring would undercut the vendor, sell at the exact MRP.
+        // Never paise, never above MRP: when the vendor price and the MRP sit
+        // inside the same rupee, the whole rupee below the MRP is charged and
+        // the line carries a small negative markup (the vendor is paid the
+        // customer price, see OrderService::markupLineSnapshot).
         $exact = $service->quote('99.50', '20', '99.50');
-        $this->assertSame('99.50', $exact['customer_price']);
-        $this->assertSame('0.00', $exact['markup_amount']);
+        $this->assertSame('99.00', $exact['customer_price']);
+        $this->assertSame('-0.50', $exact['markup_amount']);
+        $this->assertTrue($exact['capped_at_mrp']);
 
         // Below the MRP nothing is capped.
         $free = $service->quote('50', '20', '100');
@@ -271,23 +277,190 @@ class PlatformMarkupPricingTest extends TestCase
         $this->assertFalse(Product::find($id)->markup_capped_at_mrp);
     }
 
-    public function test_saving_an_unchanged_legacy_product_does_not_move_its_customer_price(): void
+    public function test_saving_a_legacy_product_moves_it_onto_the_markup_automatically(): void
     {
         [$owner, $vendor, $category] = $this->restaurantVendor();
         $legacy = $this->legacyProduct($vendor, $category, 150);
         Sanctum::actingAs($owner);
 
+        // Even a save that leaves the vendor price as it was prices the
+        // product with the current markup (client rule: automatic).
         $this->putJson("/api/v1/vendor/products/{$legacy->id}", ['vendor_price' => 150, 'name' => 'Renamed'])->assertOk();
 
         $legacy->refresh();
-        $this->assertSame('150.00', $legacy->price);
-        $this->assertNull($legacy->markup_rate);
+        $this->assertSame('180.00', $legacy->price);
+        $this->assertSame('150.00', $legacy->vendor_price);
+        $this->assertSame('20.00', $legacy->markup_rate);
 
-        // A real price change moves it onto markup pricing.
+        // Saving again is stable: never marked up twice.
+        $this->putJson("/api/v1/vendor/products/{$legacy->id}", ['name' => 'Renamed again'])->assertOk();
+        $this->assertSame('180.00', $legacy->fresh()->price);
+
+        // A real price change re-prices from the new vendor price.
         $this->putJson("/api/v1/vendor/products/{$legacy->id}", ['vendor_price' => 160])->assertOk();
         $legacy->refresh();
         $this->assertSame('192.00', $legacy->price);
         $this->assertSame('20.00', $legacy->markup_rate);
+    }
+
+    public function test_changing_the_markup_reprices_the_existing_catalogue_automatically(): void
+    {
+        [, $vendor, $category] = $this->restaurantVendor();
+        [, $other] = $this->restaurantVendor();
+        $legacy = $this->legacyProduct($vendor, $category, 100);
+        $otherProduct = $this->legacyProduct($other, $category, 200);
+        Sanctum::actingAs($this->admin());
+
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_percent' => 25])
+            ->assertOk()
+            ->assertJsonPath('data.repriced.persisted', true)
+            ->assertJsonPath('data.repriced.changed', 2);
+        $this->assertSame('125.00', $legacy->fresh()->price);
+        $this->assertSame('250.00', $otherProduct->fresh()->price);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pricing.markup.applied']);
+
+        // Commission stacking does not move prices, so nothing is re-priced.
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_stack_commission' => true])
+            ->assertOk()
+            ->assertJsonPath('data.repriced', null);
+
+        // A vendor override re-prices only that vendor.
+        $this->putJson("/api/v1/admin/pricing-markup/vendors/{$vendor->id}", ['price_markup_rate' => 10])
+            ->assertOk()
+            ->assertJsonPath('data.repriced.changed', 1);
+        $this->assertSame('110.00', $legacy->fresh()->price);
+        $this->assertSame('250.00', $otherProduct->fresh()->price);
+
+        // Switching the markup off sells at the vendor price again.
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_enabled' => false])->assertOk();
+        $this->assertSame('100.00', $legacy->fresh()->price);
+        $this->assertNull($legacy->fresh()->markup_rate);
+        $this->assertSame('200.00', $otherProduct->fresh()->price);
+    }
+
+    public function test_a_markup_change_from_the_generic_settings_editor_also_reprices(): void
+    {
+        [, $vendor, $category] = $this->restaurantVendor();
+        $legacy = $this->legacyProduct($vendor, $category, 100);
+        $this->setting('markup_percent', '20');
+        $setting = AppSetting::where('key', 'markup_percent')->sole();
+        Sanctum::actingAs($this->admin());
+
+        $this->putJson("/api/v1/admin/app-settings/{$setting->id}", ['value' => '30'])->assertOk();
+
+        $this->assertSame('130.00', $legacy->fresh()->price);
+        $this->assertSame('30.00', $legacy->fresh()->markup_rate);
+    }
+
+    public function test_the_deploy_migration_marks_up_the_existing_catalogue_and_rounds_dark_store_prices(): void
+    {
+        [, $vendor, $category] = $this->restaurantVendor();
+        $legacy = $this->legacyProduct($vendor, $category, 48);
+        $grocery = $this->groceryVendor()[1];
+        $groceryCategory = Category::factory()->create(['type' => 'grocery']);
+        $capped = $this->legacyProduct($grocery, $groceryCategory, 48, 'grocery');
+        $capped->forceFill(['compare_at_price' => 55])->save();
+        $darkStore = $this->groceryVendor(['is_dark_store' => true])[1];
+        $dark = $this->legacyProduct($darkStore, $groceryCategory, 49.75, 'grocery');
+        $darkVariant = ProductVariant::create(['product_id' => $dark->id, 'name' => '2 kg', 'sku' => 'DV'.uniqid(), 'price' => 98.60, 'vendor_price' => 90, 'is_active' => true]);
+        AppSetting::where('key', 'markup_cap_at_mrp')->delete();
+
+        $migration = require database_path('migrations/2026_11_25_090000_apply_platform_markup_to_catalogue.php');
+        $migration->up();
+
+        $this->assertSame('58.00', $legacy->fresh()->price, '48 x 1.2 = 57.60 rounds up to 58');
+        $this->assertSame('20.00', $legacy->fresh()->markup_rate);
+        $this->assertSame('55.00', $capped->fresh()->price, 'grocery is capped at its MRP by default');
+        $this->assertTrue($capped->fresh()->markup_capped_at_mrp);
+        $this->assertSame('50.00', $dark->fresh()->price, 'dark store: 49.75 -> 50, no markup');
+        $this->assertNull($dark->fresh()->markup_rate);
+        $this->assertSame('50.00', $dark->fresh()->vendor_price);
+        $this->assertSame('99.00', $darkVariant->fresh()->price);
+        $this->assertSame('99.00', $darkVariant->fresh()->vendor_price);
+        $this->assertSame('1', AppSetting::where('key', 'markup_cap_at_mrp')->value('value'));
+
+        // Idempotent: a second run changes nothing.
+        $migration->up();
+        $this->assertSame('58.00', $legacy->fresh()->price);
+        $this->assertSame('50.00', $dark->fresh()->price);
+        $this->assertSame(0, app(PlatformMarkupService::class)->repriceCatalogue(false)['changed']);
+    }
+
+    public function test_the_mrp_cap_can_be_switched_off_to_apply_the_full_markup(): void
+    {
+        [$owner, $vendor] = $this->groceryVendor();
+        $legacy = $this->legacyProduct($vendor, Category::factory()->create(['type' => 'grocery']), 48, 'grocery');
+        $legacy->forceFill(['compare_at_price' => 55])->save();
+        Sanctum::actingAs($this->admin());
+
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_cap_at_mrp' => false])
+            ->assertOk()
+            ->assertJsonPath('data.settings.markup_cap_at_mrp', false);
+        $this->assertSame('58.00', $legacy->fresh()->price);
+        $this->assertFalse($legacy->fresh()->markup_capped_at_mrp);
+
+        Sanctum::actingAs($owner);
+        $this->getJson('/api/v1/vendor/products/pricing')->assertOk()->assertJsonPath('data.mrp_cap', false);
+
+        Sanctum::actingAs($this->admin());
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_cap_at_mrp' => true])->assertOk();
+        $this->assertSame('55.00', $legacy->fresh()->price);
+        $this->putJson('/api/v1/admin/pricing-markup', ['markup_cap_at_mrp' => 'maybe'])->assertStatus(422);
+    }
+
+    public function test_customer_prices_never_carry_paise(): void
+    {
+        $service = app(PlatformMarkupService::class);
+        [, $vendor, $category] = $this->restaurantVendor();
+        $darkStore = $this->groceryVendor(['is_dark_store' => true])[1];
+
+        // Markup switched off: the vendor price is rounded with the client rule.
+        $this->setting('markup_enabled', '0');
+        $off = app(PlatformMarkupService::class);
+        $this->assertSame('31.00', $off->productAttributes($vendor, 'food', '30.60')['price']);
+        $this->assertSame('30.00', $off->productAttributes($vendor, 'food', '30.50')['price']);
+        $this->assertSame('30.50', $off->productAttributes($vendor, 'food', '30.50')['vendor_price']);
+        $this->setting('markup_enabled', '1');
+
+        // Dark store: rounded, never above the whole rupee under the MRP.
+        $dark = app(PlatformMarkupService::class)->productAttributes($darkStore, 'grocery', '99.75', '99.75');
+        $this->assertSame('99.00', $dark['price']);
+        $this->assertNull($dark['markup_rate']);
+
+        // A legacy option value with paise is shown as a whole rupee.
+        $legacy = $this->legacyProduct($vendor, $category, 100);
+        $this->assertSame('11.00', $service->optionCustomerPrice($legacy, '10.75'));
+
+        foreach (['0.01', '83.76', '99.99', '100.43', '1234.56'] as $vendorPrice) {
+            $quote = $service->quote($vendorPrice, '20', '1000.40');
+            $this->assertSame(0, Money::fromMajor($quote['customer_price'])->paise() % 100, $vendorPrice);
+        }
+    }
+
+    public function test_dark_store_prices_must_be_whole_rupees_and_keep_the_vendor_price_in_step(): void
+    {
+        $darkStore = $this->groceryVendor(['is_dark_store' => true])[1];
+        $category = Category::factory()->create(['type' => 'grocery']);
+        Sanctum::actingAs($this->admin());
+
+        $this->postJson("/api/v1/admin/dark-stores/{$darkStore->id}/products", ['name' => 'Atta 5kg', 'category_id' => $category->id, 'price' => 249.50])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['price'], 'errors');
+
+        $id = $this->postJson("/api/v1/admin/dark-stores/{$darkStore->id}/products", ['name' => 'Atta 5kg', 'category_id' => $category->id, 'price' => 249, 'compare_at_price' => 260])
+            ->assertCreated()
+            ->json('data.id');
+        $product = Product::findOrFail($id);
+        $this->assertSame('249.00', $product->price);
+        $this->assertSame('249.00', $product->vendor_price);
+
+        $this->putJson("/api/v1/admin/dark-stores/{$darkStore->id}/products/{$id}", ['price' => 255])->assertOk();
+        $this->assertSame('255.00', $product->fresh()->vendor_price);
+
+        // A catalogue re-price never moves an admin-set dark-store price.
+        app(PlatformMarkupService::class)->applyToCatalogue('test');
+        $this->assertSame('255.00', $product->fresh()->price);
+        $this->assertNull($product->fresh()->markup_rate);
     }
 
     public function test_moving_a_legacy_product_onto_markup_reprices_its_existing_options(): void

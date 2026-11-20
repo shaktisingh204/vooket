@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Car, KeyRound, Pencil, ReceiptText, ShoppingBag, Wallet } from 'lucide-react';
 import { peopleApi } from '@/repositories/management';
@@ -84,6 +84,8 @@ export function UserDetailPage() {
   const banned = Boolean(customer.banned_at);
   const active = customer.is_active && !banned;
   const summary = customer.summary;
+  // Deep-link to the full, paginated order and ride history of this customer.
+  const historyQuery = new URLSearchParams({ user_id: String(customer.id), user_name: customer.name ?? '' }).toString();
   const level = customer.customer_level;
   const codEnabled = customer.cod_enabled !== false;
   const onlineEnabled = customer.online_enabled !== false;
@@ -236,8 +238,24 @@ export function UserDetailPage() {
           </div>
 
           <div className="space-y-4">
-            <OrderHistory title="Recent orders" orders={customer.recent_orders ?? []} />
-            <RideHistory title="Recent rides" rides={customer.recent_rides ?? []} />
+            <OrderHistory
+              title="Recent orders"
+              orders={customer.recent_orders ?? []}
+              action={
+                <Link to={`/orders?${historyQuery}`} className="text-xs font-semibold text-brand-600 hover:underline">
+                  View all orders ({summary?.orders_count ?? customer.orders_count ?? 0})
+                </Link>
+              }
+            />
+            <RideHistory
+              title="Recent rides"
+              rides={customer.recent_rides ?? []}
+              action={
+                <Link to={`/rides?${historyQuery}`} className="text-xs font-semibold text-brand-600 hover:underline">
+                  View all rides ({summary?.rides_count ?? customer.rides_count ?? 0})
+                </Link>
+              }
+            />
           </div>
         </>
       )}

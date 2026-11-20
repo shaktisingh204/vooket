@@ -1,6 +1,7 @@
 import type { Restaurant } from '@/shared/types/catalog';
 import { deliveryDistanceKm } from '@/shared/utils/deliveryEta';
 import { isOutletOpenNow } from '@/shared/utils/outletOpen';
+import { formatCurrency } from '@/shared/utils/utils';
 
 /**
  * Listing-card facts for a restaurant, read from the shared listing contract
@@ -113,7 +114,7 @@ export function restaurantDistanceKm(restaurant: Restaurant, fallback?: number |
 /** "Free delivery above ₹499" / "Free delivery", or null. */
 export function freeDeliveryLabel(restaurant: Restaurant): string | null {
   const above = num(restaurant.free_delivery_above);
-  if (above !== null && above > 0) return `Free delivery above ₹${above.toLocaleString('en-IN')}`;
+  if (above !== null && above > 0) return `Free delivery above ${formatCurrency(above)}`;
   if (num(restaurant.delivery_fee) === 0) return 'Free delivery';
   return null;
 }

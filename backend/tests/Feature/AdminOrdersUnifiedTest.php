@@ -242,6 +242,46 @@ class AdminOrdersUnifiedTest extends TestCase
         $this->assertSame([$rideA->ride_number], array_column($rides->json('data'), 'order_number'));
     }
 
+    public function test_admin_orders_filter_by_customer_pages_through_full_history(): void
+    {
+        $admin = $this->makeAdmin();
+        $customer = $this->makeCustomer();
+        $otherCustomer = $this->makeCustomer();
+
+        $mine = [];
+        for ($i = 0; $i < 23; $i++) {
+            $mine[] = $this->makeOrder($customer, $i % 2 === 0 ? 'food' : 'grocery')->order_number;
+        }
+        $theirs = $this->makeOrder($otherCustomer, 'food');
+        $driver = $this->makeDriver();
+        $myRide = $this->makeCompletedRide($driver, $customer);
+        $theirRide = $this->makeCompletedRide($driver, $otherCustomer);
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $first = $this->getJson('/api/v1/admin/orders?user_id='.$customer->id.'&per_page=20')->assertOk();
+        $this->assertSame(23, $first->json('meta.pagination.total'));
+        $this->assertSame(2, $first->json('meta.pagination.last_page'));
+        $second = $this->getJson('/api/v1/admin/orders?user_id='.$customer->id.'&per_page=20&page=2')->assertOk();
+        $seen = array_merge(array_column($first->json('data'), 'order_number'), array_column($second->json('data'), 'order_number'));
+        sort($seen);
+        sort($mine);
+        $this->assertSame($mine, $seen);
+        $this->assertNotContains($theirs->order_number, $seen);
+        $this->assertSame([$customer->id], collect($first->json('data'))->pluck('user.id')->unique()->values()->all());
+
+        $rides = $this->getJson('/api/v1/admin/orders?service=ride&user_id='.$customer->id)->assertOk();
+        $this->assertSame([$myRide->ride_number], array_column($rides->json('data'), 'order_number'));
+        $this->assertNotContains($theirRide->ride_number, array_column($rides->json('data'), 'order_number'));
+
+        // A customer with no history gets an empty page, not everyone's orders.
+        $empty = $this->getJson('/api/v1/admin/orders?user_id='.$this->makeCustomer()->id)->assertOk();
+        $this->assertSame(0, $empty->json('meta.pagination.total'));
+
+        // A blank filter is ignored.
+        $this->assertSame(24, $this->getJson('/api/v1/admin/orders?user_id=')->assertOk()->json('meta.pagination.total'));
+    }
+
     private function makeAdmin(): User
     {
         Role::updateOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin', 'is_system' => true]);

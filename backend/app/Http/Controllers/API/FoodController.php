@@ -285,18 +285,111 @@ class FoodController extends BaseController
         return $menu->values();
     }
 
-    public function categories()
+    /**
+     * Food category rail.
+     *
+     * With the customer's coordinates (`latitude` / `longitude`) only the
+     * categories actually served there are returned: a category (or one of
+     * its sub-categories) must hold an active, available dish of a restaurant
+     * that delivers to that location, so every tile leads to at least one
+     * restaurant (the same rule `/food/restaurants?category=` filters by).
+     * Each row carries `restaurant_count`. An unserviceable location gets an
+     * empty rail. Without coordinates every active top-level food category
+     * is returned (search screen, older clients).
+     *
+     * A category without its own artwork, or with a seeded placeholder
+     * (picsum.photos), shows a photo of one of its dishes instead.
+     */
+    public function categories(Request $request)
     {
         $categories = Category::where('is_active', true)
             ->whereNull('parent_id')
             ->where(function ($q) {
                 $q->where('type', 'food')->orWhereNull('type');
             })
-            ->with('children')
+            ->with(['children' => fn ($children) => $children->where('is_active', true)])
             ->orderBy('sort_order')
+            ->orderBy('name')
             ->get();
 
-        return $this->success($categories);
+        $meta = [];
+        $restaurants = Restaurant::query()->whereHas('vendor', OrderRulesService::approvedVendor());
+        $located = $request->filled('latitude') && $request->filled('longitude');
+
+        if ($located) {
+            $resolved = $this->serviceability->resolveFromRequest($request);
+            $meta['serviceability'] = $this->serviceability->payload($resolved);
+
+            if (! ($resolved['serviceable'] ?? false)) {
+                return $this->success([], '', 200, $meta);
+            }
+
+            $this->serviceability->constrain($restaurants, $resolved);
+        }
+
+        $dishes = Product::query()
+            ->where('type', 'food')
+            ->where('is_active', true)
+            ->where('is_available', true)
+            ->whereNotNull('category_id')
+            ->whereIn('restaurant_id', $restaurants->select('restaurants.id'));
+
+        // category id => restaurant ids serving it.
+        $servedBy = (clone $dishes)
+            ->select('category_id', 'restaurant_id')
+            ->distinct()
+            ->get()
+            ->groupBy('category_id')
+            ->map(fn (Collection $rows) => $rows->pluck('restaurant_id')->map(fn ($id) => (int) $id)->all());
+
+        // category id => a dish photo (raw stored value) for the fallback.
+        $dishImages = (clone $dishes)
+            ->whereNotNull('image')
+            ->where('image', '!=', '')
+            ->selectRaw('category_id, MAX(image) as dish_image')
+            ->groupBy('category_id')
+            ->pluck('dish_image', 'category_id');
+
+        $rail = $categories
+            ->map(function (Category $category) use ($servedBy, $dishImages, $located) {
+                $children = $category->children;
+                if ($located) {
+                    $children = $children->filter(fn (Category $child) => $servedBy->has($child->id))->values();
+                    $category->setRelation('children', $children);
+                }
+
+                $subtree = array_merge([$category->id], $children->pluck('id')->all());
+                $restaurantIds = collect($subtree)->flatMap(fn ($id) => $servedBy->get($id, []))->unique();
+
+                if ($this->isPlaceholderImage($category->getRawOriginal('image'))) {
+                    $fallback = collect($subtree)->map(fn ($id) => $dishImages->get($id))->filter()->first();
+                    $category->setRawAttributes(array_merge($category->getAttributes(), ['image' => $fallback]));
+                }
+
+                $category->setAttribute('restaurant_count', $restaurantIds->count());
+
+                return $category;
+            })
+            ->when($located, fn (Collection $rows) => $rows->filter(fn (Category $category) => $category->restaurant_count > 0))
+            ->sortBy([
+                fn (Category $a, Category $b) => (int) $a->sort_order <=> (int) $b->sort_order,
+                fn (Category $a, Category $b) => $b->restaurant_count <=> $a->restaurant_count,
+                fn (Category $a, Category $b) => strcasecmp((string) $a->name, (string) $b->name),
+            ])
+            ->values();
+
+        return $this->success($rail, '', 200, $meta);
+    }
+
+    /**
+     * No artwork, or a seeded stock placeholder that has nothing to do with
+     * the category (e.g. picsum.photos/seed/cat-starters).
+     */
+    private function isPlaceholderImage(mixed $raw): bool
+    {
+        $raw = trim((string) $raw);
+
+        return $raw === '' || str_contains(strtolower($raw), 'picsum.photos');
     }
 
     /**

@@ -1,20 +1,34 @@
 import type { Product } from '@/shared/types/catalog';
 
 /**
- * Customer-facing amount. Catalogue prices are whole rupees (vendor price +
- * platform markup, rounded on the server), so whole amounts are shown without
- * decimals ("₹120"); an amount that really has paise keeps two digits.
+ * Whole-rupee amount under the client's rounding rule: a fractional part ABOVE
+ * 50 paise rounds up, 50 paise or below rounds down (100.30 -> 100,
+ * 100.50 -> 100, 100.51 -> 101). Mirrors PlatformMarkupService on the server.
+ * Works in integer paise so float noise (100.5000001) cannot flip the result.
+ */
+export function roundRupees(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value < 0) return -roundRupees(-value);
+  const paise = Math.round(value * 100);
+  const rupees = Math.floor(paise / 100);
+  return paise % 100 > 50 ? rupees + 1 : rupees;
+}
+
+/**
+ * Customer-facing amount. The client rule is "do not display decimal values
+ * to customers", so every amount is shown in whole rupees ("₹120"),
+ * rounded with roundRupees. The server already prices catalogue items and
+ * bill lines in whole rupees; this keeps any legacy paise value off screen.
  */
 export function formatCurrency(value: string | number, currency = 'INR'): string {
   const num = typeof value === 'string' ? parseFloat(value) : value;
-  if (Number.isNaN(num)) return '\u20B90';
-  const whole = Math.abs(num - Math.round(num)) < 0.005;
+  if (num == null || Number.isNaN(num)) return '\u20B90';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(whole ? Math.round(num) : num);
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(roundRupees(num));
 }
 
 export function formatDate(iso: string): string {
@@ -88,6 +102,19 @@ export function discountPercent(p: Product): number | null {
 
 export function formatINR(value: string | number): string {
   const num = typeof value === 'string' ? parseFloat(value) : value;
-  if (Number.isNaN(num)) return '\u20B90';
-  return `\u20B9${num.toLocaleString('en-IN')}`;
+  if (num == null || Number.isNaN(num)) return '\u20B90';
+  return `\u20B9${roundRupees(num).toLocaleString('en-IN')}`;
+}
+
+/** Struck-through compare-at total for a cart line, or null when it is not above the line total. */
+export function cartLineCompareTotal(
+  compareAt: string | number | null | undefined,
+  quantity: number,
+  lineTotal: string | number,
+): number | null {
+  if (compareAt === null || compareAt === undefined || compareAt === '') return null;
+  const total = Number(compareAt) * quantity;
+  const paid = Number(lineTotal);
+  if (!Number.isFinite(total) || !Number.isFinite(paid) || total <= paid) return null;
+  return total;
 }
