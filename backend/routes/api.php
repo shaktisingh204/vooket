@@ -699,6 +699,7 @@ Route::prefix('v1')->group(function () {
 
         // Fare rules (ride pricing — managed by super admin)
         Route::post('/fare-rules/preview', [FareRuleController::class, 'preview']);
+        Route::post('/fare-rules/copy-to-zone', [FareRuleController::class, 'copyToZone']);
         Route::get('/fare-rules', [FareRuleController::class, 'index']);
         Route::get('/fare-rules/{id}', [FareRuleController::class, 'show']);
         Route::post('/fare-rules', [FareRuleController::class, 'store']);

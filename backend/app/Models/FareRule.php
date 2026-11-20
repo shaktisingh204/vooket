@@ -31,7 +31,7 @@ class FareRule extends Model
     ];
 
     /** @var array<int, string> */
-    protected $appends = ['driver_commission_percent', 'commission_override_applies', 'waiting_fee_per_minute'];
+    protected $appends = ['driver_commission_percent', 'commission_override_applies', 'commission_percent', 'driver_earn_percent', 'waiting_fee_per_minute'];
 
     protected function casts(): array
     {
@@ -79,6 +79,32 @@ class FareRule extends Model
     public function getCommissionOverrideAppliesAttribute(): bool
     {
         return filled($this->zone_id) && $this->driver_earn_percentage !== null;
+    }
+
+    /**
+     * This rule's own platform commission % on the ride fare in its zone.
+     * Null for a global rule and for a zone rule without its own commission:
+     * the global ride commission setting applies to those rides.
+     */
+    public function getCommissionPercentAttribute(): ?float
+    {
+        return $this->commission_override_applies ? $this->driver_commission_percent : null;
+    }
+
+    /**
+     * What the driver keeps under this rule's own commission (100 - commission),
+     * or null when the global ride commission setting applies.
+     */
+    public function getDriverEarnPercentAttribute(): ?float
+    {
+        $commission = $this->commission_percent;
+
+        return $commission === null ? null : round(100 - $commission, 2);
+    }
+
+    public function isGlobal(): bool
+    {
+        return blank($this->zone_id);
     }
 
     /**

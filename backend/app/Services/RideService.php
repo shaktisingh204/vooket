@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\RideActionException;
 use App\Infrastructure\Interfaces\MapProviderInterface;
-use App\Models\AppSetting;
 use App\Models\Commission;
 use App\Models\Coupon;
 use App\Models\DispatchLog;
@@ -2046,35 +2045,29 @@ class RideService
      * The ride commission percentage and where it came from, for the earning
      * / commission audit trail.
      *
-     * A zone fare rule with an explicit commission wins; otherwise the
-     * `app_settings` row (group "commission", key "ride_commission") is read
-     * live so an Admin change applies to the next ride immediately. A
-     * missing setting resolves to 0 (no commission), never a hardcoded
-     * fallback.
+     * The ride's fare rule is the one locked at booking: the pickup zone's
+     * rule, else the global rule. A zone rule with an explicit commission
+     * wins; otherwise the `app_settings` row (group "commission", key
+     * "ride_commission") is read live so an Admin change applies to the next
+     * ride immediately. A missing setting resolves to 0 (no commission),
+     * never a hardcoded fallback. The rate is charged on the trip's final
+     * fare (see FareCalculationService::COMMISSION_BASE).
      *
-     * @return array{0: float, 1: array{commission_source: string, commission_key?: string, fare_rule_id?: int}}
+     * @return array{0: float, 1: array{commission_source: string, commission_key?: string, fare_rule_id?: int, zone_id?: int|null}}
      */
     private function rideCommission(?Ride $ride = null): array
     {
-        // A zone-specific fare rule's explicit commission (100 -
-        // driver_earn_percentage) overrides the global admin setting.
         $rule = $ride ? $this->fareRuleForRide($ride) : null;
-        $zoneCommission = $this->fareCalculation->commissionPercentForRule($rule);
+        $effective = $this->fareCalculation->effectiveCommission($rule);
 
-        if ($zoneCommission !== null) {
-            return [$zoneCommission, ['commission_source' => 'zone_fare_rule', 'fare_rule_id' => (int) $rule->id]];
+        if ($effective['source'] === 'zone_fare_rule') {
+            return [$effective['percent'], [
+                'commission_source' => 'zone_fare_rule',
+                'fare_rule_id' => (int) $rule->id,
+                'zone_id' => $this->fareCalculation->zoneForKey($rule->zone_id)?->id,
+            ]];
         }
 
-        $source = ['commission_source' => 'app_settings', 'commission_key' => 'ride_commission'];
-
-        $settingValue = AppSetting::where('group', 'commission')
-            ->where('key', 'ride_commission')
-            ->value('value');
-
-        if ($settingValue === null) {
-            return [0.0, $source];
-        }
-
-        return [max(0.0, min(100.0, (float) $settingValue)), $source];
+        return [$effective['percent'], ['commission_source' => 'app_settings', 'commission_key' => 'ride_commission']];
     }
 }

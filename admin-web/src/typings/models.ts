@@ -909,11 +909,40 @@ export interface AdminFareRule {
   driver_commission_percent?: number | string | null;
   /** True only for a zone rule with an explicit commission; otherwise the global ride commission setting applies. */
   commission_override_applies?: boolean;
+  /** This zone rule's own commission % on the ride fare (null: the global ride commission applies). */
+  commission_percent?: number | null;
+  /** 100 - commission_percent, or null when the global ride commission applies. */
+  driver_earn_percent?: number | null;
+  /** The commission that actually applies to rides priced by this rule. */
+  effective_commission_percent?: number;
+  effective_driver_earn_percent?: number;
+  commission_source?: 'zone_fare_rule' | 'app_settings';
+  /** The global ride commission setting (app_settings ride_commission). */
+  global_commission_percent?: number;
+  /** True for the all-zones (global) rule. */
+  is_global?: boolean;
+  zone?: { id: number; name: string; code?: string | null; is_active?: boolean } | null;
+  /** Zone name, "All zones (global)", or "Unknown zone (key)" for a legacy key. */
+  zone_name?: string;
   is_active: boolean;
   meta?: Record<string, unknown> | null;
   created_at?: string;
   updated_at?: string;
   vehicle_type?: Pick<AdminVehicleType, 'id' | 'name' | 'code'> | null;
+}
+
+export interface AdminFareRuleList {
+  rules: AdminFareRule[];
+  /** The global ride commission %, when the API reports it. */
+  global_commission_percent: number | null;
+}
+
+export interface AdminFareRuleCopyResult {
+  zone: { id: number; name: string };
+  source: { id: number; name: string } | null;
+  created: AdminFareRule[];
+  updated: AdminFareRule[];
+  skipped: Array<{ vehicle_type_id: number; vehicle_type?: string | null; reason: 'already_exists' | 'no_source_rule'; fare_rule_id?: number }>;
 }
 
 export interface AdminFareRulePreview {

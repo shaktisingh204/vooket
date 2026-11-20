@@ -12,6 +12,8 @@ import type {
   AdminDriver,
   AdminDriverDetail,
   AdminFareRule,
+  AdminFareRuleCopyResult,
+  AdminFareRuleList,
   AdminFareRulePreview,
   AdminFeatureFlag,
   AdminIntegration,
@@ -319,13 +321,29 @@ export const rolesApi = {
 };
 
 export const fareRulesApi = {
-  list: () => api<AdminFareRule[]>('/admin/fare-rules'),
+  /** Every fare rule with its zone and effective commission, plus the global ride commission. */
+  list: async (): Promise<AdminFareRuleList> => {
+    const payload = await apiPayload<AdminFareRule[]>('/admin/fare-rules');
+    const rules = Array.isArray(payload.data) ? payload.data : [];
+    const fromMeta = payload.meta?.global_commission_percent;
+    const fromRule = rules.find((r) => r.global_commission_percent != null)?.global_commission_percent;
+    const global = fromMeta != null ? Number(fromMeta) : fromRule != null ? Number(fromRule) : null;
+    return { rules, global_commission_percent: global };
+  },
   get: (id: number) => api<AdminFareRule>(`/admin/fare-rules/${id}`),
   create: (body: Record<string, unknown>) => apiClient.post<AdminFareRule>('/admin/fare-rules', body),
   update: (id: number, body: Record<string, unknown>) => apiClient.put<AdminFareRule>(`/admin/fare-rules/${id}`, body),
   toggle: (id: number) => apiClient.post<AdminFareRule>(`/admin/fare-rules/${id}/toggle`),
   remove: (id: number) => apiClient.delete(`/admin/fare-rules/${id}`),
   preview: (body: Record<string, unknown>) => apiClient.post<AdminFareRulePreview>('/admin/fare-rules/preview', body),
+  /** Clone the global (or another zone's) rules into a zone in one go. */
+  copyToZone: (body: {
+    zone_id: number;
+    source_zone_id?: number | null;
+    vehicle_type_ids?: number[];
+    overwrite?: boolean;
+    commission_percent?: number | null;
+  }) => apiPayload<AdminFareRuleCopyResult>('/admin/fare-rules/copy-to-zone', { method: 'POST', body }),
 };
 
 export const settingsApi = {

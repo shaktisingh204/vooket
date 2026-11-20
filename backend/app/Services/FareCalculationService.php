@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\FareRule;
 use App\Models\PeakPeriod;
 use App\Models\Zone;
@@ -189,6 +190,16 @@ class FareCalculationService
     }
 
     /**
+     * What the ride commission percentage is charged on. The platform takes
+     * this share of the trip's final fare (everything the rider pays for the
+     * trip: base, distance, time, surge, night, waiting, booking and platform
+     * fees and tax, after any discount and with the minimum fare applied),
+     * excluding cancellation fees carried over from earlier rides, which are
+     * platform revenue on their own. The driver earns the rest.
+     */
+    public const COMMISSION_BASE = 'final_ride_fare_excluding_carried_cancellation_fees';
+
+    /**
      * Platform commission % for a rule, or null when the global admin
      * setting (app_settings ride_commission) applies. A zone-specific rule's
      * driver_earn_percentage overrides the global commission for that zone,
@@ -205,6 +216,67 @@ class FareCalculationService
     }
 
     /**
+     * The global ride commission % (app_settings group "commission", key
+     * "ride_commission"), read live so an admin change applies to the next
+     * ride. A missing setting is 0 (no commission), never a hardcoded value.
+     */
+    public function globalRideCommissionPercent(): float
+    {
+        $value = AppSetting::where('group', 'commission')->where('key', 'ride_commission')->value('value');
+
+        return $value === null ? 0.0 : round(max(0.0, min(100.0, (float) $value)), 2);
+    }
+
+    /**
+     * The commission that actually applies to rides priced by this rule: the
+     * zone rule's own commission, else the global ride commission setting.
+     * The admin screen and trip completion both read it from here.
+     *
+     * @return array{percent: float, source: string}
+     */
+    public function effectiveCommission(?FareRule $rule): array
+    {
+        $zoneCommission = $this->commissionPercentForRule($rule);
+
+        if ($zoneCommission !== null) {
+            return ['percent' => $zoneCommission, 'source' => 'zone_fare_rule'];
+        }
+
+        return ['percent' => $this->globalRideCommissionPercent(), 'source' => 'app_settings'];
+    }
+
+    /**
+     * The service zone a fare rule's zone key points to. Rules store the
+     * zone id; older rules may still hold the zone code.
+     */
+    public function zoneForKey(?string $zoneKey): ?Zone
+    {
+        if (blank($zoneKey)) {
+            return null;
+        }
+
+        if (ctype_digit((string) $zoneKey)) {
+            $zone = Zone::find((int) $zoneKey);
+
+            if ($zone) {
+                return $zone;
+            }
+        }
+
+        return Zone::query()->whereRaw('LOWER(code) = ?', [mb_strtolower((string) $zoneKey)])->first();
+    }
+
+    /**
+     * Every key a fare rule may use to point at this zone (id, legacy code).
+     *
+     * @return array<int, string>
+     */
+    public function zoneKeys(Zone $zone): array
+    {
+        return array_values(array_filter([(string) $zone->id, $zone->code ?? null], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /**
      * The moment expressed in the business timezone (config fares.timezone).
      * Peak periods, night windows and day-of-week are local wall-clock
      * values, so they must never be compared against UTC.
@@ -212,14 +284,6 @@ class FareCalculationService
     public function localTime(?CarbonInterface $at = null): Carbon
     {
         return Carbon::instance($at ?? Carbon::now())->setTimezone((string) config('fares.timezone', 'Asia/Kolkata'));
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function zoneKeys(Zone $zone): array
-    {
-        return array_values(array_filter([(string) $zone->id, $zone->code ?? null], fn ($v) => $v !== null && $v !== ''));
     }
 
     private function timeInWindow(string $time, string $start, string $end): bool
