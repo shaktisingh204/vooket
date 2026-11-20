@@ -9,7 +9,11 @@
 # runtime stage below, .github/workflows/ci.yml and docs/DEPLOYMENT.md in step.
 # Only ext-* requirements are ignored (the extensions are installed in the
 # runtime stage); a PHP version mismatch fails the install with a clear error.
-FROM composer:2 AS vendor
+# Composer runs on the same PHP minor as the runtime image; the floating
+# composer:2 image moves to newer PHP releases that the lock file may not allow.
+FROM php:8.4-cli-bookworm AS vendor
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist \

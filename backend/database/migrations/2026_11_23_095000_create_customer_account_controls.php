@@ -1,8 +1,10 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -112,6 +114,18 @@ return new class extends Migration
         }
 
         DB::unprepared('DROP TRIGGER IF EXISTS `customer_account_events_append_only_update`');
-        DB::unprepared("CREATE TRIGGER `customer_account_events_append_only_update` BEFORE UPDATE ON `customer_account_events` FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'customer_account_events rows are append-only'");
+
+        try {
+            DB::unprepared("CREATE TRIGGER `customer_account_events_append_only_update` BEFORE UPDATE ON `customer_account_events` FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'customer_account_events rows are append-only'");
+        } catch (QueryException $exception) {
+            // Managed MySQL with binary logging refuses trigger creation for
+            // non-SUPER users (1419/1227/1142). The model layer still keeps
+            // history rows append-only, so the deploy must not fail here.
+            if (! in_array((int) ($exception->errorInfo[1] ?? 0), [1419, 1227, 1142], true)) {
+                throw $exception;
+            }
+
+            Log::warning("Append-only trigger for customer_account_events was not created: {$exception->getMessage()}");
+        }
     }
 };
