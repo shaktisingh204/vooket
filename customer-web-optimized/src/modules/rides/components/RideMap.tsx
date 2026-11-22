@@ -54,7 +54,7 @@ interface LatLngish {
   longitude: number;
 }
 
-const DEFAULT_CENTER = { latitude: 28.6139, longitude: 77.209 };
+const DEFAULT_CENTER = { latitude: 21.284, longitude: 86.692 };
 
 function validPoint(p?: LatLngish | null): p is LatLngish {
   return !!p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.latitude !== 0 || p.longitude !== 0);

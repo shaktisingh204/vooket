@@ -17,7 +17,7 @@ interface RideTrackingMapProps {
   className?: string;
 }
 
-const FALLBACK_CENTER = { lat: 28.6139, lng: 77.209 };
+const FALLBACK_CENTER = { lat: 21.284, lng: 86.692 };
 const COLORS = { driver: '#2563eb', pickup: '#16a34a', destination: '#ea580c', route: '#111827' };
 
 function validPoint(p?: RideTrackingPoint | null): p is RideTrackingPoint {

@@ -89,7 +89,7 @@ export function MapPicker({
   const mapRef = useRef<HTMLDivElement>(null);
 
   const defaultCenter = useRef(
-    coords ?? { latitude: 28.6139, longitude: 77.209 },
+    coords ?? { latitude: 21.284, longitude: 86.692 },
   );
 
   const initGoogle = useCallback(async () => {

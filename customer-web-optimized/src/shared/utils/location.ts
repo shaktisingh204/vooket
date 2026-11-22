@@ -17,18 +17,19 @@ export function locationFromAddress(a: Address): Location {
 }
 
 export const DEFAULT_LOCATION: Location = {
-  label: 'Home',
-  address: '12 MG Road, New Delhi',
-  latitude: 28.6139,
-  longitude: 77.209,
+  label: 'Soro',
+  address: 'Station Road, Soro, Balasore, Odisha',
+  latitude: 21.284,
+  longitude: 86.692,
 };
 
 export const POPULAR_AREAS: Location[] = [
-  { label: 'Connaught Place', address: 'Inner Circle, New Delhi', latitude: 28.6315, longitude: 77.2167 },
-  { label: 'Karol Bagh', address: 'Ajmal Khan Road, New Delhi', latitude: 28.645, longitude: 77.19 },
-  { label: 'Saket', address: 'District Centre, New Delhi', latitude: 28.5245, longitude: 77.206 },
-  { label: 'Lajpat Nagar', address: 'Central Market, New Delhi', latitude: 28.567, longitude: 77.244 },
-  { label: 'Vasant Kunj', address: 'Nelson Mandela Marg, New Delhi', latitude: 28.545, longitude: 77.178 },
+  { label: 'Soro', address: 'Station Road, Soro, Balasore', latitude: 21.284, longitude: 86.692 },
+  { label: 'Arjunpur', address: 'Arjunpur Bazaar, Soro, Balasore', latitude: 21.2696, longitude: 86.4478 },
+  { label: 'Balasore Station Square', address: 'Manikhamb, Balasore', latitude: 21.493, longitude: 86.93 },
+  { label: 'Motiganj', address: 'BB Dey Street, Balasore', latitude: 21.4946, longitude: 86.9455 },
+  { label: 'Chandipur', address: 'Prakash Nagar, Chandipur, Balasore', latitude: 21.442, longitude: 87.015 },
+  { label: 'Bhadrak', address: 'College Chhak, Bhadrak', latitude: 21.052, longitude: 86.505 },
 ];
 
 export interface GeoLocationResult {

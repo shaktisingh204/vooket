@@ -12,7 +12,7 @@ interface OrderTrackingMapProps {
   className?: string;
 }
 
-const FALLBACK_CENTER = { lat: 28.6139, lng: 77.209 };
+const FALLBACK_CENTER = { lat: 21.284, lng: 86.692 };
 const MARKER_COLORS = { pickup: '#16a34a', dropoff: '#ea580c' };
 // Service accent used for the partner marker and the route line, chosen dark
 // enough to stay legible on the map surface.
