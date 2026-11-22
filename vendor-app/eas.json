@@ -16,9 +16,9 @@
       "autoIncrement": true,
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://vooket-api.sabnode.com/api/v1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://newapi.vooket.com/api/v1",
         "EXPO_PUBLIC_REVERB_APP_KEY": "9112665c357dea26b8ff",
-        "EXPO_PUBLIC_REVERB_HOST": "vooket-api.sabnode.com",
+        "EXPO_PUBLIC_REVERB_HOST": "newapi.vooket.com",
         "EXPO_PUBLIC_REVERB_PORT": "443",
         "EXPO_PUBLIC_REVERB_SCHEME": "https"
       }
@@ -31,9 +31,9 @@
       "environment": "production",
       "env": {
         "APP_ENV": "production",
-        "EXPO_PUBLIC_API_BASE_URL": "https://vooket-api.sabnode.com/api/v1",
+        "EXPO_PUBLIC_API_BASE_URL": "https://newapi.vooket.com/api/v1",
         "EXPO_PUBLIC_REVERB_APP_KEY": "9112665c357dea26b8ff",
-        "EXPO_PUBLIC_REVERB_HOST": "vooket-api.sabnode.com",
+        "EXPO_PUBLIC_REVERB_HOST": "newapi.vooket.com",
         "EXPO_PUBLIC_REVERB_PORT": "443",
         "EXPO_PUBLIC_REVERB_SCHEME": "https"
       }
