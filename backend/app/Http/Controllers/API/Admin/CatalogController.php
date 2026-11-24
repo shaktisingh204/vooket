@@ -8,9 +8,11 @@ use App\Models\Restaurant;
 use App\Models\Store;
 use App\Services\AuditService;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Support\MealTimes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class CatalogController extends BaseController
 {
@@ -247,6 +249,54 @@ class CatalogController extends BaseController
         }
 
         return $this->success($product->fresh(), 'Product updated');
+    }
+
+    /**
+     * PUT /admin/products/{id}/meal-times: set the meals a food dish fits on
+     * the customer time-of-day rail. An empty list hands the dish back to
+     * inference from its name.
+     */
+    public function updateProductMealTimes(Request $request, int $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'meal_times' => 'present|nullable|array|max:4',
+            'meal_times.*' => ['string', 'distinct', Rule::in(MealTimes::PERIODS)],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $product = Product::find($id);
+        if (! $product) {
+            return $this->error('Product not found', null, 404);
+        }
+
+        if ($product->type !== 'food') {
+            return $this->error('Meal times apply to food dishes only.', ['meal_times' => ['Meal times apply to food dishes only.']], 422);
+        }
+
+        $before = ['meal_times' => $product->meal_times, 'meal_times_inferred' => (bool) $product->meal_times_inferred];
+        $tags = MealTimes::normaliseTags($request->input('meal_times') ?? []);
+
+        $product->meal_times = $tags === [] ? null : $tags;
+        if ($tags === []) {
+            // Force re-inference even when the stored tags were already chosen.
+            $product->meal_times_inferred = true;
+        }
+        $product->save();
+
+        $this->audit->log(
+            action: 'catalog.product.meal_times_updated',
+            entityType: Product::class,
+            entityId: $product->id,
+            oldValues: $before,
+            newValues: ['meal_times' => $product->meal_times, 'meal_times_inferred' => (bool) $product->meal_times_inferred],
+            description: "Meal times of [{$product->name}] changed by admin",
+            meta: ['admin_id' => $request->user()?->id],
+        );
+
+        return $this->success(PlatformMarkupService::exposeVendorPricing($product->fresh()), 'Meal times updated');
     }
 
     /**

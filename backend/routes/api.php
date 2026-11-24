@@ -674,6 +674,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::get('/products', [CatalogController::class, 'products']);
         Route::post('/products/{id}/toggle', [CatalogController::class, 'toggleProduct']);
+        Route::put('/products/{id}/meal-times', [CatalogController::class, 'updateProductMealTimes'])->whereNumber('id');
         Route::put('/products/{productId}/stock', [DarkStoreProductController::class, 'productStock'])->whereNumber('productId');
 
         // Categories (hierarchical global taxonomy)

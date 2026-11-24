@@ -111,6 +111,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -122,7 +126,11 @@
               "is_bestseller": true,
               "image": "images/dishes/odia-fish-thali.webp",
               "image_query": "indian fish curry thali rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "odia-chingudi-thali",
@@ -133,7 +141,11 @@
               "is_bestseller": false,
               "image": "images/dishes/odia-chingudi-thali.webp",
               "image_query": "prawn curry thali rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "odia-mutton-thali",
@@ -144,7 +156,11 @@
               "is_bestseller": false,
               "image": "images/dishes/odia-mutton-thali.webp",
               "image_query": "mutton curry thali indian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "odia-mini-thali",
@@ -155,7 +171,11 @@
               "is_bestseller": false,
               "image": "images/dishes/odia-mini-thali.webp",
               "image_query": "small indian thali plate dal rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -171,7 +191,10 @@
               "is_bestseller": true,
               "image": "images/dishes/pakhala-bhata-combo.webp",
               "image_query": "pakhala bhata odia water rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "dahi-pakhala",
@@ -182,7 +205,10 @@
               "is_bestseller": true,
               "image": "images/dishes/dahi-pakhala.webp",
               "image_query": "dahi pakhala curd rice odia",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "jeera-pakhala",
@@ -193,7 +219,10 @@
               "is_bestseller": false,
               "image": "images/dishes/jeera-pakhala.webp",
               "image_query": "cumin water rice bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "pakhala-machha-bhaja",
@@ -204,7 +233,10 @@
               "is_bestseller": false,
               "image": "images/dishes/pakhala-machha-bhaja.webp",
               "image_query": "fried fish with rice indian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             }
           ]
         },
@@ -236,6 +268,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -247,7 +283,11 @@
               "is_bestseller": false,
               "image": "images/dishes/santula.webp",
               "image_query": "mixed vegetable stew bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "aloo-potala-rasa",
@@ -258,7 +298,11 @@
               "is_bestseller": true,
               "image": "images/dishes/aloo-potala-rasa.webp",
               "image_query": "potol aloo curry pointed gourd",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "besara",
@@ -269,7 +313,11 @@
               "is_bestseller": false,
               "image": "images/dishes/besara.webp",
               "image_query": "vegetables in mustard sauce indian curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "saga-bhaja",
@@ -280,7 +328,11 @@
               "is_bestseller": false,
               "image": "images/dishes/saga-bhaja.webp",
               "image_query": "stir fried spinach greens indian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "badi-chura",
@@ -291,7 +343,11 @@
               "is_bestseller": false,
               "image": "images/dishes/badi-chura.webp",
               "image_query": "lentil dumplings crushed with onion",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "ghanta-tarkari",
@@ -302,7 +358,11 @@
               "is_bestseller": false,
               "image": "images/dishes/ghanta-tarkari.webp",
               "image_query": "mixed vegetable chickpea curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -338,6 +398,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -349,7 +413,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chingudi-malai-curry.webp",
               "image_query": "prawn malai curry coconut",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "machha-besara",
@@ -360,7 +428,11 @@
               "is_bestseller": false,
               "image": "images/dishes/machha-besara.webp",
               "image_query": "fish in mustard gravy",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-kassa",
@@ -369,8 +441,8 @@
               "price": 180,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/chicken-kassa.webp",
-              "image_query": "chicken kosha dry curry",
+              "image": "images/dishes/chicken-kassa-curry.webp",
+              "image_query": "odia chicken kassa curry",
               "addons": [
                 {
                   "group": "Spice level",
@@ -391,6 +463,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -422,6 +498,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -433,7 +513,11 @@
               "is_bestseller": false,
               "image": "images/dishes/egg-curry-odia.webp",
               "image_query": "egg curry with potato",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -449,7 +533,11 @@
               "is_bestseller": false,
               "image": "images/dishes/plain-rice.webp",
               "image_query": "steamed white rice bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "puri-4-pcs",
@@ -460,7 +548,11 @@
               "is_bestseller": false,
               "image": "images/dishes/puri-4-pcs.webp",
               "image_query": "puri indian fried bread",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "lunch"
+              ]
             },
             {
               "key": "chapati",
@@ -471,7 +563,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chapati.webp",
               "image_query": "chapati roti indian bread",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "khiri",
@@ -482,7 +578,11 @@
               "is_bestseller": false,
               "image": "images/dishes/khiri.webp",
               "image_query": "rice kheer pudding bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "chhena-poda-slice",
@@ -493,7 +593,10 @@
               "is_bestseller": true,
               "image": "images/dishes/chhena-poda-slice.webp",
               "image_query": "chhena poda cake",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         }
@@ -537,7 +640,11 @@
               "is_bestseller": true,
               "image": "images/dishes/prawn-pakoda.webp",
               "image_query": "prawn pakora fritters",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "fish-fingers",
@@ -548,7 +655,11 @@
               "is_bestseller": false,
               "image": "images/dishes/fish-fingers.webp",
               "image_query": "fish fingers fried",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "crab-lollipop",
@@ -559,7 +670,11 @@
               "is_bestseller": false,
               "image": "images/dishes/crab-lollipop.webp",
               "image_query": "crab claw cutlet fried",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "squid-rings",
@@ -570,7 +685,11 @@
               "is_bestseller": false,
               "image": "images/dishes/squid-rings.webp",
               "image_query": "fried calamari rings",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "fish-tikka",
@@ -581,7 +700,11 @@
               "is_bestseller": false,
               "image": "images/dishes/fish-tikka.webp",
               "image_query": "fish tikka grilled",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "garlic-butter-prawns",
@@ -592,7 +715,11 @@
               "is_bestseller": true,
               "image": "images/dishes/garlic-butter-prawns.webp",
               "image_query": "garlic butter prawns",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -628,6 +755,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -659,6 +790,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -670,7 +805,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chingudi-malai-curry.webp",
               "image_query": "prawn malai curry coconut",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "prawn-masala",
@@ -701,6 +840,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -712,7 +855,11 @@
               "is_bestseller": false,
               "image": "images/dishes/pomfret-curry.webp",
               "image_query": "pomfret fish curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "rohu-kalia",
@@ -723,7 +870,11 @@
               "is_bestseller": false,
               "image": "images/dishes/rohu-kalia.webp",
               "image_query": "fish kalia curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "bhetki-fish-curry",
@@ -734,7 +885,11 @@
               "is_bestseller": false,
               "image": "images/dishes/bhetki-fish-curry.webp",
               "image_query": "bhetki fish curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -750,7 +905,11 @@
               "is_bestseller": true,
               "image": "images/dishes/pomfret-tawa-fry.webp",
               "image_query": "pomfret tawa fry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "surmai-tawa-fry",
@@ -761,7 +920,11 @@
               "is_bestseller": false,
               "image": "images/dishes/surmai-tawa-fry.webp",
               "image_query": "kingfish rava fry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "prawn-tawa-fry",
@@ -772,7 +935,11 @@
               "is_bestseller": false,
               "image": "images/dishes/prawn-tawa-fry.webp",
               "image_query": "prawn fry curry leaves",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "bombay-duck-fry",
@@ -783,7 +950,11 @@
               "is_bestseller": false,
               "image": "images/dishes/bombay-duck-fry.webp",
               "image_query": "bombay duck fish fry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "rohu-fish-fry",
@@ -794,7 +965,11 @@
               "is_bestseller": false,
               "image": "images/dishes/rohu-fish-fry.webp",
               "image_query": "fried fish steaks indian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -830,6 +1005,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -841,7 +1020,11 @@
               "is_bestseller": false,
               "image": "images/dishes/fish-thali-coastal.webp",
               "image_query": "fish thali indian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "prawn-biryani",
@@ -872,6 +1055,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -883,7 +1070,11 @@
               "is_bestseller": false,
               "image": "images/dishes/fish-biryani.webp",
               "image_query": "fish biryani",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "steamed-rice",
@@ -894,7 +1085,11 @@
               "is_bestseller": false,
               "image": "images/dishes/steamed-rice.webp",
               "image_query": "steamed white rice bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -910,7 +1105,11 @@
               "is_bestseller": false,
               "image": "images/dishes/fresh-lime-soda.webp",
               "image_query": "fresh lime soda glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "snacks"
+              ]
             },
             {
               "key": "tender-coconut",
@@ -921,7 +1120,11 @@
               "is_bestseller": false,
               "image": "images/dishes/tender-coconut.webp",
               "image_query": "tender coconut drink",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "snacks"
+              ]
             },
             {
               "key": "masala-chaas",
@@ -932,7 +1135,10 @@
               "is_bestseller": false,
               "image": "images/dishes/masala-chaas.webp",
               "image_query": "masala buttermilk glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             }
           ]
         }
@@ -976,7 +1182,11 @@
               "is_bestseller": true,
               "image": "images/dishes/paneer-tikka.webp",
               "image_query": "paneer tikka skewers",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "hara-bhara-kabab",
@@ -987,7 +1197,11 @@
               "is_bestseller": false,
               "image": "images/dishes/hara-bhara-kabab.webp",
               "image_query": "hara bhara kabab",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-tikka",
@@ -998,7 +1212,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chicken-tikka.webp",
               "image_query": "chicken tikka",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "tandoori-chicken",
@@ -1025,6 +1243,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -1036,7 +1258,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-malai-tikka.webp",
               "image_query": "chicken malai tikka",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1052,7 +1278,11 @@
               "is_bestseller": true,
               "image": "images/dishes/paneer-butter-masala.webp",
               "image_query": "paneer butter masala",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "kadai-paneer",
@@ -1083,6 +1313,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1110,6 +1344,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1121,7 +1359,11 @@
               "is_bestseller": false,
               "image": "images/dishes/dal-tadka.webp",
               "image_query": "dal tadka",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "mix-veg",
@@ -1132,7 +1374,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mix-veg.webp",
               "image_query": "mix veg curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "chana-masala",
@@ -1143,7 +1389,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chana-masala.webp",
               "image_query": "chana masala chickpea curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "malai-kofta",
@@ -1154,7 +1404,11 @@
               "is_bestseller": false,
               "image": "images/dishes/malai-kofta.webp",
               "image_query": "malai kofta curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1186,6 +1440,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1217,6 +1475,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1228,7 +1490,11 @@
               "is_bestseller": false,
               "image": "images/dishes/kadai-chicken.webp",
               "image_query": "kadai chicken",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "mutton-rogan-josh",
@@ -1239,7 +1505,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mutton-rogan-josh.webp",
               "image_query": "mutton rogan josh",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "egg-masala",
@@ -1250,7 +1520,11 @@
               "is_bestseller": false,
               "image": "images/dishes/egg-masala.webp",
               "image_query": "egg masala curry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1266,7 +1540,11 @@
               "is_bestseller": false,
               "image": "images/dishes/tandoori-roti.webp",
               "image_query": "tandoori roti",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "butter-naan",
@@ -1277,7 +1555,11 @@
               "is_bestseller": true,
               "image": "images/dishes/butter-naan.webp",
               "image_query": "butter naan",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "garlic-naan",
@@ -1288,7 +1570,11 @@
               "is_bestseller": false,
               "image": "images/dishes/garlic-naan.webp",
               "image_query": "garlic naan",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "lachha-paratha",
@@ -1299,7 +1585,11 @@
               "is_bestseller": false,
               "image": "images/dishes/lachha-paratha.webp",
               "image_query": "lachha paratha",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "stuffed-kulcha",
@@ -1310,7 +1600,11 @@
               "is_bestseller": false,
               "image": "images/dishes/stuffed-kulcha.webp",
               "image_query": "amritsari kulcha",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1326,7 +1620,11 @@
               "is_bestseller": false,
               "image": "images/dishes/jeera-rice.webp",
               "image_query": "jeera rice bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "veg-pulao",
@@ -1357,6 +1655,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1368,7 +1670,11 @@
               "is_bestseller": false,
               "image": "images/dishes/steamed-basmati-rice.webp",
               "image_query": "steamed basmati rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "gulab-jamun",
@@ -1379,7 +1685,11 @@
               "is_bestseller": false,
               "image": "images/dishes/gulab-jamun.webp",
               "image_query": "gulab jamun",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "phirni",
@@ -1390,7 +1700,11 @@
               "is_bestseller": false,
               "image": "images/dishes/phirni.webp",
               "image_query": "phirni dessert bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         }
@@ -1469,6 +1783,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1500,6 +1818,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1550,6 +1872,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1596,6 +1922,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1627,6 +1957,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1658,6 +1992,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1689,6 +2027,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -1700,7 +2042,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-65-biryani.webp",
               "image_query": "chicken 65 biryani",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "prawn-biryani",
@@ -1711,7 +2057,11 @@
               "is_bestseller": false,
               "image": "images/dishes/prawn-biryani.webp",
               "image_query": "prawn biryani",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "family-pack-chicken-biryani",
@@ -1722,7 +2072,11 @@
               "is_bestseller": true,
               "image": "images/dishes/family-pack-chicken-biryani.webp",
               "image_query": "biryani handi family pack",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1738,7 +2092,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chicken-65.webp",
               "image_query": "chicken 65",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-seekh-kabab",
@@ -1749,7 +2107,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-seekh-kabab.webp",
               "image_query": "chicken seekh kebab",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "tangdi-kabab",
@@ -1760,7 +2122,11 @@
               "is_bestseller": false,
               "image": "images/dishes/tangdi-kabab.webp",
               "image_query": "tangdi kabab drumsticks",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "mutton-galouti-kabab",
@@ -1771,7 +2137,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mutton-galouti-kabab.webp",
               "image_query": "galouti kebab",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "paneer-tikka",
@@ -1782,7 +2152,11 @@
               "is_bestseller": false,
               "image": "images/dishes/paneer-tikka.webp",
               "image_query": "paneer tikka skewers",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1798,7 +2172,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-rezala.webp",
               "image_query": "chicken rezala",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "mutton-korma",
@@ -1809,7 +2187,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mutton-korma.webp",
               "image_query": "mutton korma",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-chaap",
@@ -1820,7 +2202,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chicken-chaap.webp",
               "image_query": "chicken chaap",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "mirchi-ka-salan",
@@ -1831,7 +2217,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mirchi-ka-salan.webp",
               "image_query": "mirchi ka salan",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -1847,7 +2237,11 @@
               "is_bestseller": false,
               "image": "images/dishes/rumali-roti.webp",
               "image_query": "rumali roti",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "sheermal",
@@ -1858,7 +2252,11 @@
               "is_bestseller": false,
               "image": "images/dishes/sheermal.webp",
               "image_query": "sheermal bread",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "boondi-raita",
@@ -1869,7 +2267,11 @@
               "is_bestseller": false,
               "image": "images/dishes/boondi-raita.webp",
               "image_query": "boondi raita bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "phirni",
@@ -1880,7 +2282,11 @@
               "is_bestseller": false,
               "image": "images/dishes/phirni.webp",
               "image_query": "phirni dessert bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "double-ka-meetha",
@@ -1891,7 +2297,11 @@
               "is_bestseller": false,
               "image": "images/dishes/double-ka-meetha.webp",
               "image_query": "double ka meetha dessert",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "masala-lemonade",
@@ -1902,7 +2312,11 @@
               "is_bestseller": false,
               "image": "images/dishes/masala-lemonade.webp",
               "image_query": "masala lemonade glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "snacks"
+              ]
             }
           ]
         }
@@ -1946,7 +2360,11 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-manchow-soup.webp",
               "image_query": "manchow soup bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "sweet-corn-soup",
@@ -1957,7 +2375,11 @@
               "is_bestseller": false,
               "image": "images/dishes/sweet-corn-soup.webp",
               "image_query": "sweet corn soup",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-hot-and-sour-soup",
@@ -1968,7 +2390,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-hot-and-sour-soup.webp",
               "image_query": "hot and sour soup",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-clear-soup",
@@ -1979,7 +2405,11 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-clear-soup.webp",
               "image_query": "clear chicken soup",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2011,6 +2441,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -2057,6 +2491,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -2068,7 +2506,11 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-manchurian.webp",
               "image_query": "veg manchurian",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "crispy-chilli-baby-corn",
@@ -2079,7 +2521,11 @@
               "is_bestseller": false,
               "image": "images/dishes/crispy-chilli-baby-corn.webp",
               "image_query": "crispy baby corn",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "honey-chilli-potato",
@@ -2090,7 +2536,11 @@
               "is_bestseller": true,
               "image": "images/dishes/honey-chilli-potato.webp",
               "image_query": "honey chilli potato",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "dragon-chicken",
@@ -2101,7 +2551,11 @@
               "is_bestseller": false,
               "image": "images/dishes/dragon-chicken.webp",
               "image_query": "dragon chicken",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "drums-of-heaven",
@@ -2112,7 +2566,11 @@
               "is_bestseller": false,
               "image": "images/dishes/drums-of-heaven.webp",
               "image_query": "chicken lollipop drums of heaven",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2128,7 +2586,10 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-momos.webp",
               "image_query": "steamed momos",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chicken-momos",
@@ -2139,7 +2600,10 @@
               "is_bestseller": true,
               "image": "images/dishes/chicken-momos.webp",
               "image_query": "chicken momos dumplings",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "fried-chicken-momos",
@@ -2150,7 +2614,10 @@
               "is_bestseller": false,
               "image": "images/dishes/fried-chicken-momos.webp",
               "image_query": "fried momos",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "paneer-momos",
@@ -2161,7 +2628,10 @@
               "is_bestseller": false,
               "image": "images/dishes/paneer-momos.webp",
               "image_query": "paneer momos",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         },
@@ -2193,6 +2663,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -2220,6 +2694,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -2231,7 +2709,11 @@
               "is_bestseller": false,
               "image": "images/dishes/schezwan-noodles.webp",
               "image_query": "schezwan noodles",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "egg-chowmein",
@@ -2242,7 +2724,11 @@
               "is_bestseller": false,
               "image": "images/dishes/egg-chowmein.webp",
               "image_query": "egg chow mein",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2274,6 +2760,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -2285,7 +2775,11 @@
               "is_bestseller": false,
               "image": "images/dishes/egg-fried-rice.webp",
               "image_query": "egg fried rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-fried-rice",
@@ -2312,6 +2806,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "lunch",
+                "dinner"
               ]
             },
             {
@@ -2323,7 +2821,11 @@
               "is_bestseller": false,
               "image": "images/dishes/schezwan-fried-rice.webp",
               "image_query": "schezwan fried rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "mixed-fried-rice",
@@ -2334,7 +2836,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mixed-fried-rice.webp",
               "image_query": "mixed fried rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2350,7 +2856,11 @@
               "is_bestseller": true,
               "image": "images/dishes/chilli-chicken-fried-rice-combo.webp",
               "image_query": "chilli chicken with fried rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             },
             {
               "key": "manchurian-noodles-combo",
@@ -2361,7 +2871,11 @@
               "is_bestseller": false,
               "image": "images/dishes/manchurian-noodles-combo.webp",
               "image_query": "manchurian with noodles",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "dinner"
+              ]
             }
           ]
         }
@@ -2425,6 +2939,9 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "breakfast"
               ]
             },
             {
@@ -2436,7 +2953,10 @@
               "is_bestseller": false,
               "image": "images/dishes/ghee-podi-idli.webp",
               "image_query": "ghee podi idli",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "rava-idli",
@@ -2447,7 +2967,10 @@
               "is_bestseller": false,
               "image": "images/dishes/rava-idli.webp",
               "image_query": "rava idli",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "medu-vada",
@@ -2458,7 +2981,11 @@
               "is_bestseller": true,
               "image": "images/dishes/medu-vada.webp",
               "image_query": "medu vada",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "sambar-vada",
@@ -2469,7 +2996,11 @@
               "is_bestseller": false,
               "image": "images/dishes/sambar-vada.webp",
               "image_query": "sambar vada",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "dahi-vada",
@@ -2480,7 +3011,11 @@
               "is_bestseller": false,
               "image": "images/dishes/dahi-vada.webp",
               "image_query": "dahi vada",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             }
           ]
         },
@@ -2496,7 +3031,11 @@
               "is_bestseller": false,
               "image": "images/dishes/plain-dosa.webp",
               "image_query": "plain dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "masala-dosa",
@@ -2527,6 +3066,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "breakfast",
+                "dinner"
               ]
             },
             {
@@ -2538,7 +3081,11 @@
               "is_bestseller": true,
               "image": "images/dishes/mysore-masala-dosa.webp",
               "image_query": "mysore masala dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "onion-rava-dosa",
@@ -2549,7 +3096,11 @@
               "is_bestseller": false,
               "image": "images/dishes/onion-rava-dosa.webp",
               "image_query": "rava dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "paper-roast-dosa",
@@ -2560,7 +3111,11 @@
               "is_bestseller": false,
               "image": "images/dishes/paper-roast-dosa.webp",
               "image_query": "paper roast dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "paneer-dosa",
@@ -2571,7 +3126,11 @@
               "is_bestseller": false,
               "image": "images/dishes/paneer-dosa.webp",
               "image_query": "paneer dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "set-dosa",
@@ -2582,7 +3141,11 @@
               "is_bestseller": false,
               "image": "images/dishes/set-dosa.webp",
               "image_query": "set dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             },
             {
               "key": "cheese-dosa",
@@ -2593,7 +3156,11 @@
               "is_bestseller": false,
               "image": "images/dishes/cheese-dosa.webp",
               "image_query": "cheese dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2609,7 +3176,10 @@
               "is_bestseller": false,
               "image": "images/dishes/onion-uttapam.webp",
               "image_query": "onion uttapam",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "tomato-uttapam",
@@ -2620,7 +3190,10 @@
               "is_bestseller": false,
               "image": "images/dishes/tomato-uttapam.webp",
               "image_query": "tomato uttapam",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "upma",
@@ -2631,7 +3204,10 @@
               "is_bestseller": false,
               "image": "images/dishes/upma.webp",
               "image_query": "upma bowl",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "ven-pongal",
@@ -2642,7 +3218,10 @@
               "is_bestseller": false,
               "image": "images/dishes/ven-pongal.webp",
               "image_query": "ven pongal",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             },
             {
               "key": "pesarattu",
@@ -2653,7 +3232,10 @@
               "is_bestseller": false,
               "image": "images/dishes/pesarattu.webp",
               "image_query": "pesarattu green dosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast"
+              ]
             }
           ]
         },
@@ -2669,7 +3251,10 @@
               "is_bestseller": false,
               "image": "images/dishes/lemon-rice.webp",
               "image_query": "lemon rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "curd-rice",
@@ -2680,7 +3265,10 @@
               "is_bestseller": false,
               "image": "images/dishes/curd-rice.webp",
               "image_query": "curd rice",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "tamarind-rice",
@@ -2691,7 +3279,10 @@
               "is_bestseller": false,
               "image": "images/dishes/tamarind-rice.webp",
               "image_query": "tamarind rice puliyogare",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             },
             {
               "key": "south-indian-meals",
@@ -2702,7 +3293,10 @@
               "is_bestseller": true,
               "image": "images/dishes/south-indian-meals.webp",
               "image_query": "south indian meals banana leaf",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch"
+              ]
             }
           ]
         },
@@ -2718,7 +3312,11 @@
               "is_bestseller": true,
               "image": "images/dishes/filter-coffee.webp",
               "image_query": "south indian filter coffee",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "ginger-tea",
@@ -2729,7 +3327,11 @@
               "is_bestseller": false,
               "image": "images/dishes/ginger-tea.webp",
               "image_query": "ginger tea cup",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "kesari-bath",
@@ -2740,7 +3342,11 @@
               "is_bestseller": false,
               "image": "images/dishes/kesari-bath.webp",
               "image_query": "kesari bath sweet",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "badam-milk",
@@ -2751,7 +3357,11 @@
               "is_bestseller": false,
               "image": "images/dishes/badam-milk.webp",
               "image_query": "badam milk glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             }
           ]
         }
@@ -2795,7 +3405,11 @@
               "is_bestseller": true,
               "image": "images/dishes/egg-roll.webp",
               "image_query": "egg kathi roll",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "chicken-roll",
@@ -2826,6 +3440,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -2837,7 +3455,11 @@
               "is_bestseller": false,
               "image": "images/dishes/egg-chicken-roll.webp",
               "image_query": "egg chicken roll",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "mutton-roll",
@@ -2848,7 +3470,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mutton-roll.webp",
               "image_query": "mutton kathi roll",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "paneer-roll",
@@ -2859,7 +3485,11 @@
               "is_bestseller": false,
               "image": "images/dishes/paneer-roll.webp",
               "image_query": "paneer kathi roll",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             },
             {
               "key": "veg-roll",
@@ -2870,7 +3500,11 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-roll.webp",
               "image_query": "veg frankie roll",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks",
+                "dinner"
+              ]
             }
           ]
         },
@@ -2886,7 +3520,10 @@
               "is_bestseller": false,
               "image": "images/dishes/aloo-tikki-burger.webp",
               "image_query": "aloo tikki burger",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "veg-cheese-burger",
@@ -2897,7 +3534,10 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-cheese-burger.webp",
               "image_query": "veg cheese burger",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chicken-burger",
@@ -2908,7 +3548,10 @@
               "is_bestseller": true,
               "image": "images/dishes/chicken-burger.webp",
               "image_query": "chicken burger",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "crispy-chicken-burger",
@@ -2919,7 +3562,10 @@
               "is_bestseller": false,
               "image": "images/dishes/crispy-chicken-burger.webp",
               "image_query": "crispy chicken burger",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         },
@@ -2935,7 +3581,11 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-grilled-sandwich.webp",
               "image_query": "veg grilled sandwich",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "corn-cheese-sandwich",
@@ -2946,7 +3596,11 @@
               "is_bestseller": false,
               "image": "images/dishes/corn-cheese-sandwich.webp",
               "image_query": "corn cheese sandwich",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "chicken-sandwich",
@@ -2957,7 +3611,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-sandwich.webp",
               "image_query": "chicken sandwich",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "margherita-pizza",
@@ -2988,6 +3645,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -2999,7 +3660,10 @@
               "is_bestseller": true,
               "image": "images/dishes/paneer-tikka-pizza.webp",
               "image_query": "paneer pizza",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "dinner"
+              ]
             },
             {
               "key": "chicken-tikka-pizza",
@@ -3010,7 +3674,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-tikka-pizza.webp",
               "image_query": "chicken pizza",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "dinner"
+              ]
             }
           ]
         },
@@ -3026,7 +3693,10 @@
               "is_bestseller": true,
               "image": "images/dishes/gupchup.webp",
               "image_query": "pani puri gol gappa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "dahibara-aludum",
@@ -3037,7 +3707,11 @@
               "is_bestseller": true,
               "image": "images/dishes/dahibara-aludum.webp",
               "image_query": "dahi vada with aloo dum",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "aloo-chop",
@@ -3048,7 +3722,10 @@
               "is_bestseller": false,
               "image": "images/dishes/aloo-chop.webp",
               "image_query": "aloo chop fritters",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "piaji",
@@ -3059,7 +3736,10 @@
               "is_bestseller": false,
               "image": "images/dishes/piaji.webp",
               "image_query": "onion pakora",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chicken-pakoda",
@@ -3070,7 +3750,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-pakoda.webp",
               "image_query": "chicken pakora",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         },
@@ -3086,7 +3769,10 @@
               "is_bestseller": false,
               "image": "images/dishes/french-fries.webp",
               "image_query": "french fries",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "peri-peri-fries",
@@ -3097,7 +3783,10 @@
               "is_bestseller": false,
               "image": "images/dishes/peri-peri-fries.webp",
               "image_query": "peri peri fries",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chicken-nuggets",
@@ -3108,7 +3797,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chicken-nuggets.webp",
               "image_query": "chicken nuggets",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "cold-coffee",
@@ -3119,7 +3811,10 @@
               "is_bestseller": false,
               "image": "images/dishes/cold-coffee.webp",
               "image_query": "cold coffee glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chocolate-shake",
@@ -3130,7 +3825,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chocolate-shake.webp",
               "image_query": "chocolate milkshake",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "mango-lassi",
@@ -3141,7 +3839,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mango-lassi.webp",
               "image_query": "mango lassi",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "snacks"
+              ]
             }
           ]
         }
@@ -3201,6 +3903,9 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks"
               ]
             },
             {
@@ -3228,6 +3933,9 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks"
               ]
             },
             {
@@ -3239,7 +3947,10 @@
               "is_bestseller": true,
               "image": "images/dishes/chhena-jhili.webp",
               "image_query": "chhena jhili sweet",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "rasabali",
@@ -3250,7 +3961,10 @@
               "is_bestseller": true,
               "image": "images/dishes/rasabali.webp",
               "image_query": "rasabali sweet",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "khaja",
@@ -3261,7 +3975,10 @@
               "is_bestseller": false,
               "image": "images/dishes/khaja.webp",
               "image_query": "khaja sweet layered",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "chhena-gaja",
@@ -3272,7 +3989,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chhena-gaja.webp",
               "image_query": "chhena gaja sweet",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "rasamalai",
@@ -3283,7 +4003,10 @@
               "is_bestseller": false,
               "image": "images/dishes/rasamalai.webp",
               "image_query": "rasmalai",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "khira-sagara",
@@ -3294,7 +4017,10 @@
               "is_bestseller": false,
               "image": "images/dishes/khira-sagara.webp",
               "image_query": "chhena balls in sweet milk",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "malpua",
@@ -3305,7 +4031,10 @@
               "is_bestseller": false,
               "image": "images/dishes/malpua.webp",
               "image_query": "malpua",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         },
@@ -3321,7 +4050,10 @@
               "is_bestseller": false,
               "image": "images/dishes/kaju-katli.webp",
               "image_query": "kaju katli",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "gulab-jamun",
@@ -3332,7 +4064,10 @@
               "is_bestseller": false,
               "image": "images/dishes/gulab-jamun.webp",
               "image_query": "gulab jamun",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "motichoor-ladoo",
@@ -3343,7 +4078,10 @@
               "is_bestseller": false,
               "image": "images/dishes/motichoor-ladoo.webp",
               "image_query": "motichoor laddu",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "sandesh",
@@ -3354,7 +4092,10 @@
               "is_bestseller": false,
               "image": "images/dishes/sandesh.webp",
               "image_query": "sandesh bengali sweet",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "kalakand",
@@ -3365,7 +4106,10 @@
               "is_bestseller": false,
               "image": "images/dishes/kalakand.webp",
               "image_query": "kalakand milk cake",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "besan-ladoo",
@@ -3376,7 +4120,10 @@
               "is_bestseller": false,
               "image": "images/dishes/besan-ladoo.webp",
               "image_query": "besan laddu",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             }
           ]
         },
@@ -3392,7 +4139,10 @@
               "is_bestseller": true,
               "image": "images/dishes/samosa.webp",
               "image_query": "samosa",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "kachori",
@@ -3403,7 +4153,11 @@
               "is_bestseller": false,
               "image": "images/dishes/kachori.webp",
               "image_query": "kachori",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "mixture-namkeen",
@@ -3414,7 +4168,11 @@
               "is_bestseller": false,
               "image": "images/dishes/mixture-namkeen.webp",
               "image_query": "indian mixture namkeen",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "nimki",
@@ -3425,7 +4183,11 @@
               "is_bestseller": false,
               "image": "images/dishes/nimki.webp",
               "image_query": "nimki snack",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             }
           ]
         },
@@ -3461,6 +4223,10 @@
                     }
                   ]
                 }
+              ],
+              "meal_times": [
+                "snacks",
+                "dinner"
               ]
             },
             {
@@ -3472,7 +4238,11 @@
               "is_bestseller": false,
               "image": "images/dishes/plum-cake.webp",
               "image_query": "plum cake sliced",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "chocolate-pastry",
@@ -3483,7 +4253,10 @@
               "is_bestseller": false,
               "image": "images/dishes/chocolate-pastry.webp",
               "image_query": "chocolate pastry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "pineapple-pastry",
@@ -3494,7 +4267,10 @@
               "is_bestseller": false,
               "image": "images/dishes/pineapple-pastry.webp",
               "image_query": "pineapple pastry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "snacks"
+              ]
             },
             {
               "key": "veg-puff",
@@ -3505,7 +4281,11 @@
               "is_bestseller": false,
               "image": "images/dishes/veg-puff.webp",
               "image_query": "veg puff pastry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "cream-roll",
@@ -3516,7 +4296,11 @@
               "is_bestseller": false,
               "image": "images/dishes/cream-roll.webp",
               "image_query": "cream roll pastry",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "butter-cookies",
@@ -3527,7 +4311,11 @@
               "is_bestseller": false,
               "image": "images/dishes/butter-cookies.webp",
               "image_query": "butter cookies",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "breakfast",
+                "snacks"
+              ]
             },
             {
               "key": "lassi",
@@ -3538,7 +4326,11 @@
               "is_bestseller": false,
               "image": "images/dishes/lassi.webp",
               "image_query": "sweet lassi glass",
-              "addons": []
+              "addons": [],
+              "meal_times": [
+                "lunch",
+                "snacks"
+              ]
             }
           ]
         }

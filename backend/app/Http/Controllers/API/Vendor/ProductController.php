@@ -12,6 +12,7 @@ use App\Services\AuditService;
 use App\Services\InventoryService;
 use App\Services\Pricing\PlatformMarkupService;
 use App\Services\ProductOptionService;
+use App\Support\MealTimes;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -175,6 +176,9 @@ class ProductController extends BaseController
             'min_order_qty' => 'sometimes|integer|min:1',
             'max_order_qty' => 'sometimes|nullable|integer|min:1',
             'preparation_time_min' => 'sometimes|nullable|integer|min:1',
+            // Meals the dish fits on the time-of-day rail; empty = infer from the name.
+            'meal_times' => 'sometimes|nullable|array|max:4',
+            'meal_times.*' => ['string', 'distinct', Rule::in(MealTimes::PERIODS)],
             // An outlet must belong to this vendor: otherwise the product would
             // be listed in another vendor's catalogue while orders and payouts
             // still go to this vendor.
@@ -208,6 +212,7 @@ class ProductController extends BaseController
 
         $data = $this->mapManualAvailability($data);
         $data = $this->mapCouponEligibility($data);
+        $data = $this->mapMealTimes($data, $type);
         $data['vendor_id'] = $vendor->id;
         $data['type'] = $type;
         $data['slug'] = Str::slug($data['name']).'-'.Str::lower(Str::random(5));
@@ -325,6 +330,9 @@ class ProductController extends BaseController
             'min_order_qty' => 'sometimes|integer|min:1',
             'max_order_qty' => 'sometimes|nullable|integer|min:1',
             'preparation_time_min' => 'sometimes|nullable|integer|min:1',
+            // Meals the dish fits on the time-of-day rail; empty = infer from the name.
+            'meal_times' => 'sometimes|nullable|array|max:4',
+            'meal_times.*' => ['string', 'distinct', Rule::in(MealTimes::PERIODS)],
             'track_inventory' => 'sometimes|boolean',
             'quantity' => 'sometimes|integer|min:0',
             'expected_quantity' => 'sometimes|nullable|integer|min:0',
@@ -361,6 +369,7 @@ class ProductController extends BaseController
 
         $data = $this->mapManualAvailability($data);
         $data = $this->mapCouponEligibility($data, $product);
+        $data = $this->mapMealTimes($data, (string) $product->type);
 
         $inventoryInput = array_intersect_key($data, array_flip(['track_inventory', 'quantity', 'expected_quantity', 'low_stock_threshold']));
         unset($data['track_inventory'], $data['quantity'], $data['expected_quantity'], $data['low_stock_threshold']);
@@ -712,6 +721,31 @@ class ProductController extends BaseController
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
+    /**
+     * Meal tags apply to food dishes only; an empty list is stored as null so
+     * the Product saving hook infers the meals from the dish name.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function mapMealTimes(array $data, string $type): array
+    {
+        if (! array_key_exists('meal_times', $data)) {
+            return $data;
+        }
+
+        if ($type !== 'food') {
+            unset($data['meal_times']);
+
+            return $data;
+        }
+
+        $tags = MealTimes::normaliseTags($data['meal_times'] ?? []);
+        $data['meal_times'] = $tags === [] ? null : $tags;
+
+        return $data;
+    }
+
     private function mapManualAvailability(array $data): array
     {
         if (array_key_exists('is_available', $data)) {

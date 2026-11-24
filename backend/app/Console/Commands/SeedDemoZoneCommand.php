@@ -23,6 +23,7 @@ use App\Services\Pricing\PlatformMarkupService;
 use App\Services\ProductOptionService;
 use App\Services\WalletService;
 use App\Services\WeeklyOperatingHours;
+use App\Support\MealTimes;
 use App\Support\MediaUrl;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
@@ -415,7 +416,7 @@ class SeedDemoZoneCommand extends Command
             'tax_rate' => 5,
             'preparation_time_min' => $prepTime,
             'meta' => array_merge((array) $product->meta, ['is_bestseller' => (bool) ($item['is_bestseller'] ?? false)]),
-        ] + ($image !== null ? ['image' => $image] : []));
+        ] + ($image !== null ? ['image' => $image] : []) + $this->mealTimes($item));
         // Catalog prices are the restaurant's own (vendor) prices: customers
         // see them with the platform markup, as for any vendor-entered price.
         $product->forceFill(app(PlatformMarkupService::class)->productAttributes($vendor, 'food', $item['price']));
@@ -424,6 +425,20 @@ class SeedDemoZoneCommand extends Command
         $this->productOptions->syncOptionGroups($product, $this->optionGroups($product, (array) ($item['addons'] ?? [])));
 
         $this->stats['products']++;
+    }
+
+    /**
+     * The catalog's meal tags for a dish, stored as chosen (not inferred).
+     * A dish without them is tagged from its name by the Product model.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function mealTimes(array $item): array
+    {
+        $tags = MealTimes::normaliseTags($item['meal_times'] ?? null);
+
+        return $tags === [] ? [] : ['meal_times' => $tags, 'meal_times_inferred' => false];
     }
 
     /**

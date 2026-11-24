@@ -24,6 +24,7 @@ use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
 use App\Services\RideService;
+use App\Support\MealTimes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -112,6 +113,8 @@ class SettingsController extends BaseController
                 'cod_disable_after_cancellations' => 'required|integer|min:0|max:50',
                 // New-order ring in the vendor panel / app (VendorOrderAlertSettings).
                 'vendor_new_order_ring_minutes' => 'required|integer|min:1|max:30',
+                // Breakfast / lunch / snacks / dinner windows (MealTimes).
+                MealTimes::SETTING_KEY => 'required',
                 // Vendor pricing markup (PlatformMarkupService): a rate the
                 // resolver could not use must never be stored.
                 'markup_percent' => 'required|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',
@@ -127,6 +130,18 @@ class SettingsController extends BaseController
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        // Meal windows drive the customer time-of-day rail: only a complete,
+        // non-overlapping set of HH:MM windows is ever stored.
+        if ($setting->key === MealTimes::SETTING_KEY) {
+            [$windows, $errors] = MealTimes::parseWindows($request->input('value'));
+
+            if ($errors !== []) {
+                return $this->error('Validation failed', ['value' => $errors], 422);
+            }
+
+            $request->merge(['value' => json_encode($windows)]);
         }
 
         $previousValue = $setting->value;
