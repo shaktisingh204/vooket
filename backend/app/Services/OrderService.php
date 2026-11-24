@@ -22,6 +22,7 @@ use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
@@ -48,6 +49,7 @@ class OrderService
         private DeliverySlotService $deliverySlotService,
         private OrderRulesService $orderRules,
         private ScheduledFoodOrderService $scheduledFoodOrders,
+        private DeliveryDistanceRuleService $distanceRules,
     ) {}
 
     public function createOrder(User $user, array $data): Order
@@ -305,7 +307,28 @@ class OrderService
             // rule), computed exactly as the cart quote computes them.
             $deliveryFee = PlatformMarkupService::roundCustomerAmount($pricing['delivery_fee']);
             $deliveryGstPercent = (float) $pricing['delivery_gst_percent'];
-            $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount($deliveryFee * $deliveryGstPercent / 100);
+
+            // Delivery distance rules for the destination zone: refuse an
+            // outlet beyond the maximum delivery distance, refuse cash on
+            // delivery beyond the COD radius, and add the extra per-km charge
+            // beyond the base distance as its own bill line.
+            $distanceKm = $pricing['distance_km'] === null ? null : (float) $pricing['distance_km'];
+            $distanceRules = $this->distanceRules->forService(
+                $dropZone,
+                $orderType,
+                $orderType === 'grocery' && $deliverySlot ? GroceryDeliveryConfigService::MODE_SCHEDULED : null
+            );
+            $this->distanceRules->assertDeliverable($distanceRules, $distanceKm);
+
+            if (($data['payment_method'] ?? 'cash_on_delivery') === 'cash_on_delivery') {
+                $this->distanceRules->assertCodAllowed($distanceRules, $distanceKm);
+            }
+
+            $extraDistanceFee = ($pricing['config']['scheduled_delivery_type'] ?? null) === 'free'
+                ? 0.0
+                : $this->distanceRules->extraDistanceFee($distanceRules, $distanceKm);
+
+            $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
             $packagingFee = PlatformMarkupService::roundCustomerAmount($pricing['packaging_fee']);
             $handlingFee = PlatformMarkupService::roundCustomerAmount($pricing['handling_fee']);
             $platformFee = 0;
@@ -313,7 +336,7 @@ class OrderService
             // The order is authoritative, but never silently reprices a cart the
             // customer already saw. If a zone configuration changed since the
             // cart was quoted, ask the client to refresh instead.
-            $this->assertCartQuoteMatches($cart, $deliveryFee, $deliveryGstAmount, $packagingFee, $handlingFee);
+            $this->assertCartQuoteMatches($cart, $deliveryFee, $deliveryGstAmount, $packagingFee, $handlingFee, $extraDistanceFee);
 
             $meta['delivery_pricing'] = $this->groceryDeliveryConfig->snapshot(
                 $pricing['config'],
@@ -333,6 +356,14 @@ class OrderService
                     'free_delivery_reason' => $pricing['free_delivery_reason'],
                     'subtotal' => $subtotal,
                     'partner_rate' => $pricing['partner_rate'],
+                    'extra_distance_fee' => $extraDistanceFee,
+                    'extra_distance_km' => $this->distanceRules->extraDistanceKm($distanceRules, $distanceKm),
+                    'distance_rules' => [
+                        'max_delivery_distance_km' => $distanceRules['max_delivery_distance_km'],
+                        'extra_distance_after_km' => $distanceRules['extra_distance_after_km'],
+                        'extra_distance_fee_per_km' => $distanceRules['extra_distance_fee_per_km'],
+                        'cod_max_distance_km' => $distanceRules['cod_max_distance_km'],
+                    ],
                 ]
             );
             $couponDiscount = Money::zero();
@@ -361,7 +392,7 @@ class OrderService
             $discountAmount = $couponDiscount->major();
 
             $tipAmount = (float) ($data['tip_amount'] ?? 0);
-            $totalAmount = round($subtotal + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount + $tipAmount, 2);
+            $totalAmount = round($subtotal + $deliveryFee + $extraDistanceFee + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount + $tipAmount, 2);
             $totalAmount = max(0, $totalAmount);
 
             $walletUsed = 0;
@@ -406,6 +437,7 @@ class OrderService
                 'delivery_gst_amount' => $deliveryGstAmount,
                 'packaging_fee' => $packagingFee,
                 'handling_fee' => $handlingFee,
+                'extra_distance_fee' => $extraDistanceFee,
                 'platform_fee' => $platformFee,
                 'total_amount' => $totalAmount + $walletUsed,
                 'wallet_used' => $walletUsed,
@@ -847,7 +879,8 @@ class OrderService
         float $deliveryFee,
         float $deliveryGstAmount,
         float $packagingFee,
-        float $handlingFee
+        float $handlingFee,
+        float $extraDistanceFee = 0.0
     ): void {
         $quote = $cart->pricing_quote;
 
@@ -867,6 +900,7 @@ class OrderService
             'delivery_gst_amount' => $deliveryGstAmount,
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
+            'extra_distance_fee' => $extraDistanceFee,
         ];
 
         foreach ($authoritative as $field => $value) {

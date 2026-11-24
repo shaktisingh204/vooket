@@ -335,6 +335,12 @@ class ZoneDeliveryConfigService
             'admin_per_parcel' => $group === 'grocery_scheduled_free'
                 ? $number('admin_per_parcel', 0.0)
                 : null,
+            // Distance rules are inherited from their own global defaults
+            // (DeliveryDistanceRuleService), so a zone row starts with no override.
+            'max_delivery_distance_km' => null,
+            'extra_distance_after_km' => null,
+            'extra_distance_fee_per_km' => null,
+            'cod_max_distance_km' => null,
             'keys' => $keys,
             'source' => self::SOURCE_GLOBAL,
             'config_source' => self::SOURCE_GLOBAL,
@@ -368,6 +374,10 @@ class ZoneDeliveryConfigService
             'packaging_charge' => 'packaging_charge',
             'handling_fee' => 'handling_fee',
             'admin_fee_per_parcel' => 'admin_fee_per_parcel',
+            'max_delivery_distance_km' => 'max_delivery_distance_km',
+            'extra_distance_after_km' => 'extra_distance_after_km',
+            'extra_distance_fee_per_km' => 'extra_distance_fee_per_km',
+            'cod_max_distance_km' => 'cod_max_distance_km',
         ];
 
         $attributes = $existing === null
@@ -382,6 +392,10 @@ class ZoneDeliveryConfigService
                 'packaging_charge' => 0,
                 'handling_fee' => 0,
                 'admin_fee_per_parcel' => null,
+                'max_delivery_distance_km' => null,
+                'extra_distance_after_km' => null,
+                'extra_distance_fee_per_km' => null,
+                'cod_max_distance_km' => null,
             ]
             : $existing->only(array_values($columnMap));
 
@@ -448,6 +462,10 @@ class ZoneDeliveryConfigService
             'admin_fee_per_parcel' => ($values['admin_per_parcel'] ?? null) === null
                 ? null
                 : (float) $values['admin_per_parcel'],
+            'max_delivery_distance_km' => ($values['max_delivery_distance_km'] ?? null) === null ? null : (float) $values['max_delivery_distance_km'],
+            'extra_distance_after_km' => ($values['extra_distance_after_km'] ?? null) === null ? null : (float) $values['extra_distance_after_km'],
+            'extra_distance_fee_per_km' => ($values['extra_distance_fee_per_km'] ?? null) === null ? null : (float) $values['extra_distance_fee_per_km'],
+            'cod_max_distance_km' => ($values['cod_max_distance_km'] ?? null) === null ? null : (float) $values['cod_max_distance_km'],
         ];
     }
 
@@ -544,6 +562,11 @@ class ZoneDeliveryConfigService
             'admin_per_parcel' => $config->admin_fee_per_parcel === null
                 ? null
                 : (float) $config->admin_fee_per_parcel,
+            // Delivery distance rule overrides; null inherits the global default.
+            'max_delivery_distance_km' => $config->max_delivery_distance_km === null ? null : (float) $config->max_delivery_distance_km,
+            'extra_distance_after_km' => $config->extra_distance_after_km === null ? null : (float) $config->extra_distance_after_km,
+            'extra_distance_fee_per_km' => $config->extra_distance_fee_per_km === null ? null : (float) $config->extra_distance_fee_per_km,
+            'cod_max_distance_km' => $config->cod_max_distance_km === null ? null : (float) $config->cod_max_distance_km,
             'keys' => $keys,
             'source' => self::SOURCE_ZONE,
             'config_source' => self::SOURCE_ZONE,

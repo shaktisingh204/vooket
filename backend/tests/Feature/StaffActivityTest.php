@@ -402,13 +402,21 @@ class StaffActivityTest extends TestCase
 
         $this->putJson("/api/v1/admin/staff/{$staff->id}/profile", [
             'department_id' => $finance->id,
-            'employee_code' => 'FIN-007',
             'designation' => 'Payout executive',
             'responsibilities' => ['Weekly payouts', ' Refund approvals ', 'Weekly payouts'],
         ])->assertOk()
             ->assertJsonPath('data.department.name', 'Finance')
-            ->assertJsonPath('data.staff_code', 'FIN-007')
             ->assertJsonPath('data.responsibilities', ['Weekly payouts', 'Refund approvals']);
+
+        // The Staff ID is changed by a super admin only.
+        $this->putJson("/api/v1/admin/staff/{$staff->id}/profile", ['employee_code' => 'FIN-007'])->assertForbidden();
+
+        Sanctum::actingAs($this->superAdmin(), ['*']);
+        $this->putJson("/api/v1/admin/staff/{$staff->id}/profile", ['employee_code' => 'FIN-007'])
+            ->assertOk()
+            ->assertJsonPath('data.staff_code', 'FIN-007');
+
+        Sanctum::actingAs($this->limitedAdmin(['staff.view', 'staff.update']), ['*']);
 
         $this->assertTrue(AuditLog::where('action', 'staff.profile_updated')->exists());
 

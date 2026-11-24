@@ -32,9 +32,50 @@ type Drafts = Record<string, string>;
  * save payload and its GET response. These are not the pricing calculator
  * aliases (`per_km`, `free_above`, ...).
  */
-type EditableConfigValues = Partial<Record<NumericField, number | string | null>> & {
+type EditableConfigValues = Partial<Record<NumericField | DistanceField, number | string | null>> & {
   delivery_type?: ScheduledType | null;
 };
+
+/**
+ * Delivery distance rules. Blank inherits the global default (admin
+ * Settings > Delivery distance rules); a value overrides it for this zone.
+ */
+const DISTANCE_FIELDS = [
+  'max_delivery_distance_km',
+  'extra_distance_after_km',
+  'extra_distance_fee_per_km',
+  'cod_max_distance_km',
+] as const;
+
+type DistanceField = (typeof DISTANCE_FIELDS)[number];
+
+type DistanceDefaults = Partial<Record<DistanceField, number | null>>;
+
+const DISTANCE_LABELS: Record<DistanceField, string> = {
+  max_delivery_distance_km: 'Maximum delivery distance (km)',
+  extra_distance_after_km: 'Base delivery distance (km)',
+  extra_distance_fee_per_km: 'Extra charge per km beyond base distance',
+  cod_max_distance_km: 'Cash on delivery allowed within (km)',
+};
+
+const DISTANCE_HINTS: Record<DistanceField, string> = {
+  max_delivery_distance_km: 'Restaurants and stores farther than this cannot deliver to the customer.',
+  extra_distance_after_km: 'Beyond this distance the extra charge per km is added to the bill.',
+  extra_distance_fee_per_km: 'Shown to the customer as "Extra distance charge". 0 means no extra charge.',
+  cod_max_distance_km: 'Beyond this distance the customer can only pay online.',
+};
+
+function distanceFieldsFor(scheduledFree: boolean): DistanceField[] {
+  // Free scheduled delivery never charges the customer for distance.
+  return scheduledFree
+    ? ['max_delivery_distance_km', 'cod_max_distance_km']
+    : [...DISTANCE_FIELDS];
+}
+
+function formatDefault(field: DistanceField, value: number | null | undefined): string {
+  if (value === null || value === undefined) return 'Global default: no limit';
+  return field === 'extra_distance_fee_per_km' ? `Global default: ${value} per km` : `Global default: ${value} km`;
+}
 
 type ConfigBlock = {
   module: string;
@@ -87,6 +128,10 @@ const HINTS: Partial<Record<NumericField, string>> = {
 function mapValues(source: EditableConfigValues | undefined): Drafts {
   const mapped: Drafts = {};
   for (const field of NUMERIC_FIELDS) {
+    const value = source?.[field];
+    mapped[field] = value === null || value === undefined ? '' : String(value);
+  }
+  for (const field of DISTANCE_FIELDS) {
     const value = source?.[field];
     mapped[field] = value === null || value === undefined ? '' : String(value);
   }
@@ -191,6 +236,21 @@ function validateDrafts(
     }
   }
 
+  for (const field of DISTANCE_FIELDS) {
+    const raw = (drafts[field] ?? '').trim();
+    if (raw === '') continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      errors[field] = 'Enter a valid number, or leave blank to use the global default.';
+    } else if (value < 0) {
+      errors[field] = 'Must be 0 or greater.';
+    } else if (field === 'max_delivery_distance_km' && value <= 0) {
+      errors[field] = 'Maximum distance must be more than 0 km.';
+    } else if (field !== 'extra_distance_fee_per_km' && value > 200) {
+      errors[field] = 'Distance cannot exceed 200 km.';
+    }
+  }
+
   if (moduleTab === 'grocery' && groceryMode === 'scheduled' && !drafts.delivery_type) {
     errors.delivery_type = 'Select Free Delivery or Chargeable Delivery.';
   }
@@ -238,7 +298,11 @@ export function ZoneDeliveryConfigurationsPage() {
   });
 
   const configData = configQuery.data as
-    | { zone?: { id: number; name: string; is_active?: boolean }; configs?: Record<string, ConfigBlock> }
+    | {
+        zone?: { id: number; name: string; is_active?: boolean };
+        configs?: Record<string, ConfigBlock>;
+        distance_defaults?: DistanceDefaults;
+      }
     | undefined;
 
   const blockKey =
@@ -366,6 +430,12 @@ export function ZoneDeliveryConfigurationsPage() {
       // full draft makes switching Free <-> Chargeable deterministic and keeps
       // the hidden values visible again when the operator switches back.
       for (const field of NUMERIC_FIELDS) {
+        const raw = (drafts[field] ?? '').trim();
+        payload[field] = raw === '' ? null : Number(raw);
+      }
+
+      // Blank distance rules are sent as null, which means "use the global default".
+      for (const field of DISTANCE_FIELDS) {
         const raw = (drafts[field] ?? '').trim();
         payload[field] = raw === '' ? null : Number(raw);
       }
@@ -784,6 +854,32 @@ export function ZoneDeliveryConfigurationsPage() {
                       {errors[field] ? <p className="mt-1 text-xs text-red-600">{errors[field]}</p> : null}
                     </div>
                   ))}
+                </div>
+
+                <div className="mt-6 border-t border-ink-100 pt-5">
+                  <p className="text-sm font-semibold text-neutral-900">Delivery distance rules</p>
+                  <p className="mt-0.5 text-xs text-neutral-500">
+                    Leave a field blank to use the global default from Settings. Enter a value to override it for
+                    this zone.
+                  </p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    {distanceFieldsFor(scheduledFree).map((field) => (
+                      <div key={field}>
+                        <Field label={DISTANCE_LABELS[field]} hint={DISTANCE_HINTS[field]}>
+                          <Input
+                            inputMode="decimal"
+                            value={drafts[field] ?? ''}
+                            disabled={saveMutation.isPending}
+                            aria-invalid={!!errors[field]}
+                            className={cn(errors[field] && 'border-red-300 focus:border-red-500 focus:ring-red-100')}
+                            onChange={(event) => setField(field, event.target.value)}
+                            placeholder={formatDefault(field, configData?.distance_defaults?.[field])}
+                          />
+                        </Field>
+                        {errors[field] ? <p className="mt-1 text-xs text-red-600">{errors[field]}</p> : null}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 border-t border-ink-100 pt-5 sm:flex-row sm:items-center sm:justify-between">

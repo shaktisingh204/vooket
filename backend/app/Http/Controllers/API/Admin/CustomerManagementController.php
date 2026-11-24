@@ -12,6 +12,7 @@ use App\Services\CustomerAccountHistoryService;
 use App\Services\CustomerLevelService;
 use App\Services\CustomerPaymentPermissionService;
 use App\Services\PasswordResetService;
+use App\Services\Staff\StaffDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,24 @@ class CustomerManagementController extends BaseController
             is_string($event) && $event !== '' ? $event : null,
         );
 
-        return $this->success($page->items(), 'Customer history retrieved', 200, [
+        // Staff ID and mobile of the admin who made each change, so the owner
+        // can see exactly who changed what.
+        $actors = app(StaffDirectory::class)->actorIdentities(
+            collect($page->items())->where('actor_type', CustomerAccountEvent::ACTOR_ADMIN)->pluck('actor_id')
+        );
+        $items = collect($page->items())->map(function (CustomerAccountEvent $event) use ($actors): array {
+            $actor = $event->actor_type === CustomerAccountEvent::ACTOR_ADMIN && $event->actor_id
+                ? ($actors[$event->actor_id] ?? null)
+                : null;
+
+            return $event->toArray() + [
+                'actor_staff_code' => $actor['staff_code'] ?? null,
+                'actor_phone' => $actor['phone'] ?? null,
+                'actor_designation' => $actor['designation'] ?? null,
+            ];
+        })->values();
+
+        return $this->success($items, 'Customer history retrieved', 200, [
             'pagination' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),

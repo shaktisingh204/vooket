@@ -80,6 +80,39 @@ class StaffDirectory
         return StaffProfile::query()->firstOrCreate(['user_id' => $user->id]);
     }
 
+    /**
+     * Who-did-it identity for audit trails: name, Staff ID, mobile number,
+     * email and designation of each actor, keyed by user id. Users without
+     * a staff profile (e.g. a customer acting on their own account) get a
+     * null Staff ID.
+     *
+     * @param  iterable<int|null>  $userIds
+     * @return array<int, array{id: int, name: string|null, staff_code: string|null, phone: string|null, email: string|null, designation: string|null}>
+     */
+    public function actorIdentities(iterable $userIds): array
+    {
+        $ids = collect($userIds)->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $profiles = StaffProfile::query()->whereIn('user_id', $ids)->get(['user_id', 'employee_code', 'designation'])->keyBy('user_id');
+
+        return User::withTrashed()
+            ->whereIn('id', $ids)
+            ->get(['id', 'name', 'email', 'phone'])
+            ->mapWithKeys(fn (User $user) => [$user->id => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'staff_code' => $profiles->get($user->id)?->employee_code,
+                'phone' => $user->phone,
+                'email' => $user->email,
+                'designation' => $profiles->get($user->id)?->designation,
+            ]])
+            ->all();
+    }
+
     public static function timezone(): string
     {
         return (string) config('staff.timezone', 'Asia/Kolkata');

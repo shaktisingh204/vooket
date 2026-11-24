@@ -48,7 +48,11 @@ export interface Cart {
   delivery_gst_amount: string;
   packaging_fee?: string;
   handling_fee?: string;
+  /** Extra per-km charge beyond the zone's base delivery distance. */
+  extra_distance_fee?: string;
   delivery_distance_km?: string | null;
+  /** Backend quote; carries the delivery distance rule decisions. */
+  pricing_quote?: CartPricingQuote | null;
   total: string;
   coupon_code: string | null;
   items_count: number;
@@ -56,6 +60,18 @@ export interface Cart {
   /** Server quote; `service_closure` is set while an admin has paused the service in the delivery zone. */
   pricing_quote?: { service_closure?: ServiceClosure | null } | null;
   items: CartItem[];
+}
+
+/** Subset of the backend cart quote the checkout reads. */
+export interface CartPricingQuote {
+  distance_km?: number | null;
+  extra_distance_km?: number;
+  /** False when the outlet is beyond the maximum delivery distance. */
+  deliverable?: boolean;
+  undeliverable_message?: string | null;
+  /** False when cash on delivery is not allowed at this distance. */
+  cod_available?: boolean;
+  cod_unavailable_message?: string | null;
 }
 
 export type OrderType = 'food' | 'grocery';
@@ -142,6 +158,7 @@ export interface Order {
   delivery_gst_amount: string;
   packaging_fee: string;
   handling_fee: string;
+  extra_distance_fee?: string;
   platform_fee: string;
   total_amount: string;
   wallet_used: string;

@@ -877,6 +877,7 @@ function BillCard({ cart }: { cart: FoodCart }) {
   const hasGst = parseFloat(cart.delivery_gst_amount) > 0;
   const packagingFee = parseFloat(cart.packaging_fee ?? '0');
   const handlingFee = parseFloat(cart.handling_fee ?? '0');
+  const extraDistanceFee = parseFloat(cart.extra_distance_fee ?? '0');
   const originalTotal = parseFloat(cart.total) + saved;
 
   return (
@@ -931,6 +932,14 @@ function BillCard({ cart }: { cart: FoodCart }) {
               {deliveryFee === 0 ? 'Free' : <Price value={cart.delivery_fee} size="sm" />}
             </span>
           </div>
+          {extraDistanceFee > 0 && (
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-neutral-500">Extra distance charge</span>
+              <span className="font-semibold text-neutral-800">
+                <Price value={cart.extra_distance_fee ?? '0'} size="sm" />
+              </span>
+            </div>
+          )}
           {packagingFee > 0 && (
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="text-neutral-500">Packaging charge</span>
@@ -993,8 +1002,16 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
   const foodDeliveryNote = useCartStore((s) => s.foodDeliveryNote);
   const clearDeliveryNote = useCartStore((s) => s.clearDeliveryNote);
 
-  const [payMethod, setPayMethod] = useState<PayMethod>(readPayMethod);
+  const [preferredMethod, setPayMethod] = useState<PayMethod>(readPayMethod);
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Delivery distance rules decided by the backend quote: beyond the COD
+  // radius only online payment is offered; beyond the maximum distance the
+  // order cannot be placed at all.
+  const quote = cart.pricing_quote ?? null;
+  const undeliverable = quote?.deliverable === false;
+  const codBlocked = quote?.cod_available === false;
+  const payMethod: PayMethod = codBlocked && preferredMethod === 'cash_on_delivery' ? 'online' : preferredMethod;
 
   const wallet = useQuery({
     queryKey: ['wallet'],
@@ -1065,6 +1082,7 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
   const brand = getBranding().name;
   const hasAddress = !!cart.address_id;
   const pending = placeOrder.isPending;
+  const blocked = isAuthenticated && hasAddress && undeliverable;
 
   const methodLabel =
     payMethod === 'wallet'
@@ -1089,6 +1107,7 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
       onChooseAddress();
       return;
     }
+    if (blocked) return;
     placeOrder.mutate();
   };
 
@@ -1102,7 +1121,12 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
       icon: WalletIcon,
     },
     { value: 'online', label: 'Card / UPI', desc: 'Pay securely online', icon: CreditCard },
-    { value: 'cash_on_delivery', label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
+    {
+      value: 'cash_on_delivery',
+      label: 'Cash on delivery',
+      desc: codBlocked ? quote?.cod_unavailable_message ?? 'Not available for this address' : 'Pay when you receive',
+      icon: Banknote,
+    },
   ];
 
   return (
@@ -1131,6 +1155,12 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
           </p>
         )}
 
+        {blocked && (
+          <p role="alert" className="border-b border-neutral-100 bg-red-50 px-[var(--page-gutter)] py-2 text-center text-[13px] font-semibold text-danger">
+            {quote?.undeliverable_message ?? 'This order cannot be delivered to the selected address.'}
+          </p>
+        )}
+
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-[var(--page-gutter)] py-2.5">
           {/* PAY USING — opens the payment-options sheet. */}
           <button
@@ -1152,7 +1182,7 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
           <button
             type="button"
             onClick={onCta}
-            disabled={pending}
+            disabled={pending || blocked}
             className="flex h-12 min-w-0 flex-1 items-center justify-center gap-3 rounded-xl bg-food-600 px-4 text-white transition-colors hover:bg-food-700 disabled:opacity-60"
           >
             <span className="flex flex-col items-start leading-none">
@@ -1174,13 +1204,15 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
           {options.map((o) => {
             const Icon = o.icon;
             const active = payMethod === o.value;
+            const unavailable = o.value === 'cash_on_delivery' && codBlocked;
             return (
               <button
                 key={o.value}
                 type="button"
                 onClick={() => chooseMethod(o.value)}
+                disabled={unavailable}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors',
+                  'flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                   active ? 'border-food-600 bg-food-50' : 'border-neutral-200 bg-white hover:border-neutral-300'
                 )}
               >

@@ -18,6 +18,7 @@ use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
@@ -40,6 +41,7 @@ class CartController extends BaseController
         private OrderRulesService $orderRules,
         private CartDeliveryEtaService $cartEta,
         private ScheduledFoodOrderService $scheduledFoodOrders,
+        private DeliveryDistanceRuleService $distanceRules,
     ) {}
 
     public function show(Request $request)
@@ -815,10 +817,25 @@ class CartController extends BaseController
 
         $discount = $discountPaise / 100;
 
-        // Every customer-facing bill line is whole rupees (client rule).
-        $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount($deliveryFee * $deliveryGstPercent / 100);
+        // Delivery distance rules (max distance, extra charge beyond the base
+        // distance, cash on delivery radius) for the destination zone. A cart
+        // beyond the maximum distance stays viewable but is flagged so the
+        // customer sees why it cannot be ordered; checkout refuses it.
+        $distanceRules = $pricingUnavailable
+            ? null
+            : $this->distanceRules->forService($deliveryZone, $cart->cart_type, $cart->delivery_mode);
+        $deliverable = $distanceRules === null || $this->distanceRules->isDeliverable($distanceRules, $deliveryDistance);
+        $codAvailable = $distanceRules === null || $this->distanceRules->codAllowed($distanceRules, $deliveryDistance);
+        $extraDistanceFee = $distanceRules === null
+            || ($pricingConfig !== null && ($pricingConfig['scheduled_delivery_type'] ?? null) === 'free')
+            ? 0.0
+            : $this->distanceRules->extraDistanceFee($distanceRules, $deliveryDistance);
 
-        $total = round($subtotal + $tax + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
+        // Every customer-facing bill line is whole rupees (client rule). The
+        // extra distance charge is a delivery charge, so delivery GST covers it.
+        $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
+
+        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
 
         // Freeze the quote the customer is looking at. Order creation resolves
         // the zone and configuration again; if either moved, the order is
@@ -882,6 +899,22 @@ class CartController extends BaseController
             'delivery_gst_amount' => $deliveryGstAmount,
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
+            'extra_distance_fee' => $extraDistanceFee,
+            'extra_distance_km' => $distanceRules === null ? 0.0 : $this->distanceRules->extraDistanceKm($distanceRules, $deliveryDistance),
+            'distance_rules' => $distanceRules === null ? null : [
+                'max_delivery_distance_km' => $distanceRules['max_delivery_distance_km'],
+                'extra_distance_after_km' => $distanceRules['extra_distance_after_km'],
+                'extra_distance_fee_per_km' => $distanceRules['extra_distance_fee_per_km'],
+                'cod_max_distance_km' => $distanceRules['cod_max_distance_km'],
+            ],
+            'deliverable' => $deliverable,
+            'undeliverable_message' => $deliverable
+                ? null
+                : DeliveryConfigurationException::beyondMaxDistance((float) $distanceRules['max_delivery_distance_km'])->getMessage(),
+            'cod_available' => $codAvailable,
+            'cod_unavailable_message' => $codAvailable
+                ? null
+                : DeliveryConfigurationException::codNotAllowed((float) $distanceRules['cod_max_distance_km'])->getMessage(),
             'total' => max(0, $total),
             'free_delivery_applied' => ! $pricingUnavailable && $deliveryFee <= 0.0,
             'free_delivery_reason' => $freeReason,
@@ -911,6 +944,7 @@ class CartController extends BaseController
             'delivery_gst_amount' => $deliveryGstAmount,
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
+            'extra_distance_fee' => $extraDistanceFee,
             'pricing_quote' => $pricingQuote,
             'total' => max(0, $total),
             'items_count' => $cart->items->sum('quantity'),

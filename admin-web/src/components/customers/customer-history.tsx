@@ -98,6 +98,11 @@ export function CustomerHistoryTab({ customerId }: { customerId: number }) {
                     ) : (
                       <>
                         <p className="text-sm">{event.actor_name ?? '—'}</p>
+                        {(event.actor_staff_code || event.actor_phone) && (
+                          <p className="text-xs text-neutral-500">
+                            {[event.actor_staff_code, event.actor_phone].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                         {event.actor_role && <p className="text-xs capitalize text-neutral-400">{event.actor_role.replace(/_/g, ' ')}</p>}
                       </>
                     )}

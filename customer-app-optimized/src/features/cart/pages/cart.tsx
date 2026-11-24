@@ -49,7 +49,7 @@ import { hasActiveOptionGroups, optionSignature } from '@/shared/utils/productOp
 import { createUsableCheckout, completeOrderPayment } from '@/shared/utils/payments';
 import { useCheckoutAttemptKey } from '@/shared/hooks/useCheckoutAttemptKey';
 import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
-import { COD_DISABLED_MESSAGE, useCodAvailability } from '@/shared/hooks/useCodAvailability';
+import { COD_DISABLED_MESSAGE, useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { deliveryEtaText, serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
 import { coordsKey } from '@/shared/utils/geo';
 import { DEFAULT_LOCATION, locationFromAddress } from '@/shared/utils/location';
@@ -458,8 +458,14 @@ function FoodPaymentBar({
   const [payMethod, setPayMethod] = useState<FoodPayMethod>(readFoodPayMethod);
   const [sheetOpen, setSheetOpen] = useState(false);
   const onlinePayments = useOnlinePayments();
-  // COD is switched off on accounts with repeated cancellations.
-  const cod = useCodAvailability();
+  // COD is switched off on accounts with repeated cancellations, and beyond
+  // the zone's cash on delivery radius (delivery distance rules).
+  const cod = withDistanceCodRule(useCodAvailability(), cart.pricing_quote);
+  // Beyond the maximum delivery distance the order cannot be placed.
+  const undeliverableMessage =
+    cart.pricing_quote?.deliverable === false
+      ? (cart.pricing_quote.undeliverable_message ?? 'This order cannot be delivered to the selected address.')
+      : null;
 
   // Without a configured payment gateway "Card / UPI" cannot be offered: a
   // remembered online choice falls back to the wallet instead of failing.
@@ -584,6 +590,10 @@ function FoodPaymentBar({
       onChooseAddress();
       return;
     }
+    if (undeliverableMessage) {
+      toast(undeliverableMessage, 'error');
+      return;
+    }
     placeOrder.mutate();
   };
 
@@ -638,6 +648,12 @@ function FoodPaymentBar({
           </Text>
         )}
 
+        {isAuthenticated && hasAddress && undeliverableMessage && (
+          <Text accessibilityRole="alert" style={styles.distanceBlockedText}>
+            {undeliverableMessage}
+          </Text>
+        )}
+
         <View style={styles.payBarRow}>
           <Pressable style={styles.payUsing} onPress={() => setSheetOpen(true)} accessibilityLabel="Choose payment method">
             <Text style={styles.payUsingLabel}>PAY USING <ChevronUp size={12} color={colors.neutral[500]} /></Text>
@@ -647,7 +663,12 @@ function FoodPaymentBar({
             </View>
           </Pressable>
 
-          <Pressable style={[styles.placeOrderBtn, pending && { opacity: 0.6 }]} onPress={onCta} disabled={pending} accessibilityLabel={cta}>
+          <Pressable
+            style={[styles.placeOrderBtn, (pending || (hasAddress && !!undeliverableMessage)) && { opacity: 0.6 }]}
+            onPress={onCta}
+            disabled={pending || (isAuthenticated && hasAddress && !!undeliverableMessage)}
+            accessibilityLabel={cta}
+          >
             <View style={styles.placeOrderTotalWrap}>
               <Text style={styles.placeOrderTotal}>{formatCurrency(Number(cart.total))}</Text>
               <Text style={styles.placeOrderTotalLabel}>TOTAL</Text>
@@ -1137,8 +1158,14 @@ function GroceryCartPage() {
   const [payMethod, setPayMethod] = useState<FoodPayMethod>('wallet');
   const [payOpen, setPayOpen] = useState(false);
   const onlinePayments = useOnlinePayments();
-  // COD is switched off on accounts with repeated cancellations.
-  const cod = useCodAvailability();
+  // COD is switched off on accounts with repeated cancellations, and beyond
+  // the zone's cash on delivery radius (delivery distance rules).
+  const cod = withDistanceCodRule(useCodAvailability(), cart?.pricing_quote);
+  // Beyond the maximum delivery distance the order cannot be placed.
+  const undeliverableMessage =
+    cart?.pricing_quote?.deliverable === false
+      ? (cart.pricing_quote.undeliverable_message ?? 'This order cannot be delivered to the selected address.')
+      : null;
 
   useEffect(() => {
     if (!onlinePayments.available && payMethod === 'online') setPayMethod('wallet');
@@ -1227,7 +1254,7 @@ function GroceryCartPage() {
 
   const brand = getBranding().name;
   const needsSlot = deliveryMode === 'scheduled' && !selectedSlot;
-  const canPlace = !!cart?.address_id && !needsSlot && !placeOrder.isPending;
+  const canPlace = !!cart?.address_id && !needsSlot && !undeliverableMessage && !placeOrder.isPending;
   const methodLabel =
     payMethod === 'wallet' ? `${brand} Wallet` : payMethod === 'cash_on_delivery' ? 'Cash on delivery' : 'Card / UPI';
   const MethodIcon = payMethod === 'wallet' ? WalletIcon : payMethod === 'cash_on_delivery' ? Banknote : CreditCard;
@@ -1292,6 +1319,11 @@ function GroceryCartPage() {
               <Text style={styles.groceryBarTotal}>{formatCurrency(Number(cart.total))}</Text>
             )}
           </View>
+          {cart.address_id && undeliverableMessage ? (
+            <Text accessibilityRole="alert" style={styles.distanceBlockedText}>
+              {undeliverableMessage}
+            </Text>
+          ) : null}
           {cart.address_id ? (
             <View style={styles.groceryPayRow}>
               <Pressable
@@ -1916,6 +1948,7 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
   const hasGst = parseFloat(cart.delivery_gst_amount) > 0;
   const packagingFee = parseFloat(cart.packaging_fee ?? '0');
   const handlingFee = parseFloat(cart.handling_fee ?? '0');
+  const extraDistanceFee = parseFloat(cart.extra_distance_fee ?? '0');
 
   return (
     <View style={styles.card}>
@@ -1934,6 +1967,12 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
           {deliveryFee === 0 ? (isGrocery ? 'FREE' : 'Free') : formatCurrency(deliveryFee)}
         </Text>
       </View>
+      {extraDistanceFee > 0 && (
+        <View style={styles.billRow}>
+          <Text style={styles.billLabel}>Extra distance charge</Text>
+          <Text style={styles.billValue}>{formatCurrency(extraDistanceFee)}</Text>
+        </View>
+      )}
       {packagingFee > 0 && (
         <View style={styles.billRow}>
           <Text style={styles.billLabel}>Packaging charge</Text>
@@ -2492,6 +2531,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  /** Delivery distance rule: the outlet is beyond the maximum delivery distance. */
+  distanceBlockedText: {
+    paddingHorizontal: 16,
+    paddingBottom: 6,
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: colors.danger,
+    textAlign: 'center',
   },
   billLabel: {
     fontFamily: 'Outfit_400Regular',

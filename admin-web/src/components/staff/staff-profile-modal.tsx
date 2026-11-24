@@ -7,7 +7,9 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
 import { departmentsApi, staffApi } from '@/repositories/staff';
 import type { StaffMember } from '@/repositories/staff';
+import { useAuthStore } from '@/store/authStore';
 import { errorMessage } from './task-badges';
+import { isSuperAdmin } from './staff-meta';
 
 /** Department, staff ID, designation and responsibilities of one staff member. */
 export function StaffProfileModal({ staff, onClose }: { staff: StaffMember | null; onClose: () => void }) {
@@ -20,6 +22,7 @@ export function StaffProfileModal({ staff, onClose }: { staff: StaffMember | nul
 
 function ProfileForm({ staff, onClose }: { staff: StaffMember; onClose: () => void }) {
   const qc = useQueryClient();
+  const canEditCode = isSuperAdmin(useAuthStore((s) => s.profile));
   const departments = useQuery({ queryKey: ['admin-staff-departments'], queryFn: departmentsApi.list });
   const [department, setDepartment] = useState(String(staff.department?.id ?? ''));
   const [code, setCode] = useState(staff.employee_code ?? '');
@@ -31,7 +34,8 @@ function ProfileForm({ staff, onClose }: { staff: StaffMember; onClose: () => vo
     mutationFn: () =>
       staffApi.updateProfile(staff.id, {
         department_id: department ? Number(department) : null,
-        employee_code: code.trim() || null,
+        // Only a super admin may change the Staff ID; others never send it.
+        ...(canEditCode && code.trim() !== (staff.employee_code ?? '') ? { employee_code: code.trim() } : {}),
         designation: designation.trim() || null,
         responsibilities: responsibilities
           .split('\n')
@@ -49,6 +53,7 @@ function ProfileForm({ staff, onClose }: { staff: StaffMember; onClose: () => vo
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (canEditCode && !code.trim()) return setError('Staff ID is required.');
     if (code.trim() && !/^[A-Za-z0-9_\-/]+$/.test(code.trim())) return setError('Staff ID may only use letters, numbers, - _ and /.');
     setError(null);
     save.mutate();
@@ -69,8 +74,8 @@ function ProfileForm({ staff, onClose }: { staff: StaffMember; onClose: () => vo
         </Select>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Staff ID" htmlFor="staff-code" hint={`Shown as ${staff.staff_code} when empty.`}>
-          <Input id="staff-code" value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} />
+        <Field label="Staff ID" htmlFor="staff-code" hint={canEditCode ? 'Unique, for example VKT-STF-0001.' : 'Only a super admin can change the Staff ID.'}>
+          <Input id="staff-code" value={code} maxLength={40} disabled={!canEditCode} onChange={(e) => setCode(e.target.value)} />
         </Field>
         <Field label="Designation" htmlFor="staff-designation">
           <Input id="staff-designation" value={designation} maxLength={120} onChange={(e) => setDesignation(e.target.value)} />

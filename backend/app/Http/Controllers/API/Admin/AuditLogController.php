@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
 use App\Models\AuditLog;
+use App\Services\Staff\StaffDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,6 +13,8 @@ use Illuminate\Http\Request;
  */
 class AuditLogController extends BaseController
 {
+    public function __construct(private readonly StaffDirectory $staff) {}
+
     public function index(Request $request): JsonResponse
     {
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
@@ -30,6 +33,9 @@ class AuditLogController extends BaseController
             ->orderByDesc('id')
             ->paginate($perPage);
 
+        // Who did it: name, Staff ID and mobile of every actor on the page.
+        $actors = $this->staff->actorIdentities(collect($paginator->items())->pluck('user_id'));
+
         $rows = collect($paginator->items())->map(fn (AuditLog $log) => [
             'id' => $log->id,
             'action' => $log->action,
@@ -43,6 +49,8 @@ class AuditLogController extends BaseController
             'new_values' => $log->new_values,
             'created_at' => $log->created_at?->toISOString(),
             'user' => $log->user ? ['id' => $log->user->id, 'name' => $log->user->name, 'email' => $log->user->email] : null,
+            'actor' => $log->user_id ? ($actors[$log->user_id] ?? null) : null,
+            'reason' => $log->meta['reason'] ?? $log->new_values['reason'] ?? null,
         ])->values();
 
         return $this->success($rows, 'Audit logs retrieved', 200, [

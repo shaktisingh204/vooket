@@ -16,7 +16,8 @@ import { StaffProfileModal } from '@/components/staff/staff-profile-modal';
 import { TaskDetailModal } from '@/components/staff/task-detail-modal';
 import { TaskFormModal } from '@/components/staff/task-form-modal';
 import { OnlineDot, PriorityBadge, TaskStatusBadge } from '@/components/staff/task-badges';
-import { TASK_STATUS_LABELS, canAssignTasks, canDeleteTasks, canManageStaff, formatDuration, isoDay } from '@/components/staff/staff-meta';
+import { StaffAccountModal } from '@/components/staff/staff-account-modal';
+import { TASK_STATUS_LABELS, canAssignTasks, canDeleteTasks, canManageStaff, formatDuration, isSuperAdmin, isoDay } from '@/components/staff/staff-meta';
 
 /** One staff member: details, responsibilities, tasks and a day-by-day activity view. */
 export function StaffDetailPage() {
@@ -25,6 +26,7 @@ export function StaffDetailPage() {
   const profile = useAuthStore((s) => s.profile);
   const [date, setDate] = useState(isoDay());
   const [editing, setEditing] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [openTask, setOpenTask] = useState<number | null>(null);
 
@@ -46,6 +48,11 @@ export function StaffDetailPage() {
         description={[s.staff_code, s.designation, s.department?.name].filter(Boolean).join(' · ')}
         actions={
           <div className="flex flex-wrap gap-2">
+            {isSuperAdmin(profile) && (
+              <Button variant="outline" size="sm" onClick={() => setEditingAccount(true)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit account
+              </Button>
+            )}
             {canManageStaff(profile) && (
               <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
                 <Pencil className="h-3.5 w-3.5" /> Edit details
@@ -69,8 +76,11 @@ export function StaffDetailPage() {
           <dl className="mt-3 space-y-2 text-sm">
             <Row label="Working in" value={s.current_section_label ?? '—'} />
             <Row label="Last active" value={s.last_active_at ? `${timeFromNow(s.last_active_at)} (${formatDateTime(s.last_active_at)})` : 'Never'} />
+            <Row label="Staff ID" value={s.staff_code} />
+            <Row label="Designation" value={s.designation ?? '—'} />
+            <Row label="Mobile" value={s.phone ?? '—'} />
             <Row label="Email" value={s.email ?? '—'} />
-            <Row label="Roles" value={s.roles.map((r) => r.name).join(', ') || '—'} />
+            <Row label="Role" value={s.roles.map((r) => r.name).join(', ') || '—'} />
             <Row label="Account" value={s.is_active ? 'Active' : 'Inactive'} />
           </dl>
         </Card>
@@ -169,6 +179,7 @@ export function StaffDetailPage() {
       )}
 
       <StaffProfileModal staff={editing ? s : null} onClose={() => setEditing(false)} />
+      <StaffAccountModal open={editingAccount} staff={s} onClose={() => setEditingAccount(false)} />
       <TaskFormModal open={assigning} onOpenChange={setAssigning} defaultAssignee={s.id} />
       <TaskDetailModal
         taskId={openTask}

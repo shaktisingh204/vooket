@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { AlarmClock, Building2, ChartColumn, CheckCircle2, ClipboardList, ListTodo, RefreshCw, Users, Wifi } from 'lucide-react';
+import { AlarmClock, Building2, ChartColumn, CheckCircle2, ClipboardList, ListTodo, RefreshCw, UserPlus, Users, Wifi } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,8 @@ import { departmentsApi, staffApi } from '@/repositories/staff';
 import { useAuthStore } from '@/store/authStore';
 import { DepartmentsModal } from '@/components/staff/departments-modal';
 import { OnlineDot } from '@/components/staff/task-badges';
-import { canDeleteTasks, canManageStaff, formatDuration } from '@/components/staff/staff-meta';
+import { StaffAccountModal } from '@/components/staff/staff-account-modal';
+import { canDeleteTasks, canManageStaff, formatDuration, isSuperAdmin } from '@/components/staff/staff-meta';
 
 /** Staff overview: who is working, in which section, and today's work. */
 export function StaffPage() {
@@ -26,6 +27,7 @@ export function StaffPage() {
   const [presence, setPresence] = useState<'' | 'online' | 'offline'>('');
   const [page, setPage] = useState(1);
   const [departmentsOpen, setDepartmentsOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['admin-staff', 'list', { page, search, department, presence }],
@@ -39,9 +41,14 @@ export function StaffPage() {
     <>
       <PageHeader
         title="Staff activity"
-        description="Every admin staff member, their department, what section they are working in right now and what they have done today."
+        description="Every admin staff member with their Staff ID, designation, mobile, role, what section they are working in right now and what they have done today."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin(profile) && (
+              <Button size="sm" onClick={() => setAddOpen(true)}>
+                <UserPlus className="h-3.5 w-3.5" /> Add staff
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </Button>
@@ -76,7 +83,7 @@ export function StaffPage() {
         <Input
           aria-label="Search staff"
           className="w-60"
-          placeholder="Search name, email, phone"
+          placeholder="Search name, email, mobile"
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -124,6 +131,9 @@ export function StaffPage() {
             <THead>
               <THeadRow>
                 <THeadCell>Staff</THeadCell>
+                <THeadCell>Staff ID</THeadCell>
+                <THeadCell>Contact</THeadCell>
+                <THeadCell>Role</THeadCell>
                 <THeadCell>Department</THeadCell>
                 <THeadCell>Now working in</THeadCell>
                 <THeadCell>Last active</THeadCell>
@@ -141,13 +151,16 @@ export function StaffPage() {
                         <Link to={`/staff/${s.id}`} className="font-medium text-neutral-900 hover:text-brand-700" onClick={(e) => e.stopPropagation()}>
                           {s.name}
                         </Link>
-                        <p className="text-xs text-neutral-400">
-                          {s.staff_code}
-                          {s.designation ? ` · ${s.designation}` : ''}
-                        </p>
+                        <p className="text-xs text-neutral-400">{s.designation ?? 'No designation'}</p>
                       </div>
                     </div>
                   </TCell>
+                  <TCell className="whitespace-nowrap font-mono text-xs">{s.staff_code}</TCell>
+                  <TCell className="text-xs">
+                    <p className="text-neutral-800">{s.phone ?? '—'}</p>
+                    <p className="text-neutral-400">{s.email ?? ''}</p>
+                  </TCell>
+                  <TCell className="text-xs">{s.roles.map((r) => r.name).join(', ') || '—'}</TCell>
                   <TCell>{s.department?.name ?? <span className="text-neutral-400">Not assigned</span>}</TCell>
                   <TCell>{s.is_online && s.current_section_label ? s.current_section_label : <span className="text-neutral-400">{s.current_section_label ? `Last: ${s.current_section_label}` : '—'}</span>}</TCell>
                   <TCell>{s.last_active_at ? timeFromNow(s.last_active_at) : 'Never'}</TCell>
@@ -162,7 +175,7 @@ export function StaffPage() {
               ))}
               {data.data.length === 0 && (
                 <TRow>
-                  <TCell colSpan={6} className="py-8 text-center text-neutral-500">
+                  <TCell colSpan={9} className="py-8 text-center text-neutral-500">
                     No staff found.
                   </TCell>
                 </TRow>
@@ -173,6 +186,7 @@ export function StaffPage() {
         </Card>
       )}
 
+      <StaffAccountModal open={addOpen} onClose={() => setAddOpen(false)} />
       <DepartmentsModal open={departmentsOpen} onOpenChange={setDepartmentsOpen} canEdit={canManageStaff(profile)} canDelete={canDeleteTasks(profile)} />
     </>
   );

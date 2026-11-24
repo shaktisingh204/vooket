@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { CartPricingQuote } from '@/shared/types/models';
 import { repositories } from '@/shared/repositories';
 import { useAuthStore } from '@/features/auth/store/authStore';
 
@@ -25,6 +26,24 @@ export const PAYMENT_PERMISSIONS_QUERY_KEY = ['payment-permissions'] as const;
  * show `message`. The server still refuses cash (error reason `cod_disabled`)
  * if this is stale. Signed-out users and older backends are treated as allowed.
  */
+/**
+ * Cash on delivery for one cart: the account permission above combined with
+ * the delivery distance rule from the backend cart quote (beyond the COD
+ * radius only online payment is accepted).
+ */
+export function withDistanceCodRule(
+  base: { codAllowed: boolean; message: string | null; loading: boolean },
+  quote: CartPricingQuote | null | undefined
+): { codAllowed: boolean; message: string | null; loading: boolean } {
+  if (!base.codAllowed || quote?.cod_available !== false) return base;
+
+  return {
+    ...base,
+    codAllowed: false,
+    message: quote.cod_unavailable_message?.trim() || 'Cash on delivery is not available for this address. Please pay online.',
+  };
+}
+
 export function useCodAvailability(): { codAllowed: boolean; message: string | null; loading: boolean } {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data, isLoading } = useQuery({

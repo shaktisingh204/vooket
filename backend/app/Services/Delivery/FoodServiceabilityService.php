@@ -4,8 +4,10 @@ namespace App\Services\Delivery;
 
 use App\Models\Restaurant;
 use App\Models\Zone;
+use App\Models\ZoneDeliveryConfig;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -42,7 +44,10 @@ class FoodServiceabilityService
      */
     private const HAVERSINE_KM_SQL = '(6371 * 2 * ASIN(SQRT(POWER(SIN(RADIANS(restaurants.latitude - ?) / 2), 2) + COS(RADIANS(?)) * COS(RADIANS(restaurants.latitude)) * POWER(SIN(RADIANS(restaurants.longitude - ?) / 2), 2))))';
 
-    public function __construct(private ZoneService $zones) {}
+    public function __construct(
+        private ZoneService $zones,
+        private DeliveryDistanceRuleService $distanceRules,
+    ) {}
 
     /**
      * Resolve the serviceability of a customer coordinate for Food.
@@ -79,7 +84,7 @@ class FoodServiceabilityService
             'zone_id' => $zone->id,
             'zone_name' => $zone->name,
             'service' => ZoneService::SERVICE_FOOD,
-            'search_radius_km' => $zone->searchRadiusKm(ZoneService::SERVICE_FOOD),
+            'search_radius_km' => $this->deliverableRadiusKm($zone),
             'allows_cross_zone_food_delivery' => (bool) $zone->allow_cross_zone_food_delivery,
             // Cross-zone outlets whose own zone has this service paused must
             // not be offered either.
@@ -200,6 +205,27 @@ class FoodServiceabilityService
         $vendorZoneId = $restaurant->vendor?->zone_id;
 
         return $vendorZoneId === null || ! in_array((int) $vendorZoneId, $resolved['paused_zone_ids'] ?? [], true);
+    }
+
+    /**
+     * The zone's search radius, capped by the maximum delivery distance
+     * (delivery distance rules), so an outlet that could never deliver to the
+     * customer is not listed.
+     */
+    private function deliverableRadiusKm(Zone $zone): ?float
+    {
+        $radius = $zone->searchRadiusKm(ZoneService::SERVICE_FOOD);
+        $maxDistance = $this->distanceRules->resolve(
+            $zone,
+            ZoneDeliveryConfig::MODULE_FOOD,
+            ZoneDeliveryConfig::MODE_STANDARD
+        )['max_delivery_distance_km'];
+
+        if ($maxDistance === null) {
+            return $radius;
+        }
+
+        return $radius === null ? $maxDistance : min($radius, $maxDistance);
     }
 
     /**

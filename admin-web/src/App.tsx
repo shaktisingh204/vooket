@@ -41,6 +41,7 @@ import { CommissionRulesPage } from '@/pages/commission-rules';
 import { PricingMarkupPage } from '@/pages/pricing-markup';
 import { DarkStoreProductsPage } from '@/pages/dark-store-products';
 import { ReportsPage } from '@/pages/reports';
+import { LiveMapPage } from '@/pages/live-map';
 import { StaffPage } from '@/pages/staff';
 import { StaffDetailPage } from '@/pages/staff-detail';
 import { StaffTasksPage } from '@/pages/staff-tasks';
@@ -108,6 +109,7 @@ export default function App() {
         <Route path="/sos-incidents" element={<SosIncidentsPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/live-map" element={<LiveMapPage />} />
         <Route path="/staff" element={<StaffPage />} />
         <Route path="/staff/:id" element={<StaffDetailPage />} />
         <Route path="/staff-tasks" element={<StaffTasksPage />} />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { Loader2, ChevronRight, MapPin, Plus, Wallet as WalletIcon, Banknote, CreditCard } from 'lucide-react';
@@ -125,11 +125,23 @@ export function CheckoutPage() {
   });
 
   const needsSlot = type === 'grocery' && deliveryMode === 'scheduled';
+  // Delivery distance rules decided by the backend quote.
+  const quote = cart.data?.pricing_quote ?? null;
+  const undeliverable = quote?.deliverable === false;
+  const codBlocked = quote?.cod_available === false;
+
+  // Cash on delivery is not allowed this far away: switch to online payment.
+  useEffect(() => {
+    if (codBlocked && payMethod === 'cash_on_delivery') setPayMethod('online');
+  }, [codBlocked, payMethod]);
+
   const canPlace =
     !!cart.data &&
     cart.data.items.length > 0 &&
     !!addressId &&
     (!needsSlot || !!selectedSlot) &&
+    !undeliverable &&
+    !(codBlocked && payMethod === 'cash_on_delivery') &&
     !placeOrder.isPending;
 
   return (
@@ -235,7 +247,13 @@ export function CheckoutPage() {
             )}
           </section>
 
-          <PaymentSelection type={type} payMethod={payMethod} setPayMethod={setPayMethod} walletBalance={wallet.data?.balance} />
+          <PaymentSelection
+            type={type}
+            payMethod={payMethod}
+            setPayMethod={setPayMethod}
+            walletBalance={wallet.data?.balance}
+            codUnavailableMessage={codBlocked ? quote?.cod_unavailable_message ?? 'Cash on delivery is not available for this address.' : null}
+          />
 
           <CouponCard
             type={type}
@@ -255,6 +273,11 @@ export function CheckoutPage() {
               {!addressId && (
                 <p className="mb-2 rounded-xl bg-brand-50 px-3 py-2 text-center text-[13px] font-semibold text-brand-700">
                   Add a delivery address to place your order.
+                </p>
+              )}
+              {addressId && undeliverable && (
+                <p role="alert" className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-center text-[13px] font-semibold text-danger">
+                  {quote?.undeliverable_message ?? 'This order cannot be delivered to the selected address.'}
                 </p>
               )}
               <Card className="flex items-center justify-between gap-4 border-brand-200 bg-white p-3 shadow-lg">
@@ -314,15 +337,18 @@ function PaymentSelection({
   payMethod,
   setPayMethod,
   walletBalance,
+  codUnavailableMessage,
 }: {
   type: OrderType;
   payMethod: PayMethod;
   setPayMethod: (m: PayMethod) => void;
   walletBalance?: string;
+  /** Set when cash on delivery is not allowed at this delivery distance. */
+  codUnavailableMessage?: string | null;
 }) {
   const options: { value: PayMethod; label: string; desc: string; icon: typeof WalletIcon }[] = [
     { value: 'wallet', label: `${getBranding().name} Wallet`, desc: walletBalance ? `Balance ${walletBalance}` : 'Pay from wallet', icon: WalletIcon },
-    { value: 'cash_on_delivery', label: 'Cash on delivery', desc: 'Pay when you receive', icon: Banknote },
+    { value: 'cash_on_delivery', label: 'Cash on delivery', desc: codUnavailableMessage ?? 'Pay when you receive', icon: Banknote },
     { value: 'online', label: 'Card / UPI', desc: 'Pay securely online', icon: CreditCard },
   ];
 
@@ -333,12 +359,15 @@ function PaymentSelection({
         {options.map((o) => {
           const Icon = o.icon;
           const active = payMethod === o.value;
+          const unavailable = o.value === 'cash_on_delivery' && !!codUnavailableMessage;
           return (
             <button
               key={o.value}
               onClick={() => setPayMethod(o.value)}
+              disabled={unavailable}
+              aria-disabled={unavailable}
               className={cn(
-                'flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors',
+                'flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                 active
                   ? type === 'grocery'
                     ? 'border-brand-600 bg-brand-50'
@@ -405,6 +434,7 @@ function BillSummary({
 }) {
   const packagingFee = parseFloat(cart.packaging_fee ?? '0');
   const handlingFee = parseFloat(cart.handling_fee ?? '0');
+  const extraDistanceFee = parseFloat(cart.extra_distance_fee ?? '0');
   const deliveryIsFree = parseFloat(cart.delivery_fee) === 0;
 
   return (
@@ -428,6 +458,7 @@ function BillSummary({
             </span>
           )}
         </div>
+        {!feePending && extraDistanceFee > 0 && <Row label="Extra distance charge" value={cart.extra_distance_fee ?? '0'} />}
         {!feePending && packagingFee > 0 && <Row label="Packaging charge" value={cart.packaging_fee ?? '0'} />}
         {!feePending && handlingFee > 0 && <Row label="Handling fee" value={cart.handling_fee ?? '0'} />}
         {!feePending && parseFloat(cart.delivery_gst_amount) > 0 && (

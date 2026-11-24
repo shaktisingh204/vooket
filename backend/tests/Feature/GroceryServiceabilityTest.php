@@ -177,7 +177,9 @@ class GroceryServiceabilityTest extends TestCase
         $this->assertSame($zone->id, $result['serviceability']['zone_id']);
         $this->assertSame('Test Grocery Zone', $result['serviceability']['zone_name']);
         $this->assertSame('grocery', $result['serviceability']['service']);
-        $this->assertEquals(20, $result['serviceability']['search_radius_km']);
+        // The zone's 20 km radius is capped by the 10 km default maximum
+        // delivery distance (delivery distance rules).
+        $this->assertEquals(10, $result['serviceability']['search_radius_km']);
         $this->assertFalse($result['serviceability']['allows_cross_zone_grocery_delivery']);
     }
 

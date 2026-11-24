@@ -25,7 +25,7 @@ export function AuditLogsPage() {
 
   return (
     <>
-      <PageHeader title="Audit logs" description="Who changed what — privileged actions across the platform" />
+      <PageHeader title="Audit logs" description="Who changed what, when and why: every privileged action with the staff member's name, Staff ID and mobile" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative">
@@ -89,12 +89,18 @@ export function AuditLogsPage() {
                     <TRow onClick={() => setOpenId(openId === log.id ? null : log.id)}>
                       <TCell className="text-xs text-neutral-500">{formatDateTime(log.created_at)}</TCell>
                       <TCell className="text-sm">
-                        {log.user?.name ?? 'System'}
+                        {log.actor?.name ?? log.user?.name ?? 'System'}
+                        {(log.actor?.staff_code || log.actor?.phone) && (
+                          <span className="block text-xs text-neutral-500">
+                            {[log.actor?.staff_code, log.actor?.phone].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                         <span className="block text-xs text-neutral-400">{log.role ?? ''}</span>
                       </TCell>
                       <TCell>
                         <p className="font-medium text-neutral-900">{log.action}</p>
                         {log.description && <p className="text-xs text-neutral-500">{log.description}</p>}
+                        {log.reason && <p className="text-xs text-neutral-500">Reason: {log.reason}</p>}
                       </TCell>
                       <TCell className="text-sm">
                         {log.entity_type ?? '—'}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Admin;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,10 @@ use Illuminate\Validation\Rule;
 
 class ZoneDeliveryConfigController extends BaseController
 {
-    public function __construct(private ZoneDeliveryConfigService $zoneConfigs) {}
+    public function __construct(
+        private ZoneDeliveryConfigService $zoneConfigs,
+        private DeliveryDistanceRuleService $distanceRules,
+    ) {}
 
     public function globalValues(): JsonResponse
     {
@@ -46,6 +50,8 @@ class ZoneDeliveryConfigController extends BaseController
         return $this->success([
             'zone' => $zone,
             'configs' => $this->zoneConfigs->adminSnapshot($zone),
+            // Global delivery distance rule defaults, used when a zone field is blank.
+            'distance_defaults' => $this->distanceRules->globalDefaults(),
         ]);
     }
 
@@ -139,6 +145,11 @@ class ZoneDeliveryConfigController extends BaseController
             'packaging_charge' => ['sometimes', 'numeric', 'min:0'],
             'handling_fee' => ['sometimes', 'numeric', 'min:0'],
             'admin_fee_per_parcel' => ['nullable', 'numeric', 'min:0'],
+            // Delivery distance rules. Blank (null) uses the global default.
+            'max_delivery_distance_km' => ['nullable', 'numeric', 'min:0.1', 'max:200'],
+            'extra_distance_after_km' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'extra_distance_fee_per_km' => ['nullable', 'numeric', 'min:0', 'max:10000'],
+            'cod_max_distance_km' => ['nullable', 'numeric', 'min:0', 'max:200'],
         ]);
 
         $module = $validated['module'];
