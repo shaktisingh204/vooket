@@ -45,12 +45,14 @@ if (easBuildProfile === 'preview' || easBuildProfile === 'production') {
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'SuperBasket',
+  name: 'Vooket',
   slug: 'superbasket-customer',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  scheme: 'superbasket',
+  // `superbasket://` stays first so existing links, password-reset emails and
+  // Linking.createURL keep working; `vooket://` is an additional alias.
+  scheme: ['superbasket', 'vooket'],
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   ios: {
@@ -58,7 +60,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'com.superbasket.customer',
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'SuperBasket uses your location to show nearby stores, restaurants, drivers and delivery estimates, and shares it with our operations team while an order or ride is active.',
+        'Vooket uses your location to show nearby stores, restaurants, drivers and delivery estimates, and shares it with our operations team while an order or ride is active.',
       LSApplicationQueriesSchemes: ['tez', 'phonepe', 'paytmmp'],
     },
   },
@@ -112,14 +114,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // Not `false`: that would strip the microphone permission voice
         // search needs (it blocks RECORD_AUDIO / deletes the iOS string).
         microphonePermission:
-          'Allow SuperBasket to use the microphone so you can search and talk to the assistant with your voice.',
+          'Allow Vooket to use the microphone so you can search and talk to the assistant with your voice.',
       },
     ],
     [
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Allow SuperBasket to use your location to show nearby stores, restaurants, drivers and delivery estimates, and to share it with our operations team while an order or ride is active.',
+          'Allow Vooket to use your location to show nearby stores, restaurants, drivers and delivery estimates, and to share it with our operations team while an order or ride is active.',
       },
     ],
     'expo-video',
@@ -129,9 +131,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-speech-recognition',
       {
         microphonePermission:
-          'Allow SuperBasket to use the microphone so you can search and talk to the assistant with your voice.',
+          'Allow Vooket to use the microphone so you can search and talk to the assistant with your voice.',
         speechRecognitionPermission:
-          'Allow SuperBasket to turn your speech into text for voice search and the voice assistant.',
+          'Allow Vooket to turn your speech into text for voice search and the voice assistant.',
         androidSpeechServicePackages: ['com.google.android.googlequicksearchbox'],
       },
     ],

@@ -58,7 +58,7 @@ export default function Login() {
   return (
     <Screen>
       <View style={{ marginTop: 32 }} />
-      <Title sub="Deliver orders or drive rides — one app.">SuperBasket Partner</Title>
+      <Title sub="Deliver orders or drive rides — one app.">Vooket Partner</Title>
       <Segmented
         value={role}
         onChange={(r) => {

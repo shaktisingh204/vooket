@@ -32,7 +32,7 @@ export function AppShell() {
   // The Grocery service uses a warm cream page surface; Food, Ride and the
   // generic pages keep the neutral surface they had before.
   // The Grocery checkout renders its own compact header (back / title / share)
-  // so the shared SuperBasket header is not repeated above it.
+  // so the shared Vooket header is not repeated above it.
   const isGroceryCheckout = pathname === '/cart' && params.get('type') === 'grocery';
   const isGrocery = pathname.startsWith('/grocery') || pathname.startsWith('/store') || isGroceryCheckout;
   // Zomato paints the whole food surface pure white — the home, the restaurant

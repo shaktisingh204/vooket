@@ -111,7 +111,7 @@ class SupportTicketController extends BaseController
      * @var list<array{value: string, label: string}>
      */
     private const REFUND_DESTINATIONS = [
-        ['value' => 'wallet', 'label' => 'SuperBasket Wallet'],
+        ['value' => 'wallet', 'label' => 'Vooket Money'],
     ];
 
     public function index(Request $request)

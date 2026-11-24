@@ -78,7 +78,7 @@ export async function completeWalletTopup(
       key: checkout.key_id ?? '',
       amount: checkout.amount_paise,
       currency: checkout.currency,
-      name: 'SuperBasket Partner',
+      name: 'Vooket Partner',
       description: `Wallet top-up ${paymentNumber}`,
       order_id: providerOrderId,
       theme: { color: '#1b66f5' },

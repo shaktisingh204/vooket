@@ -63,7 +63,7 @@ class ConfigurationSeeder extends Seeder
     public static function defaultSettings(): array
     {
         return [
-            ['group' => 'general', 'key' => 'platform_name', 'label' => 'Platform Name', 'value' => 'SuperApp', 'type' => 'string', 'is_public' => true, 'sort_order' => 1],
+            ['group' => 'general', 'key' => 'platform_name', 'label' => 'Platform Name', 'value' => 'Vooket', 'type' => 'string', 'is_public' => true, 'sort_order' => 1],
             ['group' => 'general', 'key' => 'currency', 'label' => 'Currency', 'value' => 'INR', 'type' => 'string', 'is_public' => true, 'sort_order' => 3],
             ['group' => 'general', 'key' => 'support_phone', 'label' => 'Support Phone', 'value' => '+91 98765 43210', 'type' => 'string', 'is_public' => true, 'sort_order' => 4],
             ['group' => 'general', 'key' => 'support_email', 'label' => 'Support Email', 'value' => 'support@superapp.com', 'type' => 'string', 'is_public' => true, 'sort_order' => 5],

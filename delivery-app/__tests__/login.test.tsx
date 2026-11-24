@@ -20,7 +20,7 @@ describe('Partner login screen', () => {
   it('renders role choice and the mobile OTP form', () => {
     renderScreen(<Login />);
 
-    expect(screen.getByText('SuperBasket Partner')).toBeOnTheScreen();
+    expect(screen.getByText('Vooket Partner')).toBeOnTheScreen();
     expect(screen.getByText('Delivery partner')).toBeOnTheScreen();
     expect(screen.getByText('Ride driver')).toBeOnTheScreen();
     expect(screen.getByLabelText('Mobile number')).toBeOnTheScreen();

@@ -44,7 +44,7 @@ class PlatformBrandingSettingsTest extends TestCase
 
         AppSetting::updateOrCreate(
             ['key' => 'platform_name'],
-            ['group' => 'general', 'label' => 'Platform Name', 'value' => 'SuperApp', 'type' => 'string', 'is_public' => true]
+            ['group' => 'general', 'label' => 'Platform Name', 'value' => 'Vooket', 'type' => 'string', 'is_public' => true]
         );
         AppSetting::updateOrCreate(
             ['key' => 'platform_logo'],

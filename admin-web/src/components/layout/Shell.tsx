@@ -259,7 +259,7 @@ export function Shell() {
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-bold text-neutral-900">Super Admin</p>
+            <p className="text-sm font-bold text-neutral-900">Vooket Admin</p>
             <p className="text-xs text-neutral-400">Control panel</p>
           </div>
         </div>
@@ -279,7 +279,7 @@ export function Shell() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
                   <ShieldCheck className="h-5 w-5" />
                 </div>
-                <p className="text-sm font-bold text-neutral-900">Super Admin</p>
+                <p className="text-sm font-bold text-neutral-900">Vooket Admin</p>
               </div>
               <button onClick={() => setMobileOpen(false)} className="text-neutral-500">
                 <X className="h-5 w-5" />
@@ -306,7 +306,7 @@ export function Shell() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            Super Admin
+            Vooket Admin
           </Link>
           <RealtimeIndicator />
         </header>

@@ -13,7 +13,7 @@ describe('Admin login', () => {
     mockApi({});
     renderApp('/orders');
 
-    expect(await screen.findByRole('heading', { name: 'Super Admin' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Vooket Admin' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Email/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Password/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();

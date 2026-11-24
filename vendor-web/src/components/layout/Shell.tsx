@@ -223,7 +223,7 @@ export function Shell() {
             <Store className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-neutral-900">{vendor?.business_name ?? 'Vendor Hub'}</p>
+            <p className="truncate text-sm font-bold text-neutral-900">{vendor?.business_name ?? 'Vooket Vendor'}</p>
             <p className="text-xs text-neutral-400">{flow.accentLabel} partner panel</p>
           </div>
         </div>
@@ -272,7 +272,7 @@ export function Shell() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
                   <Store className="h-5 w-5" />
                 </div>
-                <p className="text-sm font-bold text-neutral-900">{vendor?.business_name ?? 'Vendor Hub'}</p>
+                <p className="text-sm font-bold text-neutral-900">{vendor?.business_name ?? 'Vooket Vendor'}</p>
               </div>
               <button onClick={() => setMobileOpen(false)} className="text-neutral-500">
                 <X className="h-5 w-5" />
@@ -298,7 +298,7 @@ export function Shell() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
               <OutletIcon className="h-4 w-4" />
             </span>
-            Vendor Hub
+            Vooket Vendor
           </Link>
           <div className="ml-auto">{!isStaff && <StoreOpenToggle />}</div>
           <div className="hidden items-center gap-2 text-xs text-neutral-400 sm:flex">

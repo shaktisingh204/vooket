@@ -1,4 +1,4 @@
-# SuperBasket Vendor App (Expo)
+# Vooket Vendor App (Expo)
 
 Native merchant app for **restaurants, grocery stores and dark stores** (owners and
 `dark_store_staff`). Expo SDK 54 + expo-router, same tooling as `customer-app-optimized/`.

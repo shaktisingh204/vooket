@@ -35,7 +35,7 @@ const mockAddresses: Address[] = [
 const notifications = [
   { id: 1, title: 'Order delivered', body: 'Your Spice Villa order was delivered.', is_read: false, created_at: new Date(Date.now() - 3600000).toISOString() },
   { id: 2, title: '₹50 cashback', body: 'Cashback credited to your wallet. Enjoy!', is_read: false, created_at: new Date(Date.now() - 4 * 3600000).toISOString() },
-  { id: 3, title: 'Welcome to SuperBasket', body: 'Get 10% off your first order.', is_read: true, created_at: new Date(Date.now() - 2 * 86400000).toISOString() },
+  { id: 3, title: 'Welcome to Vooket', body: 'Get 10% off your first order.', is_read: true, created_at: new Date(Date.now() - 2 * 86400000).toISOString() },
 ];
 
 const coupons: Coupon[] = [

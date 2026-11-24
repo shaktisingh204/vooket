@@ -1,20 +1,20 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * SuperBasket Partner — one app for delivery partners and ride drivers.
+ * Vooket Partner — one app for delivery partners and ride drivers.
  * Identifiers and keys come from the build environment (`.env` locally,
  * EAS environment variables on EAS Build). See `.env.example`.
  */
 const bundleId = process.env.APP_BUNDLE_ID?.trim() || 'com.superbasket.partner';
-const appName = process.env.APP_NAME?.trim() || 'SuperBasket Partner';
+const appName = process.env.APP_NAME?.trim() || 'Vooket Partner';
 const easProjectId = process.env.EAS_PROJECT_ID?.trim();
 const easOwner = process.env.EAS_OWNER?.trim();
 const googleMapsAndroidApiKey = process.env.GOOGLE_MAPS_ANDROID_API_KEY?.trim();
 
 const LOCATION_ALWAYS =
-  'SuperBasket Partner shares your location while you are online so nearby orders and rides can be offered to you and customers can track their delivery, even when the app is in the background.';
+  'Vooket Partner shares your location while you are online so nearby orders and rides can be offered to you and customers can track their delivery, even when the app is in the background.';
 const LOCATION_WHEN_IN_USE =
-  'SuperBasket Partner uses your location to offer you nearby orders and rides and to guide you to pickups and drops.';
+  'Vooket Partner uses your location to offer you nearby orders and rides and to guide you to pickups and drops.';
 
 /**
  * Preview and production builds read their public API and realtime settings
@@ -51,7 +51,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  scheme: 'superbasketpartner',
+  // `superbasketpartner://` stays first so existing links keep working;
+  // `vooketpartner://` is an additional alias.
+  scheme: ['superbasketpartner', 'vooketpartner'],
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   ios: {
@@ -61,8 +63,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSLocationWhenInUseUsageDescription: LOCATION_WHEN_IN_USE,
       NSLocationAlwaysAndWhenInUseUsageDescription: LOCATION_ALWAYS,
       NSLocationAlwaysUsageDescription: LOCATION_ALWAYS,
-      NSCameraUsageDescription: 'SuperBasket Partner uses the camera to capture your KYC documents and delivery proof.',
-      NSPhotoLibraryUsageDescription: 'SuperBasket Partner needs photo access to upload your KYC documents.',
+      NSCameraUsageDescription: 'Vooket Partner uses the camera to capture your KYC documents and delivery proof.',
+      NSPhotoLibraryUsageDescription: 'Vooket Partner needs photo access to upload your KYC documents.',
       UIBackgroundModes: ['location', 'fetch', 'remote-notification'],
       LSApplicationQueriesSchemes: ['comgooglemaps', 'googlemaps', 'maps'],
     },
@@ -123,8 +125,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-image-picker',
       {
-        photosPermission: 'SuperBasket Partner needs photo access to upload your KYC documents.',
-        cameraPermission: 'SuperBasket Partner uses the camera to capture your KYC documents and delivery proof.',
+        photosPermission: 'Vooket Partner needs photo access to upload your KYC documents.',
+        cameraPermission: 'Vooket Partner uses the camera to capture your KYC documents and delivery proof.',
       },
     ],
     'expo-document-picker',

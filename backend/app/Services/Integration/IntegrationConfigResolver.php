@@ -492,7 +492,7 @@ class IntegrationConfigResolver
         }
 
         return [
-            'name' => (string) ($values['platform_name'] ?? 'SuperApp'),
+            'name' => (string) ($values['platform_name'] ?? 'Vooket'),
             'logo' => $logo,
             'currency' => (string) ($values['currency'] ?? 'INR'),
             'support_phone' => ($values['support_phone'] ?? null) !== '' ? ($values['support_phone'] ?? null) : null,

@@ -426,7 +426,7 @@ class SupportTicketFlowTest extends TestCase
             $this->assertSame($expected['values'], array_column($payload['categories'], 'value'));
             $this->assertSame($expected['labels'], array_column($payload['categories'], 'label'));
             $this->assertSame($expected['default'], $payload['default_category']);
-            $this->assertSame([['value' => 'wallet', 'label' => 'SuperBasket Wallet']], $payload['refund_destinations']);
+            $this->assertSame([['value' => 'wallet', 'label' => 'Vooket Money']], $payload['refund_destinations']);
         }
     }
 

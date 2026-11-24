@@ -71,7 +71,7 @@ function options(intervalMs: number): Location.LocationTaskOptions {
     showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: 'You are online',
-      notificationBody: 'SuperBasket Partner is sharing your location for orders and rides.',
+      notificationBody: 'Vooket Partner is sharing your location for orders and rides.',
       notificationColor: '#0F766E',
       killServiceOnDestroy: false,
     },

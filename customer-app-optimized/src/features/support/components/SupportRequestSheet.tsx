@@ -7,6 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Camera, Loader, X } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { repositories } from '@/shared/repositories';
+import { getBranding } from '@/shared/utils/branding';
 import { colors, withAlpha } from '@/shared/theme';
 import {
   MAX_SUPPORT_ATTACHMENTS,
@@ -245,7 +246,7 @@ export function SupportRequestSheet({
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>
             We could not tell which service this request is about, so the right support form cannot be
-            shown. Please contact SuperBasket support and we will help you directly.
+            shown. Please contact {getBranding().name} support and we will help you directly.
           </Text>
         </View>
       ) : optionsQuery.isLoading ? (

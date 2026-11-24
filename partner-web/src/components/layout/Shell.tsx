@@ -104,7 +104,7 @@ export function Shell() {
             <BrandIcon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-neutral-900">{user?.name ?? 'Partner Hub'}</p>
+            <p className="truncate text-sm font-bold text-neutral-900">{user?.name ?? 'Vooket Partner'}</p>
             <p className="truncate text-xs text-neutral-400">{flow.label}</p>
           </div>
         </div>
@@ -158,7 +158,7 @@ export function Shell() {
                   <BrandIcon className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-neutral-900">{user?.name ?? 'Partner Hub'}</p>
+                  <p className="text-sm font-bold text-neutral-900">{user?.name ?? 'Vooket Partner'}</p>
                   <p className="text-xs text-neutral-400">{flow.label}</p>
                 </div>
               </div>

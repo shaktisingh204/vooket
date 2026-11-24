@@ -17,7 +17,7 @@ export interface Branding {
 }
 
 export const FALLBACK_BRANDING: Branding = {
-  name: 'SuperBasket',
+  name: 'Vooket',
   logo: null,
   currency: 'INR',
   supportPhone: null,
@@ -43,9 +43,9 @@ export function getBranding(): Branding {
 /** First letters of up to two words, used when no logo is configured. */
 export function brandInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'SB';
+  if (words.length === 0) return 'V';
   return words
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase() ?? '')
-    .join('') || 'SB';
+    .join('') || 'V';
 }

@@ -77,7 +77,7 @@ class AiAssistantService
         if ($this->llmConfigured() && $this->consumeLlmBudget($user)) {
             try {
                 $reply = $this->ai->generateText($this->llmPrompt($user, $message, $intent, $grounded), [
-                    'system' => 'You are the shopping assistant of a food delivery, grocery and ride-hailing super app in India. '
+                    'system' => 'You are the shopping assistant of Vooket, a food delivery, grocery and ride-hailing app in India. '
                         .'Answer in at most 3 short sentences. Only mention items, prices, orders and places present in the provided JSON context; '
                         .'never invent products, prices or offers. If the context has no items, say so and suggest what the user can try.',
                     'max_tokens' => 1024,

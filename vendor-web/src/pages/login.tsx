@@ -51,7 +51,7 @@ export function LoginPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-card">
             <Store className="h-7 w-7" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-neutral-900">Vendor Hub</h1>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-neutral-900">Vooket Vendor</h1>
           <p className="mt-1 text-sm text-neutral-500">
             One panel for your <span className="font-semibold text-neutral-700">restaurant</span> and{' '}
             <span className="font-semibold text-neutral-700">grocery</span> business

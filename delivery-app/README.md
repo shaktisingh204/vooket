@@ -1,4 +1,4 @@
-# SuperBasket Partner (delivery-app)
+# Vooket Partner (delivery-app)
 
 Native Expo app (SDK 54, expo-router) for **delivery partners** and **ride drivers** — one app, two roles.
 Bundle id / package: `com.superbasket.partner` (override with `APP_BUNDLE_ID`).

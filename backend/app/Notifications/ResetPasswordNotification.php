@@ -40,9 +40,9 @@ class ResetPasswordNotification extends Notification
         $expiry = (int) config('auth.passwords.users.expire', 60);
 
         return (new MailMessage)
-            ->subject('Reset Your Password')
+            ->subject('Reset your '.config('app.name', 'Vooket').' password')
             ->greeting("Hello {$notifiable->name},")
-            ->line('We received a request to reset the password for your account.')
+            ->line('We received a request to reset the password for your '.config('app.name', 'Vooket').' account.')
             ->action('Reset Password', $url)
             ->line("This link will expire in {$expiry} minutes and can only be used once.")
             ->line('If you did not request a password reset, you can safely ignore this email.');

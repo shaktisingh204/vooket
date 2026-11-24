@@ -619,7 +619,7 @@ function IntegrationDetailModal({
                     <label className="mb-1.5 block text-sm font-medium text-neutral-700">From Name</label>
                     <Input
                       autoComplete="off"
-                      placeholder="My Super App"
+                      placeholder="Vooket"
                       value={drafts.from_name ?? ''}
                       onChange={(e) => setDrafts((d) => ({ ...d, from_name: e.target.value }))}
                     />

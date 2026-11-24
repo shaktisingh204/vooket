@@ -1,7 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * Expo app config for the SuperBasket vendor (merchant) app.
+ * Expo app config for the Vooket Vendor (merchant) app.
  *
  * Nothing secret is committed: identifiers and endpoints are read from the
  * build environment (`.env` locally, EAS environment variables on EAS Build).
@@ -43,12 +43,14 @@ if (easBuildProfile === 'preview' || easBuildProfile === 'production') {
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: process.env.VENDOR_APP_NAME?.trim() || 'SuperBasket Partner Store',
+  name: process.env.VENDOR_APP_NAME?.trim() || 'Vooket Vendor',
   slug: 'superbasket-vendor',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  scheme: 'superbasketvendor',
+  // `superbasketvendor://` stays first so existing links keep working;
+  // `vooketvendor://` is an additional alias.
+  scheme: ['superbasketvendor', 'vooketvendor'],
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   ios: {

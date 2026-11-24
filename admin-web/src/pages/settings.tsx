@@ -9,6 +9,7 @@ import { Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
+import { RING_MINUTES_KEY, VendorRingDurationCard } from '@/components/settings/vendor-ring-duration-card';
 import type { AdminSetting } from '@/typings/models';
 
 type GroupDraft = Record<number, string | boolean>;
@@ -212,7 +213,7 @@ function PlatformLogoField({ setting }: { setting: AdminSetting }) {
           />
         ) : (
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-accent-400 to-accent-600 font-black text-white shadow-sm">
-            SB
+            V
           </div>
         )}
         <div className="flex flex-1 flex-col gap-1.5">
@@ -337,9 +338,14 @@ export function SettingsPage() {
     });
   }, [rows]);
 
+  // The vendor new-order ring duration has its own Vendor alerts card, so it
+  // is kept out of the generic group cards (and their Save buttons).
+  const ringSetting = useMemo(() => rows.find((s) => s.key === RING_MINUTES_KEY) ?? null, [rows]);
+
   const grouped = useMemo(() => {
     const map = new Map<string, AdminSetting[]>();
     for (const s of rows) {
+      if (s.key === RING_MINUTES_KEY) continue;
       const g = s.group || 'General';
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(s);
@@ -380,6 +386,8 @@ export function SettingsPage() {
               </div>
             </CardHeader>
           </Card>
+
+          {ringSetting && <VendorRingDurationCard setting={ringSetting} />}
 
           {otherGroups.map(([group, settings]) => (
             <SettingsGroupCard

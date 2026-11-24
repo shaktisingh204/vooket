@@ -28,7 +28,7 @@ class BrevoEmailProvider extends AbstractIntegrationProvider implements Notifica
             ],
             'json' => [
                 'sender' => [
-                    'name' => $this->cred('sender_name') ?? config('mail.from.name', 'SuperApp'),
+                    'name' => $this->cred('sender_name') ?? config('mail.from.name', 'Vooket'),
                     'email' => $this->cred('sender_email') ?? config('mail.from.address'),
                 ],
                 'to' => [['email' => $to]],
