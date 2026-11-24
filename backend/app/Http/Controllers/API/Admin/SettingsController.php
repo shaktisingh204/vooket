@@ -104,6 +104,8 @@ class SettingsController extends BaseController
                 'partner_min_wallet_balance' => 'present|nullable|numeric|min:0|max:'.config('partner_payout.max_min_wallet_balance', 1000000),
                 // Automatic COD rule (CodCancellationRuleService); 0 = off.
                 'cod_disable_after_cancellations' => 'required|integer|min:0|max:50',
+                // New-order ring in the vendor panel / app (VendorOrderAlertSettings).
+                'vendor_new_order_ring_minutes' => 'required|integer|min:1|max:30',
                 // Vendor pricing markup (PlatformMarkupService): a rate the
                 // resolver could not use must never be stored.
                 'markup_percent' => 'required|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',

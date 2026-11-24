@@ -85,6 +85,7 @@ use App\Http\Controllers\API\Vendor\CategoryController as VendorCategoryControll
 use App\Http\Controllers\API\Vendor\DeliverySlotController;
 use App\Http\Controllers\API\Vendor\EarningsController;
 use App\Http\Controllers\API\Vendor\ImpersonationController;
+use App\Http\Controllers\API\Vendor\OrderBillController;
 use App\Http\Controllers\API\Vendor\OrderFulfilmentController;
 use App\Http\Controllers\API\Vendor\OutletController;
 use App\Http\Controllers\API\Vendor\PenaltyController as VendorPenaltyListController;
@@ -830,6 +831,11 @@ Route::prefix('v1')->group(function () {
         Route::put('/orders/{id}/status', [App\Http\Controllers\API\Vendor\OrderController::class, 'updateStatus']);
         Route::get('/orders/{id}/eligible-delivery-partners', [App\Http\Controllers\API\Vendor\OrderController::class, 'eligibleDeliveryPartners']);
         Route::post('/orders/{id}/assign-delivery-partner', [App\Http\Controllers\API\Vendor\OrderController::class, 'assignDeliveryPartner']);
+        // Printable bills (A4 / 58mm / 80mm thermal, HTML or PDF) and a signed link for the vendor app.
+        Route::get('/orders/{id}/bill', [OrderBillController::class, 'show'])->whereNumber('id')->middleware('throttle:60,1');
+        Route::post('/orders/{id}/bill/link', [OrderBillController::class, 'link'])->whereNumber('id')->middleware('throttle:30,1');
+        // How long a new order rings in the vendor panel and app.
+        Route::get('/order-alerts/settings', [OrderBillController::class, 'alertSettings']);
 
         // Grocery delivery slots (grocery vendors only)
         Route::get('/delivery-slots', [DeliverySlotController::class, 'index']);
@@ -866,6 +872,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/impersonation', [ImpersonationController::class, 'context']);
         Route::post('/impersonation/end', [ImpersonationController::class, 'end']);
     });
+
+    // Signed, short-lived vendor order bill (opened by the vendor app in the system browser).
+    Route::get('/vendor-bills/{id}', [OrderBillController::class, 'signed'])
+        ->whereNumber('id')
+        ->name('vendor.order-bill.signed')
+        ->middleware(['signed', 'throttle:60,1']);
 
     // Signed, short-lived attachment downloads (no auth header required; signature authorizes).
     Route::get('/support-attachments/{attachmentId}/file', [SupportTicketController::class, 'signedAttachmentFile'])

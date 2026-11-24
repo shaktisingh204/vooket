@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge, Button, Card, Row, Screen, colors, styles } from '@/components/ui';
 import { useUnreadNotifications } from '@/components/NotificationBell';
+import { OrderAlertsInfoCard } from '@/components/OrderAlertsInfoCard';
 import { isDarkStoreStaff, useAuthStore } from '@/store/authStore';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -66,6 +67,7 @@ export default function AccountScreen() {
           />
           <Item icon="help-buoy-outline" label="Help & support" onPress={() => router.push('/support')} />
         </Card>
+        <OrderAlertsInfoCard settings />
         <Button
           title="Sign out"
           variant="danger"

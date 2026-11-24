@@ -18,6 +18,7 @@ import { StatCard } from '@/components/ui/stat';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { StatusBadge } from '@/components/ui/status';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
+import { OrderAlertsInfoCard } from '@/components/operations/OrderAlertsInfoCard';
 import { formatCompactCurrency, formatCurrency, formatDateTime } from '@/lib/utils';
 
 export function DashboardPage() {
@@ -46,6 +47,10 @@ export function DashboardPage() {
           </div>
         }
       />
+
+      <div className="mb-6">
+        <OrderAlertsInfoCard compact />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Today's revenue" value={counts.today_revenue === null ? '—' : formatCurrency(counts.today_revenue)} icon={IndianRupee} tone="brand" sub={counts.total_revenue === null ? 'Owner only' : `₹${formatCompactCurrency(counts.total_revenue)} all-time`} />

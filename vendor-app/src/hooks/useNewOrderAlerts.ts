@@ -6,6 +6,7 @@ import { ORDER_POLL_MS } from '@/lib/config';
 import { isNewOrder } from '@/lib/orderStatus';
 import { onRealtimeConnection, isRealtimeConnected, subscribePrivate } from '@/lib/realtime';
 import { ordersApi } from '@/repositories/vendor';
+import { orderBillsApi } from '@/repositories/orderBills';
 import type { VendorOrder } from '@/lib/types';
 import { useAlertStore } from '@/store/alertStore';
 
@@ -24,6 +25,22 @@ export function useNewOrderAlerts(vendorId: number | undefined) {
   const push = useAlertStore((s) => s.push);
   const dismiss = useAlertStore((s) => s.dismiss);
   const setRealtime = useAlertStore((s) => s.setRealtime);
+  const setRingMinutes = useAlertStore((s) => s.setRingMinutes);
+
+  // How long a new order rings (admin setting, default 5 minutes).
+  useEffect(() => {
+    if (!vendorId) return;
+    let active = true;
+    orderBillsApi
+      .alertSettings()
+      .then((settings) => {
+        if (active && settings?.ring_minutes) setRingMinutes(Number(settings.ring_minutes));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [vendorId, setRingMinutes]);
 
   // Realtime subscription
   useEffect(() => {

@@ -149,6 +149,38 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return payload.data as T;
 }
 
+/**
+ * GET a non-JSON body (e.g. the printable bill HTML) with the same bearer
+ * token, one-time refresh on 401 and error mapping as {@link apiPayload}.
+ */
+export async function apiText(path: string, retried = false): Promise<string> {
+  const token = getToken();
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers: { Accept: 'text/html, application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+
+  if (!response.ok) {
+    let message = response.status === 401 ? 'Session expired. Please log in again.' : 'Something went wrong.';
+    try {
+      const payload = (await response.json()) as ApiResponse<unknown>;
+      if (payload?.message) message = payload.message;
+    } catch {
+      // Not JSON - keep the generic message.
+    }
+
+    if (response.status === 401 && !retried && token && (await refreshSession(token))) {
+      return apiText(path, true);
+    }
+    if (response.status === 401) {
+      clearStoredToken();
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
+    throw new ApiError(message, response.status);
+  }
+
+  return response.text();
+}
+
 export async function upload<T>(path: string, formData: FormData): Promise<T> {
   const token = getToken();
 
