@@ -413,6 +413,7 @@ function BillSummary({
       <div className="space-y-1.5 text-sm">
         <Row label="Item subtotal" value={cart.subtotal} />
         {parseFloat(cart.discount) > 0 && <Row label="Coupon discount" value={`-${cart.discount}`} tone="text-success" />}
+        {parseFloat(cart.gold_discount ?? '0') > 0 && <Row label="Vooket Gold discount" value={`-${cart.gold_discount}`} tone="text-success" />}
         {parseFloat(cart.tax) > 0 && <Row label="Taxes" value={cart.tax} />}
         <div className="flex items-center justify-between">
           <span className="text-neutral-500">Delivery fee</span>

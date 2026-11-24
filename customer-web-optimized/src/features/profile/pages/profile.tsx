@@ -155,18 +155,18 @@ function FoodProfile({
         </div>
       </Card>
 
-      {/* Membership banner — black and gold, as the reference's. */}
-      <button
-        type="button"
-        onClick={() => toast(`${brand} Gold coming soon`)}
+      {/* Membership banner — black and gold, as the reference's. Opens the
+          Vooket Gold screen (rank, rank chart, plans). */}
+      <Link
+        to="/membership"
         className="tap flex w-full items-center gap-3 rounded-2xl bg-ink-900 px-4 py-4 text-left transition-colors hover:bg-ink-800"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-300 to-amber-600 text-ink-950">
           <Crown className="h-5 w-5" />
         </span>
-        <span className="flex-1 text-[15px] font-bold text-amber-300">Join {brand} Gold</span>
+        <span className="flex-1 text-[15px] font-bold text-amber-300">Join Vooket Gold</span>
         <ChevronRight className="h-5 w-5 shrink-0 text-amber-300" />
-      </button>
+      </Link>
 
       {/* Money + coupons mini-cards. */}
       <div className="grid grid-cols-2 gap-3">
