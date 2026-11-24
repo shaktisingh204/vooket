@@ -176,6 +176,32 @@ class GroceryAdjustmentTest extends TestCase
         ]);
     }
 
+    public function test_line_refund_takes_off_the_gold_items_discount_but_not_the_delivery_waiver(): void
+    {
+        [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2, breadQty: 1);
+        [$milkItem] = $items;
+
+        // Vooket Gold: 10% off the 250.00 of items (25.00) plus a free
+        // delivery waiver of 23.60. Only the 25.00 is an item discount.
+        $order->update([
+            'gold_discount' => 48.60,
+            'total_amount' => (float) $order->total_amount - 48.60,
+            'meta' => ['gold' => ['amount' => 48.60, 'items_discount' => 25.00, 'delivery_waiver' => 23.60]],
+        ]);
+
+        $result = app(GroceryAdjustmentService::class)->adjustItems(
+            $this->makeAdmin(),
+            $order->fresh(),
+            [['order_item_id' => $milkItem->id, 'quantity' => 1]],
+            'Missing milk packet',
+            null,
+            RefundService::DESTINATION_WALLET,
+        );
+
+        // The customer paid 90.00 for one 100.00 unit (10% Gold off items).
+        $this->assertSame('90.00', $result['refund_amount']);
+    }
+
     public function test_refunds_multiple_lines_in_one_adjustment(): void
     {
         [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2, breadQty: 1);

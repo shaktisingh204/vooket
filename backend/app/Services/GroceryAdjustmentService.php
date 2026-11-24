@@ -227,7 +227,12 @@ class GroceryAdjustmentService
             return $lineShare;
         }
 
-        $discountPaise = Money::fromMajor($order->discount_amount)->paise();
+        // The coupon (discount_amount) and the item part of the Vooket Gold
+        // discount both reduce what the customer paid for merchandise, so both
+        // are shared across the lines. Gold's delivery waiver is not an item
+        // discount and stays out.
+        $discountPaise = Money::fromMajor($order->discount_amount)->paise()
+            + $this->goldItemsDiscountPaise($order);
         if ($discountPaise <= 0) {
             return $lineShare;
         }
@@ -236,6 +241,23 @@ class GroceryAdjustmentService
         $discountShare = intdiv($discountPaise * $linePaise, $grossSubtotal);
 
         return Money::fromPaise(max(0, $linePaise - $discountShare));
+    }
+
+    /**
+     * Item part of the order's Vooket Gold discount, as priced at checkout
+     * (meta.gold.items_discount), never more than the stored Gold line.
+     */
+    private function goldItemsDiscountPaise(Order $order): int
+    {
+        $gold = $order->meta['gold'] ?? null;
+        if (! is_array($gold) || ! isset($gold['items_discount'])) {
+            return 0;
+        }
+
+        $items = Money::fromMajor((float) $gold['items_discount'])->paise();
+        $stored = Money::fromMajor((float) $order->gold_discount)->paise();
+
+        return max(0, min($items, $stored));
     }
 
     /**

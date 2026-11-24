@@ -22,6 +22,10 @@ class BackfillDistricts extends Command
 
         $this->info('District backfill complete. Rows that already had a district were not changed.');
 
+        if ($summary['unmapped'] !== []) {
+            $this->warn('These zones still have no district (set it in Admin > Zones so vendors can pick them): '.implode(', ', $summary['unmapped']));
+        }
+
         return self::SUCCESS;
     }
 }

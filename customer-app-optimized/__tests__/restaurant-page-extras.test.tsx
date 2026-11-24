@@ -61,7 +61,7 @@ describe('Restaurant page: veg chips, bookmark, tabs, reorder badge, reviews', (
     setParams({ id: '11' });
     useAuthStore.setState({ user: customer as never, isAuthenticated: true, initialized: true });
     useCartStore.setState({ foodSchedule: null });
-    useFavouritesStore.setState({ restaurantIds: [] });
+    useFavouritesStore.setState({ restaurantIds: [], pendingGuestIds: [], ownerId: null });
   });
 
   it('shows only the Veg chip for a pure-veg restaurant', async () => {
@@ -176,11 +176,11 @@ describe('Restaurant page: veg chips, bookmark, tabs, reorder badge, reviews', (
 describe('Saved restaurants', () => {
   beforeEach(() => {
     useAuthStore.setState({ user: customer as never, isAuthenticated: true, initialized: true });
-    useFavouritesStore.setState({ restaurantIds: [] });
+    useFavouritesStore.setState({ restaurantIds: [], pendingGuestIds: [], ownerId: null });
   });
 
-  it("lists the account's saved restaurants and uploads this device's bookmarks", async () => {
-    useFavouritesStore.setState({ restaurantIds: [55] });
+  it("lists the account's saved restaurants and uploads this device's guest bookmarks", async () => {
+    useFavouritesStore.setState({ restaurantIds: [55], pendingGuestIds: [55] });
     const api = mockApi({
       'GET /app-config': {},
       'GET /food/favourites/ids': { restaurant_ids: [11] },
@@ -198,6 +198,44 @@ describe('Saved restaurants', () => {
     expect(screen.getByText('Dalma Ghara')).toBeOnTheScreen();
     expect(api.calls.some((c) => c.method === 'POST' && c.path === '/food/restaurants/55/favourite')).toBe(true);
     expect(useFavouritesStore.getState().restaurantIds.sort()).toEqual([11, 55]);
+  });
+
+  it('keeps an un-save from another device instead of re-saving the local copy', async () => {
+    // Saved here earlier while signed in, then un-saved in the other app.
+    useFavouritesStore.setState({ restaurantIds: [55], ownerId: customer.id });
+    const api = mockApi({ 'GET /app-config': {}, 'GET /food/favourites/ids': { restaurant_ids: [] }, 'GET /food/favourites': page([]) });
+    renderScreen(<SavedRestaurantsScreen />);
+
+    expect(await screen.findByText('No saved restaurants yet')).toBeOnTheScreen();
+    await waitFor(() => expect(useFavouritesStore.getState().restaurantIds).toEqual([]));
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it("never carries one account's bookmarks over to the next on this device", async () => {
+    useFavouritesStore.setState({ restaurantIds: [55, 11], ownerId: customer.id });
+    // Signing out (or a 401) forgets them.
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+    expect(useFavouritesStore.getState().restaurantIds).toEqual([]);
+
+    // A list left by another account is dropped, not uploaded.
+    useFavouritesStore.setState({ restaurantIds: [55], ownerId: 999 });
+    useAuthStore.setState({ user: customer as never, isAuthenticated: true });
+    const api = mockApi({ 'GET /app-config': {}, 'GET /food/favourites/ids': { restaurant_ids: [] }, 'GET /food/favourites': page([]) });
+    await useFavouritesStore.getState().syncFromServer();
+
+    expect(useFavouritesStore.getState().restaurantIds).toEqual([]);
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('remembers only bookmarks made as a guest for upload', () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+    useFavouritesStore.setState({ restaurantIds: [], pendingGuestIds: [], ownerId: null });
+    const { toggleRestaurant } = useFavouritesStore.getState();
+    toggleRestaurant(55);
+    toggleRestaurant(11);
+    toggleRestaurant(11);
+
+    expect(useFavouritesStore.getState().pendingGuestIds).toEqual([55]);
   });
 
   it('shows an empty state with no saved restaurants', async () => {

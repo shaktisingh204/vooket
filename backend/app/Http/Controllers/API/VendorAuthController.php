@@ -72,6 +72,10 @@ class VendorAuthController extends BaseController
             return $this->error('Validation failed', $mismatch, 422);
         }
 
+        if ($zoneError = GeographySelection::vendorZoneErrors($validator->validated(), $validator->validated()['vendor_type'] ?? null)) {
+            return $this->error('Validation failed', $zoneError, 422);
+        }
+
         try {
             $data = $validator->validated();
 

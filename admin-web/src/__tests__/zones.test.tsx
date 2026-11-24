@@ -30,7 +30,13 @@ describe('Admin service zones', () => {
   });
 
   it('creates a zone from the form', async () => {
-    const api = mockApi({ ...base, 'GET /admin/zones': page([zone()]), 'POST /admin/zones': zone({ id: 3, name: 'Udaipur Old City' }) });
+    const api = mockApi({
+      ...base,
+      'GET /admin/zones': page([zone()]),
+      'GET /admin/geo/states': [{ id: 5, name: 'Rajasthan', is_active: true }],
+      'GET /admin/geo/districts': [{ id: 9, state_id: 5, name: 'Udaipur', is_active: true }],
+      'POST /admin/zones': zone({ id: 3, name: 'Udaipur Old City' }),
+    });
     renderApp('/zones');
     await screen.findByText('Jaipur Central');
 
@@ -38,11 +44,21 @@ describe('Admin service zones', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Create zone' })).toBeDisabled();
     await userEvent.type(within(dialog).getByPlaceholderText('e.g. Jaipur Central'), 'Udaipur Old City');
+    // Vendors pick zones by district, so a new zone needs one.
+    expect(within(dialog).getByRole('button', { name: 'Create zone' })).toBeDisabled();
+    await within(dialog).findByRole('option', { name: 'Rajasthan' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('State'), '5');
+    await within(dialog).findByRole('option', { name: 'Udaipur' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('District'), '9');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create zone' }));
 
     await waitFor(() =>
       expect(api.calls).toContainEqual(
-        expect.objectContaining({ method: 'POST', path: '/admin/zones', body: expect.objectContaining({ name: 'Udaipur Old City' }) }),
+        expect.objectContaining({
+          method: 'POST',
+          path: '/admin/zones',
+          body: expect.objectContaining({ name: 'Udaipur Old City', district_id: 9, state: 'Rajasthan' }),
+        }),
       ),
     );
     expect(await screen.findByText('Zone created')).toBeInTheDocument();

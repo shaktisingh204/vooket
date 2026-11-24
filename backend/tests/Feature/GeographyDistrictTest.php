@@ -10,6 +10,7 @@ use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
+use App\Services\Geography\DistrictBackfillService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -202,5 +203,56 @@ class GeographyDistrictTest extends TestCase
         $this->assertSame($district->id, $store->district_id);
         $this->assertSame($district->state_id, $store->state_id);
         $this->assertSame($district->id, $restaurant->district_id);
+    }
+
+    public function test_backfill_maps_a_bls_zone_code_and_reports_zones_it_cannot_map(): void
+    {
+        $arjunpur = $this->legacyZone('Arjunpur', 'Odisha', 'Arjunpur');
+        DB::table('zones')->where('id', $arjunpur)->update(['code' => 'BLS-ARJUNPUR']);
+        $this->legacyZone('Test Nostate', null, null);
+
+        $summary = app(DistrictBackfillService::class)->run();
+
+        $baleswar = District::query()->where('name', 'Baleswar')->firstOrFail();
+        $this->assertDatabaseHas('zones', ['id' => $arjunpur, 'district_id' => $baleswar->id]);
+        $this->assertDatabaseMissing('districts', ['name' => 'Arjunpur']);
+        $this->assertSame(['TEST-NOSTATE'], $summary['unmapped']);
+
+        $this->artisan('geography:backfill-districts')
+            ->expectsOutputToContain('TEST-NOSTATE')
+            ->assertSuccessful();
+    }
+
+    public function test_admin_picks_a_zone_district_and_can_correct_a_wrong_guess(): void
+    {
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::firstOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin'])->id);
+        Sanctum::actingAs($admin, ['*']);
+
+        $state = State::factory()->create(['name' => 'Odisha']);
+        $kendujhar = District::factory()->create(['state_id' => $state->id, 'name' => 'Kendujhar']);
+
+        // A town not on the known list: the guess is a district named after it.
+        $zone = Zone::create(['name' => 'Anandapur', 'code' => 'ANP', 'state' => 'Odisha', 'city' => 'Anandapur']);
+        $this->assertSame('Anandapur', $zone->district->name);
+
+        // The admin picks the real district; it wins even with the city text sent along.
+        $this->putJson('/api/v1/admin/zones/'.$zone->id, [
+            'name' => 'Anandapur',
+            'city' => 'Anandapur Town',
+            'state' => 'Odisha',
+            'district_id' => $kendujhar->id,
+        ])->assertOk()->assertJsonPath('data.district_id', $kendujhar->id);
+
+        // Without a pick, correcting the city text re-maps the district.
+        $this->putJson('/api/v1/admin/zones/'.$zone->id, ['name' => 'Anandapur', 'city' => 'Soro', 'state' => 'Odisha'])
+            ->assertOk();
+        $this->assertSame('Baleswar', $zone->fresh()->district->name);
+
+        // Creating a zone with a picked district links state and district.
+        $this->postJson('/api/v1/admin/zones', ['name' => 'Keonjhar Town', 'district_id' => $kendujhar->id])
+            ->assertCreated()
+            ->assertJsonPath('data.district_id', $kendujhar->id)
+            ->assertJsonPath('data.state_id', $state->id);
     }
 }

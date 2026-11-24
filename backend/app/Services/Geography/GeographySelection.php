@@ -61,6 +61,34 @@ class GeographySelection
     }
 
     /**
+     * Field errors when a vendor picks a zone it cannot trade in: the zone
+     * must be active and offer the vendor's service (food for a restaurant,
+     * grocery for a store). Null when the pick is fine or no zone was sent.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, list<string>>|null
+     */
+    public static function vendorZoneErrors(array $data, ?string $vendorType): ?array
+    {
+        $zoneId = isset($data['zone_id']) ? (int) $data['zone_id'] : null;
+        if (! $zoneId) {
+            return null;
+        }
+
+        $zone = Zone::query()->find($zoneId, ['id', 'is_active', 'food_enabled', 'grocery_enabled']);
+        if (! $zone || ! $zone->is_active) {
+            return ['zone_id' => ['The selected zone is not active.']];
+        }
+
+        $serviceEnabled = $vendorType === 'grocery' ? $zone->grocery_enabled : $zone->food_enabled;
+        if (! $serviceEnabled) {
+            return ['zone_id' => ['The selected zone does not offer '.($vendorType === 'grocery' ? 'grocery' : 'food').' delivery.']];
+        }
+
+        return null;
+    }
+
+    /**
      * Only the geography keys that were submitted.
      *
      * @param  array<string, mixed>  $data

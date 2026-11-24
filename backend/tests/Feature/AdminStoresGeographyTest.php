@@ -260,7 +260,9 @@ class AdminStoresGeographyTest extends TestCase
 
     public function test_vendor_changes_zone_from_profile_and_outlet_follows(): void
     {
+        // Still onboarding (not yet live), so the vendor may re-pick its zone.
         $vendor = $this->vendor('grocery', $this->soro);
+        $vendor->update(['status' => 'pending']);
         $vendor->user->roles()->attach(Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor'])->id);
         $store = $vendor->ensureOutlet();
         Sanctum::actingAs($vendor->user, ['*']);
@@ -275,5 +277,57 @@ class AdminStoresGeographyTest extends TestCase
 
         $this->assertDatabaseHas('stores', ['id' => $store->id, 'zone_id' => $this->bhadrakZone->id, 'district_id' => $this->bhadrak->id]);
         $this->assertFalse((bool) $store->fresh()->is_dark_store);
+    }
+
+    public function test_an_approved_vendor_cannot_move_itself_to_another_zone(): void
+    {
+        $vendor = $this->vendor('grocery', $this->soro);
+        $vendor->user->roles()->attach(Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor'])->id);
+        $store = $vendor->ensureOutlet();
+        Sanctum::actingAs($vendor->user, ['*']);
+
+        // e.g. Soro is paused; the live store tries to hop to Bhadrak.
+        $this->putJson('/api/v1/vendor/profile', [
+            'state_id' => $this->bhadrak->state_id,
+            'district_id' => $this->bhadrak->id,
+            'zone_id' => $this->bhadrakZone->id,
+            'business_name' => 'Renamed Mart',
+        ])->assertOk()->assertJsonPath('data.zone_id', $this->soro->id);
+
+        $this->assertDatabaseHas('vendors', ['id' => $vendor->id, 'zone_id' => $this->soro->id, 'district_id' => $this->baleswar->id, 'business_name' => 'Renamed Mart']);
+        $this->assertDatabaseHas('stores', ['id' => $store->id, 'zone_id' => $this->soro->id]);
+    }
+
+    public function test_a_vendor_cannot_pick_an_inactive_zone_or_one_without_its_service(): void
+    {
+        Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor']);
+        $this->bhadrakZone->update(['is_active' => false]);
+
+        $register = fn (array $overrides) => $this->postJson('/api/v1/auth/vendor/register', array_merge([
+            'vendor_type' => 'grocery',
+            'business_name' => 'Bhadrak Mart',
+            'owner_name' => 'Asha',
+            'email' => 'bdk@example.com',
+            'phone' => '9811111113',
+            'password' => 'secret123',
+            'district_id' => $this->bhadrak->id,
+            'zone_id' => $this->bhadrakZone->id,
+        ], $overrides));
+
+        $register([])->assertStatus(422)->assertJsonValidationErrors('zone_id', 'errors');
+
+        $this->soro->update(['grocery_enabled' => false]);
+        $register(['district_id' => $this->baleswar->id, 'zone_id' => $this->soro->id])
+            ->assertStatus(422)->assertJsonValidationErrors('zone_id', 'errors');
+
+        $pending = $this->vendor('grocery', null);
+        $pending->update(['status' => 'pending']);
+        $pending->user->roles()->attach(Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor'])->id);
+        Sanctum::actingAs($pending->user, ['*']);
+        $this->putJson('/api/v1/vendor/profile', ['zone_id' => $this->bhadrakZone->id])
+            ->assertStatus(422)->assertJsonValidationErrors('zone_id', 'errors');
+
+        $this->assertNull($pending->fresh()->zone_id);
+        $this->assertDatabaseMissing('vendors', ['business_name' => 'Bhadrak Mart']);
     }
 }

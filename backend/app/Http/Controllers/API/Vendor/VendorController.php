@@ -135,11 +135,23 @@ class VendorController extends BaseController
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
-        if ($mismatch = GeographySelection::mismatchErrors($validator->validated())) {
-            return $this->error('Validation failed', $mismatch, 422);
-        }
-
         $data = $validator->validated();
+
+        if ($vendor->status === 'approved') {
+            // An approved store's zone decides where customers see it and
+            // which zone pause applies, so a live vendor cannot re-pick its
+            // State / District / Zone here; an admin moves it (Stores
+            // section). The map pin still re-resolves the zone as before.
+            $data = array_diff_key($data, array_flip(['state_id', 'district_id', 'zone_id']));
+        } else {
+            if ($mismatch = GeographySelection::mismatchErrors($data)) {
+                return $this->error('Validation failed', $mismatch, 422);
+            }
+
+            if ($zoneError = GeographySelection::vendorZoneErrors($data, $vendor->vendor_type)) {
+                return $this->error('Validation failed', $zoneError, 422);
+            }
+        }
 
         // Restaurant schedule fields live on the outlet, not the vendor row.
         $schedule = array_intersect_key($data, array_flip(RestaurantOperatingHoursService::fieldKeys()));

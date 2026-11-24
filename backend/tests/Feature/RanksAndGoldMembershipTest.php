@@ -22,6 +22,7 @@ use App\Models\Vendor;
 use App\Models\Zone;
 use App\Services\Delivery\ZoneWeatherService;
 use App\Services\DeliveryPartnerRankService;
+use App\Services\OrderBillService;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
@@ -383,6 +384,19 @@ class RanksAndGoldMembershipTest extends TestCase
         $this->assertEqualsWithDelta(40 + $delivery + $extra + $gst, (float) $order->gold_discount, 0.001);
         $this->assertEqualsWithDelta(20.0, (float) $order->coupon_discount, 0.001);
         $this->assertEqualsWithDelta($expectedTotal, (float) $order->total_amount, 0.001);
+
+        // The vendor's printed bill (A4 and thermal) carries every one of
+        // these lines, and they add up to the grand total.
+        foreach (['a4', 'thermal'] as $layout) {
+            $bill = app(OrderBillService::class)->build($order, ['layout' => $layout, 'paper' => 80, 'kot' => false]);
+            $lines = collect($bill['charges'])->pluck('amount', 'label');
+            $this->assertEqualsWithDelta($extra, $lines['Extra distance charge'], 0.001);
+            $this->assertEqualsWithDelta($weather, $lines['Weather surcharge'], 0.001);
+            $this->assertEqualsWithDelta(-(40 + $delivery + $extra + $gst), $lines['Gold discount'], 0.001);
+            $this->assertEqualsWithDelta(-20.0, $lines['Discount (FLAT20)'], 0.001);
+            $this->assertEqualsWithDelta($bill['grand_total'], array_sum(array_column($bill['charges'], 'amount')), 0.001);
+            $this->assertEqualsWithDelta($expectedTotal, $bill['grand_total'], 0.001);
+        }
     }
 
     public function test_gold_respects_the_order_limit_and_the_plan_zones(): void

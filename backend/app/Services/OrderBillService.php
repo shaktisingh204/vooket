@@ -183,6 +183,8 @@ class OrderBillService
             ['label' => 'Item total', 'amount' => (float) $order->subtotal, 'always' => true],
             ['label' => 'Packaging charges', 'amount' => (float) $order->packaging_fee],
             ['label' => 'Delivery fee', 'amount' => (float) $order->delivery_fee],
+            ['label' => 'Extra distance charge', 'amount' => (float) $order->extra_distance_fee],
+            ['label' => 'Weather surcharge', 'amount' => (float) $order->weather_surcharge],
             [
                 'label' => 'GST on delivery'.($deliveryGstPercent > 0 ? ' ('.rtrim(rtrim(number_format($deliveryGstPercent, 2), '0'), '.').'%)' : ''),
                 'amount' => (float) $order->delivery_gst_amount,
@@ -190,6 +192,9 @@ class OrderBillService
             ['label' => 'Handling fee', 'amount' => (float) $order->handling_fee],
             ['label' => 'Platform fee', 'amount' => (float) $order->platform_fee],
             ['label' => 'Delivery tip', 'amount' => (float) $order->tip_amount],
+            // Vooket Gold is its own platform-funded line, kept out of
+            // discount_amount (which holds only the coupon).
+            ['label' => 'Gold discount', 'amount' => -abs((float) $order->gold_discount)],
             [
                 'label' => 'Discount'.(filled($order->coupon_code) ? ' ('.$order->coupon_code.')' : ''),
                 'amount' => -abs($discount),

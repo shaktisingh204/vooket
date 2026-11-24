@@ -333,6 +333,8 @@ export interface AdminOrderFinancial {
     platform_fee: string;
     delivery_fee: string;
     extra_distance_fee?: string;
+    delivery_gst_amount?: string;
+    gold_discount?: string;
     tip_amount: string;
     wallet_used: string;
     discount_amount: string;
@@ -1031,6 +1033,8 @@ export interface AdminZone {
   country?: string | null;
   state?: string | null;
   city?: string | null;
+  state_id?: number | null;
+  district_id?: number | null;
   type?: AdminZoneType | string;
   food_enabled?: boolean;
   grocery_enabled?: boolean;

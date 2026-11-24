@@ -17,6 +17,8 @@ interface GeographyPickerProps {
   service?: 'food' | 'grocery';
   required?: boolean;
   error?: string | null;
+  /** Read-only: shows the current pick but cannot be changed. */
+  disabled?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ interface GeographyPickerProps {
  *
  * Dark stores are run by the platform and are never offered here.
  */
-export function GeographyPicker({ value, onChange, service, required, error }: GeographyPickerProps) {
+export function GeographyPicker({ value, onChange, service, required, error, disabled = false }: GeographyPickerProps) {
   const states = useQuery({ queryKey: ['geo-states'], queryFn: () => geoApi.states(), staleTime: 5 * 60 * 1000 });
 
   const districts = useQuery({
@@ -51,7 +53,7 @@ export function GeographyPicker({ value, onChange, service, required, error }: G
           <Select
             value={value.state_id ?? ''}
             onChange={(e) => onChange({ state_id: toId(e.target.value), district_id: null, zone_id: null })}
-            disabled={states.isLoading}
+            disabled={disabled || states.isLoading}
           >
             <option value="">{states.isLoading ? 'Loading…' : 'Select state'}</option>
             {states.data?.map((s) => (
@@ -65,7 +67,7 @@ export function GeographyPicker({ value, onChange, service, required, error }: G
           <Select
             value={value.district_id ?? ''}
             onChange={(e) => onChange({ ...value, district_id: toId(e.target.value), zone_id: null })}
-            disabled={value.state_id === null || districts.isLoading}
+            disabled={disabled || value.state_id === null || districts.isLoading}
           >
             <option value="">{value.state_id === null ? 'Pick a state first' : 'Select district'}</option>
             {districts.data?.map((d) => (
@@ -79,7 +81,7 @@ export function GeographyPicker({ value, onChange, service, required, error }: G
           <Select
             value={value.zone_id ?? ''}
             onChange={(e) => onChange({ ...value, zone_id: toId(e.target.value) })}
-            disabled={value.district_id === null || zones.isLoading}
+            disabled={disabled || value.district_id === null || zones.isLoading}
           >
             <option value="">{value.district_id === null ? 'Pick a district first' : 'Select zone'}</option>
             {zones.data?.map((z) => (

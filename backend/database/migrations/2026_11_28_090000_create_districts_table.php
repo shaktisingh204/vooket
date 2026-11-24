@@ -12,6 +12,12 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Guarded so a database that already has the table (an earlier run
+        // under another filename, or a partial run) migrates cleanly.
+        if (Schema::hasTable('districts')) {
+            return;
+        }
+
         Schema::create('districts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('state_id')->constrained('states')->cascadeOnDelete();

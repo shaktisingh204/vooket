@@ -86,11 +86,14 @@ export function GeographyPicker({
   onChange,
   service,
   error,
+  disabled = false,
 }: {
   value: GeographyValue;
   onChange: (value: GeographyValue) => void;
   service: 'food' | 'grocery';
   error?: string | null;
+  /** Read-only: shows the current pick but cannot be changed. */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState<Level | null>(null);
 
@@ -120,7 +123,7 @@ export function GeographyPicker({
         options={states.data ?? []}
         open={open === 'state'}
         loading={states.isLoading}
-        disabled={false}
+        disabled={disabled}
         onToggle={() => toggle('state')}
         onPick={(id) => {
           onChange(pickState(value, id));
@@ -134,7 +137,7 @@ export function GeographyPicker({
         options={districts.data ?? []}
         open={open === 'district'}
         loading={districts.isFetching}
-        disabled={value.state_id === null}
+        disabled={disabled || value.state_id === null}
         onToggle={() => toggle('district')}
         onPick={(id) => {
           onChange(pickDistrict(value, id));
@@ -148,7 +151,7 @@ export function GeographyPicker({
         options={zones.data ?? []}
         open={open === 'zone'}
         loading={zones.isFetching}
-        disabled={value.district_id === null}
+        disabled={disabled || value.district_id === null}
         onToggle={() => toggle('zone')}
         onPick={(id) => {
           const zone = zones.data?.find((z) => z.id === id);

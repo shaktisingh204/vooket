@@ -6,6 +6,7 @@ use App\Models\Country;
 use App\Models\District;
 use App\Models\State;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +27,9 @@ class DistrictBackfillService
      */
     public const TOWN_DISTRICTS = [
         'balasore' => ['district' => 'Baleswar', 'state' => 'Odisha'],
+        // Zone-code prefix used for Balasore zones (e.g. BLS-ARJUNPUR).
+        'bls' => ['district' => 'Baleswar', 'state' => 'Odisha'],
+        'chandipur' => ['district' => 'Baleswar', 'state' => 'Odisha'],
         'baleswar' => ['district' => 'Baleswar', 'state' => 'Odisha'],
         'baleshwar' => ['district' => 'Baleswar', 'state' => 'Odisha'],
         'soro' => ['district' => 'Baleswar', 'state' => 'Odisha'],
@@ -65,7 +69,11 @@ class DistrictBackfillService
      * Backfill every zone that has no district yet, then copy each zone's
      * State/District onto its vendors and outlets.
      *
-     * @return array{zones: int, vendors: int, restaurants: int, stores: int}
+     * Zones that still have no district afterwards are listed in `unmapped`
+     * (by code) and logged: the vendor State -> District -> Zone picker
+     * cannot reach them until an admin sets their district.
+     *
+     * @return array{zones: int, vendors: int, restaurants: int, stores: int, unmapped: list<string>}
      */
     public function run(): array
     {
@@ -73,10 +81,10 @@ class DistrictBackfillService
 
         $zones = DB::table('zones')
             ->whereNull('district_id')
-            ->get(['id', 'name', 'state', 'city', 'country', 'state_id']);
+            ->get(['id', 'name', 'code', 'state', 'city', 'country', 'state_id']);
 
         foreach ($zones as $zone) {
-            $geography = $this->resolve($zone->state, $zone->city, $zone->name, $zone->country ?: 'IN');
+            $geography = $this->resolve($zone->state, $zone->city, $zone->name, $zone->country ?: 'IN', $zone->code);
 
             $stateId = $geography['state_id'] ?? $zone->state_id;
             $districtId = $geography['district_id'];
@@ -92,7 +100,21 @@ class DistrictBackfillService
             $zonesUpdated++;
         }
 
-        return array_merge(['zones' => $zonesUpdated], $this->fillDependents());
+        $unmapped = DB::table('zones')
+            ->whereNull('district_id')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name'])
+            ->map(fn (object $zone): string => (string) ($zone->code ?: $zone->name ?: '#'.$zone->id))
+            ->values()
+            ->all();
+
+        if ($unmapped !== []) {
+            Log::warning('District backfill: zones without a district. Set each one\'s district in Admin > Zones so vendors can pick it.', [
+                'zones' => $unmapped,
+            ]);
+        }
+
+        return array_merge(['zones' => $zonesUpdated], $this->fillDependents(), ['unmapped' => $unmapped]);
     }
 
     /**
@@ -101,9 +123,9 @@ class DistrictBackfillService
      *
      * @return array{state_id: int|null, district_id: int|null}
      */
-    public function resolve(?string $state, ?string $city, ?string $zoneName = null, string $countryCode = 'IN'): array
+    public function resolve(?string $state, ?string $city, ?string $zoneName = null, string $countryCode = 'IN', ?string $zoneCode = null): array
     {
-        $town = $this->matchTown($city) ?? $this->matchTown($zoneName);
+        $town = $this->matchTown($city) ?? $this->matchTown($zoneName) ?? $this->matchTown($zoneCode);
         $stateName = $town['state'] ?? $this->normalizeState($state);
 
         if ($stateName === null) {

@@ -130,7 +130,9 @@ class ZoneController extends BaseController
         $data = $this->normalize($validator->validated());
         $data['created_by'] = $request->user()?->id;
 
-        $zone = Zone::create($data);
+        $zone = new Zone($data);
+        $zone->districtPicked = ! empty($data['district_id']);
+        $zone->save();
 
         $this->zoneService->bumpConfigurationVersion();
 
@@ -162,7 +164,9 @@ class ZoneController extends BaseController
         $data = $this->normalize($validator->validated());
         $data['updated_by'] = $request->user()?->id;
 
-        $zone->update($data);
+        $zone->fill($data);
+        $zone->districtPicked = ! empty($data['district_id']);
+        $zone->save();
 
         $this->zoneService->bumpConfigurationVersion();
 

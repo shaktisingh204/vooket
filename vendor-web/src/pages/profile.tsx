@@ -124,6 +124,8 @@ export function ProfilePage() {
       };
 
   const isRestaurant = vendor?.vendor_type === 'restaurant';
+  // A live store's zone is moved by an admin only (the API ignores a pick).
+  const geographyLocked = vendor?.status === 'approved';
 
   // State -> District -> Zone. Null until the vendor changes it.
   const [geography, setGeography] = useState<GeographyValue | null>(null);
@@ -178,7 +180,7 @@ export function ProfilePage() {
       }
     }
 
-    if (geography && geography.zone_id === null) {
+    if (!geographyLocked && geography && geography.zone_id === null) {
       toast('Pick the state, district and zone where your business is', 'error');
       return;
     }
@@ -199,7 +201,7 @@ export function ProfilePage() {
       if (!next || next === current) delete payload[key];
       else bankChanged = true;
     }
-    if (geography) {
+    if (geography && !geographyLocked) {
       payload.state_id = geography.state_id;
       payload.district_id = geography.district_id;
       payload.zone_id = geography.zone_id;
@@ -312,10 +314,13 @@ export function ProfilePage() {
               </CardTitle>
             </CardHeader>
             <p className="mb-3 text-xs text-neutral-400">
-              The state, district and zone your {isRestaurant ? 'restaurant' : 'store'} serves. Customers in this zone can order from you.
+              {geographyLocked
+                ? `Your ${isRestaurant ? 'restaurant' : 'store'} is live in this zone. To move it to another zone, contact Vooket support.`
+                : `The state, district and zone your ${isRestaurant ? 'restaurant' : 'store'} serves. Customers in this zone can order from you.`}
             </p>
             <GeographyPicker
               value={geographyValues}
+              disabled={geographyLocked}
               onChange={setGeography}
               service={isRestaurant ? 'food' : 'grocery'}
             />

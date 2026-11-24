@@ -95,7 +95,8 @@ describe('Register your store: location', () => {
 });
 
 describe('Business profile: service area', () => {
-  const owner = { ...vendorUser, vendor: { ...vendorUser.vendor, state_id: 1, district_id: 7, zone_id: 12 } };
+  // Still onboarding: a live (approved) store cannot move itself.
+  const owner = { ...vendorUser, vendor: { ...vendorUser.vendor, status: 'pending', state_id: 1, district_id: 7, zone_id: 12 } };
 
   beforeEach(async () => {
     await setToken('token');
@@ -120,6 +121,22 @@ describe('Business profile: service area', () => {
     await waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile')).toBeDefined());
     const update = api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile');
     expect(update?.body).toMatchObject({ state_id: 1, district_id: 9, zone_id: 30 });
+  });
+
+  it('locks the zone of a live store and never sends it', async () => {
+    const live = { ...owner, vendor: { ...owner.vendor, status: 'approved' } };
+    const api = mockApi({ ...geoRoutes, 'GET /vendor/me': live, 'PUT /vendor/profile': live.vendor });
+    useAuthStore.setState({ user: live as never });
+    renderScreen(<ProfileScreen />);
+
+    expect(await screen.findByText('Soro')).toBeOnTheScreen();
+    expect(screen.getByText(/To move it to another zone, contact Vooket support/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'District' })).toBeDisabled();
+    fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile')).toBeDefined());
+    const update = api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile');
+    expect(update?.body).not.toHaveProperty('zone_id');
   });
 
   it('leaves the location out when the owner did not touch it', async () => {

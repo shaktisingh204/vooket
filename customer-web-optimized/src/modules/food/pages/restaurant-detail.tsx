@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BadgePercent,
@@ -99,6 +99,7 @@ export function RestaurantPage() {
   const r = restaurant.data;
   const pureVeg = !!r && isPureVegRestaurant(r);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const queryClient = useQueryClient();
   const saved = useIsFavouriteRestaurant(restaurantId);
   const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
   const setFavourite = useFavouritesStore((s) => s.setRestaurant);
@@ -219,6 +220,11 @@ export function RestaurantPage() {
   const onBookmark = () => {
     if (!r) return;
     const nowSaved = toggleFavourite(r.id);
+    // Keep the cached detail in step, so reopening the page within the cache
+    // time never restores the old saved state.
+    queryClient.setQueriesData<typeof r>({ queryKey: ['restaurant', restaurantId] }, (old) =>
+      old ? { ...old, is_favourite: nowSaved } : old
+    );
     toast(nowSaved ? 'Saved to your restaurants' : 'Removed from saved restaurants', nowSaved ? 'success' : 'info');
   };
 

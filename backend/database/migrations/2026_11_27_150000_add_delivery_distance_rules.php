@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Schema;
  * The four zone columns extend the existing `zone_delivery_configs` row for
  * each module/mode. NULL means "use the global default", which lives in
  * `app_settings` (group `delivery_distance_rules`) and is editable from the
- * admin Settings screen. `carts` and `orders` get one additive money column
+ * admin Settings screen. The maximum delivery distance and the COD radius
+ * are seeded blank (rule off), so no live zone loses outlets or cash on
+ * delivery until an admin sets them. `carts` and `orders` get one additive money column
  * for the extra distance charge; it defaults to 0 so every existing cart and
  * order keeps exactly the total it already had.
  *
@@ -60,10 +62,10 @@ return new class extends Migration
         $existing = DB::table('app_settings')->where('group', self::GROUP)->pluck('key');
 
         $rows = array_values(array_filter([
-            $this->row('delivery_max_distance_km', 'Maximum delivery distance (km)', 'Restaurants and stores farther than this from the delivery address cannot deliver. Leave blank for no limit.', '10', 1, $now),
+            $this->row('delivery_max_distance_km', 'Maximum delivery distance (km)', 'Restaurants and stores farther than this from the delivery address cannot deliver. Leave blank for no limit.', null, 1, $now),
             $this->row('delivery_extra_distance_after_km', 'Base delivery distance (km)', 'Beyond this distance an extra charge per km is added to the bill.', '7', 2, $now),
             $this->row('delivery_extra_distance_fee_per_km', 'Extra charge per km beyond base distance', 'Amount charged to the customer for every km beyond the base distance. 0 means no extra charge.', '0', 3, $now),
-            $this->row('delivery_cod_max_distance_km', 'Cash on delivery allowed within (km)', 'Beyond this distance only online payment is accepted. Leave blank to allow cash on delivery at any distance.', '5', 4, $now),
+            $this->row('delivery_cod_max_distance_km', 'Cash on delivery allowed within (km)', 'Beyond this distance only online payment is accepted. Leave blank to allow cash on delivery at any distance.', null, 4, $now),
         ], fn (array $row): bool => ! $existing->contains($row['key'])));
 
         if ($rows !== []) {
@@ -95,7 +97,7 @@ return new class extends Migration
     /**
      * @return array<string, mixed>
      */
-    private function row(string $key, string $label, string $help, string $value, int $sortOrder, Carbon $now): array
+    private function row(string $key, string $label, string $help, ?string $value, int $sortOrder, Carbon $now): array
     {
         return [
             'group' => self::GROUP,

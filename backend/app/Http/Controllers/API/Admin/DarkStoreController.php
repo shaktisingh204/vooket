@@ -40,7 +40,8 @@ class DarkStoreController extends BaseController
     {
         $query = Vendor::query()
             ->where('is_dark_store', true)
-            ->with(['stores', 'zone:id,name'])
+            ->with(['stores', 'zone:id,name', 'state:id,name', 'district:id,name'])
+            ->inGeography($request->query('state_id'), $request->query('district_id'), $request->query('zone_id'))
             ->withCount([
                 'staff',
                 'orders as active_orders_count' => fn ($q) => $q->whereNotIn('status', ['DELIVERED', 'CANCELLED']),
@@ -322,7 +323,7 @@ class DarkStoreController extends BaseController
 
     private function loadDetail(Vendor $vendor): Vendor
     {
-        return $vendor->load(['stores', 'zone:id,name', 'staff'])
+        return $vendor->load(['stores', 'zone:id,name', 'state:id,name', 'district:id,name', 'staff'])
             ->loadCount([
                 'staff',
                 'orders as active_orders_count' => fn ($q) => $q->whereNotIn('status', ['DELIVERED', 'CANCELLED']),
@@ -414,6 +415,10 @@ class DarkStoreController extends BaseController
             'latitude' => $vendor->latitude,
             'longitude' => $vendor->longitude,
             'zone' => $vendor->zone ? ['id' => $vendor->zone->id, 'name' => $vendor->zone->name] : null,
+            'state_id' => $vendor->state_id,
+            'district_id' => $vendor->district_id,
+            'state' => $vendor->state ? ['id' => $vendor->state->id, 'name' => $vendor->state->name] : null,
+            'district' => $vendor->district ? ['id' => $vendor->district->id, 'name' => $vendor->district->name] : null,
             'status' => $vendor->status,
             'is_active' => (bool) $vendor->is_active,
             'is_dark_store' => true,

@@ -14,6 +14,13 @@ class Zone extends Model
     use HasFactory, RecordsAuditTrail;
 
     /**
+     * Set by the admin zone form when the request carried a district pick,
+     * so the saving hook keeps it instead of re-mapping the city text. Not a
+     * column.
+     */
+    public bool $districtPicked = false;
+
+    /**
      * Create, edit, enable/disable and delete are written to the audit trail
      * (`zone.created` / `zone.updated` / `zone.deleted`). The editor stamp
      * alone is not a change worth an entry.
@@ -89,16 +96,27 @@ class Zone extends Model
     protected static function booted(): void
     {
         static::saving(function (Zone $zone): void {
-            if ($zone->district_id && $zone->isDirty('district_id')) {
+            // A district picked in the admin form is authoritative.
+            if ($zone->district_id && ($zone->districtPicked || $zone->isDirty('district_id'))) {
                 $zone->state_id = District::query()->whereKey($zone->district_id)->value('state_id') ?? $zone->state_id;
+                $zone->districtPicked = false;
 
                 return;
             }
 
-            if (! $zone->district_id && ($zone->isDirty(['state', 'city', 'name']) || ! $zone->exists)) {
-                $geography = app(DistrictBackfillService::class)->resolve($zone->state, $zone->city, $zone->name, $zone->country ?: 'IN');
-                $zone->state_id = $geography['state_id'] ?? $zone->state_id;
-                $zone->district_id = $geography['district_id'];
+            $zone->districtPicked = false;
+
+            // Otherwise map the typed state/city text: always while the zone
+            // has no district, and again whenever that text is corrected, so
+            // a wrong guess is never stuck on the zone.
+            $textChanged = $zone->isDirty(['state', 'city']);
+            if (! $zone->district_id ? ($textChanged || $zone->isDirty(['name', 'code']) || ! $zone->exists) : $textChanged) {
+                $geography = app(DistrictBackfillService::class)->resolve($zone->state, $zone->city, $zone->name, $zone->country ?: 'IN', $zone->code);
+
+                if ($geography['district_id'] !== null || ! $zone->district_id) {
+                    $zone->state_id = $geography['state_id'] ?? $zone->state_id;
+                    $zone->district_id = $geography['district_id'];
+                }
             }
         });
 

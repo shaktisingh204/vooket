@@ -122,6 +122,10 @@ export interface DarkStore {
   latitude?: number | string | null;
   longitude?: number | string | null;
   zone?: { id: number; name: string } | null;
+  state_id?: number | null;
+  district_id?: number | null;
+  state?: { id: number; name: string } | null;
+  district?: { id: number; name: string } | null;
   status?: string;
   is_active?: boolean;
   is_dark_store?: boolean;
@@ -231,7 +235,8 @@ export const outletsApi = {
 };
 
 export const darkStoresApi = {
-  list: (page = 1) => paginated<DarkStore>(`/admin/dark-stores${qs({ page })}`),
+  list: (page = 1, geography: { state_id?: number | null; district_id?: number | null; zone_id?: number | null } = {}) =>
+    paginated<DarkStore>(`/admin/dark-stores${qs({ page, ...geography })}`),
   get: (id: number) => api<DarkStore>(`/admin/dark-stores/${id}`),
   create: (body: DarkStorePayload) => apiClient.post<DarkStore>('/admin/dark-stores', body),
   update: (id: number, body: Partial<DarkStorePayload>) => apiClient.put<DarkStore>(`/admin/dark-stores/${id}`, body),

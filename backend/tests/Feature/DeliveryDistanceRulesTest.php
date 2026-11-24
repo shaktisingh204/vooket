@@ -42,9 +42,18 @@ class DeliveryDistanceRulesTest extends TestCase
 
     private Zone $zone;
 
+    /** @var array<string, float|null> */
+    private array $seededDefaults = [];
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        // What a fresh install seeds; then turn the limits on (10 km max,
+        // 5 km COD) as an admin would, for the rule tests below.
+        $this->seededDefaults = app(DeliveryDistanceRuleService::class)->globalDefaults();
+        $this->setSetting(DeliveryDistanceRuleService::MAX_DISTANCE_KEY, '10');
+        $this->setSetting(DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY, '5');
 
         $this->zone = Zone::create([
             'name' => 'Distance Zone',
@@ -81,11 +90,52 @@ class DeliveryDistanceRulesTest extends TestCase
 
     public function test_global_defaults_are_seeded_as_requested(): void
     {
-        $defaults = app(DeliveryDistanceRuleService::class)->globalDefaults();
+        $defaults = $this->seededDefaults;
 
-        $this->assertSame(10.0, $defaults['max_delivery_distance_km']);
+        // The maximum distance and COD radius are off until an admin sets
+        // them, so no live zone loses outlets or cash on delivery on deploy.
+        $this->assertNull($defaults['max_delivery_distance_km']);
         $this->assertSame(7.0, $defaults['extra_distance_after_km']);
         $this->assertSame(0.0, $defaults['extra_distance_fee_per_km']);
+        $this->assertNull($defaults['cod_max_distance_km']);
+    }
+
+    public function test_with_the_seeded_defaults_a_far_outlet_still_delivers_and_takes_cash(): void
+    {
+        $this->setSetting(DeliveryDistanceRuleService::MAX_DISTANCE_KEY, null);
+        $this->setSetting(DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY, null);
+
+        [$vendor, $product] = $this->makeVendor();
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddressAtKm($customer, 18);
+        $this->makeCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer);
+        $quote = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart.pricing_quote');
+        $this->assertTrue($quote['deliverable']);
+        $this->assertTrue($quote['cod_available']);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'cash_on_delivery',
+            'address_id' => $address->id,
+        ]);
+        $this->assertSame('cash_on_delivery', $order->payment_method);
+    }
+
+    public function test_the_follow_up_migration_clears_only_the_untouched_old_seeded_limits(): void
+    {
+        $seededAt = now()->subDay();
+        AppSetting::query()->where('key', DeliveryDistanceRuleService::MAX_DISTANCE_KEY)
+            ->update(['value' => '10', 'created_at' => $seededAt, 'updated_at' => $seededAt]);
+        // An admin chose 5 km on purpose later: kept.
+        AppSetting::query()->where('key', DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY)
+            ->update(['value' => '5', 'created_at' => $seededAt, 'updated_at' => now()]);
+
+        (require database_path('migrations/2026_11_28_090300_clear_seeded_delivery_distance_limits.php'))->up();
+
+        $defaults = app(DeliveryDistanceRuleService::class)->globalDefaults();
+        $this->assertNull($defaults['max_delivery_distance_km']);
         $this->assertSame(5.0, $defaults['cod_max_distance_km']);
     }
 
@@ -414,7 +464,7 @@ class DeliveryDistanceRulesTest extends TestCase
         return $cart;
     }
 
-    private function setSetting(string $key, string $value): void
+    private function setSetting(string $key, ?string $value): void
     {
         AppSetting::query()->where('key', $key)->update(['value' => $value]);
     }

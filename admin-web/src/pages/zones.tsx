@@ -16,6 +16,7 @@ import { ZonePolygonEditor } from '@/components/zones/ZonePolygonEditor';
 import { ZoneClosureChips, ZonePauseModal } from '@/components/zones/ZonePauseModal';
 import { ZonePauseReasonsModal } from '@/components/zones/ZonePauseReasonsModal';
 import { ZoneWeatherBadge, ZoneWeatherModal } from '@/components/zones/ZoneWeatherModal';
+import { ZoneDistrictFields } from '@/components/zones/ZoneDistrictFields';
 import { cn } from '@/lib/utils';
 import type { AdminZone, AdminZonePolygonPoint } from '@/typings/models';
 
@@ -27,6 +28,8 @@ type ZoneDraft = {
   description: string;
   city: string;
   state: string;
+  state_id: number | null;
+  district_id: number | null;
   type: string;
   priority: string;
   is_active: boolean;
@@ -54,6 +57,8 @@ function emptyDraft(): ZoneDraft {
     description: '',
     city: '',
     state: '',
+    state_id: null,
+    district_id: null,
     type: 'multi',
     priority: '0',
     is_active: true,
@@ -84,6 +89,8 @@ function draftFromZone(zone: AdminZone): ZoneDraft {
     description: zone.description ?? '',
     city: zone.city ?? '',
     state: zone.state ?? '',
+    state_id: zone.state_id ?? null,
+    district_id: zone.district_id ?? null,
     type: zone.type ?? 'multi',
     priority: str(zone.priority ?? 0),
     is_active: zone.is_active !== false,
@@ -134,6 +141,9 @@ function payloadFromDraft(draft: ZoneDraft): Record<string, unknown> {
     allow_ride_drop_outside_zone: draft.allow_ride_drop_outside_zone,
     polygon: draft.polygon.length >= 3 ? draft.polygon : null,
   };
+  // A picked district is authoritative; without one the backend maps the
+  // typed city/state text.
+  if (draft.district_id !== null) body.district_id = draft.district_id;
   return body;
 }
 
@@ -245,7 +255,10 @@ function ZoneFormModal({
     return latitude !== null && longitude !== null ? { latitude, longitude } : null;
   }, [draft.center_latitude, draft.center_longitude]);
 
-  const canSave = draft.name.trim() !== '' && !saveMutation.isPending;
+  // Vendors pick zones by district, so a zone without one is unreachable for
+  // them: a new zone needs a district, and an existing one cannot lose it.
+  const needsDistrict = draft.district_id === null && (!editing || editing.district_id != null);
+  const canSave = draft.name.trim() !== '' && !needsDistrict && !saveMutation.isPending;
 
   return (
     <Modal
@@ -293,13 +306,16 @@ function ZoneFormModal({
               ))}
             </Select>
           </div>
+          <ZoneDistrictFields
+            required
+            value={{ state_id: draft.state_id, district_id: draft.district_id }}
+            onChange={(next, stateName) =>
+              setDraft((d) => ({ ...d, ...next, state: stateName ?? d.state }))
+            }
+          />
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral-700">City</label>
+            <label className="mb-1.5 block text-sm font-medium text-neutral-700">City / town</label>
             <Input value={draft.city} onChange={(e) => set('city', e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-neutral-700">State</label>
-            <Input value={draft.state} onChange={(e) => set('state', e.target.value)} />
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-sm font-medium text-neutral-700">Description</label>
@@ -390,7 +406,11 @@ function ZoneFormModal({
         </div>
       )}
 
-      <div className="mt-6 flex justify-end gap-2 border-t border-ink-100 pt-4">
+      <div className="mt-6 flex items-center justify-end gap-2 border-t border-ink-100 pt-4">
+        {needsDistrict && <p className="mr-auto text-xs text-amber-700">Pick the zone's state and district (Basics tab).</p>}
+        {!needsDistrict && editing && draft.district_id === null && (
+          <p className="mr-auto text-xs text-amber-700">This zone has no district, so vendors cannot pick it. Set one on the Basics tab.</p>
+        )}
         <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>

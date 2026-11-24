@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\District;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\Zone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -110,6 +112,41 @@ class DarkStoreTest extends TestCase
         $this->getJson('/api/v1/admin/dashboard')
             ->assertOk()
             ->assertJsonPath('data.counts.total_dark_stores', 1);
+    }
+
+    public function test_dark_store_list_shows_and_filters_by_state_district_and_zone(): void
+    {
+        $baleswar = District::factory()->create(['name' => 'Baleswar']);
+        $bhadrak = District::factory()->create(['name' => 'Bhadrak', 'state_id' => $baleswar->state_id]);
+        $soro = Zone::create(['name' => 'Soro', 'code' => 'SORO', 'district_id' => $baleswar->id]);
+        $bhadrakZone = Zone::create(['name' => 'Bhadrak Town', 'code' => 'BDK', 'district_id' => $bhadrak->id]);
+
+        Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor']);
+        Sanctum::actingAs($this->admin(), ['*']);
+        $soroHub = $this->postJson('/api/v1/admin/dark-stores', $this->payload(['name' => 'Soro Hub', 'zone_id' => $soro->id]))
+            ->assertCreated()
+            ->assertJsonPath('data.district.name', 'Baleswar')
+            ->json('data.id');
+        $this->postJson('/api/v1/admin/dark-stores', $this->payload(['name' => 'Bhadrak Hub', 'phone' => '9811111112', 'zone_id' => $bhadrakZone->id]))
+            ->assertCreated();
+
+        $this->getJson('/api/v1/admin/dark-stores')->assertOk()->assertJsonCount(2, 'data');
+
+        $this->getJson('/api/v1/admin/dark-stores?district_id='.$baleswar->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $soroHub)
+            ->assertJsonPath('data.0.zone.name', 'Soro')
+            ->assertJsonPath('data.0.state_id', $baleswar->state_id);
+
+        $this->getJson('/api/v1/admin/dark-stores?zone_id='.$bhadrakZone->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.district.name', 'Bhadrak');
+
+        $this->getJson('/api/v1/admin/dark-stores?state_id='.$baleswar->state_id)
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
     }
 
     public function test_non_admin_cannot_manage_dark_stores(): void

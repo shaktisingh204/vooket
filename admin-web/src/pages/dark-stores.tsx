@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Users } from 'lucide-react';
 import { darkStoresApi } from '@/repositories/management';
 import type { DarkStore, DarkStorePayload } from '@/repositories/management';
-import { zonesApi } from '@/repositories/admin';
+import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Field, Input, Select } from '@/components/ui/input';
+import { Field, Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Switch } from '@/components/ui/controls';
 import { LocationPicker } from '@/components/maps/LocationPicker';
@@ -41,7 +41,7 @@ type StoreForm = {
   address: string;
   latitude: string;
   longitude: string;
-  zone_id: string;
+  geography: GeographyValue;
   commission_rate: string;
   hours: WeeklyHoursRow[];
   is_open: boolean;
@@ -56,7 +56,7 @@ const EMPTY_FORM: StoreForm = {
   address: '',
   latitude: '',
   longitude: '',
-  zone_id: '',
+  geography: EMPTY_GEOGRAPHY,
   commission_rate: '',
   hours: defaultWeeklyHours(),
   is_open: true,
@@ -75,11 +75,6 @@ function DarkStoreFormModal({
   onSaved: () => void;
 }) {
   const [form, setForm] = useState<StoreForm>(EMPTY_FORM);
-  const { data: zones } = useQuery({
-    queryKey: ['admin-zones-options'],
-    queryFn: () => zonesApi.list({ per_page: 100 }),
-    enabled: open,
-  });
 
   useEffect(() => {
     if (!open) return;
@@ -93,7 +88,11 @@ function DarkStoreFormModal({
             address: store.address ?? '',
             latitude: store.latitude != null ? String(store.latitude) : '',
             longitude: store.longitude != null ? String(store.longitude) : '',
-            zone_id: store.zone?.id ? String(store.zone.id) : '',
+            geography: {
+              state_id: store.state_id ?? store.state?.id ?? null,
+              district_id: store.district_id ?? store.district?.id ?? null,
+              zone_id: store.zone?.id ?? null,
+            },
             commission_rate: store.commission_rate != null ? String(store.commission_rate) : '',
             hours: normaliseWeeklyHours(store.store?.hours, store.store?.opens_at, store.store?.closes_at),
             is_open: store.store?.is_open ?? true,
@@ -113,7 +112,8 @@ function DarkStoreFormModal({
         address: form.address.trim(),
         latitude: Number(form.latitude),
         longitude: Number(form.longitude),
-        zone_id: form.zone_id ? Number(form.zone_id) : null,
+        // State and District follow from the zone on the server.
+        zone_id: form.geography.zone_id,
         hours: form.hours.map((row) => (row.closed ? { ...row, open: null, close: null } : row)),
         is_open: form.is_open,
         is_active: form.is_active,
@@ -160,16 +160,12 @@ function DarkStoreFormModal({
           <Field label="Email">
             <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
           </Field>
-          <Field label="Zone">
-            <Select value={form.zone_id} onChange={(e) => set('zone_id', e.target.value)}>
-              <option value="">No zone</option>
-              {(zones?.data ?? []).map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <GeographySelects
+            variant="form"
+            className="sm:col-span-2"
+            value={form.geography}
+            onChange={(next) => set('geography', next)}
+          />
           <Field label="Address" required className="sm:col-span-2">
             <Input value={form.address} onChange={(e) => set('address', e.target.value)} required />
           </Field>
@@ -323,10 +319,11 @@ export function DarkStoresPage() {
   const [editing, setEditing] = useState<DarkStore | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [staffFor, setStaffFor] = useState<DarkStore | null>(null);
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin-dark-stores', page],
-    queryFn: () => darkStoresApi.list(page),
+    queryKey: ['admin-dark-stores', page, geography],
+    queryFn: () => darkStoresApi.list(page, geography),
     retry: false,
   });
 
@@ -359,6 +356,16 @@ export function DarkStoresPage() {
         }
       />
 
+      <div className="mb-4">
+        <GeographySelects
+          value={geography}
+          onChange={(next) => {
+            setGeography(next);
+            setPage(1);
+          }}
+        />
+      </div>
+
       <Card className="px-0 py-0">
         {isLoading ? (
           <Skeleton className="p-6" />
@@ -369,14 +376,16 @@ export function DarkStoresPage() {
             <ErrorState onRetry={() => void refetch()} />
           )
         ) : data.data.length === 0 ? (
-          <p className="p-6 text-sm text-neutral-500">No dark stores yet.</p>
+          <p className="p-6 text-sm text-neutral-500">
+            {geography.state_id || geography.district_id || geography.zone_id ? 'No dark stores in this location.' : 'No dark stores yet.'}
+          </p>
         ) : (
           <>
             <Table>
               <THead>
                 <THeadRow>
                   <THeadCell>Store</THeadCell>
-                  <THeadCell>Zone</THeadCell>
+                  <THeadCell>Location</THeadCell>
                   <THeadCell>Status</THeadCell>
                   <THeadCell>Open</THeadCell>
                   <THeadCell className="text-right">Staff</THeadCell>
@@ -391,7 +400,16 @@ export function DarkStoresPage() {
                       <p className="font-semibold text-neutral-900">{s.name}</p>
                       <p className="max-w-[18rem] truncate text-xs text-neutral-400">{s.address ?? '—'}</p>
                     </TCell>
-                    <TCell className="text-sm">{s.zone?.name ?? '—'}</TCell>
+                    <TCell className="text-sm">
+                      {s.zone || s.district || s.state ? (
+                        <>
+                          <p className="font-medium text-neutral-800">{s.zone?.name ?? 'No zone'}</p>
+                          <p className="text-xs text-neutral-400">{[s.district?.name, s.state?.name].filter(Boolean).join(', ') || '—'}</p>
+                        </>
+                      ) : (
+                        <span className="text-xs text-amber-600">Location not set</span>
+                      )}
+                    </TCell>
                     <TCell>
                       <StatusBadge status={s.is_active === false ? 'inactive' : (s.status ?? 'active')} />
                     </TCell>

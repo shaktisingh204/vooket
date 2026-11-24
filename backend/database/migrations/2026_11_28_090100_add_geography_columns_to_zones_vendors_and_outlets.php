@@ -14,23 +14,31 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('zones', function (Blueprint $table) {
-            $table->foreignId('state_id')->nullable()->after('city')->constrained('states')->nullOnDelete();
-            $table->foreignId('district_id')->nullable()->after('state_id')->constrained('districts')->nullOnDelete();
-        });
+        // Each column is guarded: these migrations first ran on cr3/stores
+        // under 2026_11_27_00000x names, and MySQL DDL does not roll back, so
+        // a re-run (renamed file or a partial run) must skip what exists.
+        $this->addForeign('zones', 'state_id', 'states', 'city');
+        $this->addForeign('zones', 'district_id', 'districts', 'state_id');
 
-        Schema::table('vendors', function (Blueprint $table) {
-            $table->foreignId('state_id')->nullable()->after('zone_id')->constrained('states')->nullOnDelete();
-            $table->foreignId('district_id')->nullable()->after('state_id')->constrained('districts')->nullOnDelete();
-        });
+        $this->addForeign('vendors', 'state_id', 'states', 'zone_id');
+        $this->addForeign('vendors', 'district_id', 'districts', 'state_id');
 
         foreach (['restaurants', 'stores'] as $outletTable) {
-            Schema::table($outletTable, function (Blueprint $table) {
-                $table->foreignId('zone_id')->nullable()->after('longitude')->constrained('zones')->nullOnDelete();
-                $table->foreignId('state_id')->nullable()->after('zone_id')->constrained('states')->nullOnDelete();
-                $table->foreignId('district_id')->nullable()->after('state_id')->constrained('districts')->nullOnDelete();
-            });
+            $this->addForeign($outletTable, 'zone_id', 'zones', 'longitude');
+            $this->addForeign($outletTable, 'state_id', 'states', 'zone_id');
+            $this->addForeign($outletTable, 'district_id', 'districts', 'state_id');
         }
+    }
+
+    private function addForeign(string $tableName, string $column, string $references, string $after): void
+    {
+        if (Schema::hasColumn($tableName, $column)) {
+            return;
+        }
+
+        Schema::table($tableName, function (Blueprint $table) use ($column, $references, $after) {
+            $table->foreignId($column)->nullable()->after($after)->constrained($references)->nullOnDelete();
+        });
     }
 
     public function down(): void

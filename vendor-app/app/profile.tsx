@@ -168,6 +168,8 @@ export default function ProfileScreen() {
   }
 
   const isRestaurant = vendor.vendor_type === 'restaurant';
+  // A live store's zone is moved by an admin only (the API ignores a pick).
+  const geographyLocked = vendor.status === 'approved';
 
   const validate = (): Partial<Record<string, string>> => {
     const next: Partial<Record<string, string>> = {};
@@ -176,7 +178,7 @@ export default function ProfileScreen() {
     if (form.phone && (form.phone.length < 7 || form.phone.length > 15)) next.phone = 'Enter 7 to 15 digits.';
     // Only checked once the owner touches the location: an older store with
     // no zone yet can still save its other details.
-    const locationChanged = !sameGeography(geography, geographyFrom(vendor));
+    const locationChanged = !geographyLocked && !sameGeography(geography, geographyFrom(vendor));
     const locationError = locationChanged ? geographyError(geography) : null;
     if (locationError) next.zone_id = locationError;
     return next;
@@ -196,7 +198,7 @@ export default function ProfileScreen() {
     });
     if (logo !== (vendor.logo ?? null)) body.logo = logo;
     if (cover !== (vendor.cover_image ?? null)) body.cover_image = cover;
-    if (!sameGeography(geography, geographyFrom(vendor))) Object.assign(body, geographyPayload(geography));
+    if (!geographyLocked && !sameGeography(geography, geographyFrom(vendor))) Object.assign(body, geographyPayload(geography));
     try {
       await profileApi.update(body);
       await refreshProfile();
@@ -260,10 +262,13 @@ export default function ProfileScreen() {
           <Card>
             <Text style={styles.h2}>Service area</Text>
             <Text style={[styles.muted, { marginBottom: 10, fontSize: 12 }]}>
-              The state, district and zone your {isRestaurant ? 'restaurant' : 'store'} delivers from.
+              {geographyLocked
+                ? `Your ${isRestaurant ? 'restaurant' : 'store'} is live in this zone. To move it to another zone, contact Vooket support.`
+                : `The state, district and zone your ${isRestaurant ? 'restaurant' : 'store'} delivers from.`}
             </Text>
             <GeographyPicker
               value={geography}
+              disabled={geographyLocked}
               service={geoServiceFor(vendor.vendor_type)}
               error={errors.zone_id ?? errors.district_id ?? errors.state_id ?? null}
               onChange={(next) => {
