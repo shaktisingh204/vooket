@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, CheckCircle2, XCircle, Loader2, Eye, AlertTriangle, Landmark, History } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, Loader2, Eye, AlertTriangle, Landmark, History, MoreHorizontal } from 'lucide-react';
 import { payoutsApi } from '@/repositories/admin';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Dropdown } from '@/components/ui/dropdown';
 import { Modal } from '@/components/ui/modal';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
@@ -59,7 +60,7 @@ const CATEGORY_COLUMNS: Record<AdminPayoutCategory, CategoryColumn[]> = {
       header: 'Vendor',
       render: (p) => (
         <>
-          <p className="text-sm font-medium">{p.category_details?.business_name ?? partyName(p)}</p>
+          <p className="text-sm font-medium leading-snug">{p.category_details?.business_name ?? partyName(p)}</p>
           <Muted>
             <span className="capitalize">{p.category_details?.vendor_type ?? 'vendor'}</span>
             {p.category_details?.phone ? ` · ${p.category_details.phone}` : ''}
@@ -73,7 +74,7 @@ const CATEGORY_COLUMNS: Record<AdminPayoutCategory, CategoryColumn[]> = {
         const outlets = p.category_details?.outlets ?? [];
         return (
           <>
-            <p className="max-w-[14rem] truncate text-sm" title={outlets.join(', ')}>
+            <p className="line-clamp-2 text-sm" title={outlets.join(', ')}>
               {outlets.length ? outlets.join(', ') : '—'}
             </p>
             <Muted>{p.category_details?.zone ?? 'No zone'}</Muted>
@@ -552,87 +553,104 @@ export function PayoutsPage() {
       ) : isError ? (
         <ErrorState onRetry={() => void refetch()} />
       ) : (
-        <Card>
-          <Table>
+        <Card className="px-0 py-0">
+          {/* Fits a 1366px laptop: fixed layout, wrapping cells, merged columns, one actions menu per row. */}
+          <Table className="table-fixed">
             <THead>
               <THeadRow>
-                <THeadCell>Payout</THeadCell>
+                <THeadCell compact className="w-[19%]">Payout</THeadCell>
                 {columns.map((col) => (
-                  <THeadCell key={col.header}>{col.header}</THeadCell>
+                  <THeadCell compact key={col.header}>
+                    {col.header}
+                  </THeadCell>
                 ))}
-                <THeadCell>Amount</THeadCell>
-                <THeadCell>Status</THeadCell>
-                <THeadCell>Requested</THeadCell>
-                <THeadCell className="text-right">Actions</THeadCell>
+                <THeadCell compact className="w-[13%]">Amount &amp; status</THeadCell>
+                <THeadCell compact className="w-[13%]">Requested</THeadCell>
+                <THeadCell compact className="w-14 text-right">
+                  <span className="sr-only">Actions</span>
+                </THeadCell>
               </THeadRow>
             </THead>
             <TBody>
-              {payouts.map((p: AdminPayout) => (
-                <TRow key={p.id}>
-                  <TCell>
-                    <p className="font-medium">#{p.payout_number}</p>
-                    <p className="text-xs text-neutral-400">
-                      ID {p.id}
-                      {p.linked_settlements_count ? ` · ${p.linked_settlements_count} settlement${p.linked_settlements_count === 1 ? '' : 's'}` : ''}
-                    </p>
-                    {p.utr && (
-                      <p className="mt-1 font-mono text-xs text-neutral-700">
-                        <span className="font-sans font-semibold">UTR </span>
-                        {p.utr}
+              {payouts.map((p: AdminPayout) => {
+                const busy = processing.isPending && processing.variables === p.id;
+                return (
+                  <TRow key={p.id}>
+                    <TCell compact>
+                      <p className="break-all font-medium leading-snug">#{p.payout_number}</p>
+                      <p className="text-xs text-neutral-400">
+                        ID {p.id}
+                        {p.linked_settlements_count ? ` · ${p.linked_settlements_count} settlement${p.linked_settlements_count === 1 ? '' : 's'}` : ''}
                       </p>
-                    )}
-                    {p.status === 'SUCCESS' && p.admin_remark && (
-                      <p className="mt-2 max-w-xs whitespace-pre-wrap break-words rounded-lg bg-ink-50 px-2 py-1 text-xs text-neutral-600">
-                        <span className="font-semibold text-neutral-700">Admin remark: </span>
-                        {p.admin_remark}
+                      {p.utr && (
+                        <p className="mt-1 break-all font-mono text-xs text-neutral-700">
+                          <span className="font-sans font-semibold">UTR </span>
+                          {p.utr}
+                        </p>
+                      )}
+                      {p.status === 'SUCCESS' && p.admin_remark && (
+                        <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-ink-50 px-2 py-1 text-xs text-neutral-600">
+                          <span className="font-semibold text-neutral-700">Admin remark: </span>
+                          {p.admin_remark}
+                        </p>
+                      )}
+                    </TCell>
+                    {columns.map((col) => (
+                      <TCell compact key={col.header}>
+                        {col.render(p)}
+                      </TCell>
+                    ))}
+                    <TCell compact>
+                      <p className="font-medium" title={formatCurrency(Number(p.amount))}>
+                        {formatCompactCurrency(Number(p.amount))}
                       </p>
-                    )}
-                  </TCell>
-                  {columns.map((col) => (
-                    <TCell key={col.header}>{col.render(p)}</TCell>
-                  ))}
-                  <TCell className="font-medium">{formatCompactCurrency(Number(p.amount))}</TCell>
-                  <TCell>
-                    <StatusBadge status={p.status} />
-                  </TCell>
-                  <TCell>
-                    <p className="text-sm">{formatDateTime(p.created_at)}</p>
-                    <p className="text-xs text-neutral-400">{timeFromNow(p.created_at)}</p>
-                  </TCell>
-                  <TCell className="text-right">
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => setDetailsId(p.id)}>
-                        <Eye className="h-3.5 w-3.5" /> Details
-                      </Button>
-                      {p.status === 'PENDING' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          loading={processing.isPending && processing.variables === p.id}
-                          onClick={() => processing.mutate(p.id)}
-                        >
-                          <Loader2 className="h-3.5 w-3.5" /> Process
-                        </Button>
-                      )}
-                      {(p.status === 'PENDING' || p.status === 'PROCESSING') && (
-                        <>
-                          <Button size="sm" variant="success" onClick={() => openPaidModal(p)}>
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Mark paid
+                      <div className="mt-1">
+                        <StatusBadge status={p.status} />
+                      </div>
+                    </TCell>
+                    <TCell compact>
+                      <p className="text-sm">{formatDateTime(p.created_at)}</p>
+                      <p className="text-xs text-neutral-400">{timeFromNow(p.created_at)}</p>
+                    </TCell>
+                    <TCell compact className="text-right">
+                      <Dropdown
+                        trigger={
+                          <Button size="sm" variant="outline" aria-label={`Actions for payout #${p.payout_number}`} className="px-2">
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                           </Button>
-                          <Button size="sm" variant="danger" onClick={() => openFailModal(p)}>
-                            <XCircle className="h-3.5 w-3.5" /> Mark failed
-                          </Button>
-                        </>
-                      )}
-                      {p.status === 'SUCCESS' && !p.utr && (
-                        <Button size="sm" variant="outline" onClick={() => openPaidModal(p)}>
-                          <Landmark className="h-3.5 w-3.5" /> Add UTR
-                        </Button>
-                      )}
-                    </div>
-                  </TCell>
-                </TRow>
-              ))}
+                        }
+                        items={[
+                          { label: 'Details', icon: <Eye className="h-4 w-4" />, onSelect: () => setDetailsId(p.id) },
+                          ...(p.status === 'PENDING'
+                            ? [
+                                {
+                                  label: 'Process',
+                                  icon: <Loader2 className="h-4 w-4" />,
+                                  disabled: processing.isPending,
+                                  onSelect: () => processing.mutate(p.id),
+                                },
+                              ]
+                            : []),
+                          ...(p.status === 'PENDING' || p.status === 'PROCESSING'
+                            ? [
+                                { label: 'Mark paid', icon: <CheckCircle2 className="h-4 w-4" />, onSelect: () => openPaidModal(p) },
+                                {
+                                  label: 'Mark failed',
+                                  icon: <XCircle className="h-4 w-4" />,
+                                  tone: 'danger' as const,
+                                  onSelect: () => openFailModal(p),
+                                },
+                              ]
+                            : []),
+                          ...(p.status === 'SUCCESS' && !p.utr
+                            ? [{ label: 'Add UTR', icon: <Landmark className="h-4 w-4" />, onSelect: () => openPaidModal(p) }]
+                            : []),
+                        ]}
+                      />
+                    </TCell>
+                  </TRow>
+                );
+              })}
             </TBody>
           </Table>
 

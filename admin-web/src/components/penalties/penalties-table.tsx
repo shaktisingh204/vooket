@@ -22,85 +22,95 @@ interface PenaltiesTableProps {
 
 export function PenaltiesTable({ rows, showVendor = true, canWaive = false, onWaive, empty = 'No penalties match these filters.' }: PenaltiesTableProps) {
   if (rows.length === 0) return <p className="px-5 py-8 text-center text-sm text-neutral-500">{empty}</p>;
+  const actions = canWaive && Boolean(onWaive);
   return (
-    <Table>
+    /* Fits a 1366px laptop: fixed layout, wrapping cells, merged columns. */
+    <Table className="table-fixed">
       <THead>
         <THeadRow>
-          <THeadCell>Date</THeadCell>
-          {showVendor && <THeadCell>Vendor</THeadCell>}
-          <THeadCell>Order</THeadCell>
-          <THeadCell>Reason</THeadCell>
-          <THeadCell className="text-right">Amount</THeadCell>
-          <THeadCell>Status</THeadCell>
-          <THeadCell>Settlement</THeadCell>
-          <THeadCell className="text-right">Actions</THeadCell>
+          <THeadCell compact className="w-[15%]">Date</THeadCell>
+          <THeadCell compact className={showVendor ? 'w-[22%]' : 'w-[16%]'}>{showVendor ? 'Vendor & order' : 'Order'}</THeadCell>
+          <THeadCell compact>Reason</THeadCell>
+          <THeadCell compact className="w-[11%] text-right">Amount</THeadCell>
+          <THeadCell compact className="w-[17%]">Status &amp; settlement</THeadCell>
+          {actions && (
+            <THeadCell compact className="w-20 text-right">
+              <span className="sr-only">Actions</span>
+            </THeadCell>
+          )}
         </THeadRow>
       </THead>
       <TBody>
         {rows.map((p) => (
           <TRow key={p.id}>
-            <TCell>
+            <TCell compact>
               <p className="text-sm">{formatDateTime(p.created_at)}</p>
               <p className="flex items-center gap-1 text-xs text-neutral-400">
-                {p.source === 'auto' ? <Bot className="h-3 w-3" /> : <UserRound className="h-3 w-3" />}
-                {p.source === 'auto' ? 'Automatic' : `By ${p.creator?.name ?? 'admin'}`}
+                {p.source === 'auto' ? <Bot className="h-3 w-3 shrink-0" /> : <UserRound className="h-3 w-3 shrink-0" />}
+                <span className="min-w-0 break-words">{p.source === 'auto' ? 'Automatic' : `By ${p.creator?.name ?? 'admin'}`}</span>
               </p>
             </TCell>
-            {showVendor && (
-              <TCell>
-                <Link to={`/vendors/${p.vendor_id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">
+            <TCell compact>
+              {showVendor && (
+                <Link to={`/vendors/${p.vendor_id}`} className="block font-semibold leading-snug text-neutral-900 hover:text-brand-700 hover:underline">
                   {p.vendor?.business_name ?? `Vendor #${p.vendor_id}`}
                 </Link>
-              </TCell>
-            )}
-            <TCell>
-              {p.order ? (
-                <Link to={orderLink(p.order.order_number)} className="font-medium text-brand-700 hover:underline">
-                  {p.order.order_number}
-                </Link>
-              ) : p.order_id ? (
-                <span className="text-sm">#{p.order_id}</span>
-              ) : (
-                <span className="text-neutral-400">—</span>
               )}
+              <div className={showVendor ? 'mt-0.5 text-xs' : 'text-sm'}>
+                {p.order ? (
+                  <Link to={orderLink(p.order.order_number)} className="font-medium text-brand-700 hover:underline">
+                    {p.order.order_number}
+                  </Link>
+                ) : p.order_id ? (
+                  <span>#{p.order_id}</span>
+                ) : (
+                  <span className="text-neutral-400">{showVendor ? 'No order' : '—'}</span>
+                )}
+              </div>
             </TCell>
-            <TCell className="max-w-xs">
+            <TCell compact>
               <p className="font-medium text-neutral-900">
                 {REASON_LABELS[p.reason] ?? p.reason}
                 {p.penalty_number ? <span className="ml-1.5 text-xs font-normal text-neutral-400">{p.penalty_number}</span> : null}
               </p>
-              {p.description && <p className="line-clamp-2 text-xs text-neutral-500">{p.description}</p>}
+              {p.description && (
+                <p className="line-clamp-2 text-xs text-neutral-500" title={p.description}>
+                  {p.description}
+                </p>
+              )}
               {p.status !== 'applied' && p.waived_reason && (
                 <p className="mt-0.5 text-xs text-emerald-700">
                   Waived{p.waiver?.name ? ` by ${p.waiver.name}` : ''}: {p.waived_reason}
                 </p>
               )}
             </TCell>
-            <TCell className={`text-right font-semibold ${p.status === 'applied' ? 'text-red-700' : 'text-neutral-400 line-through'}`}>
+            <TCell compact className={`text-right font-semibold tabular-nums ${p.status === 'applied' ? 'text-red-700' : 'text-neutral-400 line-through'}`}>
               {formatCurrency(p.amount)}
             </TCell>
-            <TCell>
+            <TCell compact>
               <Badge tone={STATUS_TONES[p.status] ?? 'neutral'}>{STATUS_LABELS[p.status] ?? p.status}</Badge>
               {p.is_grace && p.status === 'applied' ? (
                 <p className="mt-0.5 text-xs text-neutral-500" title="Within the rule's free-per-month allowance; nothing is deducted">
                   Free (grace)
                 </p>
               ) : null}
-            </TCell>
-            <TCell className="text-xs text-neutral-500">
-              {p.settlement_id
-                ? (p.settlement?.settlement_number ?? `#${p.settlement_id}`)
-                : p.status === 'applied' && p.amount > 0
-                  ? 'Next settlement'
-                  : '—'}
-            </TCell>
-            <TCell className="text-right">
-              {canWaive && p.status === 'applied' && onWaive ? (
-                <Button size="sm" variant="outline" onClick={() => onWaive(p)}>
-                  Waive
-                </Button>
+              {p.settlement_id ? (
+                <p className="mt-0.5 break-all text-xs text-neutral-500" title="Settlement">
+                  {p.settlement?.settlement_number ?? `#${p.settlement_id}`}
+                </p>
+              ) : p.status === 'applied' && p.amount > 0 ? (
+                <p className="mt-0.5 text-xs text-neutral-500">Next settlement</p>
               ) : null}
             </TCell>
+            {actions && (
+              <TCell compact className="text-right">
+                {p.status === 'applied' && onWaive ? (
+                  <Button size="sm" variant="outline" onClick={() => onWaive(p)}>
+                    Waive
+                  </Button>
+                ) : null}
+              </TCell>
+            )}
           </TRow>
         ))}
       </TBody>

@@ -300,26 +300,26 @@ function PenaltiesCard({ summary }: { summary: PenaltySummary }) {
           View all
         </Link>
       </CardHeader>
-      <Table>
+      <Table className="table-fixed">
         <THead>
           <THeadRow>
-            <THeadCell>Reason</THeadCell>
-            <THeadCell className="text-right">Count</THeadCell>
-            <THeadCell className="text-right">Amount</THeadCell>
+            <THeadCell compact>Reason</THeadCell>
+            <THeadCell compact className="w-[25%] text-right">Count</THeadCell>
+            <THeadCell compact className="w-[25%] text-right">Amount</THeadCell>
           </THeadRow>
         </THead>
         <TBody>
           {summary.by_reason.map((row) => (
             <TRow key={row.reason}>
-              <TCell className="font-medium text-neutral-900">{REASON_LABELS[row.reason]}</TCell>
-              <TCell className="text-right">{formatNumber(row.count)}</TCell>
-              <TCell className="text-right font-semibold">{formatCurrency(row.amount)}</TCell>
+              <TCell compact className="font-medium text-neutral-900">{REASON_LABELS[row.reason]}</TCell>
+              <TCell compact className="text-right">{formatNumber(row.count)}</TCell>
+              <TCell compact className="text-right font-semibold">{formatCurrency(row.amount)}</TCell>
             </TRow>
           ))}
           <TRow>
-            <TCell className="font-bold text-neutral-900">Total</TCell>
-            <TCell className="text-right font-bold">{formatNumber(summary.total_count)}</TCell>
-            <TCell className="text-right font-bold">{formatCurrency(summary.total_amount)}</TCell>
+            <TCell compact className="font-bold text-neutral-900">Total</TCell>
+            <TCell compact className="text-right font-bold">{formatNumber(summary.total_count)}</TCell>
+            <TCell compact className="text-right font-bold">{formatCurrency(summary.total_amount)}</TCell>
           </TRow>
         </TBody>
       </Table>
@@ -420,55 +420,124 @@ function BreakdownCard({ title, rows, firstColumn }: { title: string; rows: Repo
           </div>
         ))}
       </div>
-      <MetricsTable rows={rows} firstColumn={firstColumn} />
+      <MetricsTable rows={rows} firstColumn={firstColumn} narrow />
     </Card>
   );
 }
 
-function MetricsTable<T extends ReportRow>({ rows, firstColumn, subLabel }: { rows: T[]; firstColumn: string; subLabel?: (row: T) => string | null }) {
+/** One "label  value" line inside a merged metrics cell; wraps under the label when the cell is narrow. */
+function MetricLine({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+      <span className="text-neutral-400">{label}</span>
+      <span className={`tabular-nums ${strong ? 'text-sm font-semibold text-neutral-900' : 'text-neutral-700'}`}>{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Report metrics per row. Fits a 1366px laptop without sideways scrolling:
+ * fixed layout, wrapping cells, and fees / earnings as labelled stacks.
+ * `narrow` (the half-width service / zone cards) also stacks GMV, commission
+ * and refunds. Every figure is still shown.
+ */
+function MetricsTable<T extends ReportRow>({
+  rows,
+  firstColumn,
+  subLabel,
+  narrow = false,
+}: {
+  rows: T[];
+  firstColumn: string;
+  subLabel?: (row: T) => string | null;
+  narrow?: boolean;
+}) {
   if (rows.length === 0) {
     return <p className="px-5 pb-5 text-sm text-neutral-400">No activity in this range.</p>;
   }
+  const nameCell = (row: T) => {
+    const sub = subLabel?.(row);
+    return (
+      <TCell compact>
+        <span className="font-semibold leading-snug text-neutral-900">{row.label}</span>
+        {sub && <span className="block text-xs capitalize text-neutral-400">{sub}</span>}
+      </TCell>
+    );
+  };
+  const ordersCell = (row: T) => (
+    <TCell compact className="tabular-nums">
+      {formatNumber(row.orders)}
+      <span className="block text-xs text-neutral-400">
+        {formatNumber(row.completed)} done · {formatNumber(row.cancelled)} cancelled
+      </span>
+    </TCell>
+  );
+
+  if (narrow) {
+    return (
+      <Table className="table-fixed">
+        <THead>
+          <THeadRow>
+            <THeadCell compact className="w-[26%]">{firstColumn}</THeadCell>
+            <THeadCell compact className="w-[20%]">Orders</THeadCell>
+            <THeadCell compact className="w-[27%]">GMV &amp; commission</THeadCell>
+            <THeadCell compact>Fees &amp; earnings</THeadCell>
+          </THeadRow>
+        </THead>
+        <TBody>
+          {rows.map((row) => (
+            <TRow key={row.key}>
+              {nameCell(row)}
+              {ordersCell(row)}
+              <TCell compact>
+                <MetricLine label="GMV" value={formatCurrency(row.gmv)} strong />
+                <MetricLine label="Commission" value={formatCurrency(row.commission)} />
+                <MetricLine label="Refunds" value={formatCurrency(row.refunds)} />
+              </TCell>
+              <TCell compact>
+                <MetricLine label="Delivery fees" value={formatCurrency(row.delivery_fees)} />
+                <MetricLine label="Ride fares" value={formatCurrency(row.ride_fares)} />
+                <MetricLine label="Partner earn." value={formatCurrency(row.partner_earnings)} />
+                <MetricLine label="Driver earn." value={formatCurrency(row.driver_earnings)} />
+              </TCell>
+            </TRow>
+          ))}
+        </TBody>
+      </Table>
+    );
+  }
+
   return (
-    <Table>
+    <Table className="table-fixed">
       <THead>
         <THeadRow>
-          <THeadCell>{firstColumn}</THeadCell>
-          <THeadCell>Orders</THeadCell>
-          <THeadCell>GMV</THeadCell>
-          <THeadCell>Commission</THeadCell>
-          <THeadCell>Refunds</THeadCell>
-          <THeadCell>Delivery fees</THeadCell>
-          <THeadCell>Ride fares</THeadCell>
-          <THeadCell>Partner earn.</THeadCell>
-          <THeadCell>Driver earn.</THeadCell>
+          <THeadCell compact className="w-[22%]">{firstColumn}</THeadCell>
+          <THeadCell compact className="w-[14%]">Orders</THeadCell>
+          <THeadCell compact>GMV</THeadCell>
+          <THeadCell compact>Commission</THeadCell>
+          <THeadCell compact>Refunds</THeadCell>
+          <THeadCell compact>Fees</THeadCell>
+          <THeadCell compact>Earnings</THeadCell>
         </THeadRow>
       </THead>
       <TBody>
-        {rows.map((row) => {
-          const sub = subLabel?.(row);
-          return (
-            <TRow key={row.key}>
-              <TCell>
-                <span className="font-semibold text-neutral-900">{row.label}</span>
-                {sub && <span className="block text-xs capitalize text-neutral-400">{sub}</span>}
-              </TCell>
-              <TCell>
-                {formatNumber(row.orders)}
-                <span className="block text-xs text-neutral-400">
-                  {formatNumber(row.completed)} done · {formatNumber(row.cancelled)} cancelled
-                </span>
-              </TCell>
-              <TCell className="font-semibold">{formatCurrency(row.gmv)}</TCell>
-              <TCell>{formatCurrency(row.commission)}</TCell>
-              <TCell>{formatCurrency(row.refunds)}</TCell>
-              <TCell>{formatCurrency(row.delivery_fees)}</TCell>
-              <TCell>{formatCurrency(row.ride_fares)}</TCell>
-              <TCell>{formatCurrency(row.partner_earnings)}</TCell>
-              <TCell>{formatCurrency(row.driver_earnings)}</TCell>
-            </TRow>
-          );
-        })}
+        {rows.map((row) => (
+          <TRow key={row.key}>
+            {nameCell(row)}
+            {ordersCell(row)}
+            <TCell compact className="font-semibold tabular-nums">{formatCurrency(row.gmv)}</TCell>
+            <TCell compact className="tabular-nums">{formatCurrency(row.commission)}</TCell>
+            <TCell compact className="tabular-nums">{formatCurrency(row.refunds)}</TCell>
+            <TCell compact>
+              <MetricLine label="Delivery" value={formatCurrency(row.delivery_fees)} />
+              <MetricLine label="Ride fares" value={formatCurrency(row.ride_fares)} />
+            </TCell>
+            <TCell compact>
+              <MetricLine label="Partners" value={formatCurrency(row.partner_earnings)} />
+              <MetricLine label="Drivers" value={formatCurrency(row.driver_earnings)} />
+            </TCell>
+          </TRow>
+        ))}
       </TBody>
     </Table>
   );
