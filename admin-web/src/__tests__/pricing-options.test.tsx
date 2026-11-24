@@ -203,6 +203,91 @@ describe('Zone Delivery Configuration → distance rules', () => {
     );
   });
 
+  it('opens zones saved before the switches (extra ₹0/km, one extra value, COD 0 km) without blocking the save', async () => {
+    const legacy = (extra: Record<string, number | null>) => ({
+      module: 'food',
+      delivery_mode: 'standard',
+      configured: true,
+      saved: true,
+      values: { ...values, distance_rules_off: [], ...extra },
+      global: { ...values, max_delivery_distance_km: null, distance_rules_off: [] },
+    });
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/zones/delivery-config-status': {
+        zones: [{ id: 4, name: 'Balasore', is_active: true, food_enabled: true, grocery_enabled: true, configured: { food: true, grocery_instant: true, grocery_scheduled: true }, missing: [] }],
+        missing_count: 0,
+      },
+      'GET /admin/zones/4/delivery-configs': {
+        zone: { id: 4, name: 'Balasore' },
+        configs: {
+          food: legacy({ extra_distance_after_km: 3, extra_distance_fee_per_km: 0, cod_max_distance_km: 0 }),
+          grocery_instant: block(true),
+          grocery_scheduled: block(true),
+        },
+        distance_defaults: { extra_distance_after_km: 7, extra_distance_fee_per_km: 10 },
+      },
+      'PUT /admin/zones/4/delivery-configs': (c: ApiCall) => ({ config: {}, values: c.body }),
+    });
+    renderApp('/zone-delivery-configurations');
+
+    // ₹0 per extra km already meant "no extra charge": it opens as off.
+    const extraRule = await screen.findByRole('group', { name: 'Extra charge per km after a distance' });
+    expect(within(extraRule).getByLabelText('Extra charge per km after a distance in this zone')).toHaveValue('off');
+    // COD radius 0 km (online payment only) is still a valid zone value.
+    const codRule = screen.getByRole('group', { name: 'Cash on delivery radius' });
+    expect(within(codRule).getByLabelText('Cash on delivery radius in this zone')).toHaveValue('zone');
+
+    // An unrelated edit must save without touching the distance rules.
+    const maxInput = within(screen.getByRole('group', { name: 'Maximum delivery distance' })).getByLabelText(/Maximum delivery distance \(km\)/);
+    await userEvent.clear(maxInput);
+    await userEvent.type(maxInput, '13');
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    const put = await waitForCall(api.calls, 'PUT', '/admin/zones/4/delivery-configs');
+    expect(put.body).toEqual(
+      expect.objectContaining({
+        extra_distance_after_km: null,
+        extra_distance_fee_per_km: null,
+        max_delivery_distance_km: 13,
+        cod_max_distance_km: 0,
+        distance_rules_off: ['extra_distance_charge'],
+      }),
+    );
+  });
+
+  it('keeps a blank second value of the extra charge following the global one', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/zones/delivery-config-status': {
+        zones: [{ id: 4, name: 'Balasore', is_active: true, food_enabled: true, grocery_enabled: true, configured: { food: true, grocery_instant: true, grocery_scheduled: true }, missing: [] }],
+        missing_count: 0,
+      },
+      'GET /admin/zones/4/delivery-configs': {
+        zone: { id: 4, name: 'Balasore' },
+        configs: {
+          food: { ...block(true), values: { ...values, extra_distance_fee_per_km: 15 } },
+          grocery_instant: block(true),
+          grocery_scheduled: block(true),
+        },
+        distance_defaults: { extra_distance_after_km: 7, extra_distance_fee_per_km: 10 },
+      },
+      'PUT /admin/zones/4/delivery-configs': (c: ApiCall) => ({ config: {}, values: c.body }),
+    });
+    renderApp('/zone-delivery-configurations');
+
+    const extraRule = await screen.findByRole('group', { name: 'Extra charge per km after a distance' });
+    expect(within(extraRule).getByLabelText('Extra charge per km after a distance in this zone')).toHaveValue('zone');
+    expect(within(extraRule).getByLabelText(/Base delivery distance \(km\)/)).toHaveAttribute('placeholder', 'Blank: global 7 km');
+
+    // An unrelated edit must save without touching the distance rules.
+    const maxInput = within(screen.getByRole('group', { name: 'Maximum delivery distance' })).getByLabelText(/Maximum delivery distance \(km\)/);
+    await userEvent.clear(maxInput);
+    await userEvent.type(maxInput, '13');
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    const put = await waitForCall(api.calls, 'PUT', '/admin/zones/4/delivery-configs');
+    expect(put.body).toEqual(expect.objectContaining({ extra_distance_after_km: null, extra_distance_fee_per_km: 15 }));
+  });
+
   it('asks for a value when a rule is set for the zone', async () => {
     const api = mockApi({
       'GET /admin/orders': page([]),

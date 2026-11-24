@@ -617,6 +617,138 @@ class RanksAndGoldMembershipTest extends TestCase
         $this->assertEqualsWithDelta((float) $cart['gold_discount'], (float) $order->gold_discount, 0.001);
     }
 
+    /**
+     * Every combination of the admin pricing options, each flipped through
+     * the admin API: weather GST off/on x Gold before/after the coupon x
+     * distance rules on globally / off globally (blank) / off in the zone x
+     * Gold free delivery or not. For each one the cart quote equals the
+     * placed order line for line, the lines add up to the total, the printed
+     * bill adds up to the same total, and nothing goes negative.
+     */
+    public function test_every_pricing_option_combination_keeps_the_quote_equal_to_the_order(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        app(ZoneWeatherService::class)->setZoneSurcharge($zone, 'food', 25);
+        $zone->update(['weather_mode' => 'rain']);
+        $this->makeCoupon('FLAT20', 20);
+        $admin = $this->makeSuperAdmin();
+
+        $distanceKeys = [
+            DeliveryDistanceRuleService::MAX_DISTANCE_KEY => '10',
+            DeliveryDistanceRuleService::EXTRA_AFTER_KEY => '0.5',
+            DeliveryDistanceRuleService::EXTRA_FEE_KEY => '10',
+            DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY => '5',
+        ];
+        foreach (array_keys($distanceKeys) as $key) {
+            AppSetting::updateOrCreate(['key' => $key], ['value' => '', 'label' => $key, 'group' => 'delivery_distance_rules', 'type' => 'number']);
+        }
+        $settingIds = AppSetting::query()
+            ->whereIn('key', [...array_keys($distanceKeys), PricingOptionsService::WEATHER_GST_KEY, PricingOptionsService::GOLD_ORDER_KEY])
+            ->pluck('id', 'key');
+        $saveSetting = function (string $key, mixed $value) use ($admin, $settingIds): void {
+            Sanctum::actingAs($admin, ['*']);
+            $this->putJson("/api/v1/admin/app-settings/{$settingIds[$key]}", ['value' => $value])->assertOk();
+        };
+
+        // Gold 10% with a ₹39 cap: before the coupon 10% of ₹400 = ₹40 is
+        // capped to ₹39; after the coupon 10% of ₹380 = ₹38 is under the cap.
+        $freeDeliveryPlan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => 39, 'free_delivery_min_order' => 49]));
+        $noFreeDeliveryPlan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => 39, 'free_delivery_min_order' => null]));
+
+        $runs = 0;
+        foreach (['0', '1'] as $weatherGst) {
+            foreach (PricingOptionsService::GOLD_ORDER_OPTIONS as $goldOrder) {
+                foreach (['global_on', 'global_off', 'zone_off'] as $distance) {
+                    foreach ([true, false] as $freeDelivery) {
+                        $label = "weather_gst={$weatherGst} gold={$goldOrder} distance={$distance} free_delivery=".($freeDelivery ? 'yes' : 'no');
+
+                        $saveSetting(PricingOptionsService::WEATHER_GST_KEY, $weatherGst === '1');
+                        $saveSetting(PricingOptionsService::GOLD_ORDER_KEY, $goldOrder);
+                        foreach ($distanceKeys as $key => $value) {
+                            $saveSetting($key, $distance === 'global_off' ? '' : $value);
+                        }
+                        $this->putJson("/api/v1/admin/zones/{$zone->id}/delivery-configs", [
+                            'module' => 'food',
+                            'delivery_mode' => 'standard',
+                            'distance_rules_off' => $distance === 'zone_off' ? array_keys(DeliveryDistanceRuleService::RULE_FIELDS) : [],
+                        ])->assertOk();
+
+                        $customer = $this->makeCustomer();
+                        $address = $this->makeAddress($customer);
+                        $this->grant($customer, $freeDelivery ? $freeDeliveryPlan : $noFreeDeliveryPlan);
+                        $this->makeFoodCart($customer, $vendor, $product);
+
+                        Sanctum::actingAs($customer, ['*']);
+                        $this->postJson('/api/v1/cart/coupon', ['code' => 'FLAT20', 'cart_type' => 'food'])->assertOk();
+                        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+                        $quote = $cart['pricing_quote'];
+
+                        $delivery = (float) $cart['delivery_fee'];
+                        $extra = (float) $cart['extra_distance_fee'];
+                        $weather = (float) $cart['weather_surcharge'];
+                        $gst = (float) $cart['delivery_gst_amount'];
+                        $coupon = (float) $cart['discount'];
+                        $goldLine = (float) $cart['gold_discount'];
+
+                        // Each option is read by the cart quote.
+                        $this->assertGreaterThan(0, $delivery, $label);
+                        $this->assertEqualsWithDelta(25.0, $weather, 0.001, $label);
+                        $this->assertEqualsWithDelta(20.0, $coupon, 0.001, $label);
+                        $distance === 'global_on'
+                            ? $this->assertGreaterThan(0, $extra, $label)
+                            : $this->assertEqualsWithDelta(0.0, $extra, 0.001, $label);
+                        $gstOnDelivery = round(($delivery + $extra) * 0.05);
+                        $this->assertEqualsWithDelta($weatherGst === '1' ? round(($delivery + $extra + $weather) * 0.05) : $gstOnDelivery, $gst, 0.001, $label);
+                        $this->assertSame($weatherGst === '1', $quote['weather_surcharge_gst_included'], $label);
+                        $this->assertSame($goldOrder, $quote['gold']['applies'], $label);
+                        $itemsDiscount = $goldOrder === PricingOptionsService::GOLD_AFTER_COUPON ? 38.0 : 39.0;
+                        $this->assertEqualsWithDelta($itemsDiscount, $quote['gold']['items_discount'], 0.001, $label);
+                        $waiver = $freeDelivery ? $delivery + $extra + $gstOnDelivery : 0.0;
+                        $this->assertEqualsWithDelta($waiver, $quote['gold']['delivery_waiver'], 0.001, $label);
+                        $this->assertEqualsWithDelta($itemsDiscount + $waiver, $goldLine, 0.001, $label);
+
+                        // The quote's lines add up to its total, never negative.
+                        $sum = 400 + $delivery + $extra + $weather + $gst + (float) $cart['packaging_fee'] + (float) $cart['handling_fee'] - $coupon - $goldLine;
+                        $this->assertEqualsWithDelta($sum, (float) $cart['total'], 0.001, $label);
+                        $this->assertGreaterThanOrEqual(0.0, (float) $cart['total'], $label);
+                        $this->assertGreaterThanOrEqual(0.0, 400 - $coupon - $itemsDiscount, $label);
+                        // Gold free delivery never waives the weather surcharge or its GST.
+                        $this->assertGreaterThanOrEqual($weather + ($gst - $gstOnDelivery), $sum - (400 - $coupon - $itemsDiscount), $label);
+
+                        // The placed order reads the same options and equals the quote.
+                        $order = app(OrderService::class)->createOrder($customer, [
+                            'order_type' => 'food',
+                            'payment_method' => 'online',
+                            'address_id' => $address->id,
+                        ])->fresh();
+
+                        foreach ([
+                            'delivery_fee' => $delivery,
+                            'extra_distance_fee' => $extra,
+                            'weather_surcharge' => $weather,
+                            'delivery_gst_amount' => $gst,
+                            'coupon_discount' => $coupon,
+                            'gold_discount' => $goldLine,
+                            'total_amount' => (float) $cart['total'],
+                        ] as $field => $expected) {
+                            $this->assertEqualsWithDelta($expected, (float) $order->{$field}, 0.001, "{$label}: {$field}");
+                        }
+                        $this->assertSame($weatherGst === '1', $order->deliveryGstCoversWeatherSurcharge(), $label);
+                        $this->assertSame($goldOrder, $order->meta['gold']['applies'], $label);
+
+                        // The printed bill adds up to the same total.
+                        $bill = app(OrderBillService::class)->build($order, ['layout' => 'a4', 'paper' => 80, 'kot' => false]);
+                        $this->assertEqualsWithDelta($bill['grand_total'], array_sum(array_column($bill['charges'], 'amount')), 0.001, $label);
+                        $this->assertEqualsWithDelta((float) $order->total_amount, $bill['grand_total'], 0.001, $label);
+                        $runs++;
+                    }
+                }
+            }
+        }
+
+        $this->assertSame(24, $runs);
+    }
+
     public function test_admin_sets_pricing_options_from_settings_with_validation_and_audit(): void
     {
         Sanctum::actingAs($this->makeSuperAdmin(), ['*']);

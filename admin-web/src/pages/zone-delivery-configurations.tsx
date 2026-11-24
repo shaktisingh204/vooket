@@ -92,12 +92,19 @@ const DISTANCE_HINTS: Record<DistanceField, string> = {
   max_delivery_distance_km: 'Restaurants and stores farther than this cannot deliver to the customer.',
   extra_distance_after_km: 'Beyond this distance the extra charge per km is added to the bill.',
   extra_distance_fee_per_km: 'Shown to the customer as "Extra distance charge".',
-  cod_max_distance_km: 'Beyond this distance the customer can only pay online.',
+  cod_max_distance_km: 'Beyond this distance the customer can only pay online. 0 means online payment only in this zone.',
 };
 
 function distanceRulesFor(scheduledFree: boolean): DistanceRule[] {
   // Free scheduled delivery never charges the customer for distance.
   return scheduledFree ? ['max_delivery_distance', 'cod_radius'] : [...DISTANCE_RULES];
+}
+
+/** Placeholder for a blank value of a two-value rule: blank follows the global value. */
+function globalFieldPlaceholder(field: DistanceField, defaults: DistanceDefaults | undefined): string {
+  const value = defaults?.[field];
+  if (value == null) return 'Blank: global (not set)';
+  return field === 'extra_distance_fee_per_km' ? `Blank: global ₹${value}/km` : `Blank: global ${value} km`;
 }
 
 /** Plain-English summary of the global default for a rule. */
@@ -174,7 +181,13 @@ function mapValues(source: EditableConfigValues | undefined): Drafts {
   }
   const off = source?.distance_rules_off ?? [];
   for (const rule of DISTANCE_RULES) {
-    mapped[ruleModeKey(rule)] = off.includes(rule)
+    // A zone extra charge of 0 per km (saved before the on/off switch
+    // existed) already meant "no extra charge here", which is "off".
+    const zeroExtraCharge =
+      rule === 'extra_distance_charge' &&
+      mapped.extra_distance_fee_per_km !== '' &&
+      Number(mapped.extra_distance_fee_per_km) === 0;
+    mapped[ruleModeKey(rule)] = off.includes(rule) || zeroExtraCharge
       ? 'off'
       : DISTANCE_RULE_FIELDS[rule].some((field) => mapped[field] !== '')
         ? 'zone'
@@ -284,16 +297,22 @@ function validateDrafts(
   // Only a rule set "for this zone" needs values; global and off send none.
   for (const rule of distanceRulesFor(scheduledFree)) {
     if (drafts[ruleModeKey(rule)] !== 'zone') continue;
-    for (const field of DISTANCE_RULE_FIELDS[rule]) {
+    const ruleFields = DISTANCE_RULE_FIELDS[rule];
+    const anyFilled = ruleFields.some((field) => (drafts[field] ?? '').trim() !== '');
+    for (const field of ruleFields) {
       const raw = (drafts[field] ?? '').trim();
       const value = Number(raw);
       if (raw === '') {
+        // With the other value of a two-value rule set for the zone, a blank
+        // one keeps following the global setting (as zones saved before the
+        // on/off switch existed do).
+        if (anyFilled && ruleFields.length > 1) continue;
         errors[field] = 'Enter a value, or choose "Follow global setting" or "Off in this zone".';
       } else if (!Number.isFinite(value)) {
         errors[field] = 'Enter a valid number.';
       } else if (value < 0) {
         errors[field] = 'Must be 0 or greater.';
-      } else if ((field === 'max_delivery_distance_km' || field === 'cod_max_distance_km') && value <= 0) {
+      } else if (field === 'max_delivery_distance_km' && value <= 0) {
         errors[field] = 'Must be more than 0 km.';
       } else if (field === 'extra_distance_fee_per_km' && value <= 0) {
         errors[field] = 'Enter a charge above 0, or choose "Off in this zone".';
@@ -965,6 +984,11 @@ export function ZoneDeliveryConfigurationsPage() {
                                       aria-invalid={!!errors[field]}
                                       className={cn(errors[field] && 'border-red-300 focus:border-red-500 focus:ring-red-100')}
                                       onChange={(event) => setField(field, event.target.value)}
+                                      placeholder={
+                                        DISTANCE_RULE_FIELDS[rule].length > 1
+                                          ? globalFieldPlaceholder(field, configData?.distance_defaults)
+                                          : undefined
+                                      }
                                     />
                                   </Field>
                                   {errors[field] ? <p className="mt-1 text-xs text-red-600">{errors[field]}</p> : null}
