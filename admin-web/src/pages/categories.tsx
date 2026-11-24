@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
+import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
 
 const TYPE_OPTIONS: { value: CategoryServiceType; label: string }[] = [
   { value: 'food', label: 'Food & Delivery' },
@@ -118,6 +119,8 @@ export function CategoriesPage() {
   const [serviceType, setServiceType] = useState<CategoryServiceType | ''>('');
   const [status, setStatus] = useState<'active' | 'inactive' | ''>('');
   const [showTrashed, setShowTrashed] = useState(false);
+  // Categories used by outlets in this State -> District -> Zone.
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [cascade, setCascade] = useState(true);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -130,7 +133,7 @@ export function CategoriesPage() {
   const [detail, setDetail] = useState<number | null>(null);
 
   const listQuery = useQuery({
-    queryKey: ['admin-categories', { page, search, serviceType: serviceType || null, status: status || null, trashed: showTrashed }],
+    queryKey: ['admin-categories', { page, search, serviceType: serviceType || null, status: status || null, trashed: showTrashed, geography }],
     queryFn: () =>
       categoriesApi.list({
         page,
@@ -139,6 +142,7 @@ export function CategoriesPage() {
         service_type: serviceType || null,
         status: status || null,
         trashed: showTrashed || null,
+        ...geography,
       }),
   });
 
@@ -387,6 +391,18 @@ export function CategoriesPage() {
             <option value="inactive">Inactive</option>
           </Select>
           <ToggleView view={view} onChange={setView} />
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-ink-100 pt-3">
+          <GeographySelects
+            value={geography}
+            onChange={(next) => {
+              setGeography(next);
+              setPage(1);
+            }}
+          />
+          {(geography.state_id !== null || geography.zone_id !== null) && view === 'tree' && (
+            <span className="text-xs text-amber-600">Location filters apply to the list view.</span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-ink-100 pt-3">
           <Checkbox

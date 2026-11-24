@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Admin;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Category;
 use App\Services\AuditService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -58,6 +59,22 @@ class CategoryController extends BaseController
             } else {
                 $query->where('parent_id', (int) $request->query('parent_id'));
             }
+        }
+
+        // State -> District -> Zone: categories used by outlets in that area,
+        // either linked to the outlet or holding one of its products.
+        if ($request->filled('state_id') || $request->filled('district_id') || $request->filled('zone_id')) {
+            $geography = fn (Builder $outlet) => $outlet->inGeography(
+                $request->query('state_id'),
+                $request->query('district_id'),
+                $request->query('zone_id'),
+            );
+
+            $query->where(fn (Builder $q) => $q
+                ->whereHas('restaurants', $geography)
+                ->orWhereHas('stores', $geography)
+                ->orWhereHas('products', fn (Builder $product) => $product
+                    ->where(fn (Builder $p) => $p->whereHas('restaurant', $geography)->orWhereHas('store', $geography))));
         }
 
         $query->orderBy('sort_order')->orderBy('name');

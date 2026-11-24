@@ -14,7 +14,8 @@ class VendorManagementController extends BaseController
 {
     public function index(Request $request)
     {
-        $query = Vendor::with('user:id,name,email,phone')
+        $query = Vendor::with(['user:id,name,email,phone', 'zone:id,name', 'district:id,name', 'state:id,name'])
+            ->inGeography($request->query('state_id'), $request->query('district_id'), $request->query('zone_id'))
             ->withCount([
                 'restaurants',
                 'stores',
@@ -69,6 +70,9 @@ class VendorManagementController extends BaseController
                 'logo' => $v->logo,
                 'created_at' => $v->created_at,
                 'user' => $v->user,
+                'zone' => $v->zone,
+                'district' => $v->district,
+                'state' => $v->state,
             ]);
 
         return $this->success($vendors->items(), 'Vendors retrieved', 200, [

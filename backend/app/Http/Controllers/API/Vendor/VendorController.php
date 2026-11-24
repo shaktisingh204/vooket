@@ -6,8 +6,9 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\Restaurant;
 use App\Models\Store;
 use App\Models\Vendor;
-use App\Services\Maps\ZoneClosureService;
 use App\Models\VendorChangeRequest;
+use App\Services\Geography\GeographySelection;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\VendorChangeRequestService;
@@ -128,10 +129,14 @@ class VendorController extends BaseController
             'bank_name' => 'sometimes|string|max:120',
             'logo' => 'sometimes|nullable|string|max:500',
             'cover_image' => 'sometimes|nullable|string|max:500',
-        ], RestaurantOperatingHoursService::rules(false)));
+        ], GeographySelection::rules(), RestaurantOperatingHoursService::rules(false)));
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if ($mismatch = GeographySelection::mismatchErrors($validator->validated())) {
+            return $this->error('Validation failed', $mismatch, 422);
         }
 
         $data = $validator->validated();
@@ -365,13 +370,17 @@ class VendorController extends BaseController
             return;
         }
 
+        // A zone the vendor picked from State -> District -> Zone wins over
+        // the zone guessed from the map pin.
+        $zonePicked = ! empty($data['zone_id']);
+
         $latitude = $data['latitude'] ?? $vendor->latitude;
         $longitude = $data['longitude'] ?? $vendor->longitude;
 
         $vendor->restaurants()->update(['latitude' => $latitude, 'longitude' => $longitude]);
         $vendor->stores()->update(['latitude' => $latitude, 'longitude' => $longitude]);
 
-        if ($latitude === null || $longitude === null) {
+        if ($latitude === null || $longitude === null || $zonePicked) {
             return;
         }
 

@@ -238,6 +238,7 @@ class ZoneController extends BaseController
             'country' => 'sometimes|string|size:2',
             'state' => 'sometimes|nullable|string|max:255',
             'city' => 'sometimes|nullable|string|max:255',
+            'district_id' => 'sometimes|nullable|integer|exists:districts,id',
             'type' => 'sometimes|string|in:delivery,ride,service_area,multi',
             'food_enabled' => 'sometimes|boolean',
             'grocery_enabled' => 'sometimes|boolean',

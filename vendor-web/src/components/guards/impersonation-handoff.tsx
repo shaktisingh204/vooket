@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 
@@ -16,6 +17,7 @@ const CODE_PARAM = 'impersonation_code';
 export function ImpersonationHandoff() {
   const acceptImpersonation = useAuthStore((s) => s.acceptImpersonation);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,12 +34,16 @@ export function ImpersonationHandoff() {
     window.history.replaceState({}, '', window.location.pathname + (cleaned ? `?${cleaned}` : ''));
 
     acceptImpersonation(code)
-      .then(() => navigate('/', { replace: true }))
+      .then(() => {
+        // Drop anything cached for a vendor this tab showed before.
+        queryClient.clear();
+        navigate('/', { replace: true });
+      })
       .catch(() => {
         setError('This vendor session link is invalid or has expired. Ask the administrator to start a new one.');
         started.current = false;
       });
-  }, [acceptImpersonation, navigate]);
+  }, [acceptImpersonation, navigate, queryClient]);
 
   if (!error) return null;
 

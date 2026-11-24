@@ -36,13 +36,16 @@ export const THeadRow = forwardRef<HTMLTableRowElement, THeadRowProps>(
 );
 THeadRow.displayName = 'THeadRow';
 
-type THeadCellProps = ThHTMLAttributes<HTMLTableCellElement>;
+interface THeadCellProps extends ThHTMLAttributes<HTMLTableCellElement> {
+  /** Let the heading wrap and use tighter padding (fits wide tables on a laptop). */
+  compact?: boolean;
+}
 
 export const THeadCell = forwardRef<HTMLTableCellElement, THeadCellProps>(
-  ({ className = '', children, ...props }, ref) => (
+  ({ className = '', compact, children, ...props }, ref) => (
     <th
       ref={ref}
-      className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-neutral-500 ${className}`}
+      className={`${compact ? 'px-3' : 'whitespace-nowrap px-4'} py-3 text-xs font-semibold uppercase tracking-wide text-neutral-500 ${className}`}
       {...props}
     >
       {children}
@@ -82,11 +85,14 @@ export const TRow = forwardRef<HTMLTableRowElement, TRowProps>(
 );
 TRow.displayName = 'TRow';
 
-type TCellProps = TdHTMLAttributes<HTMLTableCellElement>;
+interface TCellProps extends TdHTMLAttributes<HTMLTableCellElement> {
+  /** Let the text wrap and use tighter padding (fits wide tables on a laptop). */
+  compact?: boolean;
+}
 
 export const TCell = forwardRef<HTMLTableCellElement, TCellProps>(
-  ({ className = '', children, ...props }, ref) => (
-    <td ref={ref} className={`whitespace-nowrap px-4 py-3 text-neutral-700 ${className}`} {...props}>
+  ({ className = '', compact, children, ...props }, ref) => (
+    <td ref={ref} className={`${compact ? 'break-words px-3 align-top' : 'whitespace-nowrap px-4'} py-3 text-neutral-700 ${className}`} {...props}>
       {children}
     </td>
   )

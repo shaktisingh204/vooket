@@ -5,6 +5,7 @@ import { vendorAuthApi, type VendorRegistrationPayload } from '@/repositories/ve
 import { Input, Field } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
+import { EMPTY_GEOGRAPHY, GeographyPicker, type GeographyValue } from '@/components/location/GeographyPicker';
 import { cn } from '@/lib/utils';
 import { ApiError } from '@/lib/api';
 
@@ -42,6 +43,7 @@ export function RegisterPage() {
   const [opensAt, setOpensAt] = useState('');
   const [closesAt, setClosesAt] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
 
   const set = <K extends keyof VendorRegistrationPayload>(key: K, value: VendorRegistrationPayload[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -95,15 +97,27 @@ export function RegisterPage() {
     }
 
     const found = validateRestaurantDetails();
+    if (geography.zone_id === null) {
+      found.zone_id = 'Pick the state, district and zone where your business is.';
+    }
     setErrors(found);
     if (Object.keys(found).length > 0) {
-      toast('Please fix the restaurant details', 'error');
+      toast(found.zone_id && Object.keys(found).length === 1 ? found.zone_id : 'Please fix the highlighted details', 'error');
       return;
     }
 
     setBusy(true);
     try {
-      const base: VendorRegistrationPayload = { ...form, referral_code: form.referral_code?.trim().toUpperCase() || undefined };
+      const location = {
+        state_id: geography.state_id ?? undefined,
+        district_id: geography.district_id ?? undefined,
+        zone_id: geography.zone_id ?? undefined,
+      };
+      const base: VendorRegistrationPayload = {
+        ...form,
+        ...location,
+        referral_code: form.referral_code?.trim().toUpperCase() || undefined,
+      };
       const payload: VendorRegistrationPayload =
         vendorType === 'restaurant'
           ? { ...base, avg_prep_time_min: Number(prepTime), opens_at: opensAt, closes_at: closesAt }
@@ -140,6 +154,8 @@ export function RegisterPage() {
               onClick={() => {
                 set('vendor_type', t);
                 setErrors({});
+                // Zones differ per service, so pick the zone again.
+                setGeography((g) => ({ ...g, zone_id: null }));
               }}
               className={cn(
                 'rounded-xl border bg-white p-3 text-left transition-all',
@@ -175,6 +191,21 @@ export function RegisterPage() {
                 <Input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} placeholder="Street, area, city" />
               </Field>
             </div>
+          </section>
+
+          <section className="border-t border-ink-100 pt-6">
+            <h2 className="mb-1 text-sm font-bold text-neutral-900">Business location</h2>
+            <p className="mb-3 text-xs text-neutral-400">Choose the state, district and service zone your {vendorType === 'restaurant' ? 'restaurant' : 'store'} is in.</p>
+            <GeographyPicker
+              value={geography}
+              onChange={(next) => {
+                setGeography(next);
+                setErrors((prev) => ({ ...prev, zone_id: '' }));
+              }}
+              service={vendorType === 'restaurant' ? 'food' : 'grocery'}
+              required
+              error={errors.zone_id || null}
+            />
           </section>
 
           {vendorType === 'restaurant' && (

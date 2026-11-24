@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasServiceGeography;
 use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Services\OrderRulesService;
 use App\Support\MediaUrl;
@@ -11,7 +12,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Store extends Model
 {
-    use HasFactory, MasksPhoneForCustomers, SoftDeletes;
+    use HasFactory, HasServiceGeography, MasksPhoneForCustomers, SoftDeletes;
+
+    /**
+     * Store type of a platform-run dark store. Dark stores are created by an
+     * admin on the Dark stores page (`is_dark_store`); no vendor or outlet
+     * form may pick this type.
+     */
+    public const TYPE_DARK_STORE = 'dark_store';
 
     /**
      * @var list<string>
@@ -27,6 +35,9 @@ class Store extends Model
         'address',
         'latitude',
         'longitude',
+        'zone_id',
+        'state_id',
+        'district_id',
         'phone',
         'logo',
         'cover_image',
@@ -81,6 +92,11 @@ class Store extends Model
     public function vendor()
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    public function zone()
+    {
+        return $this->belongsTo(Zone::class);
     }
 
     public function getLogoAttribute(): ?string

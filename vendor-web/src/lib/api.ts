@@ -1,4 +1,13 @@
 import type { ApiResponse } from '@/typings/api';
+import {
+  activeToken,
+  clearActiveToken,
+  impersonationToken,
+  removeLegacyImpersonationToken,
+  storeImpersonationToken,
+  storeLoginToken,
+  type TokenStorages,
+} from '@/lib/sessionTokens';
 
 export class ApiError extends Error {
   status: number;
@@ -17,47 +26,60 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '/api/v1');
 
 /**
- * Token keys.
+ * Token storage.
  *
- * A vendor's own login lives in `sv-token`. An admin impersonation session
- * lives in a SEPARATE key so it can be told apart, revoked independently, and
- * can never silently become the vendor's permanent session. A real login
- * always wins visually: the impersonation session is only used when the vendor
- * has no normal session of their own.
+ * A vendor's own login lives in localStorage (`sv-token`). An admin
+ * impersonation session lives in sessionStorage, scoped to the tab the admin
+ * panel opened, and takes priority in that tab - see `sessionTokens.ts`.
  *
  * The admin panel's own token is never written to this origin.
  */
-const TOKEN_KEY = 'sv-token';
-const IMPERSONATION_TOKEN_KEY = 'sv-impersonation-token';
-
-function getToken(): string | null {
+function storages(): TokenStorages | null {
   if (typeof window === 'undefined') return null;
-  return (
-    window.localStorage.getItem(TOKEN_KEY) ?? window.localStorage.getItem(IMPERSONATION_TOKEN_KEY)
-  );
+  return { login: window.localStorage, impersonation: window.sessionStorage };
+}
+
+if (typeof window !== 'undefined') {
+  removeLegacyImpersonationToken(storages()!);
+}
+
+/** The token this tab sends: the impersonation session wins over a saved login. */
+export function getToken(): string | null {
+  const s = storages();
+  return s ? activeToken(s) : null;
 }
 
 export function setToken(token: string | null): void {
-  if (typeof window === 'undefined') return;
-  if (token) window.localStorage.setItem(TOKEN_KEY, token);
-  else window.localStorage.removeItem(TOKEN_KEY);
+  const s = storages();
+  if (s) storeLoginToken(s, token);
 }
 
 export function getImpersonationToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(IMPERSONATION_TOKEN_KEY);
+  const s = storages();
+  return s ? impersonationToken(s) : null;
 }
 
 export function setImpersonationToken(token: string | null): void {
-  if (typeof window === 'undefined') return;
-  if (token) window.localStorage.setItem(IMPERSONATION_TOKEN_KEY, token);
-  else window.localStorage.removeItem(IMPERSONATION_TOKEN_KEY);
+  const s = storages();
+  if (s) storeImpersonationToken(s, token);
 }
 
-/** Drop whichever credential is in play (normal login or impersonation). */
-function clearStoredToken(): void {
-  setToken(null);
-  setImpersonationToken(null);
+/** Drop the credential this tab is using (impersonation first, else the login). */
+export function clearStoredToken(): void {
+  const s = storages();
+  if (s) clearActiveToken(s);
+}
+
+/**
+ * A request was rejected as unauthenticated: forget exactly the token it was
+ * sent with, and tell the app - but only when a token was actually sent, so a
+ * signed-out tab cannot loop.
+ */
+function handleUnauthorized(sentToken: string | null): void {
+  if (!sentToken) return;
+  if (getImpersonationToken() === sentToken) setImpersonationToken(null);
+  else if (getToken() === sentToken) setToken(null);
+  window.dispatchEvent(new CustomEvent('auth:unauthorized'));
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -80,8 +102,10 @@ export function refreshSession(staleToken: string): Promise<boolean> {
         const body = (await res.json()) as ApiResponse<{ token?: string }>;
         const next = body?.data?.token;
         if (!next) return false;
-        if (window.localStorage.getItem(TOKEN_KEY)) setToken(next);
-        else setImpersonationToken(next);
+        // Rotate the credential that was refreshed: this tab's impersonation
+        // session, or the vendor's own saved login.
+        if (getImpersonationToken() === staleToken) setImpersonationToken(next);
+        else setToken(next);
         window.dispatchEvent(new CustomEvent('auth:token-refreshed', { detail: next }));
         return true;
       })
@@ -134,8 +158,7 @@ export async function apiPayload<T>(path: string, options: RequestOptions = {}, 
     }
 
     if (status === 401) {
-      clearStoredToken();
-      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      handleUnauthorized(token);
     }
 
     throw new ApiError(message, status, payload?.errors);
@@ -206,8 +229,7 @@ export async function upload<T>(path: string, formData: FormData): Promise<T> {
       (response.status === 401 ? 'Session expired. Please log in again.' : 'Something went wrong.');
 
     if (response.status === 401) {
-      clearStoredToken();
-      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      handleUnauthorized(token);
     }
 
     throw new ApiError(message, response.status, payload?.errors);

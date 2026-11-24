@@ -97,6 +97,10 @@ export interface OutletPayload {
   cuisine_type?: string | null;
   avg_prep_time_min?: number | null;
   store_type?: string | null;
+  /** State -> District -> Zone of the outlet; the levels must agree. */
+  state_id?: number | null;
+  district_id?: number | null;
+  zone_id?: number | null;
   vendor_id?: number | null;
   vendor?: {
     business_name: string;

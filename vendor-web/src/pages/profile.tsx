@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, Landmark, IdCard, Image as ImageIcon, X, Clock } from 'lucide-react';
+import { Building2, Landmark, IdCard, Image as ImageIcon, X, Clock, MapPinned } from 'lucide-react';
 import { mapApi, outletsApi, profileApi } from '@/repositories/vendor';
 import { useAuthStore } from '@/store/authStore';
 import { PageHeader } from '@/components/ui/page-header';
@@ -12,6 +12,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { OutletLocationPicker } from '@/components/location/OutletLocationPicker';
+import { GeographyPicker, type GeographyValue } from '@/components/location/GeographyPicker';
 
 const BANK_KEYS = ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name'] as const;
 
@@ -124,6 +125,14 @@ export function ProfilePage() {
 
   const isRestaurant = vendor?.vendor_type === 'restaurant';
 
+  // State -> District -> Zone. Null until the vendor changes it.
+  const [geography, setGeography] = useState<GeographyValue | null>(null);
+  const geographyValues: GeographyValue = geography ?? {
+    state_id: vendor?.state_id ?? null,
+    district_id: vendor?.district_id ?? null,
+    zone_id: vendor?.zone_id ?? null,
+  };
+
   // The restaurant's preparation time and operating hours live on its outlet,
   // so load the saved values from the outlets endpoint.
   const { data: outlets } = useQuery({
@@ -169,6 +178,11 @@ export function ProfilePage() {
       }
     }
 
+    if (geography && geography.zone_id === null) {
+      toast('Pick the state, district and zone where your business is', 'error');
+      return;
+    }
+
     const payload: Record<string, unknown> = hydrated ? { ...values } : {};
     // Business contact email/phone are optional; blank means "leave as is".
     for (const key of ['email', 'phone'] as const) {
@@ -184,6 +198,11 @@ export function ProfilePage() {
       const current = String(vendor?.[key] ?? '').trim();
       if (!next || next === current) delete payload[key];
       else bankChanged = true;
+    }
+    if (geography) {
+      payload.state_id = geography.state_id;
+      payload.district_id = geography.district_id;
+      payload.zone_id = geography.zone_id;
     }
     if (isRestaurant) {
       payload.avg_prep_time_min = Number(scheduleValues.avg_prep_time_min);
@@ -206,6 +225,7 @@ export function ProfilePage() {
       );
       setForm({});
       setSchedule(null);
+      setGeography(null);
       void qc.invalidateQueries({ queryKey: ['vendor-profile'] });
       void qc.invalidateQueries({ queryKey: ['vendor-outlets'] });
     },
@@ -223,7 +243,7 @@ export function ProfilePage() {
         actions={
           <div className="flex items-center gap-2">
             <StatusBadge status={vendor.status} />
-            <Button onClick={handleSave} disabled={(!hydrated && !schedule) || saveMutation.isPending}>
+            <Button onClick={handleSave} disabled={(!hydrated && !schedule && !geography) || saveMutation.isPending}>
               {saveMutation.isPending ? 'Saving…' : 'Save changes'}
             </Button>
           </div>
@@ -285,6 +305,22 @@ export function ProfilePage() {
         </Card>
 
         <div className="space-y-6">
+          <Card>
+            <CardHeader className="px-0 pt-0">
+              <CardTitle className="flex items-center gap-2">
+                <MapPinned className="h-4 w-4 text-brand-600" /> Service location
+              </CardTitle>
+            </CardHeader>
+            <p className="mb-3 text-xs text-neutral-400">
+              The state, district and zone your {isRestaurant ? 'restaurant' : 'store'} serves. Customers in this zone can order from you.
+            </p>
+            <GeographyPicker
+              value={geographyValues}
+              onChange={setGeography}
+              service={isRestaurant ? 'food' : 'grocery'}
+            />
+          </Card>
+
           {isRestaurant && (
             <Card>
               <CardHeader className="px-0 pt-0">

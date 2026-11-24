@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getImpersonationToken, setImpersonationToken, setToken } from '@/lib/api';
+import { clearStoredToken, getImpersonationToken, getToken, setImpersonationToken, setToken } from '@/lib/api';
 import { impersonationApi, vendorAuthApi } from '@/repositories/vendor';
 import type { ImpersonationContext } from '@/repositories/vendor';
 import type { VendorUser } from '@/typings/models';
@@ -13,6 +13,12 @@ interface AuthState {
   impersonation: ImpersonationContext | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /**
+   * The server rejected this tab's token. The token has already been
+   * forgotten; reset the session without calling the API, so a vendor login
+   * saved earlier in the browser is never sent or revoked on its behalf.
+   */
+  sessionExpired: () => void;
   initialize: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   /** Redeem an admin handoff code and adopt the resulting vendor session. */
@@ -44,13 +50,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    try {
-      await vendorAuthApi.logout();
-    } catch {
-      // ignore network failures on logout
+    if (getToken()) {
+      try {
+        await vendorAuthApi.logout();
+      } catch {
+        // ignore network failures on logout
+      }
     }
-    setImpersonationToken(null);
-    setToken(null);
+    // Only the credential this tab uses: leaving an impersonation tab must not
+    // sign the browser's own vendor login out.
+    clearStoredToken();
+    set({ token: null, profile: null, isAuthenticated: false, impersonation: null });
+  },
+
+  sessionExpired: () => {
     set({ token: null, profile: null, isAuthenticated: false, impersonation: null });
   },
 
@@ -63,7 +76,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
    */
   initialize: async () => {
     const impersonationToken = getImpersonationToken();
-    const stored = localStorage.getItem('sv-token') ?? impersonationToken;
+    // In an impersonation tab the impersonation token wins over any vendor
+    // login saved earlier in this browser.
+    const stored = getToken();
     if (!stored) {
       set({ initialized: true, isAuthenticated: false });
       return;
@@ -73,8 +88,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const profile = await vendorAuthApi.me();
       const vendor = profile.vendor;
       if (!vendor) {
-        setToken(null);
-        setImpersonationToken(null);
+        clearStoredToken();
         set({ token: null, profile: null, isAuthenticated: false, initialized: true });
         return;
       }
@@ -82,7 +96,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Only an impersonation session reports a context. A normal vendor
       // login gets null here and no banner.
       let impersonation: ImpersonationContext | null = null;
-      if (impersonationToken && !localStorage.getItem('sv-token')) {
+      if (impersonationToken) {
         try {
           impersonation = await impersonationApi.context();
         } catch {
@@ -92,8 +106,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       set({ profile, isAuthenticated: true, impersonation, initialized: true });
     } catch {
-      setToken(null);
-      setImpersonationToken(null);
+      clearStoredToken();
       set({ token: null, profile: null, isAuthenticated: false, impersonation: null, initialized: true });
     }
   },
@@ -114,13 +127,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   acceptImpersonation: async (code) => {
     const result = await vendorAuthApi.exchangeImpersonation(code);
 
-    // Stored under the impersonation key only - never as sv-token, so the
-    // vendor's own normal session slot is untouched.
+    // Stored under the tab-scoped impersonation key only - never as sv-token,
+    // so the vendor's own normal session slot is untouched.
     setImpersonationToken(result.token);
 
     try {
       const profile = await vendorAuthApi.me();
       if (!profile.vendor) throw new Error('Vendor profile not found');
+      // Never show a different vendor than the one the admin clicked.
+      const expectedVendorId = result.impersonation?.impersonated_vendor_id;
+      if (expectedVendorId && profile.vendor.id !== expectedVendorId) {
+        throw new Error('The vendor panel opened the wrong vendor. Please try again.');
+      }
       set({
         token: result.token,
         profile,

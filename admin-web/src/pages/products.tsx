@@ -16,6 +16,7 @@ import { StockModal } from '@/components/products/StockModal';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
 import type { AdminProduct } from '@/typings/models';
+import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
 
 export function ProductsPage() {
   const qc = useQueryClient();
@@ -28,10 +29,11 @@ export function ProductsPage() {
   const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
   const vendorName = params.get('vendor_name');
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-products', page, search, vendorId, lowStock],
-    queryFn: () => productsApi.list({ page, search: search || null, vendor_id: vendorId, low_stock: lowStock }),
+    queryKey: ['admin-products', page, search, vendorId, lowStock, geography],
+    queryFn: () => productsApi.list({ page, search: search || null, vendor_id: vendorId, low_stock: lowStock, ...geography }),
   });
 
   const toggleMutation = useMutation({
@@ -50,7 +52,7 @@ export function ProductsPage() {
         description={vendorId ? `Catalog and stock for ${vendorName ?? `store #${vendorId}`}` : 'Catalog items and stock across all partners'}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
@@ -66,6 +68,13 @@ export function ProductsPage() {
             className="w-64 pl-9"
           />
         </div>
+        <GeographySelects
+          value={geography}
+          onChange={(next) => {
+            setGeography(next);
+            setPage(1);
+          }}
+        />
         <label className="flex items-center gap-2 text-sm text-neutral-700">
           <input
             type="checkbox"
@@ -101,20 +110,20 @@ export function ProductsPage() {
             <Table>
               <THead>
                 <THeadRow>
-                  <THeadCell>Product</THeadCell>
-                  <THeadCell>Outlet</THeadCell>
-                  <THeadCell>Category</THeadCell>
-                  <THeadCell>Price</THeadCell>
-                  <THeadCell>Stock</THeadCell>
-                  <THeadCell>Availability</THeadCell>
-                  <THeadCell>Active</THeadCell>
-                  <THeadCell className="text-right">Actions</THeadCell>
+                  <THeadCell compact>Product</THeadCell>
+                  <THeadCell compact>Outlet</THeadCell>
+                  <THeadCell compact>Category</THeadCell>
+                  <THeadCell compact>Price</THeadCell>
+                  <THeadCell compact>Stock</THeadCell>
+                  <THeadCell compact>Availability</THeadCell>
+                  <THeadCell compact>Active</THeadCell>
+                  <THeadCell compact className="text-right">Actions</THeadCell>
                 </THeadRow>
               </THead>
               <TBody>
                 {data.data.map((p) => (
                   <TRow key={p.id}>
-                    <TCell>
+                    <TCell compact>
                       <div className="flex items-center gap-3">
                         {p.image ? <img src={p.image} alt={p.name} className="h-10 w-10 rounded-lg object-cover" /> : <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-ink-50 text-xs font-bold text-neutral-400">{p.name?.charAt(0)}</span>}
                         <div>
@@ -123,11 +132,11 @@ export function ProductsPage() {
                         </div>
                       </div>
                     </TCell>
-                    <TCell className="text-sm">
+                    <TCell compact className="text-sm">
                       {p.vendor?.business_name ?? p.restaurant?.name ?? p.store?.name ?? '—'}
                     </TCell>
-                    <TCell className="text-sm">{p.category?.name ?? '—'}</TCell>
-                    <TCell className="font-medium">
+                    <TCell compact className="text-sm">{p.category?.name ?? '—'}</TCell>
+                    <TCell compact className="font-medium">
                       {p.price ? `₹${Number(p.price).toLocaleString('en-IN')}` : '—'}
                       {p.markup_rate != null && p.vendor_price != null && (
                         <p className="text-xs font-normal text-neutral-500">
@@ -135,7 +144,7 @@ export function ProductsPage() {
                         </p>
                       )}
                     </TCell>
-                    <TCell className="text-sm">
+                    <TCell compact className="text-sm">
                       {p.inventory && p.inventory.track_inventory ? (
                         <span
                           className={
@@ -150,13 +159,13 @@ export function ProductsPage() {
                         <span className="text-neutral-400">Not tracked</span>
                       )}
                     </TCell>
-                    <TCell>
+                    <TCell compact>
                       <StatusBadge status={p.is_available ? 'available' : 'unavailable'} />
                     </TCell>
-                    <TCell>
+                    <TCell compact>
                       <StatusBadge status={p.is_active ? 'active' : 'inactive'} />
                     </TCell>
-                    <TCell className="text-right">
+                    <TCell compact className="text-right">
                       {canEditStock && p.type === 'grocery' && (
                         <Button size="sm" variant="ghost" className="mr-1" onClick={() => setStockFor(p)}>
                           Stock

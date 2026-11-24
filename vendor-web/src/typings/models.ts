@@ -39,6 +39,8 @@ export interface VendorProfile {
   latitude?: number | null;
   longitude?: number | null;
   zone_id?: number | null;
+  state_id?: number | null;
+  district_id?: number | null;
   status: VendorStatus;
   rejection_reason?: string | null;
   commission_rate: string;
@@ -665,4 +667,28 @@ export interface MapsClientConfig {
   map_id?: string | null;
   default_center?: { latitude: number; longitude: number } | null;
   default_zoom?: number;
+}
+
+/** State -> District -> Zone options for registration and the profile. */
+export interface GeoState {
+  id: number;
+  name: string;
+  code?: string | null;
+}
+
+export interface GeoDistrict {
+  id: number;
+  state_id: number;
+  name: string;
+}
+
+export interface GeoZone {
+  id: number;
+  name: string;
+  code?: string | null;
+  city?: string | null;
+  state_id: number | null;
+  district_id: number | null;
+  food_enabled: boolean;
+  grocery_enabled: boolean;
 }

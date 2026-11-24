@@ -6,6 +6,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/controls';
 import { LocationPicker } from '@/components/maps/LocationPicker';
+import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api';
 import { vendorsApi } from '@/repositories/admin';
@@ -14,6 +15,15 @@ import type { OutletPayload } from '@/repositories/management';
 import type { AdminRestaurant, AdminStore } from '@/typings/models';
 
 type Kind = 'restaurant' | 'grocery';
+
+/** Store types an outlet form offers. Dark stores have their own admin-only page. */
+export const STORE_TYPE_OPTIONS = [
+  { value: 'supermarket', label: 'Supermarket' },
+  { value: 'local', label: 'Local store' },
+  { value: 'convenience', label: 'Convenience store' },
+  { value: 'specialty', label: 'Speciality store' },
+  { value: 'pharmacy', label: 'Pharmacy' },
+];
 
 interface OutletFormModalProps {
   kind: Kind;
@@ -85,14 +95,21 @@ const hhmm = (v: unknown): string => str(v).slice(0, 5);
 export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: OutletFormModalProps) {
   const editing = Boolean(outlet);
   const [form, setForm] = useState<FormState>(EMPTY);
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
   const label = kind === 'restaurant' ? 'restaurant' : 'store';
 
   useEffect(() => {
     if (!open) return;
     if (!outlet) {
       setForm(EMPTY);
+      setGeography(EMPTY_GEOGRAPHY);
       return;
     }
+    setGeography({
+      state_id: outlet.state_id ?? null,
+      district_id: outlet.district_id ?? null,
+      zone_id: outlet.zone_id ?? null,
+    });
     const o = outlet as AdminRestaurant & AdminStore & { latitude?: unknown; longitude?: unknown; opens_at?: unknown; closes_at?: unknown };
     setForm({
       ...EMPTY,
@@ -137,6 +154,9 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
         delivery_fee: num(form.delivery_fee),
         is_open: form.is_open,
         is_featured: form.is_featured,
+        state_id: geography.state_id,
+        district_id: geography.district_id,
+        zone_id: geography.zone_id,
       };
       if (kind === 'restaurant') {
         body.cuisine_type = form.cuisine_type.trim() || null;
@@ -200,16 +220,19 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
           ) : (
             <Field label="Store type" className="sm:col-span-2">
               <Select value={form.store_type} onChange={(e) => set('store_type', e.target.value)}>
-                <option value="supermarket">Supermarket</option>
-                <option value="convenience">Convenience</option>
-                <option value="pharmacy">Pharmacy</option>
-                <option value="dark_store">Dark store</option>
+                {/* Dark stores are created on the admin-only Dark stores page. */}
+                {STORE_TYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </Select>
             </Field>
           )}
           <Field label="Description" className="sm:col-span-2">
             <Textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
+          <GeographySelects variant="form" required className="sm:col-span-2" value={geography} onChange={setGeography} />
           <Field label="Address" className="sm:col-span-2">
             <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
           </Field>
@@ -298,7 +321,7 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending || !form.name.trim()}>
+          <Button type="submit" disabled={save.isPending || !form.name.trim() || geography.zone_id === null}>
             {save.isPending ? 'Saving…' : editing ? 'Save changes' : `Create ${label}`}
           </Button>
         </div>

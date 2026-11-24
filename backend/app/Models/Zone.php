@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\RecordsAuditTrail;
+use App\Services\Geography\DistrictBackfillService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Zone extends Model
@@ -27,6 +29,8 @@ class Zone extends Model
         'country',
         'state',
         'city',
+        'state_id',
+        'district_id',
         'type',
         'food_enabled',
         'grocery_enabled',
@@ -75,6 +79,44 @@ class Zone extends Model
             'weather_eta_buffer_minutes' => 'integer',
             'weather_updated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Keep the zone linked to a State/District. A picked district sets the
+     * state; otherwise the typed state/city text is mapped to a district.
+     * Moving a zone to another district moves its vendors and outlets too.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Zone $zone): void {
+            if ($zone->district_id && $zone->isDirty('district_id')) {
+                $zone->state_id = District::query()->whereKey($zone->district_id)->value('state_id') ?? $zone->state_id;
+
+                return;
+            }
+
+            if (! $zone->district_id && ($zone->isDirty(['state', 'city', 'name']) || ! $zone->exists)) {
+                $geography = app(DistrictBackfillService::class)->resolve($zone->state, $zone->city, $zone->name, $zone->country ?: 'IN');
+                $zone->state_id = $geography['state_id'] ?? $zone->state_id;
+                $zone->district_id = $geography['district_id'];
+            }
+        });
+
+        static::updated(function (Zone $zone): void {
+            if ($zone->wasChanged(['state_id', 'district_id'])) {
+                app(DistrictBackfillService::class)->propagateZone($zone->id, $zone->state_id, $zone->district_id);
+            }
+        });
+    }
+
+    public function stateRecord(): BelongsTo
+    {
+        return $this->belongsTo(State::class, 'state_id');
+    }
+
+    public function district(): BelongsTo
+    {
+        return $this->belongsTo(District::class);
     }
 
     /**

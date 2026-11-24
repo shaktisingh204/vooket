@@ -55,6 +55,8 @@ class EnsureAdminAccess
         'cms-pages' => 'settings',
         'feature-flags' => 'feature_flags',
         'zones' => 'zones',
+        // Creating or renaming a district is zone management.
+        'geo' => 'zones',
         'vehicle-types' => 'vehicles',
         'delivery-fee-rules' => 'delivery_config',
         'fare-rules' => 'pricing',
@@ -171,8 +173,10 @@ class EnsureAdminAccess
             return $this->deny();
         }
 
-        // Any admin with at least one permission may load their own profile.
-        if ($first === 'me') {
+        // Any admin with at least one permission may load their own profile,
+        // and read the State -> District -> Zone lists every location filter
+        // and picker uses (restaurants, stores, products, vendors...).
+        if ($first === 'me' || ($first === 'geo' && $request->isMethod('GET'))) {
             return $next($request);
         }
 

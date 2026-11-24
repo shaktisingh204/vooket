@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorReferral;
 use App\Services\AuthService;
+use App\Services\Geography\GeographySelection;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\VendorReferralService;
 use App\Services\WalletService;
@@ -50,6 +51,7 @@ class VendorAuthController extends BaseController
             'longitude' => 'sometimes|nullable|numeric|between:-180,180',
             // Code of the vendor / delivery partner / rider who referred this business.
             'referral_code' => 'sometimes|nullable|string|max:20',
+            ...GeographySelection::rules(),
         ];
 
         // Restaurant-only preparation time and operating hours. Required for
@@ -64,6 +66,10 @@ class VendorAuthController extends BaseController
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        if ($mismatch = GeographySelection::mismatchErrors($validator->validated())) {
+            return $this->error('Validation failed', $mismatch, 422);
         }
 
         try {
@@ -127,6 +133,7 @@ class VendorAuthController extends BaseController
                     'bank_name' => $data['bank_name'] ?? null,
                     'latitude' => $data['latitude'] ?? null,
                     'longitude' => $data['longitude'] ?? null,
+                    ...GeographySelection::only($data),
                     'status' => 'pending',
                     'rejection_reason' => null,
                     'approved_at' => null,

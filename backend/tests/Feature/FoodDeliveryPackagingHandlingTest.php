@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\OrderService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\PlatformMarkupService;
 use App\Support\Money;
@@ -47,6 +48,13 @@ class FoodDeliveryPackagingHandlingTest extends TestCase
         parent::setUp();
 
         $this->seed(ConfigurationSeeder::class);
+
+        // These orders are paid cash on delivery beyond the default 5 km COD
+        // radius; lift it so the tests isolate the packaging/handling lines.
+        AppSetting::updateOrCreate(
+            ['key' => DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY],
+            ['value' => '50', 'label' => 'COD radius', 'group' => 'test', 'type' => 'number', 'is_public' => false]
+        );
 
         $vendorUser = User::factory()->create(['user_type' => 'vendor', 'is_active' => true]);
         $vendorUser->roles()->attach(Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor']));

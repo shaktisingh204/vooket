@@ -14,7 +14,7 @@ const queryClient = new QueryClient({
 });
 
 window.addEventListener('auth:unauthorized', () => {
-  void useAuthStore.getState().logout();
+  useAuthStore.getState().sessionExpired();
 });
 
 void useAuthStore.getState().initialize();

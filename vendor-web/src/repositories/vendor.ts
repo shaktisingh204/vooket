@@ -6,6 +6,9 @@ import type {
   DeliverySlotBulkInput,
   DeliverySlotBulkResult,
   EarningsOverview,
+  GeoDistrict,
+  GeoState,
+  GeoZone,
   Outlet,
   Payout,
   PlatformCategoryView,
@@ -97,6 +100,10 @@ export interface VendorRegistrationPayload {
   longitude?: number;
   /** Code of the restaurant, delivery partner or rider who referred this business. */
   referral_code?: string;
+  /** Where the business operates (State -> District -> Zone). */
+  state_id?: number;
+  district_id?: number;
+  zone_id?: number;
   /** Food restaurants only — minutes before an order is ready for pickup. */
   avg_prep_time_min?: number;
   /** Restaurant-only local operating window, 24h "HH:MM" (overnight supported). */
@@ -150,6 +157,17 @@ export interface ImpersonationContext {
   reason: string | null;
   return_url: string;
 }
+
+/**
+ * Public State -> District -> Zone lists. Only places with an active service
+ * zone are returned, so a vendor can only pick somewhere we deliver.
+ */
+export const geoApi = {
+  states: () => api<GeoState[]>('/geo/states'),
+  districts: (stateId: number) => api<GeoDistrict[]>(`/geo/districts?state_id=${stateId}`),
+  zones: (districtId: number, service?: 'food' | 'grocery') =>
+    api<GeoZone[]>(`/geo/zones?district_id=${districtId}${service ? `&service=${service}` : ''}`),
+};
 
 export const impersonationApi = {
   context: () => api<ImpersonationContext | null>('/vendor/impersonation'),

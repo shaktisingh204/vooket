@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\MediaUrlCast;
 use App\Models\Concerns\HasSensitiveAttributes;
+use App\Models\Concerns\HasServiceGeography;
 use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Support\MediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 
 class Vendor extends Model
 {
-    use HasFactory, HasSensitiveAttributes, MasksPhoneForCustomers;
+    use HasFactory, HasSensitiveAttributes, HasServiceGeography, MasksPhoneForCustomers;
 
     /**
      * Tax, KYC, bank and document data. Hidden from every default
@@ -63,6 +64,8 @@ class Vendor extends Model
         'longitude',
         'address',
         'zone_id',
+        'state_id',
+        'district_id',
         'documents',
         'kyc_data',
         'is_active',
@@ -87,6 +90,22 @@ class Vendor extends Model
             'is_active' => 'boolean',
             'is_dark_store' => 'boolean',
         ];
+    }
+
+    /**
+     * Keep the vendor's outlets in the same State/District/Zone as the vendor
+     * whenever the vendor's location changes.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (Vendor $vendor): void {
+            if (! $vendor->wasChanged(['zone_id', 'state_id', 'district_id'])) {
+                return;
+            }
+
+            $vendor->restaurants()->update($vendor->geographyAttributes());
+            $vendor->stores()->update($vendor->geographyAttributes());
+        });
     }
 
     public function user()
@@ -160,6 +179,7 @@ class Vendor extends Model
                 'longitude' => $this->longitude,
                 'is_open' => false,
                 'order_type' => 'both',
+                ...$this->geographyAttributes(),
             ]);
         }
 
@@ -182,6 +202,7 @@ class Vendor extends Model
                 'order_type' => 'both',
                 'supports_instant_delivery' => true,
                 'supports_scheduled_delivery' => true,
+                ...$this->geographyAttributes(),
             ]);
         }
 

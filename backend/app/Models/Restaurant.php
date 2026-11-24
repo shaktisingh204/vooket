@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasServiceGeography;
 use App\Models\Concerns\MasksPhoneForCustomers;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\WeeklyOperatingHours;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Restaurant extends Model
 {
-    use HasFactory, MasksPhoneForCustomers, SoftDeletes;
+    use HasFactory, HasServiceGeography, MasksPhoneForCustomers, SoftDeletes;
 
     /**
      * Schedule-based availability computed from opens_at/closes_at in the
@@ -30,6 +31,9 @@ class Restaurant extends Model
         'address',
         'latitude',
         'longitude',
+        'zone_id',
+        'state_id',
+        'district_id',
         'phone',
         'logo',
         'cover_image',
@@ -80,6 +84,11 @@ class Restaurant extends Model
     public function vendor()
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    public function zone()
+    {
+        return $this->belongsTo(Zone::class);
     }
 
     /**

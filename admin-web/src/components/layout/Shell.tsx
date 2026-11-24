@@ -11,7 +11,6 @@ import {
   Users,
   CarTaxiFront,
   Bike,
-  Store,
   ToggleLeft,
   Ticket,
   Share2,
@@ -65,13 +64,19 @@ const navSections = [
       { to: '/sos-incidents', label: 'SOS incidents', icon: Siren },
       { to: '/support-tickets', label: 'Support', icon: ReceiptText },
       { to: '/dispatch-logs', label: 'Dispatch logs', icon: Route },
+      { to: '/zones', label: 'Service zones', icon: MapPinned },
+      { to: '/zone-delivery-configurations', label: 'Zone delivery configuration', icon: Truck },
+    ],
+  },
+  {
+    // Vendor management lives here: every store row links to its vendor.
+    label: 'Stores',
+    items: [
       { to: '/restaurants', label: 'Restaurants', icon: UtensilsCrossed },
       { to: '/stores', label: 'Grocery stores', icon: ShoppingBag },
       { to: '/dark-stores', label: 'Dark stores', icon: Warehouse },
-      { to: '/products', label: 'Products', icon: Package },
       { to: '/categories', label: 'Categories', icon: FolderTree },
-      { to: '/zones', label: 'Service zones', icon: MapPinned },
-      { to: '/zone-delivery-configurations', label: 'Zone delivery configuration', icon: Truck },
+      { to: '/products', label: 'Products', icon: Package },
     ],
   },
   {
@@ -86,7 +91,6 @@ const navSections = [
       { to: '/users', label: 'Customers', icon: Users },
       { to: '/riders', label: 'Riders', icon: CarTaxiFront },
       { to: '/delivery-partners', label: 'Delivery partners', icon: Bike },
-      { to: '/vendors', label: 'Vendors', icon: Store },
       { to: '/vendor-approvals', label: 'Vendor approvals', icon: BadgeCheck },
       { to: '/ranks', label: 'Ranks', icon: Crown },
     ],

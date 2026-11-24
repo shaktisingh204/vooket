@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorReferral;
 use App\Services\AuditService;
+use App\Services\Geography\GeographySelection;
 use App\Services\VendorReferralService;
 use App\Services\WalletService;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -25,10 +27,19 @@ use Illuminate\Validation\ValidationException;
  *
  * Creating an outlet either attaches it to an existing vendor of the matching
  * type (`vendor_id`) or onboards a brand-new, pre-approved vendor account in
- * the same request (`vendor.*`).
+ * the same request (`vendor.*`). Every outlet carries its State -> District ->
+ * Zone; the levels sent must agree. Dark stores are platform-run and are
+ * created on the Dark stores page only, never through this form.
  */
 class OutletManagementController extends BaseController
 {
+    /**
+     * Relations returned with a saved outlet: who runs it and where it is.
+     *
+     * @var list<string>
+     */
+    private const OUTLET_RELATIONS = ['vendor', 'zone:id,name', 'district:id,name', 'state:id,name'];
+
     public function __construct(
         private WalletService $walletService,
         private AuditService $auditService,
@@ -74,7 +85,7 @@ class OutletManagementController extends BaseController
     {
         $required = $creating ? 'required' : 'sometimes';
 
-        $rules = [
+        $rules = GeographySelection::rules() + [
             'name' => "{$required}|string|max:255",
             'description' => 'sometimes|nullable|string|max:2000',
             'address' => 'sometimes|nullable|string|max:500',
@@ -98,7 +109,7 @@ class OutletManagementController extends BaseController
             ];
         } else {
             $rules += [
-                'store_type' => 'sometimes|nullable|string|max:50',
+                'store_type' => ['sometimes', 'nullable', 'string', 'max:50', Rule::notIn([Store::TYPE_DARK_STORE])],
             ];
         }
 
@@ -125,6 +136,10 @@ class OutletManagementController extends BaseController
         }
 
         $data = $validator->validated();
+
+        if ($mismatch = GeographySelection::mismatchErrors($data)) {
+            return $this->error('Validation failed', $mismatch, 422);
+        }
 
         if (! empty($data['vendor_id'])) {
             $vendor = Vendor::find($data['vendor_id']);
@@ -165,7 +180,7 @@ class OutletManagementController extends BaseController
             class_basename($outlet).' created by admin',
         );
 
-        return $this->success($outlet->fresh('vendor'), class_basename($outlet).' created', 201);
+        return $this->success($outlet->fresh(self::OUTLET_RELATIONS), class_basename($outlet).' created', 201);
     }
 
     /**
@@ -210,6 +225,11 @@ class OutletManagementController extends BaseController
         }
 
         $data = $validator->validated();
+
+        if ($mismatch = GeographySelection::mismatchErrors($data)) {
+            return $this->error('Validation failed', $mismatch, 422);
+        }
+
         $old = $outlet->only(array_keys($data));
         $outlet->update($data);
 
@@ -232,7 +252,7 @@ class OutletManagementController extends BaseController
             class_basename($outlet).' updated by admin',
         );
 
-        return $this->success($outlet->fresh('vendor'), class_basename($outlet).' updated');
+        return $this->success($outlet->fresh(self::OUTLET_RELATIONS), class_basename($outlet).' updated');
     }
 
     /**
@@ -267,6 +287,9 @@ class OutletManagementController extends BaseController
             'address' => $outletData['address'] ?? null,
             'latitude' => $outletData['latitude'] ?? null,
             'longitude' => $outletData['longitude'] ?? null,
+            'zone_id' => $outletData['zone_id'] ?? null,
+            'state_id' => $outletData['state_id'] ?? null,
+            'district_id' => $outletData['district_id'] ?? null,
             'commission_rate' => $vendorData['commission_rate'] ?? null,
             'status' => 'approved',
             'approved_at' => now(),

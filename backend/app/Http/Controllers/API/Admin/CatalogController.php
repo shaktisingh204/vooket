@@ -8,6 +8,7 @@ use App\Models\Restaurant;
 use App\Models\Store;
 use App\Services\AuditService;
 use App\Services\Pricing\PlatformMarkupService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
@@ -15,11 +16,24 @@ class CatalogController extends BaseController
 {
     public function __construct(private readonly AuditService $audit) {}
 
+    /**
+     * Relations every outlet row needs to show who runs it and where it is.
+     *
+     * @var list<string>
+     */
+    protected const OUTLET_RELATIONS = [
+        'vendor:id,business_name,vendor_type,logo,cover_image,status',
+        'zone:id,name',
+        'district:id,name',
+        'state:id,name',
+    ];
+
     // ============ RESTAURANTS ============
 
     public function restaurants(Request $request)
     {
-        $query = Restaurant::with('vendor:id,business_name,vendor_type,logo,cover_image')
+        $query = Restaurant::with(self::OUTLET_RELATIONS)
+            ->inGeography($request->query('state_id'), $request->query('district_id'), $request->query('zone_id'))
             ->withCount(['products', 'orders'])
             ->withSum(['orders' => fn ($q) => $q->where('payment_status', '!=', 'failed')], 'total_amount');
 
@@ -35,6 +49,9 @@ class CatalogController extends BaseController
         if (($request->query('is_open') ?? null) !== null) {
             $query->where('is_open', filter_var($request->query('is_open'), FILTER_VALIDATE_BOOL));
         }
+        if ($vendorId = $request->query('vendor_id')) {
+            $query->where('vendor_id', (int) $vendorId);
+        }
 
         $query->latest();
         $restaurants = $query->paginate($request->integer('per_page', 20));
@@ -44,7 +61,7 @@ class CatalogController extends BaseController
 
     public function restaurantShow(Request $request, int $id)
     {
-        $restaurant = Restaurant::with(['vendor:id,business_name,vendor_type,logo,cover_image', 'products' => fn ($q) => $q->with('category:id,name,slug')])
+        $restaurant = Restaurant::with([...self::OUTLET_RELATIONS, 'products' => fn ($q) => $q->with('category:id,name,slug')])
             ->find($id);
 
         if (! $restaurant) {
@@ -81,7 +98,8 @@ class CatalogController extends BaseController
 
     public function stores(Request $request)
     {
-        $query = Store::with('vendor:id,business_name,vendor_type,logo,cover_image')
+        $query = Store::with(self::OUTLET_RELATIONS)
+            ->inGeography($request->query('state_id'), $request->query('district_id'), $request->query('zone_id'))
             ->withCount(['products', 'orders'])
             ->withSum(['orders' => fn ($q) => $q->where('payment_status', '!=', 'failed')], 'total_amount');
 
@@ -90,6 +108,16 @@ class CatalogController extends BaseController
         }
         if ($type = $request->query('store_type')) {
             $query->where('store_type', $type);
+        }
+        // Dark stores (platform-run, admin-only) have their own admin page;
+        // the grocery list hides them.
+        if (($request->query('dark') ?? null) !== null) {
+            filter_var($request->query('dark'), FILTER_VALIDATE_BOOL)
+                ? $query->where('is_dark_store', true)
+                : $query->where(fn (Builder $q) => $q->where('is_dark_store', false)->orWhereNull('is_dark_store'));
+        }
+        if ($vendorId = $request->query('vendor_id')) {
+            $query->where('vendor_id', (int) $vendorId);
         }
         if (($request->query('is_featured') ?? null) !== null) {
             $query->where('is_featured', filter_var($request->query('is_featured'), FILTER_VALIDATE_BOOL));
@@ -103,7 +131,7 @@ class CatalogController extends BaseController
 
     public function storeShow(Request $request, int $id)
     {
-        $store = Store::with(['vendor:id,business_name,vendor_type,logo,cover_image'])->find($id);
+        $store = Store::with(self::OUTLET_RELATIONS)->find($id);
 
         if (! $store) {
             return $this->error('Store not found', null, 404);
@@ -162,6 +190,15 @@ class CatalogController extends BaseController
         }
         if ($categoryId = $request->query('category_id')) {
             $query->where('category_id', $categoryId);
+        }
+        if ($request->hasAny(['state_id', 'district_id', 'zone_id'])) {
+            $geography = fn (Builder $outlet) => $outlet->inGeography(
+                $request->query('state_id'),
+                $request->query('district_id'),
+                $request->query('zone_id'),
+            );
+
+            $query->where(fn (Builder $q) => $q->whereHas('restaurant', $geography)->orWhereHas('store', $geography));
         }
         if (($request->query('is_active') ?? null) !== null) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOL));

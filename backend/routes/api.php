@@ -14,6 +14,7 @@ use App\Http\Controllers\API\Admin\DashboardController;
 use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\FleetReferralController as AdminFleetReferralController;
+use App\Http\Controllers\API\Admin\GeographyController as AdminGeographyController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\LiveMapController;
 use App\Http\Controllers\API\Admin\MembershipPlanController;
@@ -62,6 +63,7 @@ use App\Http\Controllers\API\FavouriteRestaurantController;
 use App\Http\Controllers\API\FleetReferralController;
 use App\Http\Controllers\API\FoodController;
 use App\Http\Controllers\API\GeocodeController;
+use App\Http\Controllers\API\GeographyController;
 use App\Http\Controllers\API\GroceryController;
 use App\Http\Controllers\API\ImpersonationExchangeController;
 use App\Http\Controllers\API\KycDocumentController;
@@ -134,6 +136,13 @@ Route::prefix('v1')->group(function () {
 
     // Public catalog / discovery
     Route::get('/zones', [ZoneController::class, 'publicActive']);
+
+    // Public State -> District -> Zone pickers (vendor registration/profile)
+    Route::prefix('geo')->group(function () {
+        Route::get('/states', [GeographyController::class, 'states']);
+        Route::get('/districts', [GeographyController::class, 'districts']);
+        Route::get('/zones', [GeographyController::class, 'zones']);
+    });
 
     // Public banners, targeted by service + placement (e.g. food_home_hero)
     Route::get('/banners', [DiscoveryController::class, 'banners']);
@@ -645,6 +654,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/stores', [CatalogController::class, 'stores']);
         Route::get('/stores/{id}', [CatalogController::class, 'storeShow']);
         Route::post('/stores/{id}/toggle', [CatalogController::class, 'toggleStore']);
+
+        // State -> District -> Zone lists for the Stores section filters/pickers
+        Route::prefix('geo')->group(function () {
+            Route::get('/states', [AdminGeographyController::class, 'states']);
+            Route::get('/districts', [AdminGeographyController::class, 'districts']);
+            Route::post('/districts', [AdminGeographyController::class, 'storeDistrict']);
+            Route::put('/districts/{id}', [AdminGeographyController::class, 'updateDistrict']);
+            Route::get('/zones', [AdminGeographyController::class, 'zones']);
+        });
         Route::get('/products', [CatalogController::class, 'products']);
         Route::post('/products/{id}/toggle', [CatalogController::class, 'toggleProduct']);
         Route::put('/products/{productId}/stock', [DarkStoreProductController::class, 'productStock'])->whereNumber('productId');

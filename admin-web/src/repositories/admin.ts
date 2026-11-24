@@ -16,6 +16,9 @@ import type {
   AdminFareRuleList,
   AdminFareRulePreview,
   AdminFeatureFlag,
+  AdminGeoDistrict,
+  AdminGeoState,
+  AdminGeoZone,
   AdminIntegration,
   AdminIntegrationDetail,
   GoLiveReport,
@@ -73,6 +76,11 @@ type FilterParams = {
   /** Inclusive created-at date range (YYYY-MM-DD). */
   from?: string | null;
   to?: string | null;
+  /** State -> District -> Zone filters (Stores section lists). */
+  state_id?: number | null;
+  district_id?: number | null;
+  /** Stores only: true = dark stores, false = everything except dark stores. */
+  dark?: boolean | null;
 };
 
 type PaginationMeta = { current_page: number; last_page: number; per_page: number; total: number };
@@ -109,6 +117,9 @@ async function listEndpoint<T>(path: string, params: FilterParams): Promise<Pagi
   if (params.zone_id) query.set('zone_id', String(params.zone_id));
   if (params.from) query.set('from', params.from);
   if (params.to) query.set('to', params.to);
+  if (params.state_id) query.set('state_id', String(params.state_id));
+  if (params.district_id) query.set('district_id', String(params.district_id));
+  if (params.dark !== null && params.dark !== undefined) query.set('dark', params.dark ? '1' : '0');
   const qs = query.toString();
   const payload = await apiPayload<T[]>(`${path}${qs ? `?${qs}` : ''}`);
   const raw = payload.data;
@@ -188,6 +199,8 @@ export const restaurantsApi = {
   get: (id: number) => api<AdminRestaurant>(`/admin/restaurants/${id}`),
   toggle: (id: number, field: 'is_open' | 'is_featured' | 'dine_in' | 'is_veg' | 'is_halal') =>
     apiClient.post<AdminRestaurant>(`/admin/restaurants/${id}/toggle`, { field }),
+  create: (body: Record<string, unknown>) => apiClient.post<AdminRestaurant>('/admin/restaurants', body),
+  update: (id: number, body: Record<string, unknown>) => apiClient.put<AdminRestaurant>(`/admin/restaurants/${id}`, body),
 };
 
 export const storesApi = {
@@ -195,6 +208,24 @@ export const storesApi = {
   get: (id: number) => api<AdminStore>(`/admin/stores/${id}`),
   toggle: (id: number, field: 'is_open' | 'is_featured') =>
     apiClient.post<AdminStore>(`/admin/stores/${id}/toggle`, { field }),
+  /** Admin-only: also used to create dark stores (store_type "dark_store"). */
+  create: (body: Record<string, unknown>) => apiClient.post<AdminStore>('/admin/stores', body),
+  update: (id: number, body: Record<string, unknown>) => apiClient.put<AdminStore>(`/admin/stores/${id}`, body),
+};
+
+/** State -> District -> Zone lists for the Stores section filters and forms. */
+export const geoApi = {
+  states: () => api<AdminGeoState[]>('/admin/geo/states'),
+  districts: (stateId?: number | null) =>
+    api<AdminGeoDistrict[]>(`/admin/geo/districts${stateId ? `?state_id=${stateId}` : ''}`),
+  zones: (params: { state_id?: number | null; district_id?: number | null } = {}) => {
+    const query = new URLSearchParams();
+    if (params.state_id) query.set('state_id', String(params.state_id));
+    if (params.district_id) query.set('district_id', String(params.district_id));
+    const qs = query.toString();
+    return api<AdminGeoZone[]>(`/admin/geo/zones${qs ? `?${qs}` : ''}`);
+  },
+  createDistrict: (body: { state_id: number; name: string }) => apiClient.post<AdminGeoDistrict>('/admin/geo/districts', body),
 };
 
 export const productsApi = {
@@ -212,6 +243,9 @@ type CategoryListParams = {
   featured?: boolean | null;
   trashed?: boolean | null;
   parent_id?: number | string | null;
+  state_id?: number | null;
+  district_id?: number | null;
+  zone_id?: number | null;
 };
 
 export const categoriesApi = {
@@ -225,6 +259,9 @@ export const categoriesApi = {
     if (params.featured !== null && params.featured !== undefined) query.set('featured', params.featured ? '1' : '0');
     if (params.trashed) query.set('trashed', '1');
     if (params.parent_id !== null && params.parent_id !== undefined) query.set('parent_id', String(params.parent_id));
+    if (params.state_id) query.set('state_id', String(params.state_id));
+    if (params.district_id) query.set('district_id', String(params.district_id));
+    if (params.zone_id) query.set('zone_id', String(params.zone_id));
     const qs = query.toString();
     const payload = await apiPayload<AdminCategory[]>(`/admin/categories${qs ? `?${qs}` : ''}`);
     const meta = (payload.meta?.pagination ?? {}) as Partial<PaginationMeta>;

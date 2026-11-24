@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search, RefreshCw, Eye, LogIn } from 'lucide-react';
+import { Search, RefreshCw, Eye, LogIn, MoreHorizontal, Check, X, Ban, RotateCcw } from 'lucide-react';
 import { vendorsApi, settingsApi } from '@/repositories/admin';
 import type { AdminVendor } from '@/typings/models';
 import { PageHeader } from '@/components/ui/page-header';
@@ -16,7 +16,9 @@ import { StatusBadge } from '@/components/ui/status';
 import { VendorReviewModal } from '@/components/review/vendor-review-modal';
 import { ImpersonateVendorModal } from '@/components/review/impersonate-vendor-modal';
 import { toast } from '@/components/ui/toast';
-import { formatCompactCurrency, formatDateTime, timeFromNow } from '@/lib/utils';
+import { Dropdown } from '@/components/ui/dropdown';
+import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
+import { formatCompactCurrency, formatDate, timeFromNow } from '@/lib/utils';
 
 const typeLabel: Record<string, string> = { restaurant: 'Restaurant', grocery: 'Grocery store' };
 
@@ -26,12 +28,26 @@ export function VendorsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const [reviewId, setReviewId] = useState<number | null>(null);
+  const [vendorType, setVendorType] = useState<'' | 'restaurant' | 'grocery'>('');
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
   const [impersonateTarget, setImpersonateTarget] = useState<AdminVendor | null>(null);
 
+  // Store rows link here with ?review=<vendor id> to open the vendor's details.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const reviewParam = Number(searchParams.get('review'));
+  const [reviewId, setReviewIdState] = useState<number | null>(reviewParam > 0 ? reviewParam : null);
+  const setReviewId = (id: number | null) => {
+    setReviewIdState(id);
+    if (id === null && searchParams.has('review')) {
+      searchParams.delete('review');
+      setSearchParams(searchParams, { replace: true });
+    }
+  };
+
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin-vendors', page, search, status],
-    queryFn: () => vendorsApi.list({ page, search: search || null, status: status || null }),
+    queryKey: ['admin-vendors', page, search, status, vendorType, geography],
+    queryFn: () =>
+      vendorsApi.list({ page, search: search || null, status: status || null, vendor_type: vendorType || null, ...geography }),
   });
 
   const { data: commissionSettings } = useQuery({
@@ -162,6 +178,25 @@ export function VendorsPage() {
           <option value="rejected">Rejected</option>
           <option value="suspended">Suspended</option>
         </select>
+        <select
+          className="h-10 rounded-lg border border-ink-200 bg-white px-3 text-sm"
+          value={vendorType}
+          onChange={(e) => {
+            setVendorType(e.target.value as '' | 'restaurant' | 'grocery');
+            setPage(1);
+          }}
+        >
+          <option value="">All types</option>
+          <option value="restaurant">Restaurants</option>
+          <option value="grocery">Grocery stores</option>
+        </select>
+        <GeographySelects
+          value={geography}
+          onChange={(next) => {
+            setGeography(next);
+            setPage(1);
+          }}
+        />
       </div>
 
       <Card className="px-0 py-0">
@@ -171,31 +206,31 @@ export function VendorsPage() {
           <ErrorState onRetry={() => void refetch()} />
         ) : (
           <>
-            <Table>
+            <Table className="table-fixed">
               <THead>
                 <THeadRow>
-                  <THeadCell>Partner</THeadCell>
-                  <THeadCell>Type</THeadCell>
-                  <THeadCell>Owner</THeadCell>
-                  <THeadCell>Outlet count</THeadCell>
-                  <THeadCell>Orders</THeadCell>
-                  <THeadCell>Gross sales</THeadCell>
-                  <THeadCell>Commission</THeadCell>
-                  <THeadCell>Status</THeadCell>
-                  <THeadCell>Joined</THeadCell>
-                  <THeadCell className="text-right">Actions</THeadCell>
+                  <THeadCell compact className="w-[26%]">Vendor</THeadCell>
+                  <THeadCell compact className="w-[16%]">Owner</THeadCell>
+                  <THeadCell compact className="w-[17%]">Location</THeadCell>
+                  <THeadCell compact className="w-[16%]">Business</THeadCell>
+                  <THeadCell compact className="w-[12%]">Status</THeadCell>
+                  <THeadCell compact className="w-[13%] text-right">
+                    <span className="sr-only">Actions</span>
+                  </THeadCell>
                 </THeadRow>
               </THead>
               <TBody>
                 {data.data.map((v) => (
                   <TRow key={v.id}>
-                    <TCell>
-                      <div className="flex items-center gap-3">
-                        {v.logo ? <img src={v.logo} alt={v.business_name} className="h-9 w-9 rounded-lg object-cover" /> : <Avatar name={v.business_name} />}
-                        <div>
-                          <Link to={`/vendors/${v.id}`} className="font-semibold text-neutral-900 hover:text-brand-700 hover:underline">{v.business_name}</Link>
+                    <TCell compact>
+                      <div className="flex items-start gap-2.5">
+                        {v.logo ? <img src={v.logo} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <Avatar name={v.business_name} />}
+                        <div className="min-w-0">
+                          <Link to={`/vendors/${v.id}`} className="font-semibold leading-snug text-neutral-900 hover:text-brand-700 hover:underline">
+                            {v.business_name}
+                          </Link>
                           <p className="text-xs text-neutral-400">
-                            #{v.id} ·{' '}
+                            #{v.id} · {typeLabel[v.vendor_type] ?? v.vendor_type} ·{' '}
                             <button
                               type="button"
                               className="underline decoration-dotted hover:text-brand-700"
@@ -203,64 +238,104 @@ export function VendorsPage() {
                               onClick={() => editCommission(v.id, v.commission_rate)}
                               title="Edit commission"
                             >
-                              {v.commission_rate}% commission
+                              {v.commission_rate}%
                             </button>
                           </p>
                         </div>
                       </div>
                     </TCell>
-                    <TCell className="capitalize">{typeLabel[v.vendor_type] ?? v.vendor_type}</TCell>
-                    <TCell>
+                    <TCell compact>
                       <p className="text-sm">{v.owner_name ?? '—'}</p>
                       <p className="text-xs text-neutral-400">{v.phone ?? v.user?.phone}</p>
                     </TCell>
-                    <TCell>{(v.restaurants_count ?? 0) + (v.stores_count ?? 0)}</TCell>
-                    <TCell>{v.orders_count ?? 0}</TCell>
-                    <TCell className="font-medium">{v.gross_order_value ? formatCompactCurrency(v.gross_order_value) : '—'}</TCell>
-                    <TCell className="font-medium">{v.commission ? formatCompactCurrency(v.commission) : '—'}</TCell>
-                    <TCell>
+                    <TCell compact className="text-sm">
+                      {v.zone ? (
+                        <>
+                          <p className="font-medium text-neutral-800">{v.zone.name}</p>
+                          <p className="text-xs text-neutral-400">{[v.district?.name, v.state?.name].filter(Boolean).join(', ') || '—'}</p>
+                        </>
+                      ) : (
+                        <span className="text-xs text-amber-600">Location not set</span>
+                      )}
+                    </TCell>
+                    <TCell compact className="text-sm">
+                      <p className="font-medium text-neutral-800">
+                        {(v.restaurants_count ?? 0) + (v.stores_count ?? 0)} outlets · {v.orders_count ?? 0} orders
+                      </p>
+                      <p className="text-xs text-neutral-400">
+                        {v.gross_order_value ? formatCompactCurrency(v.gross_order_value) : '₹0'} sales
+                        {v.commission ? ` · ${formatCompactCurrency(v.commission)} commission` : ''}
+                      </p>
+                    </TCell>
+                    <TCell compact>
                       <StatusBadge status={v.status} />
+                      <p className="mt-1 text-xs text-neutral-400" title={timeFromNow(v.created_at)}>
+                        Joined {formatDate(v.created_at)}
+                      </p>
                     </TCell>
-                    <TCell>
-                      <p className="text-sm">{formatDateTime(v.created_at)}</p>
-                      <p className="text-xs text-neutral-400">{timeFromNow(v.created_at)}</p>
-                    </TCell>
-                    <TCell className="text-right">
+                    <TCell compact className="text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="outline" onClick={() => setReviewId(v.id)}>
+                        <Button size="sm" variant="outline" className="px-2" onClick={() => setReviewId(v.id)}>
                           <Eye className="h-3.5 w-3.5" /> Review
                         </Button>
-                        {v.status === 'pending' && (
-                          <>
-                            <Button size="sm" variant="success" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ id: v.id, action: 'approve', commissionRate: v.vendor_type === 'restaurant' ? (foodCommissionDefault ?? v.commission_rate) : undefined })}>
-                              Approve
+                        <Dropdown
+                          trigger={
+                            <Button size="sm" variant="outline" className="px-2" aria-label={`More actions for ${v.business_name}`}>
+                              <MoreHorizontal className="h-4 w-4" />
                             </Button>
-                            <Button size="sm" variant="outline" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ id: v.id, action: 'reject' })}>
-                              Reject
-                            </Button>
-                          </>
-                        )}
-                        {v.status === 'approved' && (
-                          <>
-                            <Button size="sm" variant="danger" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ id: v.id, action: 'suspend' })}>
-                              Suspend
-                            </Button>
-                          </>
-                        )}
-                        {v.status === 'suspended' && (
-                          <Button size="sm" variant="success" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ id: v.id, action: 'reactivate' })}>
-                            Reactivate
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={impersonateMutation.isPending}
-                          title={`Open the vendor panel as ${v.business_name}`}
-                          onClick={() => setImpersonateTarget(v)}
-                        >
-                          <LogIn className="h-3.5 w-3.5" /> Login as Vendor
-                        </Button>
+                          }
+                          items={[
+                            ...(v.status === 'pending'
+                              ? [
+                                  {
+                                    label: 'Approve',
+                                    icon: <Check className="h-4 w-4" />,
+                                    disabled: reviewMutation.isPending,
+                                    onSelect: () =>
+                                      reviewMutation.mutate({
+                                        id: v.id,
+                                        action: 'approve' as const,
+                                        commissionRate: v.vendor_type === 'restaurant' ? (foodCommissionDefault ?? v.commission_rate) : undefined,
+                                      }),
+                                  },
+                                  {
+                                    label: 'Reject',
+                                    icon: <X className="h-4 w-4" />,
+                                    tone: 'danger' as const,
+                                    disabled: reviewMutation.isPending,
+                                    onSelect: () => reviewMutation.mutate({ id: v.id, action: 'reject' as const }),
+                                  },
+                                ]
+                              : []),
+                            ...(v.status === 'approved'
+                              ? [
+                                  {
+                                    label: 'Suspend',
+                                    icon: <Ban className="h-4 w-4" />,
+                                    tone: 'danger' as const,
+                                    disabled: reviewMutation.isPending,
+                                    onSelect: () => reviewMutation.mutate({ id: v.id, action: 'suspend' as const }),
+                                  },
+                                ]
+                              : []),
+                            ...(v.status === 'suspended'
+                              ? [
+                                  {
+                                    label: 'Reactivate',
+                                    icon: <RotateCcw className="h-4 w-4" />,
+                                    disabled: reviewMutation.isPending,
+                                    onSelect: () => reviewMutation.mutate({ id: v.id, action: 'reactivate' as const }),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: 'Login as vendor',
+                              icon: <LogIn className="h-4 w-4" />,
+                              disabled: impersonateMutation.isPending,
+                              onSelect: () => setImpersonateTarget(v),
+                            },
+                          ]}
+                        />
                       </div>
                     </TCell>
                   </TRow>

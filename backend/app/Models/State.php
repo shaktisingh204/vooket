@@ -32,4 +32,14 @@ class State extends Model
     {
         return $this->hasMany(City::class);
     }
+
+    public function districts()
+    {
+        return $this->hasMany(District::class);
+    }
+
+    public function zones()
+    {
+        return $this->hasMany(Zone::class);
+    }
 }

@@ -56,6 +56,56 @@ export interface AdminVendor {
   commission?: number;
   created_at: string;
   user?: { id: number; name?: string; email?: string; phone?: string | null } | null;
+  zone?: GeoRef | null;
+  district?: GeoRef | null;
+  state?: GeoRef | null;
+}
+
+/** A State, District or Zone attached to a row (id + name only). */
+export interface GeoRef {
+  id: number;
+  name: string;
+}
+
+/** Location columns shared by restaurants, stores and dark stores. */
+export interface OutletGeography {
+  zone_id?: number | null;
+  state_id?: number | null;
+  district_id?: number | null;
+  zone?: GeoRef | null;
+  district?: GeoRef | null;
+  state?: GeoRef | null;
+}
+
+export interface AdminGeoState {
+  id: number;
+  name: string;
+  code?: string | null;
+  is_active: boolean;
+  districts_count?: number;
+  zones_count?: number;
+}
+
+export interface AdminGeoDistrict {
+  id: number;
+  state_id: number;
+  name: string;
+  code?: string | null;
+  is_active: boolean;
+  zones_count?: number;
+  state?: GeoRef | null;
+}
+
+export interface AdminGeoZone {
+  id: number;
+  name: string;
+  code?: string | null;
+  city?: string | null;
+  state_id: number | null;
+  district_id: number | null;
+  food_enabled: boolean;
+  grocery_enabled: boolean;
+  is_active: boolean;
 }
 
 export interface AdminVendorDetail extends AdminVendor {
@@ -368,7 +418,7 @@ export interface AdminDispatchLog {
   driver?: { id: number; user?: { id: number; name?: string; phone?: string | null } | null } | null;
 }
 
-export interface AdminRestaurant {
+export interface AdminRestaurant extends OutletGeography {
   id: number;
   vendor_id?: number | null;
   name: string;
@@ -391,14 +441,16 @@ export interface AdminRestaurant {
   min_order_amount?: string | null;
   delivery_fee?: string | null;
   free_delivery_above?: string | null;
+  opens_at?: string | null;
+  closes_at?: string | null;
   created_at: string;
-  vendor?: { id: number; business_name: string; vendor_type: string } | null;
+  vendor?: { id: number; business_name: string; vendor_type: string; status?: string } | null;
   products_count?: number;
   orders_count?: number;
   orders_sum_total_amount?: string | null;
 }
 
-export interface AdminStore {
+export interface AdminStore extends OutletGeography {
   id: number;
   vendor_id?: number | null;
   name: string;
@@ -416,7 +468,7 @@ export interface AdminStore {
   min_order_amount?: string | null;
   delivery_fee?: string | null;
   created_at: string;
-  vendor?: { id: number; business_name: string; vendor_type: string } | null;
+  vendor?: { id: number; business_name: string; vendor_type: string; status?: string } | null;
   products_count?: number;
   orders_count?: number;
   orders_sum_total_amount?: string | null;
