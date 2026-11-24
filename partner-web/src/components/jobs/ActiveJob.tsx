@@ -18,6 +18,12 @@ import { useMapsKey } from '@/hooks/useMapsKey';
 import { RouteMap } from '@/components/jobs/RouteMap';
 import { AddMoneyModal } from '@/components/wallet/AddMoneyModal';
 import { LiveEtaPill, useActiveOrderEta, useActiveRideEta } from '@/components/jobs/LiveEta';
+import {
+  CustomerLiveLocationRow,
+  customerLivePoint,
+  useActiveOrderCustomerLocation,
+  useActiveRideCustomerLocation,
+} from '@/components/jobs/CustomerLiveLocation';
 import { isActiveBatchJob } from '@/typings/models';
 import type { ActiveBatchJob, DeliveryOrder, DeliveryPaymentState } from '@/typings/models';
 
@@ -94,6 +100,7 @@ function DriverActiveJob() {
 
   const ride = activeRide ?? hydratedRide ?? null;
   const rideEta = useActiveRideEta(ride?.id ?? 0);
+  const riderLive = useActiveRideCustomerLocation(ride?.id ?? 0);
   const paymentState = livePaymentState ?? hydratedRide?.payment ?? null;
 
   useEffect(() => {
@@ -219,6 +226,9 @@ function DriverActiveJob() {
   const unpaid = !paymentSatisfied && !settlementPending;
   const settlementShortfall = paymentState?.settlement === 'pending' ? Math.max(0, Math.ceil(paymentState.shortfall || 0)) : 0;
 
+  // Where the rider is matters only until they are in the car.
+  const showRiderLive = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED'].includes(status);
+
   const action =
     status === 'DRIVER_ASSIGNED'
       ? { label: "I'm arriving", next: 'arriving' }
@@ -246,10 +256,17 @@ function DriverActiveJob() {
         origin={rideOrigin(ride)}
         destination={rideDestination(ride)}
         navigateTo={rideNavigationTarget(ride, status)}
+        customer={showRiderLive ? customerLivePoint(riderLive) : null}
         showDriver
         className="mt-4 h-48 w-full overflow-hidden rounded-xl ring-1 ring-ink-100"
         labels={{ origin: 'Pickup', destination: 'Drop' }}
       />
+
+      {showRiderLive && (
+        <div className="mt-3">
+          <CustomerLiveLocationRow live={riderLive} who="Rider" fallbackLabel="pickup point" />
+        </div>
+      )}
 
       <div className="mt-4 space-y-2 text-sm">
         <div className="flex items-start gap-2">
@@ -571,6 +588,7 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
   const [addMoneyOpen, setAddMoneyOpen] = useState(false);
   const otpRequested = useRef(false);
   const orderEta = useActiveOrderEta(order.id);
+  const customerLive = useActiveOrderCustomerLocation(order.id);
   const mapsApiKey = useMapsKey();
 
   // A stop's own update is folded back into the active job. On a batch this
@@ -787,6 +805,7 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
           origin={pointCoords(order.vendor)}
           destination={pointCoords(order.address)}
           navigateTo={orderNavigationTarget(order, status)}
+          customer={ORDER_PICKED_UP_STATUSES.includes(status) ? customerLivePoint(customerLive) : null}
           showDriver
           className="mt-4 h-48 w-full overflow-hidden rounded-xl ring-1 ring-ink-100"
           labels={{ origin: order.vendor?.business_name ?? 'Store', destination: 'Customer' }}
@@ -803,6 +822,10 @@ function OrderStopCard({ order, embedded = false }: { order: DeliveryOrder; embe
           <p className="text-xs font-semibold uppercase text-neutral-400">Drop</p>
           <p className="font-medium text-neutral-900">{formatAddress(order.address)}</p>
         </div>
+        {/* Once the parcel is collected: where the customer actually is. */}
+        {ORDER_PICKED_UP_STATUSES.includes(status) && (
+          <CustomerLiveLocationRow live={customerLive} fallbackLabel="delivery address" />
+        )}
         {order.user?.name && (
           <div className="rounded-xl bg-ink-50 px-3 py-2">
             <p className="text-xs font-semibold uppercase text-neutral-400">Customer</p>

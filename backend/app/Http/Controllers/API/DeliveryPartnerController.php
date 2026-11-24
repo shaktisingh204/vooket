@@ -28,6 +28,7 @@ use App\Services\OrderStateMachine;
 use App\Services\PartnerPersonalDetailsService;
 use App\Services\PaymentService;
 use App\Services\SettlementService;
+use App\Services\Tracking\CustomerLiveLocationService;
 use App\Services\Tracking\LiveEtaService;
 use App\Services\Tracking\OrderTrackingService;
 use App\Services\Tracking\PartnerLocationService;
@@ -414,6 +415,15 @@ class DeliveryPartnerController extends BaseController
             $order->setAttribute('live_eta', $liveEta->forOrder($order));
             $order->unsetRelation('deliveryPartner');
         });
+
+        // The customer's own live position, only when they agreed to share it
+        // with their delivery partner and it is fresh; null otherwise, so the
+        // app falls back to the delivery address.
+        $customerLocation = app(CustomerLiveLocationService::class);
+        $orders->each(fn (Order $order) => $order->setAttribute(
+            'customer_live_location',
+            $customerLocation->forPartner($order, $partner)
+        ));
 
         $batchService = app(GroceryBatchService::class);
         $batch = $batchService->activeBatch($partner);

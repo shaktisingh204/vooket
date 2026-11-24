@@ -199,6 +199,16 @@
   "note": "Replaces images/dishes/chicken-kassa.webp (raw chickens at a market) as the Chicken Kassa dish photo; resized to 800x600 WebP. This file is committed in the repository."
  },
  {
+  "file": "images/dishes/machha-jhola-curry.webp",
+  "title": "File:Machha-Aloo Curry.jpg",
+  "creator": "Sangram Keshari Senapati",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Machha-Aloo_Curry.jpg",
+  "query": "machha jhola",
+  "note": "Replaces images/dishes/machha-jhola.webp (a reuse of the raw-chicken chicken-kassa.webp photo, see fallback-reuse.json) as the Machha Jhola dish photo; cropped to 4:3 and resized to 800x600 WebP. This file is committed in the repository."
+ },
+ {
   "file": "images/dishes/egg-curry-odia.webp",
   "title": "File:Egg curry Indian style.jpg",
   "creator": "Nayan j Nath",

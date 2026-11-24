@@ -40,10 +40,6 @@
   "reuses": "images/dishes/saga-bhaja.webp"
  },
  {
-  "file": "images/dishes/machha-jhola.webp",
-  "reuses": "images/dishes/chicken-kassa.webp"
- },
- {
   "file": "images/dishes/chingudi-malai-curry.webp",
   "reuses": "images/dishes/mutton-kassa.webp"
  },

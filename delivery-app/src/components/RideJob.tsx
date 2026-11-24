@@ -7,6 +7,7 @@ import { driverApi } from '@/api/driver';
 import type { DeliveryPaymentState, Ride } from '@/api/types';
 import { formatEta, money, titleCase, toNum } from '@/lib/format';
 import { callPhone, openNavigation } from '@/services/navigation';
+import { CustomerLiveLocationRow } from './CustomerLiveLocation';
 import { Badge, Button, Card, ErrorText, Field, KV, Label, Muted, Row, colors } from './ui';
 
 export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: () => void }) {
@@ -140,6 +141,12 @@ export function RideJob({ ride: initial, onChanged }: { ride: Ride; onChanged: (
       </View>
 
       <ErrorText>{error}</ErrorText>
+
+      {beforePickup || status === 'DRIVER_ARRIVED' ? (
+        // Where the rider actually is, from the latest poll: shared only
+        // with consent and while fresh, else the pickup point is the target.
+        <CustomerLiveLocationRow live={initial.customer_live_location} who="Rider" fallbackLabel="pickup point" />
+      ) : null}
 
       {beforePickup ? (
         <>

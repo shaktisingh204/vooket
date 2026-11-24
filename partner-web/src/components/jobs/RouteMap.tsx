@@ -31,11 +31,16 @@ interface RouteMapProps {
    * button targets the origin (an offer that has not been picked up yet).
    */
   navigateTo?: RouteMapPoint | null;
+  /**
+   * The customer's consented live position (from the active job payload),
+   * drawn as its own pin next to the drop / pickup. Omit when not shared.
+   */
+  customer?: RouteMapPoint | null;
   className?: string;
 }
 
 const DEFAULT_CENTER = { lat: 28.6139, lng: 77.209 };
-const COLORS = { driver: '#2563eb', origin: '#16a34a', destination: '#ea580c', route: '#111827' };
+const COLORS = { driver: '#2563eb', origin: '#16a34a', destination: '#ea580c', customer: '#7c3aed', route: '#111827' };
 const STOP_PALETTE = ['#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#db2777'];
 
 function validPoint(p?: RouteMapPoint | null): p is RouteMapPoint {
@@ -96,7 +101,8 @@ let cachedLocation: RouteMapPoint | null = null;
 let cachedAt = 0;
 let locationFetch: Promise<RouteMapPoint | null> | null = null;
 
-function resolveDriverLocation(): Promise<RouteMapPoint | null> {
+/** The device position, cached for 45 s and shared by every map and row. */
+export function resolveDriverLocation(): Promise<RouteMapPoint | null> {
   const now = Date.now();
   if (cachedLocation && now - cachedAt < 45000) return Promise.resolve(cachedLocation);
   if (locationFetch) return locationFetch;
@@ -121,6 +127,7 @@ export function RouteMap({
   showDriver = true,
   labels,
   navigateTo,
+  customer,
   className,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -134,6 +141,7 @@ export function RouteMap({
 
   const originPoint = validPoint(origin) ? origin : null;
   const destinationPoint = validPoint(destination) ? destination : null;
+  const customerPoint = validPoint(customer) ? customer : null;
   // A batch trip is drawn from the backend's measured stop sequence; anything
   // without coordinates is dropped rather than pinned at (0,0).
   const tripStops = (stops ?? []).filter((s) => validPoint(s?.point));
@@ -188,6 +196,7 @@ export function RouteMap({
       destinationPoint,
       tripStops.map((s) => [s.point, s.label, s.legDistanceKm, s.legDurationMin]),
       showDriver && validPoint(driver) ? driver : null,
+      customerPoint,
     ]);
     if (key === drawnKeyRef.current) return;
     drawnKeyRef.current = key;
@@ -232,6 +241,7 @@ export function RouteMap({
     };
 
     if (showDriver && validPoint(driver)) addDot(driver, 'Your location');
+    if (customerPoint) addPin(customerPoint, COLORS.customer, 'Customer live location');
 
     if (tripStops.length > 0) {
       // Multi-stop trip: one numbered pin per stop, connected in sequence.
@@ -290,7 +300,7 @@ export function RouteMap({
       map.fitBounds(bounds);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, driver, origin, destination, stops, showDriver]);
+  }, [ready, driver, origin, destination, stops, showDriver, customerPoint?.lat, customerPoint?.lng]);
 
   if (!apiKey || (!originPoint && !destinationPoint && tripStops.length === 0)) return null;
 
@@ -356,6 +366,12 @@ export function RouteMap({
             <span className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full" style={{ background: COLORS.destination }} />
               {labels?.destination ?? 'Drop'}
+            </span>
+          )}
+          {customerPoint && (
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: COLORS.customer }} />
+              Live
             </span>
           )}
         </div>

@@ -29,6 +29,9 @@ return [
         'enabled' => (bool) env('CUSTOMER_LIVE_LOCATION_ENABLED', true),
         'updates_per_minute' => (int) env('CUSTOMER_LOCATION_UPDATES_PER_MINUTE', 6),
         'stale_after_minutes' => (int) env('CUSTOMER_LIVE_LOCATION_STALE_MINUTES', 15),
+        // The assigned delivery partner / driver sees the customer's position
+        // on their active job only while it is fresher than this.
+        'assignee_stale_after_minutes' => (int) env('CUSTOMER_LIVE_LOCATION_ASSIGNEE_STALE_MINUTES', 10),
     ],
 
     /**

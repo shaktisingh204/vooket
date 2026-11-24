@@ -411,6 +411,41 @@ class MealTimePicksTest extends TestCase
         $this->assertEquals($updatedAt, $kassa->fresh()->updated_at);
     }
 
+    public function test_demo_dish_update_gives_machha_jhola_its_own_fish_curry_photo(): void
+    {
+        Storage::fake('public');
+        $zone = Zone::create(['name' => 'Arjunpur', 'code' => 'BLS-ARJUNPUR', 'city' => 'Balasore', 'is_active' => true]);
+        $owner = User::factory()->create(['email' => 'dalma-ghara-soro@demo.vooket.sabnode.com']);
+        [$vendor] = $this->kitchen('Dalma Ghara', $owner);
+        $jhola = Product::create([
+            'vendor_id' => $vendor->id,
+            'type' => 'food',
+            'name' => 'Machha Jhola',
+            'slug' => 'machha-jhola',
+            'price' => 140,
+            'is_available' => true,
+            // Seeded from the chicken-kassa reuse (fallback-reuse.json).
+            'image' => '/storage/demo/BLS-ARJUNPUR/dishes/machha-jhola.webp',
+        ]);
+
+        $this->artisan('demo:apply-dish-updates', [
+            'zone_code' => $zone->code,
+            '--catalog' => base_path('database/demo/balasore/catalog.json'),
+            '--only' => 'machha-jhola',
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertSame('/storage/demo/BLS-ARJUNPUR/dishes/machha-jhola-curry.webp', $jhola->fresh()->getRawOriginal('image'));
+        $stored = Storage::disk('public')->get('demo/BLS-ARJUNPUR/dishes/machha-jhola-curry.webp');
+        $this->assertSame(md5_file(base_path('database/demo/balasore/images/dishes/machha-jhola-curry.webp')), md5((string) $stored));
+
+        $credits = collect(json_decode((string) file_get_contents(base_path('database/demo/balasore/CREDITS.json')), true));
+        $credit = $credits->firstWhere('file', 'images/dishes/machha-jhola-curry.webp');
+        $this->assertNotNull($credit);
+        $this->assertSame('CC BY-SA 4.0', $credit['license']);
+        $this->assertStringStartsWith('https://commons.wikimedia.org/wiki/File:', $credit['source_url']);
+    }
+
     public function test_demo_catalog_has_several_dishes_for_every_meal(): void
     {
         $catalog = json_decode((string) file_get_contents(base_path('database/demo/balasore/catalog.json')), true);

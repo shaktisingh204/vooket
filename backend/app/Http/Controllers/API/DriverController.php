@@ -25,6 +25,7 @@ use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
 use App\Services\SettlementService;
+use App\Services\Tracking\CustomerLiveLocationService;
 use App\Services\Tracking\LiveEtaService;
 use App\Services\WalletService;
 use App\Services\WithdrawalService;
@@ -480,6 +481,14 @@ class DriverController extends BaseController
             $ride->setRelation('driver', $driver);
             $ride->setAttribute('live_eta', app(LiveEtaService::class)->forRide($ride));
             $ride->unsetRelation('driver');
+
+            // The rider's own live position, only when they agreed to share it
+            // with their driver and it is fresh; null otherwise, so the app
+            // falls back to the pickup point.
+            $ride->setAttribute(
+                'customer_live_location',
+                app(CustomerLiveLocationService::class)->forDriver($ride, $driver)
+            );
         }
 
         return $this->success($ride, $ride ? 'Active trip' : 'No active trip');

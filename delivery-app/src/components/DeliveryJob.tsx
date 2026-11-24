@@ -8,6 +8,7 @@ import { partnerApi } from '@/api/partner';
 import { isActiveBatchJob, type ActiveBatchJob, type DeliveryOrder, type DeliveryPaymentState } from '@/api/types';
 import { formatAddress, formatEta, money, titleCase, toNum } from '@/lib/format';
 import { callPhone, openNavigation } from '@/services/navigation';
+import { CustomerLiveLocationRow } from './CustomerLiveLocation';
 import { Badge, Button, Card, ErrorText, Field, KV, Label, Muted, Row, colors } from './ui';
 
 const POST_PICKUP = ['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED', 'DELIVERED', 'CANCELLED'];
@@ -249,6 +250,8 @@ function OrderStop({ order, onChanged }: { order: DeliveryOrder; onChanged: () =
 
       {['PICKED_UP', 'OUT_FOR_DELIVERY', 'ARRIVED'].includes(status) ? (
         <>
+          {/* From the latest poll: shared only with consent and while fresh. */}
+          <CustomerLiveLocationRow live={order.customer_live_location} fallbackLabel="delivery address" />
           <Button
             title="Navigate to customer"
             variant="secondary"

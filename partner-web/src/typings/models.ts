@@ -234,6 +234,22 @@ export interface Ride {
   user?: RideCustomer | null;
   /** Server ETA, the same number the rider's tracking screen shows. */
   live_eta?: LiveEta | null;
+  /** Consented, fresh customer position for the assigned partner / driver only. */
+  customer_live_location?: CustomerLiveLocation | null;
+}
+
+/**
+ * The customer's own live position. The backend sends it only to the partner /
+ * driver assigned to the active order / ride, only when the customer agreed to
+ * share it and only while it is fresh; otherwise it is absent / null and the
+ * delivery address / pickup point is the target.
+ */
+export interface CustomerLiveLocation {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  updated_at: string;
+  age_seconds: number;
 }
 
 /** Server-calculated ETA (backend LiveEtaService). `minutes` is null when the job is not moving. */
@@ -332,6 +348,8 @@ export interface DeliveryOrder {
   user?: RideCustomer | null;
   /** Server ETA, the same number the customer's tracking screen shows. */
   live_eta?: LiveEta | null;
+  /** Consented, fresh customer position for the assigned partner / driver only. */
+  customer_live_location?: CustomerLiveLocation | null;
 }
 
 export interface DispatchOfferMeta {
