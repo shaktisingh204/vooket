@@ -32,6 +32,10 @@ export type ProfileUpdate = Partial<{
   fssai_number: string;
   logo: string | null;
   cover_image: string | null;
+  /** State -> District -> Zone the store delivers from (public /geo lists). */
+  state_id: number;
+  district_id: number;
+  zone_id: number;
 }>;
 
 export const profileApi = {

@@ -30,6 +30,20 @@ jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(() => Promise.resolve({ canceled: true })),
 }));
 
+/** Public State -> District -> Zone lists the registration form loads. */
+const geoRoutes = {
+  'GET /geo/states': [{ id: 1, name: 'Odisha', code: 'OD' }],
+  'GET /geo/districts': [{ id: 7, state_id: 1, name: 'Baleswar' }],
+  'GET /geo/zones': [{ id: 12, name: 'Soro', city: 'Soro', state_id: 1, district_id: 7, food_enabled: true, grocery_enabled: true }],
+};
+
+async function pickLocation() {
+  fireEvent.press(screen.getByRole('button', { name: 'State' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'State: Odisha' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'District: Baleswar' }));
+  fireEvent.press(await screen.findByRole('button', { name: 'Zone: Soro' }));
+}
+
 const pendingUser = { ...vendorUser, vendor: { ...vendorUser.vendor, status: 'pending', fssai_number: '12345678901234', pan_number: 'ABCDE1234F' } };
 const rejectedUser = { ...vendorUser, vendor: { ...pendingUser.vendor, status: 'rejected', rejection_reason: 'FSSAI licence is unreadable' } };
 
@@ -117,7 +131,7 @@ describe('Register your store', () => {
     expect(router.push).toHaveBeenCalledWith('/register');
   });
 
-  it('prefills the referral code from a shared link and blocks submit until the phone is verified', () => {
+  it('prefills the referral code from a shared link and blocks submit until the phone is verified', async () => {
     setParams({ ref: 'spice1' });
     const api = mockApi({});
     renderScreen(<RegisterScreen />);
@@ -127,11 +141,14 @@ describe('Register your store', () => {
     expect(screen.getByText('Please fix the highlighted fields.')).toBeOnTheScreen();
     expect(screen.getByText('Send the OTP to your phone first.')).toBeOnTheScreen();
     expect(api.calls.find((c) => c.path === '/auth/vendor/register')).toBeUndefined();
+    // The location lists are not mocked here: the picker says so instead of failing silently.
+    expect(await screen.findByText(/Could not load locations/)).toBeOnTheScreen();
   });
 
   it('verifies the phone, registers the restaurant, signs the owner in and opens the application status', async () => {
     setParams({ ref: 'SPICE1' });
     const api = mockApi({
+      ...geoRoutes,
       'POST /auth/otp/send': { token: 'otp-tok' },
       'POST /auth/vendor/register': { user: { id: 50 }, profile: pendingUser.vendor },
       'POST /auth/login/email': { token: 'new-token', user: pendingUser },
@@ -150,6 +167,7 @@ describe('Register your store', () => {
     fireEvent.changeText(await screen.findByLabelText('OTP'), '654321');
     fireEvent.changeText(screen.getByLabelText('Password'), 'secret123');
     fireEvent.changeText(screen.getByLabelText('FSSAI number'), '12345678901234');
+    await pickLocation();
     fireEvent.press(screen.getByRole('button', { name: 'Submit application' }));
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/application-status'));
@@ -167,6 +185,9 @@ describe('Register your store', () => {
       closes_at: '23:00',
       avg_prep_time_min: 20,
       referral_code: 'SPICE1',
+      state_id: 1,
+      district_id: 7,
+      zone_id: 12,
     });
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(useAuthStore.getState().user?.vendor?.status).toBe('pending');
@@ -174,6 +195,7 @@ describe('Register your store', () => {
 
   it('shows the server error against the field (e.g. an invalid referral code) and does not sign in', async () => {
     const api = mockApi({
+      ...geoRoutes,
       'POST /auth/otp/send': { token: 'otp-tok' },
       'POST /auth/vendor/register': respond(422, {
         success: false,
@@ -192,6 +214,7 @@ describe('Register your store', () => {
     fireEvent.changeText(await screen.findByLabelText('OTP'), '654321');
     fireEvent.changeText(screen.getByLabelText('Password'), 'secret123');
     fireEvent.changeText(screen.getByLabelText('Referral code'), 'NOPE99');
+    await pickLocation();
     fireEvent.press(screen.getByRole('button', { name: 'Submit application' }));
 
     expect(await screen.findAllByText('This referral code is not valid.')).not.toHaveLength(0);

@@ -10,6 +10,8 @@ export interface VendorProfileDetails extends VendorProfile {
   latitude?: string | number | null;
   longitude?: string | number | null;
   zone_id?: number | null;
+  state_id?: number | null;
+  district_id?: number | null;
   gst_number?: string | null;
   pan_number?: string | null;
   fssai_number?: string | null;

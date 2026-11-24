@@ -7,6 +7,8 @@ import { Button, Card, Field, Screen, colors, styles } from '@/components/ui';
 import { ApiError, errorMessage } from '@/lib/api';
 import type { VendorProfileDetails } from '@/lib/accountTypes';
 import { profileApi, type ImageType, type ProfileUpdate } from '@/repositories/account';
+import { GeographyPicker } from '@/components/GeographyPicker';
+import { geoServiceFor, geographyError, geographyFrom, geographyPayload, sameGeography, type GeographyValue } from '@/lib/geography';
 import { isDarkStoreStaff, useAuthStore } from '@/store/authStore';
 
 type Form = {
@@ -130,6 +132,7 @@ export default function ProfileScreen() {
   const [form, setForm] = useState<Form>(() => fromVendor(vendor));
   const [logo, setLogo] = useState<string | null>(vendor?.logo ?? null);
   const [cover, setCover] = useState<string | null>(vendor?.cover_image ?? null);
+  const [geography, setGeography] = useState<GeographyValue>(() => geographyFrom(vendor));
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -145,6 +148,7 @@ export default function ProfileScreen() {
     setForm(fromVendor(vendor));
     setLogo(vendor.logo ?? null);
     setCover(vendor.cover_image ?? null);
+    setGeography(geographyFrom(vendor));
   }, [vendor, touched]);
 
   const set = (key: keyof Form) => (value: string) => {
@@ -170,6 +174,11 @@ export default function ProfileScreen() {
     if (!form.business_name.trim()) next.business_name = 'Enter the business name.';
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
     if (form.phone && (form.phone.length < 7 || form.phone.length > 15)) next.phone = 'Enter 7 to 15 digits.';
+    // Only checked once the owner touches the location: an older store with
+    // no zone yet can still save its other details.
+    const locationChanged = !sameGeography(geography, geographyFrom(vendor));
+    const locationError = locationChanged ? geographyError(geography) : null;
+    if (locationError) next.zone_id = locationError;
     return next;
   };
 
@@ -187,6 +196,7 @@ export default function ProfileScreen() {
     });
     if (logo !== (vendor.logo ?? null)) body.logo = logo;
     if (cover !== (vendor.cover_image ?? null)) body.cover_image = cover;
+    if (!sameGeography(geography, geographyFrom(vendor))) Object.assign(body, geographyPayload(geography));
     try {
       await profileApi.update(body);
       await refreshProfile();
@@ -245,6 +255,23 @@ export default function ProfileScreen() {
             <Text style={styles.h2}>Logo & cover</Text>
             <ImageSlot label="Logo" type="logo" value={logo} onChange={(v) => { setTouched(true); setLogo(v); }} />
             <ImageSlot label="Cover image" type="cover_image" value={cover} onChange={(v) => { setTouched(true); setCover(v); }} wide />
+          </Card>
+
+          <Card>
+            <Text style={styles.h2}>Service area</Text>
+            <Text style={[styles.muted, { marginBottom: 10, fontSize: 12 }]}>
+              The state, district and zone your {isRestaurant ? 'restaurant' : 'store'} delivers from.
+            </Text>
+            <GeographyPicker
+              value={geography}
+              service={geoServiceFor(vendor.vendor_type)}
+              error={errors.zone_id ?? errors.district_id ?? errors.state_id ?? null}
+              onChange={(next) => {
+                setTouched(true);
+                setErrors((e) => ({ ...e, zone_id: undefined, district_id: undefined, state_id: undefined }));
+                setGeography(next);
+              }}
+            />
           </Card>
 
           <Pressable onPress={() => router.push('/store-location')} accessibilityRole="button">

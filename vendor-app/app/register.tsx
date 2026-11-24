@@ -14,6 +14,8 @@ import {
   type RegistrationForm,
   type VendorKind,
 } from '@/lib/onboarding';
+import { EMPTY_GEOGRAPHY, geoServiceFor, geographyError, geographyPayload, type GeographyValue } from '@/lib/geography';
+import { GeographyPicker } from '@/components/GeographyPicker';
 import { onboardingApi } from '@/repositories/onboarding';
 import { useAuthStore } from '@/store/authStore';
 
@@ -26,6 +28,8 @@ export default function RegisterScreen() {
   const params = useLocalSearchParams<{ ref?: string | string[] }>();
   const [form, setForm] = useState<RegistrationForm>(() => ({ ...EMPTY_REGISTRATION, referral_code: normaliseReferralCode(params.ref) }));
   const [errors, setErrors] = useState<RegistrationErrors>({});
+  const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
+  const [geoError, setGeoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -60,18 +64,22 @@ export default function RegisterScreen() {
 
   const submit = async () => {
     const found = validateRegistration(form);
+    const locationError = geographyError(geography);
     setErrors(found);
+    setGeoError(locationError);
     setFormError(null);
-    if (Object.keys(found).length > 0) {
+    if (Object.keys(found).length > 0 || locationError) {
       setFormError('Please fix the highlighted fields.');
       return;
     }
     setBusy(true);
     try {
-      await onboardingApi.register(buildRegistrationPayload(form));
+      await onboardingApi.register({ ...buildRegistrationPayload(form), ...geographyPayload(geography) });
     } catch (e) {
       const fieldErrors = e instanceof ApiError ? serverErrors(e.errors) : {};
+      const locationField = e instanceof ApiError ? (e.errors?.zone_id ?? e.errors?.district_id ?? e.errors?.state_id)?.[0] : undefined;
       setErrors(fieldErrors);
+      setGeoError(locationField ?? null);
       setFormError(errorMessage(e));
       setBusy(false);
       return;
@@ -117,6 +125,22 @@ export default function RegisterScreen() {
             {field('business_name', 'Business name', { placeholder: restaurant ? 'e.g. Spice Villa' : 'e.g. FreshMart' })}
             {field('owner_name', 'Owner / contact person', { placeholder: 'As per PAN / Aadhaar' })}
             {field('address', 'Business address', { placeholder: 'Street, area, city' })}
+          </Card>
+
+          <Card>
+            <Text style={[styles.h2, { marginBottom: 4 }]}>Where is your business?</Text>
+            <Text style={[styles.muted, { marginBottom: 8, fontSize: 12 }]}>
+              Pick the state, district and service zone your {restaurant ? 'restaurant' : 'store'} delivers from.
+            </Text>
+            <GeographyPicker
+              value={geography}
+              service={geoServiceFor(form.vendor_type)}
+              error={geoError}
+              onChange={(next) => {
+                setGeography(next);
+                setGeoError(null);
+              }}
+            />
           </Card>
 
           {restaurant ? (
