@@ -33,6 +33,7 @@ import { GroceryProfile, type ProfileVariantProps } from '@/features/profile/com
 import { RidesProfile } from '@/features/profile/components/RidesProfile';
 import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountSheet';
 import { avatarSource } from '@/features/profile/services/accountApi';
+import { GoldJoinCard } from '@/features/membership/components/GoldJoinCard';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -131,7 +132,9 @@ function FoodProfile({
           </View>
         </View>
 
-        {/* No Gold membership banner: memberships are not built yet. */}
+        {/* Membership card — black and gold; opens the Vooket Gold screen. */}
+        <GoldJoinCard />
+
 
         {/* Money + coupons mini-cards. */}
         <View style={styles.miniRow}>

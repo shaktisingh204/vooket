@@ -41,6 +41,7 @@ import { AiAssistantEntry, AiRecommendedRail, AiSuggestionCards } from '@/featur
 import { colors } from '@/modules/food/styles/theme';
 import { partitionByDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
+import { GoldStrip } from '@/features/membership/components/GoldStrip';
 
 // The first-order "New Customer" coupon card is a standalone promotional
 // block on the Food home; it is hidden here so the promo rail shows everyday
@@ -319,6 +320,7 @@ export default function FoodHomeScreen() {
           <ServiceabilityNotice serviceability={serviceability} />
         ) : (
           <>
+            <GoldStrip latitude={origin.latitude} longitude={origin.longitude} />
             <FoodFilterChips
               filters={filters}
               onChange={applyQuickFilters}
