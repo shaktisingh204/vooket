@@ -36,7 +36,10 @@ import type {
   AdminVehicleType,
   AdminWebhookSubscription,
   AdminZone,
+  AdminZoneClosure,
   AdminZonePolygonPoint,
+  ZoneClosureReason,
+  ZoneClosureService,
   CategoryServiceType,
   MapsClientConfig,
   PartnerReviewStatus,
@@ -429,6 +432,25 @@ export const zonesApi = {
   remove: (id: number) => apiClient.delete(`/admin/zones/${id}`),
   validate: (polygon: AdminZonePolygonPoint[]) =>
     apiClient.post<{ valid: boolean }>('/admin/zones/validate', { polygon }),
+  closures: {
+    list: (zoneId: number, params: FilterParams = {}) =>
+      listEndpoint<AdminZoneClosure>(`/admin/zones/${zoneId}/closures`, params),
+    pause: (
+      zoneId: number,
+      body: {
+        service: ZoneClosureService;
+        reason_code: string;
+        message?: string | null;
+        reopens_at?: string | null;
+        until_further_notice?: boolean;
+      }
+    ) => apiClient.post<AdminZoneClosure>(`/admin/zones/${zoneId}/closures`, body),
+    reopen: (zoneId: number, closureId: number) =>
+      apiClient.post<AdminZoneClosure>(`/admin/zones/${zoneId}/closures/${closureId}/reopen`),
+    reasons: () => api<{ reasons: ZoneClosureReason[] }>('/admin/zones/closure-reasons'),
+    updateReasons: (reasons: Array<{ code?: string; label: string }>) =>
+      apiClient.put<{ reasons: ZoneClosureReason[] }>('/admin/zones/closure-reasons', { reasons }),
+  },
   deliveryConfigs: {
     global: () => api<Record<string, any>>('/admin/zones/delivery-config-global'),
     status: () =>

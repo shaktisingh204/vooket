@@ -627,6 +627,15 @@ export default function RidesScreen() {
                   {routeSubtitle ? <Text style={styles.sectionSub}>{routeSubtitle}</Text> : null}
                 </View>
 
+                {/* Rides paused by Vooket in this area: the backend message
+                    carries the reason and the expected reopen time. */}
+                {estimateQuery.isError && !estimateQuery.isFetching && rideClosureMessage(estimateQuery.error) && (
+                  <View style={closureStyles.banner} accessibilityRole="alert">
+                    <Text style={closureStyles.title}>Rides are temporarily unavailable</Text>
+                    <Text style={closureStyles.text}>{rideClosureMessage(estimateQuery.error)}</Text>
+                  </View>
+                )}
+
                 {estimateQuery.isFetching && !estimateQuery.data && estimates.length === 0 && (
                   <View style={styles.rows}>
                     {[0, 1, 2, 3].map((i) => (
@@ -1217,4 +1226,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#fff',
   },
+});
+
+/** The backend's "Temporarily unavailable in your area: …" text, when rides are paused. */
+function rideClosureMessage(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : '';
+  return message.startsWith('Temporarily unavailable in your area') ? message : null;
+}
+
+const closureStyles = StyleSheet.create({
+  banner: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fcd34d',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  title: { color: '#78350f', fontSize: 14, fontWeight: '700' },
+  text: { color: '#92400e', fontSize: 12, marginTop: 2 },
 });

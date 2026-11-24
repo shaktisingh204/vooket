@@ -5,6 +5,7 @@ namespace App\Services\Dispatch;
 use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\Zone;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -63,6 +64,20 @@ class DeliveryPartnerEligibilityService
                             ->whereBetween('longitude', [$box['min_lng'], $box['max_lng']]);
                     });
                 }
+            });
+        }
+
+        // No new dispatch while an admin has paused this service in the
+        // pickup zone, nor to partners standing in a paused zone.
+        $pausedZoneIds = app(ZoneClosureService::class)->closedZoneIds($serviceType);
+
+        if ($pausedZoneIds !== []) {
+            if ($order->pickup_zone_id !== null && in_array((int) $order->pickup_zone_id, $pausedZoneIds, true)) {
+                $query->whereRaw('1 = 0');
+            }
+
+            $query->where(function (Builder $zone) use ($pausedZoneIds) {
+                $zone->whereNull('current_zone_id')->orWhereNotIn('current_zone_id', $pausedZoneIds);
             });
         }
 
@@ -149,7 +164,23 @@ class DeliveryPartnerEligibilityService
             return false;
         }
 
+        if ($this->serviceIsPaused($serviceType, $order->pickup_zone_id, $partner->current_zone_id)) {
+            return false;
+        }
+
         return $this->isInPickupZone($partner, $order);
+    }
+
+    /**
+     * Whether an admin has paused the service in the pickup zone or in the
+     * zone the partner is currently in.
+     */
+    private function serviceIsPaused(string $serviceType, ?int $pickupZoneId, ?int $partnerZoneId): bool
+    {
+        $closures = app(ZoneClosureService::class);
+
+        return $closures->activeClosure($pickupZoneId, $serviceType) !== null
+            || $closures->activeClosure($partnerZoneId, $serviceType) !== null;
     }
 
     /**

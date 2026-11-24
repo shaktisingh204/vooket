@@ -4,6 +4,8 @@ namespace App\Services\Ride;
 
 use App\Models\Driver;
 use App\Models\Ride;
+use App\Services\Maps\ZoneClosureService;
+use App\Services\Maps\ZoneService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -33,6 +35,20 @@ class DriverEligibilityService
 
         if ($ride->pickup_zone_id !== null) {
             $query->where('current_zone_id', $ride->pickup_zone_id);
+        }
+
+        // No new ride offers while an admin has paused Ride in the pickup
+        // zone, nor to drivers standing in a paused zone.
+        $pausedZoneIds = app(ZoneClosureService::class)->closedZoneIds(ZoneService::SERVICE_RIDE);
+
+        if ($pausedZoneIds !== []) {
+            if ($ride->pickup_zone_id !== null && in_array((int) $ride->pickup_zone_id, $pausedZoneIds, true)) {
+                $query->whereRaw('1 = 0');
+            }
+
+            $query->where(function (Builder $zone) use ($pausedZoneIds) {
+                $zone->whereNull('current_zone_id')->orWhereNotIn('current_zone_id', $pausedZoneIds);
+            });
         }
 
         $freshnessMinutes = config('ride.location_freshness_minutes');
@@ -73,6 +89,13 @@ class DriverEligibilityService
         }
 
         if ($ride->pickup_zone_id !== null && (int) $driver->current_zone_id !== (int) $ride->pickup_zone_id) {
+            return false;
+        }
+
+        $closures = app(ZoneClosureService::class);
+
+        if ($closures->activeClosure($ride->pickup_zone_id, ZoneService::SERVICE_RIDE) !== null
+            || $closures->activeClosure($driver->current_zone_id, ZoneService::SERVICE_RIDE) !== null) {
             return false;
         }
 

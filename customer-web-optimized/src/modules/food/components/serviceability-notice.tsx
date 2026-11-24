@@ -1,7 +1,8 @@
 import { MapPinOff } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { cn } from '@/shared/utils/utils';
-import type { Serviceability } from '@/shared/types/api';
+import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
+import { SERVICE_TEMPORARILY_CLOSED, type Serviceability } from '@/shared/types/api';
 
 interface ServiceabilityNoticeProps {
   /**
@@ -25,6 +26,14 @@ interface ServiceabilityNoticeProps {
  */
 export function ServiceabilityNotice({ serviceability, onChangeLocation, className }: ServiceabilityNoticeProps) {
   if (!serviceability || serviceability.is_serviceable) return null;
+
+  // An admin has paused this service in the zone: say why and when it is
+  // expected back instead of the "not serving your location" copy.
+  if (serviceability.reason === SERVICE_TEMPORARILY_CLOSED && serviceability.closure) {
+    return (
+      <ServiceClosureNotice closure={serviceability.closure} onChangeLocation={onChangeLocation} className={className} />
+    );
+  }
 
   const foodDisabled = serviceability.reason === 'SERVICE_NOT_AVAILABLE_IN_ZONE';
 

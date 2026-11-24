@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, respond } from '@/test/mockApi';
 import { renderApp, signInAs } from '@/test/render';
 import { page, zone } from '@/test/fixtures';
+import type { AdminZoneClosure } from '@/typings/models';
 
 const base = {
   'GET /admin/orders': page([]),
@@ -67,9 +68,101 @@ describe('Admin service zones', () => {
     expect(screen.getByText('Jaipur Central')).toBeInTheDocument();
   });
 
+  it('pauses a service in a zone with a preset reason and reopen time', async () => {
+    const api = mockApi({
+      ...base,
+      'GET /admin/zones': page([zone()]),
+      'GET /admin/zones/closure-reasons': {
+        reasons: [
+          { code: 'riot', label: 'Riot / law & order' },
+          { code: 'festival', label: 'Festival' },
+          { code: 'other', label: 'Other' },
+        ],
+      },
+      'GET /admin/zones/1/closures': page([]),
+      'POST /admin/zones/1/closures': pausedClosure(),
+    });
+    renderApp('/zones');
+    const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
+
+    await userEvent.click(within(row).getByTitle('Pause service'));
+    const dialog = await screen.findByRole('dialog');
+    const pause = within(dialog).getByRole('button', { name: /Pause service/ });
+    expect(pause).toBeDisabled();
+
+    const [serviceSelect, reasonSelect] = within(dialog).getAllByRole('combobox');
+    await userEvent.selectOptions(serviceSelect, 'grocery');
+    await within(dialog).findByRole('option', { name: 'Festival' });
+    await userEvent.selectOptions(reasonSelect, 'festival');
+    await userEvent.click(within(dialog).getByRole('checkbox'));
+    expect(within(dialog).getByText(/Temporarily unavailable in your area: Festival\. Expected back: until further notice/)).toBeInTheDocument();
+    await userEvent.click(pause);
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({
+          method: 'POST',
+          path: '/admin/zones/1/closures',
+          body: expect.objectContaining({ service: 'grocery', reason_code: 'festival', until_further_notice: true, reopens_at: null }),
+        }),
+      ),
+    );
+    expect(await screen.findByText('Grocery paused in Jaipur Central')).toBeInTheDocument();
+  });
+
+  it('shows the paused chip and reopens a service early', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const closure = pausedClosure();
+    const api = mockApi({
+      ...base,
+      'GET /admin/zones': page([zone({ active_closures: [closure] })]),
+      'GET /admin/zones/closure-reasons': { reasons: [{ code: 'other', label: 'Other' }] },
+      'GET /admin/zones/1/closures': page([closure]),
+      'POST /admin/zones/1/closures/9/reopen': { ...closure, is_active: false, reopen_type: 'manual' },
+    });
+    renderApp('/zones');
+    const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
+    expect(within(row).getByText(/Grocery paused/)).toBeInTheDocument();
+
+    await userEvent.click(within(row).getByTitle('Pause service'));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: /Reopen now/ }));
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(expect.objectContaining({ method: 'POST', path: '/admin/zones/1/closures/9/reopen' })),
+    );
+    expect(await screen.findByText('Grocery reopened')).toBeInTheDocument();
+  });
+
   it('shows the empty state when the search matches nothing', async () => {
     mockApi({ ...base, 'GET /admin/zones': page([]) });
     renderApp('/zones');
     expect(await screen.findByText('No zones match your search.')).toBeInTheDocument();
   });
 });
+
+function pausedClosure(): AdminZoneClosure {
+  return {
+    id: 9,
+    zone_id: 1,
+    zone_name: 'Jaipur Central',
+    service: 'grocery',
+    reason_code: 'festival',
+    reason_label: 'Festival',
+    reason: 'Festival',
+    message: null,
+    closed_at: '2026-11-24T10:00:00+05:30',
+    reopens_at: null,
+    reopens_at_label: null,
+    until_further_notice: true,
+    customer_message: 'Temporarily unavailable in your area: Festival. Expected back: until further notice.',
+    vendor_message: 'Temporarily closed by Vooket: Festival. Reopens: until further notice.',
+    is_active: true,
+    closed_by: 1,
+    closed_by_name: 'Super Admin',
+    reopened_at: null,
+    reopen_type: null,
+    reopened_by: null,
+    reopened_by_name: null,
+  };
+}

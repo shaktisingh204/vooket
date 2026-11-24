@@ -59,6 +59,12 @@ function fareFor(e: RideEstimate): number {
   return parseFloat(e.estimated_fare);
 }
 
+/** The backend's "Temporarily unavailable in your area: …" text, when rides are paused. */
+function rideClosureMessage(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : '';
+  return message.startsWith('Temporarily unavailable in your area') ? message : null;
+}
+
 type MapFlowState =
   | 'boot'
   | 'disabled'
@@ -544,9 +550,13 @@ export function RidesPage() {
                 </div>
 
                 {estimateQuery.isError && !estimateQuery.isFetching && (
+                  // Rides paused by Vooket in this area: the backend message
+                  // carries the reason and the expected reopen time.
                   <ErrorState
-                    title="Couldn't estimate fares"
-                    description="Check your pickup and destination and try again."
+                    title={rideClosureMessage(estimateQuery.error) ? 'Rides are temporarily unavailable' : "Couldn't estimate fares"}
+                    description={
+                      rideClosureMessage(estimateQuery.error) ?? 'Check your pickup and destination and try again.'
+                    }
                     action={{ label: 'Retry', onClick: () => estimateQuery.refetch() }}
                   />
                 )}

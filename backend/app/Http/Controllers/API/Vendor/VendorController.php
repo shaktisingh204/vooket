@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Vendor;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Store;
 use App\Models\Vendor;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\WeeklyOperatingHours;
@@ -17,6 +18,27 @@ use Illuminate\Support\Str;
 class VendorController extends BaseController
 {
     public function __construct(protected ZoneService $zoneService) {}
+
+    /**
+     * The admin pause affecting this vendor's own zone and vertical, if any,
+     * for the "Temporarily closed by Vooket" banner. `closure` is null while
+     * the vendor's service is open.
+     */
+    public function zoneClosure(Request $request): JsonResponse
+    {
+        $vendor = $request->user()->vendor;
+
+        if (! $vendor) {
+            return $this->error('Vendor profile not found', null, 404);
+        }
+
+        $closures = app(ZoneClosureService::class);
+        $closure = $closures->activeClosureForVendor($vendor);
+
+        return $this->success([
+            'closure' => $closure !== null ? $closures->payload($closure) : null,
+        ]);
+    }
 
     public function me(Request $request)
     {

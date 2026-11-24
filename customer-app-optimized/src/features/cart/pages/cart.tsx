@@ -67,6 +67,7 @@ import { DeliverySlotPicker } from '@/features/orders/components/DeliverySlotPic
 import { AddAddressSheet } from '@/features/profile/components/address/AddAddressSheet';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { EmptyState, Loader, Stepper } from '@/shared/components/ui/primitives';
+import { ServiceClosureNotice } from '@/shared/components/ServiceClosureNotice';
 import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { colors, withAlpha } from '@/shared/theme';
 import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from '@/features/ai/components/AiCartSurfaces';
@@ -164,6 +165,7 @@ function FoodCartPage() {
       bottomBar={<FoodPaymentBar cart={cart} isAuthenticated={isAuthenticated} onChooseAddress={() => openLocationSelector('food-cart')} />}
     >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
         {savedAmount > 0 && (
           <View style={styles.savedBanner}>
             <Text style={styles.savedEmoji}>🎉</Text>
@@ -1344,6 +1346,7 @@ function GroceryCartPage() {
       }
     >
       <ScrollView contentContainerStyle={[styles.content, { backgroundColor: colors.grocery[50] }]} showsVerticalScrollIndicator={false}>
+        <ServiceClosureNotice closure={cart?.pricing_quote?.service_closure} variant="banner" />
         {cartQuery.isError && (
           <EmptyState title="Couldn't load your cart" message="Something went wrong while fetching your cart." actionLabel="Retry" onAction={retryCart} />
         )}

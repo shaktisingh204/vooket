@@ -39,8 +39,38 @@ export interface Serviceability {
   allows_cross_zone_food_delivery?: boolean;
   /** Grocery verdicts only (`meta.grocery_serviceability`). */
   allows_cross_zone_grocery_delivery?: boolean;
+  /**
+   * Set when `reason` is `SERVICE_TEMPORARILY_CLOSED`: an admin has paused the
+   * service in this zone (riot, festival, weather...).
+   */
+  closure?: ServiceClosure | null;
   zone_version?: number;
 }
+
+/**
+ * A temporary admin pause of a service in the customer's zone. The backend
+ * refuses cart, checkout, order and ride requests while it is active.
+ */
+export interface ServiceClosure {
+  id: number;
+  zone_id: number;
+  zone_name: string | null;
+  service: 'food' | 'grocery' | 'ride' | 'all';
+  reason_code: string;
+  reason_label: string;
+  /** Reason text to show (preset label, or the admin's text for "Other"). */
+  reason: string;
+  message: string | null;
+  closed_at: string | null;
+  reopens_at: string | null;
+  reopens_at_label: string | null;
+  until_further_notice: boolean;
+  /** "Temporarily unavailable in your area: <reason>. Expected back <time>." */
+  customer_message: string;
+}
+
+/** Backend reason code for a service an admin has temporarily paused. */
+export const SERVICE_TEMPORARILY_CLOSED = 'SERVICE_TEMPORARILY_CLOSED';
 
 export interface MetaWithServiceability {
   serviceability?: Serviceability;

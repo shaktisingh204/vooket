@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { ListChecks, MapPin, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -13,6 +13,8 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
 import { ZonePolygonEditor } from '@/components/zones/ZonePolygonEditor';
+import { ZoneClosureChips, ZonePauseModal } from '@/components/zones/ZonePauseModal';
+import { ZonePauseReasonsModal } from '@/components/zones/ZonePauseReasonsModal';
 import { cn } from '@/lib/utils';
 import type { AdminZone, AdminZonePolygonPoint } from '@/typings/models';
 
@@ -405,6 +407,8 @@ export function ZonesPage() {
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminZone | null>(null);
+  const [pausingZoneId, setPausingZoneId] = useState<number | null>(null);
+  const [reasonsOpen, setReasonsOpen] = useState(false);
 
   const mapsQuery = useQuery({
     queryKey: ['maps-config'],
@@ -437,6 +441,7 @@ export function ZonesPage() {
   });
 
   const zones = data?.data ?? [];
+  const pausingZone = zones.find((z) => z.id === pausingZoneId) ?? null;
 
   const openCreate = () => {
     setEditing(null);
@@ -454,9 +459,14 @@ export function ZonesPage() {
         title="Service Zones"
         description="Geofenced service areas that decide which customers, vendors and partners can operate."
         actions={
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" /> New zone
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setReasonsOpen(true)}>
+              <ListChecks className="h-4 w-4" /> Pause reasons
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" /> New zone
+            </Button>
+          </div>
         }
       />
 
@@ -510,6 +520,7 @@ export function ZonesPage() {
                   </TCell>
                   <TCell>
                     <Badge tone={zone.is_active ? 'success' : 'neutral'}>{zone.is_active ? 'Active' : 'Inactive'}</Badge>
+                    <ZoneClosureChips closures={zone.active_closures} />
                   </TCell>
                   <TCell>
                     <ServiceBadges zone={zone} />
@@ -545,6 +556,11 @@ export function ZonesPage() {
                     <div className="flex items-center justify-end gap-1">
                       <Button size="sm" variant="ghost" onClick={() => openEdit(zone)} title="Edit zone">
                         <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setPausingZoneId(zone.id)} title="Pause service">
+                        <PauseCircle
+                          className={cn('h-4 w-4', (zone.active_closures?.length ?? 0) > 0 ? 'text-amber-600' : 'text-neutral-500')}
+                        />
                       </Button>
                       <Button
                         size="sm"
@@ -582,6 +598,16 @@ export function ZonesPage() {
         <MapPin className="h-3.5 w-3.5" />
         {publicKey ? 'Google Maps connected — polygon editor available.' : 'Google Maps browser key not configured; boundary editing is disabled.'}
       </div>
+
+      <ZonePauseModal
+        zone={pausingZone}
+        open={pausingZone !== null}
+        onOpenChange={(open) => {
+          if (!open) setPausingZoneId(null);
+        }}
+      />
+
+      <ZonePauseReasonsModal open={reasonsOpen} onOpenChange={setReasonsOpen} />
 
       <ZoneFormModal
         key={editing?.id ?? 'new-zone'}

@@ -18,3 +18,4 @@ Schedule::command('orders:expire-unaccepted')->everyMinute()->withoutOverlapping
 Schedule::command('settlements:generate')->dailyAt('00:15')->withoutOverlapping();
 Schedule::command('referrals:expire-vendor')->dailyAt('01:30')->withoutOverlapping();
 Schedule::command('referrals:expire-fleet')->dailyAt('01:40')->withoutOverlapping();
+Schedule::command('zones:reopen-due-closures')->everyMinute()->withoutOverlapping();

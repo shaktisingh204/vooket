@@ -59,6 +59,7 @@ import { useCartStore } from '@/features/cart/store/cartStore';
 import { estimateDeliveryMinutes, haversineKm } from '@/shared/utils/geo';
 import { getBranding } from '@/shared/utils/branding';
 import { cn, formatCurrency } from '@/shared/utils/utils';
+import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 
 type GroceryCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
 type CartLine = GroceryCart['items'][number];
@@ -359,6 +360,7 @@ export function GroceryCartPage() {
             'pb-[calc(var(--bottom-dock-h)+6rem+env(safe-area-inset-bottom))] md:pb-[calc(var(--bottom-dock-h)+3.5rem)]'
           )}
         >
+          <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
           <DeliveryGroup
             storeName={storeData?.name ?? null}
             storeLoading={store.isLoading}

@@ -4,14 +4,18 @@ namespace App\Http\Controllers\API;
 
 use App\Exceptions\DeliveryConfigurationException;
 use App\Exceptions\OrderRuleException;
+use App\Exceptions\ZoneServiceClosedException;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\Product;
 use App\Models\Restaurant;
+use App\Models\User;
+use App\Models\Vendor;
 use App\Services\CouponService;
 use App\Services\Delivery\CartDeliveryEtaService;
 use App\Services\Food\ScheduledFoodOrderService;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
 use App\Services\Pricing\DeliveryFeeService;
@@ -108,6 +112,10 @@ class CartController extends BaseController
             }
 
             $cartType = $request->cart_type ?? 'food';
+
+            // Refuse the item while an admin has paused this service in the
+            // store's zone or the customer's delivery zone.
+            $this->assertServiceOpenForCart($request->user(), $cartType, $product->vendor_id);
 
             // A food cart booked for a later slot (sent now, or already on the
             // cart for this vendor) may hold items while the restaurant is
@@ -235,12 +243,39 @@ class CartController extends BaseController
                 'reason' => [$e->reason],
                 'schedule_slots' => $e->context['schedule_slots'] ?? null,
             ], fn ($value) => $value !== null), 422);
+        } catch (ZoneServiceClosedException $e) {
+            return $e->render();
         } catch (\InvalidArgumentException $e) {
             return $this->error($this->safeMessage($e), null, 400);
         } catch (DeliveryConfigurationException $e) {
             return $this->error($this->safeMessage($e), null, 422);
         } catch (\Exception $e) {
             return $this->serverError($e);
+        }
+    }
+
+    /**
+     * Throw the closure error when the service is paused in the store's zone
+     * or in the zone of the customer's delivery address (the cart's selected
+     * address, else their default address).
+     *
+     * @throws ZoneServiceClosedException
+     */
+    private function assertServiceOpenForCart(User $user, string $cartType, ?int $vendorId): void
+    {
+        $closures = app(ZoneClosureService::class);
+
+        $closures->assertOpen($vendorId ? Vendor::query()->whereKey($vendorId)->value('zone_id') : null, $cartType);
+
+        $addressId = Cart::query()->where('user_id', $user->id)->where('cart_type', $cartType)->value('address_id');
+        $address = ($addressId ? $user->addresses()->find($addressId) : null)
+            ?? $user->addresses()->where('is_default', true)->first();
+
+        if ($address?->latitude !== null && $address?->longitude !== null) {
+            $closures->assertOpen(
+                $this->zoneService->resolve((float) $address->latitude, (float) $address->longitude, $cartType),
+                $cartType
+            );
         }
     }
 
@@ -818,8 +853,16 @@ class CartController extends BaseController
                 ->explainWithSettings($quoteSettings, $subtotal, $deliveryDistance)['reason'];
         }
 
+        // A service paused by an admin in the delivery zone (or the store's
+        // zone) is surfaced on the cart so checkout can show the closed state;
+        // order placement refuses it regardless.
+        $closures = app(ZoneClosureService::class);
+        $serviceClosure = $closures->activeClosure($deliveryZone, $cart->cart_type)
+            ?? $closures->activeClosure($cart->vendor?->zone_id, $cart->cart_type);
+
         $pricingQuote = [
             'version' => 1,
+            'service_closure' => $serviceClosure !== null ? $closures->payload($serviceClosure) : null,
             'priced_at' => now()->toIso8601String(),
             'module' => $quoteModule,
             'delivery_mode' => $quoteMode,

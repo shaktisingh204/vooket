@@ -1,6 +1,7 @@
 import { EmptyState } from '@/shared/components/ui/primitives';
 import { useAppStore } from '@/shared/stores/appStore';
-import type { Serviceability } from '@/shared/types/api';
+import { ServiceClosureNotice } from '@/shared/components/ServiceClosureNotice';
+import { SERVICE_TEMPORARILY_CLOSED, type Serviceability } from '@/shared/types/api';
 
 interface ServiceabilityNoticeProps {
   /**
@@ -27,6 +28,12 @@ export function ServiceabilityNotice({ serviceability }: ServiceabilityNoticePro
   const openLocationSelector = useAppStore((s) => s.openLocationSelector);
 
   if (!serviceability || serviceability.is_serviceable) return null;
+
+  // An admin has paused this service in the zone: say why and when it is
+  // expected back instead of the "not serving your location" copy.
+  if (serviceability.reason === SERVICE_TEMPORARILY_CLOSED && serviceability.closure) {
+    return <ServiceClosureNotice closure={serviceability.closure} onChangeLocation={openLocationSelector} />;
+  }
 
   const foodDisabled = serviceability.reason === 'SERVICE_NOT_AVAILABLE_IN_ZONE';
 

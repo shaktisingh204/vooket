@@ -8,6 +8,7 @@ use App\Models\Driver;
 use App\Models\Vendor;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -59,7 +60,15 @@ class ZoneController extends BaseController
         $onlineGroceryPartners = $this->countsByZone(DeliveryPartner::query()->servingService('grocery')->where('is_online', true), $zoneIds, 'current_zone_id');
         $onlineDrivers = $this->countsByZone(Driver::query()->where('is_online', true), $zoneIds, 'current_zone_id');
 
+        $closureService = app(ZoneClosureService::class);
+        $activeClosures = $closureService->activeClosuresByZone($zoneIds);
+
         foreach ($zones as $zone) {
+            // Temporary service pauses in force (status chip + reopen action).
+            $zone->setAttribute('active_closures', ($activeClosures[$zone->id] ?? collect())
+                ->map(fn ($closure) => $closureService->adminPayload($closure))
+                ->values()
+                ->all());
             $zone->setAttribute('restaurant_count', $restaurantCounts[$zone->id] ?? 0);
             $zone->setAttribute('store_count', $storeCounts[$zone->id] ?? 0);
             $zone->setAttribute('online_food_partners', $onlineFoodPartners[$zone->id] ?? 0);

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\RideActionException;
+use App\Exceptions\ZoneServiceClosedException;
 use App\Infrastructure\Interfaces\MapProviderInterface;
 use App\Models\Commission;
 use App\Models\Coupon;
@@ -336,6 +337,10 @@ class RideService
             ZoneService::SERVICE_RIDE
         );
 
+        if ($pickup['reason'] === ZoneService::REASON_TEMPORARILY_CLOSED && $pickup['closure'] !== null) {
+            throw new ZoneServiceClosedException($pickup['closure']);
+        }
+
         if (! $pickup['serviceable'] && $pickup['reason'] !== ZoneService::REASON_NO_ZONE) {
             throw new \InvalidArgumentException('Rides are not available at this pickup location');
         }
@@ -347,6 +352,11 @@ class RideService
             (float) $data['destination_longitude'],
             ZoneService::SERVICE_RIDE
         );
+
+        // Rides into a zone where Ride is paused are refused as well.
+        if ($destination['reason'] === ZoneService::REASON_TEMPORARILY_CLOSED && $destination['closure'] !== null) {
+            throw new ZoneServiceClosedException($destination['closure']);
+        }
 
         $destinationZone = $destination['zone'] ? Zone::find($destination['zone']['id']) : null;
 
