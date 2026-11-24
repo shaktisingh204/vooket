@@ -441,6 +441,20 @@ class KycDocumentSecurityTest extends TestCase
         $this->get($url)->assertNotFound();
     }
 
+    public function test_admin_vendor_detail_lists_documents_without_their_storage_path(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+        $response = $this->getJson("/api/v1/admin/vendors/{$vendor->id}")
+            ->assertOk()
+            ->assertJsonPath('data.vendor_documents.0.id', $document->id)
+            ->assertJsonMissingPath('data.vendor_documents.0.file_path');
+
+        $this->assertStringNotContainsString('/storage/vendor-documents', $response->getContent());
+    }
+
     private function makeVendorDocument(Vendor $vendor): VendorDocument
     {
         Storage::disk('local')->put("vendor-documents/{$vendor->id}/gst.pdf", '%PDF-1.4 test');
