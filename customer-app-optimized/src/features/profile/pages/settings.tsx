@@ -11,6 +11,7 @@ import { repositories } from '@/shared/repositories';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
 import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountSheet';
+import { useLiveLocationStore } from '@/shared/stores/liveLocationStore';
 import type { User } from '@/shared/types/catalog';
 
 const PREFS_KEY = 'settings.notification_preferences';
@@ -44,6 +45,20 @@ export default function SettingsScreen() {
   const { user, isAuthenticated, setUser } = useAuthStore();
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const locationConsent = useLiveLocationStore((s) => (s.loaded && s.userId === user?.id ? s.consent : null));
+  const locationEnabled = useLiveLocationStore((s) => s.loaded && s.userId === user?.id && s.enabled);
+
+  useEffect(() => {
+    if (isAuthenticated && user?.id) void useLiveLocationStore.getState().load(user.id);
+  }, [isAuthenticated, user?.id]);
+
+  const updateLocationConsent = (allow: boolean) => {
+    useLiveLocationStore
+      .getState()
+      .setConsent(allow)
+      .then(() => toast(allow ? 'Live location sharing on' : 'Live location sharing off', 'success'))
+      .catch(() => toast('Could not save. Please try again.', 'error'));
+  };
 
   useEffect(() => {
     // Server-side preferences win when present; otherwise the local copy.
@@ -104,6 +119,27 @@ export default function SettingsScreen() {
             />
           </View>
         </View>
+
+        {isAuthenticated && locationEnabled && (
+          <>
+            <Text style={styles.section}>Privacy</Text>
+            <View style={styles.card}>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowLabel}>Share live location during deliveries</Text>
+                  <Text style={styles.rowHint}>
+                    Your delivery partner or driver can find you while an order or ride is active. Stops when it ends.
+                  </Text>
+                </View>
+                <Switch
+                  value={locationConsent === true}
+                  onValueChange={updateLocationConsent}
+                  accessibilityLabel="Share live location during deliveries"
+                />
+              </View>
+            </View>
+          </>
+        )}
 
         <Text style={styles.section}>General</Text>
         <View style={styles.card}>

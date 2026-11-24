@@ -87,6 +87,10 @@ class User extends Authenticatable
             'live_longitude' => 'float',
             'live_location_accuracy' => 'float',
             'live_location_at' => 'datetime',
+            // Live location sharing consent (null = not asked yet). Set only
+            // by CustomerLocationController::updateConsent.
+            'live_location_consent' => 'boolean',
+            'live_location_consent_at' => 'datetime',
         ];
     }
 

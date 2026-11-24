@@ -10,6 +10,9 @@ import {
   isLiveRideStatus,
   useShareLiveLocation,
 } from '../src/shared/hooks/useShareLiveLocation';
+import { useLiveLocationStore } from '../src/shared/stores/liveLocationStore';
+import { LiveLocationSharing } from '../src/shared/components/LiveLocationSharing';
+import SettingsScreen from '../src/features/profile/pages/settings';
 import type { Restaurant } from '../src/shared/types/catalog';
 import { mockApi, respond } from './support/mockApi';
 import { router } from './support/router';
@@ -100,6 +103,7 @@ describe('Customer live location while an order is active', () => {
     remove.mockClear();
     location.watchPositionAsync.mockReset();
     useAuthStore.setState({ user: customer as never, isAuthenticated: true, initialized: true });
+    useLiveLocationStore.setState({ userId: 7, loaded: true, consent: true, enabled: true, stoppedScopes: [] });
     location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true } as never);
     location.requestForegroundPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true } as never);
     location.watchPositionAsync.mockImplementation((async (_opts: unknown, cb: (p: unknown) => void) => {
@@ -153,5 +157,115 @@ describe('Customer live location while an order is active', () => {
     renderHook(() => useShareLiveLocation(true));
     await act(async () => undefined);
     expect(location.watchPositionAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('Live location sharing consent', () => {
+  const location = ExpoLocation as jest.Mocked<typeof ExpoLocation>;
+  const remove = jest.fn();
+  let onPosition: ((p: unknown) => void) | null;
+
+  beforeEach(() => {
+    onPosition = null;
+    remove.mockClear();
+    location.watchPositionAsync.mockReset();
+    useAuthStore.setState({ user: customer as never, isAuthenticated: true, initialized: true });
+    useLiveLocationStore.setState({ userId: null, loaded: false, consent: null, enabled: false, stoppedScopes: [] });
+    location.getForegroundPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true } as never);
+    location.watchPositionAsync.mockImplementation((async (_opts: unknown, cb: (p: unknown) => void) => {
+      onPosition = cb;
+      return { remove };
+    }) as never);
+  });
+
+  it('asks first and sends nothing until the customer taps Allow', async () => {
+    let consent: boolean | null = null;
+    const api = mockApi({
+      'GET /customer/location/consent': () => ({ consent, consented_at: null, enabled: true }),
+      'PUT /customer/location/consent': ({ body }: { body: { allow: boolean } }) => {
+        consent = body.allow;
+        return { consent, consented_at: 'now', enabled: true };
+      },
+      'POST /customer/location': { recorded_at: 'now' },
+    });
+
+    renderScreen(<LiveLocationSharing active kind="order" id={12} />);
+
+    expect(
+      await screen.findByText(
+        'Share your live location with your delivery partner while this order is active, so they can find you. Sharing stops automatically when it ends.'
+      )
+    ).toBeOnTheScreen();
+    expect(location.watchPositionAsync).not.toHaveBeenCalled();
+    expect(api.calls.some((c) => c.path === '/customer/location')).toBe(false);
+
+    fireEvent.press(screen.getByLabelText('Allow'));
+
+    await waitFor(() => expect(onPosition).not.toBeNull());
+    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ allow: true });
+    expect(await screen.findByText('Sharing live location')).toBeOnTheScreen();
+
+    act(() => onPosition!({ coords: { latitude: 20.33, longitude: 85.84, accuracy: 9 }, timestamp: Date.now() }));
+    await waitFor(() => expect(api.calls.filter((c) => c.path === '/customer/location' && c.method === 'POST')).toHaveLength(1));
+  });
+
+  it('remembers "Not now" on the account and never starts tracking', async () => {
+    const api = mockApi({
+      'GET /customer/location/consent': { consent: null, consented_at: null, enabled: true },
+      'PUT /customer/location/consent': { consent: false, consented_at: 'now', enabled: true },
+    });
+
+    renderScreen(<LiveLocationSharing active kind="ride" id={5} />);
+    expect(await screen.findByText(/with your driver while this ride is active/)).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByLabelText('Not now'));
+
+    await waitFor(() => expect(useLiveLocationStore.getState().consent).toBe(false));
+    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ allow: false });
+    await act(async () => undefined);
+    expect(location.watchPositionAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not ask again once answered, and Stop ends sharing for this order', async () => {
+    const api = mockApi({
+      'GET /customer/location/consent': { consent: true, consented_at: 'then', enabled: true },
+      'DELETE /customer/location': null,
+    });
+
+    renderScreen(<LiveLocationSharing active kind="order" id={12} />);
+    expect(await screen.findByText('Sharing live location')).toBeOnTheScreen();
+    expect(screen.queryByText('Share your live location?')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText('Stop sharing live location'));
+
+    await waitFor(() => expect(remove).toHaveBeenCalled());
+    expect(screen.queryByText('Sharing live location')).toBeNull();
+    await waitFor(() => expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/customer/location')).toBe(true));
+    expect(useLiveLocationStore.getState().isStopped('order:12')).toBe(true);
+  });
+
+  it('never asks when the feature is switched off on the server', async () => {
+    mockApi({ 'GET /customer/location/consent': { consent: null, consented_at: null, enabled: false } });
+
+    renderScreen(<LiveLocationSharing active kind="order" id={12} />);
+    await waitFor(() => expect(useLiveLocationStore.getState().loaded).toBe(true));
+    expect(screen.queryByText('Share your live location?')).toBeNull();
+    expect(location.watchPositionAsync).not.toHaveBeenCalled();
+  });
+
+  it('lets the customer change the choice in Settings', async () => {
+    const api = mockApi({
+      'GET /customer/location/consent': { consent: false, consented_at: 'then', enabled: true },
+      'PUT /customer/location/consent': { consent: true, consented_at: 'now', enabled: true },
+    });
+
+    renderScreen(<SettingsScreen />);
+    const toggle = await screen.findByLabelText('Share live location during deliveries');
+    expect(toggle.props.value).toBe(false);
+
+    fireEvent(toggle, 'valueChange', true);
+
+    await waitFor(() => expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ allow: true }));
+    await waitFor(() => expect(useLiveLocationStore.getState().consent).toBe(true));
   });
 });

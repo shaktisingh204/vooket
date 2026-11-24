@@ -259,8 +259,12 @@ Route::prefix('v1')->group(function () {
         });
 
         // The ordering customer's live location for the admin live map
-        // (accepted only while an order or ride is active).
+        // (accepted only with the customer's consent while an order or ride
+        // is active).
         Route::post('/customer/location', [CustomerLocationController::class, 'update'])->middleware('throttle:customer-location');
+        Route::delete('/customer/location', [CustomerLocationController::class, 'destroy']);
+        Route::get('/customer/location/consent', [CustomerLocationController::class, 'consent']);
+        Route::put('/customer/location/consent', [CustomerLocationController::class, 'updateConsent']);
 
         // Addresses
         Route::apiResource('addresses', AddressController::class);

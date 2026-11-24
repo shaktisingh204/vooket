@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Camera, Loader2 } from 'lucide-react';
+import { ArrowLeft, Camera, Loader2, MapPin } from 'lucide-react';
 import { repositories } from '@/shared/repositories';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { Card } from '@/shared/components/ui/card';
@@ -9,9 +9,78 @@ import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Avatar } from '@/shared/components/ui/avatar';
 import { toast } from '@/shared/components/ui/toast';
+import { useLiveLocationStore } from '@/shared/stores/liveLocationStore';
+import { cn } from '@/shared/utils/utils';
 
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * "Share live location during deliveries": the account-level answer to the
+ * consent sheet on the order / ride tracking pages. Hidden while the feature
+ * is switched off on the server.
+ */
+function LiveLocationSetting({ userId }: { userId: number }) {
+  const loaded = useLiveLocationStore((s) => s.loaded && s.userId === userId);
+  const consent = useLiveLocationStore((s) => s.consent);
+  const enabled = useLiveLocationStore((s) => s.enabled);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    void useLiveLocationStore.getState().load(userId);
+  }, [userId]);
+
+  if (!loaded || !enabled) return null;
+
+  const on = consent === true;
+  const toggle = async () => {
+    setSaving(true);
+    try {
+      await useLiveLocationStore.getState().setConsent(!on);
+      toast(!on ? 'Live location sharing on' : 'Live location sharing off');
+    } catch {
+      toast('Could not save. Please try again.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-500">Privacy</h2>
+      <div className="flex items-start gap-3">
+        <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-neutral-500" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p id="live-location-setting" className="text-sm font-semibold text-neutral-900">
+            Share live location during deliveries
+          </p>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Your delivery partner or driver can find you while an order or ride is active. Stops when it ends.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby="live-location-setting"
+          disabled={saving}
+          onClick={() => void toggle()}
+          className={cn(
+            'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60',
+            on ? 'bg-brand-600' : 'bg-neutral-300'
+          )}
+        >
+          <span
+            className={cn(
+              'inline-block h-5 w-5 rounded-full bg-white shadow transition-transform',
+              on ? 'translate-x-6' : 'translate-x-1'
+            )}
+          />
+        </button>
+      </div>
+    </Card>
+  );
+}
 
 export function EditProfilePage() {
   const { user, setUser } = useAuthStore();
@@ -111,6 +180,8 @@ export function EditProfilePage() {
           Save changes
         </Button>
       </Card>
+
+      {user?.id ? <LiveLocationSetting userId={user.id} /> : null}
     </div>
   );
 }

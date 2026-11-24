@@ -3,7 +3,10 @@
 namespace App\Services\Maps;
 
 use App\Exceptions\ZoneServiceClosedException;
+use App\Jobs\NotifyZoneServicePauseChange;
 use App\Models\AppSetting;
+use App\Models\DeliveryPartner;
+use App\Models\Driver;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
@@ -27,12 +30,19 @@ use Illuminate\Validation\ValidationException;
  *
  * Pauses end when an admin reopens them early or when their reopen time
  * passes (the scheduler then stamps them as reopened).
+ *
+ * Starting and ending a pause also notifies (push + in-app inbox, queued) the
+ * vendors in the zone whose vertical is paused and the delivery partners /
+ * drivers working there for that service (NotifyZoneServicePauseChange).
  */
 class ZoneClosureService
 {
     public const REASONS_SETTING_KEY = 'zone_closure_reasons';
 
     public const OTHER_REASON = 'other';
+
+    /** Fleet / vendor accounts that are not live and are not told about pauses. */
+    private const INACTIVE_ACCOUNT_STATUSES = ['pending', 'rejected', 'suspended'];
 
     /** Services a pause may target. */
     public const SERVICES = [
@@ -253,6 +263,7 @@ class ZoneClosureService
         });
 
         $this->zones->bumpConfigurationVersion();
+        $this->queueNotification($closure, NotifyZoneServicePauseChange::PAUSED);
 
         return $closure->load(['zone:id,name', 'closer:id,name']);
     }
@@ -276,6 +287,7 @@ class ZoneClosureService
         ]);
 
         $this->zones->bumpConfigurationVersion();
+        $this->queueNotification($closure, NotifyZoneServicePauseChange::RESUMED);
 
         return $closure->fresh(['zone:id,name', 'closer:id,name', 'reopener:id,name']);
     }
@@ -355,6 +367,94 @@ class ZoneClosureService
     }
 
     /**
+     * Template variables for the pause / resume notifications.
+     *
+     * @return array{zone_name: string, service_label: string, service_name: string, reason: string, reopens_label: string, reopens_text: string}
+     */
+    public function notificationVars(ZoneServiceClosure $closure): array
+    {
+        $reopensLabel = $this->reopensLabel($closure->reopens_at);
+
+        return [
+            'zone_name' => (string) ($closure->zone?->name ?? 'your zone'),
+            'service_label' => $this->serviceLabel($closure->service),
+            'service_name' => Str::lower($this->serviceLabel($closure->service)),
+            'reason' => $this->reasonText($closure),
+            'reopens_label' => $reopensLabel ?? 'until further notice',
+            'reopens_text' => $reopensLabel === null
+                ? 'Expected back: until further notice.'
+                : "Expected back {$reopensLabel}.",
+        ];
+    }
+
+    /**
+     * User ids to notify about a pause, by audience:
+     *   vendor   owners and staff of approved vendors in the zone whose
+     *            vertical (food / grocery) the pause covers
+     *   partner  delivery partners working in the zone (current_zone_id) who
+     *            deliver a paused vertical
+     *   driver   drivers working in the zone when Ride is paused
+     *
+     * @return array{vendor: list<int>, partner: list<int>, driver: list<int>}
+     */
+    public function affectedRecipients(ZoneServiceClosure $closure): array
+    {
+        $service = $closure->service;
+        $all = $service === ZoneServiceClosure::SERVICE_ALL;
+        $deliveryServices = $all
+            ? [ZoneService::SERVICE_FOOD, ZoneService::SERVICE_GROCERY]
+            : array_values(array_intersect([$service], [ZoneService::SERVICE_FOOD, ZoneService::SERVICE_GROCERY]));
+
+        $vendorIds = [];
+        $partnerIds = [];
+        $driverIds = [];
+
+        if ($deliveryServices !== []) {
+            Vendor::query()
+                ->with('staff:users.id')
+                ->where('zone_id', $closure->zone_id)
+                ->whereNotIn('status', self::INACTIVE_ACCOUNT_STATUSES)
+                ->get(['id', 'user_id', 'vendor_type'])
+                ->filter(fn (Vendor $vendor) => in_array($this->vendorService($vendor), $deliveryServices, true))
+                ->each(function (Vendor $vendor) use (&$vendorIds): void {
+                    if ($vendor->user_id) {
+                        $vendorIds[] = (int) $vendor->user_id;
+                    }
+                    foreach ($vendor->staff as $staff) {
+                        $vendorIds[] = (int) $staff->id;
+                    }
+                });
+
+            $partnerIds = DeliveryPartner::query()
+                ->where('current_zone_id', $closure->zone_id)
+                ->whereNotIn('status', self::INACTIVE_ACCOUNT_STATUSES)
+                ->where(function ($query) use ($deliveryServices): void {
+                    foreach ($deliveryServices as $deliveryService) {
+                        $query->orWhere(fn ($q) => $q->servingService($deliveryService));
+                    }
+                })
+                ->pluck('user_id')
+                ->all();
+        }
+
+        if ($all || $service === ZoneService::SERVICE_RIDE) {
+            $driverIds = Driver::query()
+                ->where('current_zone_id', $closure->zone_id)
+                ->whereNotIn('status', self::INACTIVE_ACCOUNT_STATUSES)
+                ->pluck('user_id')
+                ->all();
+        }
+
+        $unique = fn (array $ids): array => array_values(array_unique(array_filter(array_map('intval', $ids))));
+
+        return [
+            'vendor' => $unique($vendorIds),
+            'partner' => $unique($partnerIds),
+            'driver' => $unique($driverIds),
+        ];
+    }
+
+    /**
      * The reason shown to customers and vendors: the preset label, or the
      * admin's own text when the reason is "Other".
      */
@@ -365,6 +465,19 @@ class ZoneClosureService
         }
 
         return $closure->reason_label;
+    }
+
+    private function queueNotification(ZoneServiceClosure $closure, string $change): void
+    {
+        if (! config('notifications.enabled', true)) {
+            return;
+        }
+
+        $pending = NotifyZoneServicePauseChange::dispatch($closure->id, $change)->afterCommit();
+
+        if ($queue = config('notifications.queue')) {
+            $pending->onQueue($queue);
+        }
     }
 
     private function serviceLabel(string $service): string

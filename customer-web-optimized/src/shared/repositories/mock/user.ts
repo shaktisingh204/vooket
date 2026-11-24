@@ -65,6 +65,9 @@ function seedOrdersForActivity() {
   return mockState.orders;
 }
 
+/** Mock live location consent (null = not asked yet). */
+let mockLocationConsent: boolean | null = null;
+
 export class MockUserRepository implements UserRepository {
   async getProfile(): Promise<User> {
     await delay();
@@ -195,6 +198,22 @@ export class MockUserRepository implements UserRepository {
   async reportLocation() {
     await delay(50);
   }
+
+  async stopLocationSharing() {
+    await delay(50);
+  }
+
+  async getLocationConsent() {
+    await delay(50);
+    return { consent: mockLocationConsent, consented_at: null, enabled: true };
+  }
+
+  async updateLocationConsent(allow: boolean) {
+    await delay(50);
+    mockLocationConsent = allow;
+    return { consent: mockLocationConsent, consented_at: new Date().toISOString(), enabled: true };
+  }
 }
+
 
 export { mockRestaurants, mockStores, mockProducts, mockCategories };

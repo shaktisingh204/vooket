@@ -27,7 +27,8 @@ import { toast } from '@/shared/components/ui/toast';
 import { useTrackingHeaderStore } from '@/features/orders/store/trackingHeaderStore';
 import { cn, isOrderPaid, isOrderPastVendorAcceptance, formatCurrency } from '@/shared/utils/utils';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
-import { isLiveOrderStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
+import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
+import { LiveLocationSharing } from '@/shared/components/tracking/live-location-sharing';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -50,8 +51,6 @@ export function OrderDetailPage() {
   const { data: tracking } = useRealtimeTracking(orderId);
 
   const order = liveOrder ?? initial;
-  // Share the customer's own live location (admin live map) while this order is live.
-  useShareLiveLocation(isLiveOrderStatus(order?.status));
   const orderServiceType = String(order?.order_type) === 'grocery' ? 'grocery' : String(order?.order_type) === 'ride' ? 'ride' : 'food';
   const getDefaultCategory = (type: string) => {
     if (type === 'grocery') return 'missing_item';
@@ -342,6 +341,9 @@ export function OrderDetailPage() {
 
         {/* D. Order details. */}
         <div className="mx-auto w-full max-w-2xl space-y-3 px-[var(--page-gutter)] pb-2 pt-3">
+          {/* Asks once, then shares the customer's live location (with consent) while this order is live. */}
+          <LiveLocationSharing active={isLiveOrderStatus(order.status)} kind="order" id={order.id} />
+
           {/* Payment card sits immediately before the Delivery OTP card. */}
           {!isCancelled &&
             (order.delivery_payment_collected_at ? (

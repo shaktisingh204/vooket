@@ -659,6 +659,8 @@ export const payments = {
   },
 };
 
+export type LiveLocationConsent = { consent: boolean | null; consented_at: string | null; enabled: boolean };
+
 type NotificationItem = { id: number; title: string; body: string; is_read: boolean; created_at: string };
 
 export const user = {
@@ -672,6 +674,17 @@ export const user = {
   /** The customer's live position while an order or ride is active (admin live map). */
   async reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }): Promise<void> {
     await apiClient.post(`/customer/location`, payload);
+  },
+  /** "Stop" on the sharing indicator: the server forgets the last position. */
+  async stopLocationSharing(): Promise<void> {
+    await apiClient.delete(`/customer/location`);
+  },
+  /** Live location sharing consent on this account (`consent` null = not asked yet). */
+  getLocationConsent(): Promise<LiveLocationConsent> {
+    return apiClient.get(`/customer/location/consent`);
+  },
+  updateLocationConsent(allow: boolean): Promise<LiveLocationConsent> {
+    return apiClient.put(`/customer/location/consent`, { allow });
   },
   updateProfile(
     data: Partial<User>,

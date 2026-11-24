@@ -320,6 +320,11 @@ export interface UserRepository {
   uploadAvatar(file: File): Promise<{ avatar: string | null }>;
   /** `POST /customer/location`: the customer's live position while an order or ride is active. */
   reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }): Promise<void>;
+  /** `DELETE /customer/location`: "Stop" on the sharing indicator; the server forgets the last position. */
+  stopLocationSharing(): Promise<void>;
+  /** Live location sharing consent on this account. */
+  getLocationConsent(): Promise<import('@/shared/types/models').LiveLocationConsent>;
+  updateLocationConsent(allow: boolean): Promise<import('@/shared/types/models').LiveLocationConsent>;
 }
 
 export interface SearchRepository {

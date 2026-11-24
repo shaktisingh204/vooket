@@ -36,7 +36,8 @@ import { formatCurrency } from '@/shared/utils/utils';
 import { decodePolyline } from '@/shared/utils/polyline';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { Ride } from '@/shared/types/models';
-import { isLiveRideStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
+import { isLiveRideStatus } from '@/shared/hooks/useShareLiveLocation';
+import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
 
 const RIDE_FLOW = ['REQUESTING', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS', 'COMPLETED'] as const;
 const RIDE_FLOW_LABELS: Record<string, string> = {
@@ -90,8 +91,6 @@ export default function RideDetailScreen() {
       : null;
 
   const ride = liveRide ?? initialQuery.data;
-  // Share the rider's own live location (admin live map) while this ride is live.
-  useShareLiveLocation(isLiveRideStatus(ride?.status));
   const liveTrackingStatuses = ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS'];
   const trackingQuery = useQuery({
     queryKey: ['ride-tracking', rideId],
@@ -192,6 +191,8 @@ export default function RideDetailScreen() {
   return (
     <Screen header={<AppHeader variant="dark" title="Ride" />}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Asks once, then shares the rider's live location (with consent) while this ride is live. */}
+        <LiveLocationSharing active={isLiveRideStatus(ride.status)} kind="ride" id={ride.id} inset={false} />
         <Pressable style={styles.backRow} onPress={() => router.push('/orders' as never)} hitSlop={6}>
           <ArrowLeft size={16} color={colors.brand[700]} />
           <Text style={styles.backText}>Rides</Text>

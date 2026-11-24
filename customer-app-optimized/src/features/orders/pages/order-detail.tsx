@@ -50,7 +50,8 @@ import { formatCurrency, isOrderPaid, isOrderPastVendorAcceptance } from '@/shar
 import { resolveOrderSupportModule } from '@/shared/utils/support';
 import { colors, withAlpha } from '@/shared/theme';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
-import { isLiveOrderStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
+import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
+import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
 
 /** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
 const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
@@ -91,8 +92,6 @@ export default function OrderDetailScreen() {
       : null;
 
   const order = liveOrder ?? initialQuery.data;
-  // Share the customer's own live location (admin live map) while this order is live.
-  useShareLiveLocation(isLiveOrderStatus(order?.status));
 
   // The support form's module comes from the order's own `order_type` — never
   // from the merchant name, the screen title or the order id. `null` means the
@@ -239,6 +238,8 @@ export default function OrderDetailScreen() {
       header={<AppHeader variant="dark" title="Order" tone={tone} />}
       scrollProps={{ showsVerticalScrollIndicator: false }}
     >
+      {/* Asks once, then shares the customer's live location (with consent) while this order is live. */}
+      <LiveLocationSharing active={isLiveOrderStatus(order.status)} kind="order" id={order.id} />
       {showExpandedMap ? (
         /* Expanded-map mode — a distinct layout state. The promo carousel and
            the compact tracking card are unmounted, and a single compact themed

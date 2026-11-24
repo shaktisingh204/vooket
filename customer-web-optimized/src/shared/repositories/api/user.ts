@@ -99,4 +99,16 @@ export class ApiUserRepository implements UserRepository {
   async reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }) {
     await apiClient.post('/customer/location', payload);
   }
+
+  async stopLocationSharing() {
+    await apiClient.delete('/customer/location');
+  }
+
+  async getLocationConsent() {
+    return apiClient.get<import('@/shared/types/models').LiveLocationConsent>('/customer/location/consent');
+  }
+
+  async updateLocationConsent(allow: boolean) {
+    return apiClient.put<import('@/shared/types/models').LiveLocationConsent>('/customer/location/consent', { allow });
+  }
 }

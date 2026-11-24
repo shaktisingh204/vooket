@@ -103,7 +103,7 @@ class AdminLiveMapTest extends TestCase
     public function test_customer_shares_live_location_only_while_an_order_or_ride_is_active(): void
     {
         $zone = $this->zone('Central');
-        $customer = User::factory()->create(['user_type' => 'customer']);
+        $customer = $this->consentingCustomer();
         $point = ['latitude' => 20.3311, 'longitude' => 85.8422, 'accuracy' => 12.5];
 
         $this->postJson('/api/v1/customer/location', $point)->assertUnauthorized();
@@ -132,7 +132,7 @@ class AdminLiveMapTest extends TestCase
         $this->getJson('/api/v1/profile')->assertOk()->assertJsonMissingPath('data.live_latitude');
 
         // A ride counts as active too.
-        $rider = User::factory()->create(['user_type' => 'customer']);
+        $rider = $this->consentingCustomer();
         $this->ride($rider, Driver::factory()->create(['current_zone_id' => $zone->id]), Ride::STATUS_DRIVER_ARRIVING, $zone);
         Sanctum::actingAs($rider);
         $this->postJson('/api/v1/customer/location', $point)->assertOk();
@@ -141,10 +141,74 @@ class AdminLiveMapTest extends TestCase
         $this->postJson('/api/v1/customer/location', $point)->assertForbidden();
     }
 
+    public function test_location_is_refused_until_the_customer_allows_sharing(): void
+    {
+        $zone = $this->zone('Central');
+        $customer = User::factory()->create(['user_type' => 'customer']);
+        $this->order($customer, 'PREPARING', $zone, null);
+        $point = ['latitude' => 20.3311, 'longitude' => 85.8422];
+        Sanctum::actingAs($customer);
+
+        // Not asked yet: nothing is stored.
+        $this->getJson('/api/v1/customer/location/consent')
+            ->assertOk()
+            ->assertJsonPath('data.consent', null)
+            ->assertJsonPath('data.enabled', true);
+        $this->postJson('/api/v1/customer/location', $point)
+            ->assertForbidden()
+            ->assertJsonPath('errors.reason', 'consent_required');
+
+        // "Not now" is remembered on the account and still refuses posts.
+        $this->putJson('/api/v1/customer/location/consent', ['allow' => false])
+            ->assertOk()
+            ->assertJsonPath('data.consent', false);
+        $this->postJson('/api/v1/customer/location', $point)->assertForbidden();
+        $this->assertNull($customer->fresh()->live_location_at);
+
+        $this->putJson('/api/v1/customer/location/consent', ['allow' => true])
+            ->assertOk()
+            ->assertJsonPath('data.consent', true);
+        $this->assertNotNull($customer->fresh()->live_location_consent_at);
+        $this->postJson('/api/v1/customer/location', $point)->assertOk();
+        $this->assertNotNull($customer->fresh()->live_location_at);
+
+        // The choice travels with the account (profile) for every client.
+        $this->getJson('/api/v1/profile')->assertOk()->assertJsonPath('data.live_location_consent', true);
+
+        // Turning it off in settings forgets the last position.
+        $this->putJson('/api/v1/customer/location/consent', ['allow' => false])->assertOk();
+        $fresh = $customer->fresh();
+        $this->assertFalse($fresh->live_location_consent);
+        $this->assertNull($fresh->live_latitude);
+        $this->assertNull($fresh->live_location_at);
+
+        $this->putJson('/api/v1/customer/location/consent', ['allow' => 'maybe'])->assertStatus(422);
+    }
+
+    public function test_stopping_sharing_forgets_the_last_position_but_keeps_consent(): void
+    {
+        $zone = $this->zone('Central');
+        $customer = $this->consentingCustomer();
+        $order = $this->order($customer, 'PREPARING', $zone, null);
+        Sanctum::actingAs($customer);
+
+        $this->postJson('/api/v1/customer/location', ['latitude' => 20.3311, 'longitude' => 85.8422])->assertOk();
+        $this->deleteJson('/api/v1/customer/location')->assertOk();
+
+        $fresh = $customer->fresh();
+        $this->assertNull($fresh->live_latitude);
+        $this->assertNull($fresh->live_location_at);
+        $this->assertTrue($fresh->live_location_consent);
+
+        Sanctum::actingAs($this->admin(['live_map.view']), ['*']);
+        $data = $this->getJson('/api/v1/admin/live-map')->assertOk()->json('data');
+        $this->assertNull(collect($data['orders'])->keyBy('id')[$order->id]['customer_live_latitude']);
+    }
+
     public function test_live_map_shows_the_customers_fresh_live_location(): void
     {
         $zone = $this->zone('Central');
-        $customer = User::factory()->create(['name' => 'Asha Customer', 'user_type' => 'customer']);
+        $customer = $this->consentingCustomer(['name' => 'Asha Customer']);
         $silent = User::factory()->create(['name' => 'Ravi Customer', 'user_type' => 'customer']);
         $order = $this->order($customer, 'PREPARING', $zone, null);
         $quietOrder = $this->order($silent, 'PREPARING', $zone, null);
@@ -180,6 +244,19 @@ class AdminLiveMapTest extends TestCase
 
         Sanctum::actingAs($this->admin(['orders.view']), ['*']);
         $this->getJson('/api/v1/admin/live-map')->assertForbidden();
+    }
+
+    /**
+     * A customer who has allowed live location sharing.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function consentingCustomer(array $attributes = []): User
+    {
+        $user = User::factory()->create(['user_type' => 'customer'] + $attributes);
+        $user->forceFill(['live_location_consent' => true, 'live_location_consent_at' => now()])->save();
+
+        return $user;
     }
 
     private function zone(string $name): Zone

@@ -121,7 +121,7 @@ function FoodProfile({
     { icon: LifeBuoy, label: 'Help & support', to: '/support' },
     { icon: Bell, label: 'Notifications', onClick: onOpenNotifications },
     { icon: Languages, label: 'Language', onClick: () => toast('Language settings coming soon') },
-    { icon: ShieldCheck, label: 'Privacy', onClick: () => toast('Privacy settings coming soon') },
+    { icon: ShieldCheck, label: 'Privacy', to: '/profile/edit' },
     { icon: Lock, label: 'Security', onClick: () => toast('Security settings coming soon') },
     { icon: FileText, label: 'Terms & policies', onClick: () => toast('Terms will open soon') },
   ];

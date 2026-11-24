@@ -56,6 +56,8 @@ class NotificationTemplateCatalog
         'vendor.penalty_warning' => ['name' => 'Vendor: free penalty warning', 'type' => 'penalty', 'title' => 'Penalty warning', 'body' => '{reason_label}{order_suffix}: no charge this time, it was within your free limit for the month. Further cases will be charged.'],
         'vendor.penalty_waived' => ['name' => 'Vendor: penalty waived', 'type' => 'penalty', 'title' => 'Penalty waived', 'body' => 'Your penalty of ₹{amount}{order_suffix} has been waived. {waived_reason}'],
         'vendor.change_request_approved' => ['name' => 'Vendor: change approved', 'type' => 'system', 'title' => 'Your {change_label} change is approved', 'body' => 'An admin approved the new {change_label}. It is now in use.'],
+        'vendor.zone_service_paused' => ['name' => 'Vendor: zone service paused', 'type' => 'system', 'title' => '{service_label} paused in {zone_name}', 'body' => 'Vooket has paused {service_name} in your zone: {reason}. {reopens_text} You will not get new orders until then.'],
+        'vendor.zone_service_resumed' => ['name' => 'Vendor: zone service resumed', 'type' => 'system', 'title' => '{service_label} back on in {zone_name}', 'body' => '{service_label} in your zone have reopened. You can take new orders again.'],
         'vendor.change_request_rejected' => ['name' => 'Vendor: change rejected', 'type' => 'system', 'title' => 'Your {change_label} change was not approved', 'body' => 'An admin rejected the new {change_label}. Your current details stay in use. {reason}'],
 
         // Admin staff
@@ -79,11 +81,16 @@ class NotificationTemplateCatalog
         'partner.delivery_cancelled' => ['name' => 'Partner: delivery cancelled', 'type' => 'order', 'title' => 'Delivery cancelled', 'body' => 'Order #{order_number} has been cancelled. No pickup needed.'],
         'partner.delivery_unassigned' => ['name' => 'Partner: delivery unassigned', 'type' => 'order', 'title' => 'Delivery reassigned', 'body' => 'Order #{order_number} is no longer assigned to you. No pickup needed.'],
 
+        'partner.zone_service_paused' => ['name' => 'Partner: zone service paused', 'type' => 'system', 'title' => '{service_label} paused in {zone_name}', 'body' => 'Vooket has paused {service_name} in your zone: {reason}. {reopens_text} You will not get new jobs here until then.'],
+        'partner.zone_service_resumed' => ['name' => 'Partner: zone service resumed', 'type' => 'system', 'title' => '{service_label} back on in {zone_name}', 'body' => '{service_label} in your zone have reopened. New jobs can come in again.'],
+
         // Driver
         'driver.ride_request' => ['name' => 'Driver: new ride request', 'type' => 'ride', 'title' => 'New ride request', 'body' => 'Pickup at {pickup}{distance_suffix}. Accept before it expires.'],
         'driver.customer_pickup' => ['name' => 'Driver: customer pickup', 'type' => 'ride', 'title' => 'Pick up your rider', 'body' => 'Head to {pickup} to pick up {customer_name}.'],
         'driver.trip_started' => ['name' => 'Driver: trip started', 'type' => 'ride', 'title' => 'Trip started', 'body' => 'Trip #{ride_number} started. Drop at {destination}.'],
         'driver.trip_completed' => ['name' => 'Driver: trip completed', 'type' => 'ride', 'title' => 'Trip completed', 'body' => 'Trip #{ride_number} completed. Fare: ₹{fare}.'],
+        'driver.zone_service_paused' => ['name' => 'Driver: zone service paused', 'type' => 'system', 'title' => '{service_label} paused in {zone_name}', 'body' => 'Vooket has paused {service_name} in your zone: {reason}. {reopens_text} You will not get new ride requests here until then.'],
+        'driver.zone_service_resumed' => ['name' => 'Driver: zone service resumed', 'type' => 'system', 'title' => '{service_label} back on in {zone_name}', 'body' => '{service_label} in your zone have reopened. New ride requests can come in again.'],
         'driver.trip_cancelled' => ['name' => 'Driver: trip cancelled', 'type' => 'ride', 'title' => 'Trip cancelled', 'body' => 'Trip #{ride_number} has been cancelled.'],
 
         // Account security

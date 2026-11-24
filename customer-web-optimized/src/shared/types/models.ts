@@ -66,6 +66,14 @@ export interface Cart {
 
 /** Subset of the backend cart quote the checkout reads. */
 /** `GET /profile/payment-permissions`: the customer's own payment options. */
+/** `GET/PUT /customer/location/consent`: live location sharing consent (null = not asked yet). */
+export interface LiveLocationConsent {
+  consent: boolean | null;
+  consented_at: string | null;
+  /** Server-side CUSTOMER_LIVE_LOCATION_ENABLED switch. */
+  enabled: boolean;
+}
+
 export interface PaymentPermissions {
   cod_enabled: boolean;
   online_enabled: boolean;
