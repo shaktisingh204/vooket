@@ -59,13 +59,11 @@ class MakeDocumentsPrivate extends Command
      */
     private array $seen = [];
 
-    public function __construct(private KycDocumentService $documents)
-    {
-        parent::__construct();
-    }
+    private KycDocumentService $documents;
 
-    public function handle(): int
+    public function handle(KycDocumentService $documents): int
     {
+        $this->documents = $documents;
         $this->dryRun = (bool) $this->option('dry-run');
         $this->counts = [
             'scanned' => 0,

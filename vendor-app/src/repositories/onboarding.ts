@@ -19,6 +19,11 @@ export const onboardingApi = {
     api<{ user: unknown; profile: VendorProfile | null }>('/auth/vendor/register', { method: 'POST', body, noRefresh: true }),
   reapply: (body: Record<string, unknown>) => api<VendorProfile>('/auth/vendor/reapply', { method: 'POST', body }),
   documents: async (): Promise<KycDocuments> => normaliseKyc(await api<unknown>('/vendor/documents')),
+  /**
+   * Ten-minute signed link to one of the store's private KYC files, for the
+   * phone's browser / PDF viewer (which cannot send the bearer token).
+   */
+  documentLink: (downloadPath: string) => api<{ url: string; expires_at: string }>(`${downloadPath}/link`),
   uploadDocument: (type: string, file: { uri: string; name: string; mimeType: string; file?: Blob }) => {
     const form = new FormData();
     form.append('documents[0][type]', type);
