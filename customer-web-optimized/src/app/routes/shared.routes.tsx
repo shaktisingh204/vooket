@@ -45,6 +45,9 @@ const EditProfilePage = lazy(() =>
 const AddressesPage = lazy(() =>
   import('@/features/profile/pages/addresses').then((m) => ({ default: m.AddressesPage }))
 );
+const SavedRestaurantsPage = lazy(() =>
+  import('@/features/profile/pages/saved-restaurants').then((m) => ({ default: m.SavedRestaurantsPage }))
+);
 const PaymentsPage = lazy(() =>
   import('@/features/payments/pages/payments').then((m) => ({ default: m.PaymentsPage }))
 );
@@ -71,6 +74,7 @@ export const sharedRoutes = (
     <Route path="profile" element={protectedPage(<ProfilePage />)} />
     <Route path="profile/edit" element={protectedPage(<EditProfilePage />)} />
     <Route path="profile/addresses" element={protectedPage(<AddressesPage />)} />
+    <Route path="profile/saved-restaurants" element={protectedPage(<SavedRestaurantsPage />)} />
     <Route path="food/profile/addresses" element={protectedPage(<AddressesPage />)} />
     <Route path="grocery/profile/addresses" element={protectedPage(<AddressesPage />)} />
     <Route path="profile/payments" element={protectedPage(<PaymentsPage />)} />

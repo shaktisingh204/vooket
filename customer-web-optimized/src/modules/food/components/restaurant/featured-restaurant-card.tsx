@@ -1,14 +1,16 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BadgePercent, Clock, Star } from 'lucide-react';
+import { BadgePercent, Bookmark, Clock, Leaf, Star } from 'lucide-react';
 import { foodService } from '@/modules/food/services';
 import type { Product, Restaurant } from '@/shared/types/catalog';
 import { Image } from '@/shared/components/ui/image';
 import { formatDistanceKm } from '@/shared/utils/geo';
 import { deliveryDistanceKm, deliveryEtaText } from '@/modules/food/utils/delivery-eta';
 import { cn } from '@/shared/utils/utils';
-import { RestaurantVegMark, restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurant-card-parts';
+import { RestaurantVegMark, isPureVegRestaurant, restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurant-card-parts';
+import { useFavouritesStore, useIsFavouriteRestaurant } from '@/modules/food/stores/favouritesStore';
+import { toast } from '@/shared/components/ui/toast';
 
 /** ₹ price in the Indian grouping, the way the reference prints it. */
 const dishPrice = (price: string | number) => `₹${Number(price).toLocaleString('en-IN')}`;
@@ -37,9 +39,9 @@ const AUTOPLAY_MS = 3000;
  *    rounded rating pill hard right, the ETA | distance meta line, and the
  *    offer row with the blue coupon icon.
  *
- * The card carries no favourite button (the feed does not support
- * favourites), so that control is not drawn — matching the reference only
- * where Vooket has the data to back it.
+ * The bookmark at the top right of the photo saves the restaurant (Profile →
+ * Saved restaurants), and pure-veg kitchens carry a "Pure Veg restaurant" chip
+ * under the meta lines — only those, never a mixed menu.
  *
  * The rating, offer and veg marker come from `restaurant-card-parts`, so this
  * layout and the compact grid card always show the same real values.
@@ -65,6 +67,17 @@ export function FeaturedRestaurantCard({
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
   const featuredItem = restaurant.featured_item ?? null;
+  const pureVeg = isPureVegRestaurant(restaurant);
+  const saved = useIsFavouriteRestaurant(restaurant.id);
+  const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
+
+  const onBookmark = (e: MouseEvent) => {
+    // The whole card is a link: the bookmark must not open the restaurant.
+    e.preventDefault();
+    e.stopPropagation();
+    const nowSaved = toggleFavourite(restaurant.id);
+    toast(nowSaved ? 'Saved to your restaurants' : 'Removed from saved restaurants', nowSaved ? 'success' : 'info');
+  };
 
   // The photo area is a slider of this kitchen's dishes, so the menu is needed
   // on the card itself — the feed payload carries no products. It is fetched
@@ -260,6 +273,16 @@ export function FeaturedRestaurantCard({
             </>
           )}
 
+          <button
+            type="button"
+            onClick={onBookmark}
+            aria-pressed={saved}
+            aria-label={saved ? `Remove ${restaurant.name} from saved restaurants` : `Save ${restaurant.name}`}
+            className="absolute right-2.5 top-2.5 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)] transition-transform active:scale-90"
+          >
+            <Bookmark className={cn('h-6 w-6', saved && 'fill-white')} strokeWidth={2} />
+          </button>
+
           {!restaurant.is_open && (
             <span className="absolute inset-0 z-10 flex items-center justify-center bg-ink-900/55 text-[11px] font-extrabold uppercase tracking-widest text-white backdrop-blur-sm">
               Closed
@@ -293,6 +316,17 @@ export function FeaturedRestaurantCard({
               <BadgePercent className="h-4 w-4 shrink-0" />
               <span className="truncate">{offer}</span>
             </p>
+          )}
+
+          {pureVeg && (
+            <div className="mt-3 border-t border-dashed border-neutral-200 pt-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-z-green/10 px-2 py-1 text-[12px] font-semibold text-z-green">
+                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-z-green">
+                  <Leaf className="h-2.5 w-2.5 text-white" strokeWidth={2.5} />
+                </span>
+                Pure Veg restaurant
+              </span>
+            </div>
           )}
 
           {children}

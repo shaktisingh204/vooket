@@ -6,6 +6,7 @@ use App\Models\Restaurant;
 use App\Models\Review;
 use App\Models\Store;
 use App\Models\Vendor;
+use App\Services\Food\RestaurantInsightsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ use Illuminate\Http\Request;
 class ReviewController extends BaseController
 {
     /** Statuses that are visible to the public. */
-    private const VISIBLE_STATUSES = ['approved', 'published'];
+    private const VISIBLE_STATUSES = RestaurantInsightsService::VISIBLE_REVIEW_STATUSES;
 
     public function restaurantReviews(Request $request, $id): JsonResponse
     {
@@ -102,8 +103,9 @@ class ReviewController extends BaseController
             'id' => $review->id,
             'rating' => (float) $review->rating,
             'comment' => $review->comment,
-            'images' => $review->images ?? [],
+            'images' => array_values(array_filter((array) ($review->images ?? []), fn ($image) => is_string($image) && $image !== '')),
             'reviewer_name' => $this->displayName($review->user?->name),
+            'reviewer_initials' => $this->initials($review->user?->name),
             'created_at' => $review->created_at?->toISOString(),
         ]);
 
@@ -114,6 +116,23 @@ class ReviewController extends BaseController
                 'distribution' => $distribution,
             ],
         ]);
+    }
+
+    /**
+     * "PS" for "Priya Sharma", "P" for "Priya", "C" when no name is known.
+     */
+    private function initials(?string $name): string
+    {
+        $parts = array_values(array_filter(preg_split('/\s+/', trim((string) $name)) ?: [], fn ($part) => $part !== ''));
+
+        if ($parts === []) {
+            return 'C';
+        }
+
+        $first = mb_strtoupper(mb_substr($parts[0], 0, 1));
+        $last = count($parts) > 1 ? mb_strtoupper(mb_substr(end($parts), 0, 1)) : '';
+
+        return $first.$last;
     }
 
     private function displayName(?string $name): string

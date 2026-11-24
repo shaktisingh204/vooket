@@ -329,6 +329,35 @@ class RestaurantListingInsightsTest extends TestCase
         $this->assertSame(50, $menu['Sundae']['discount_percent']);
     }
 
+    public function test_dishes_most_customers_reorder_get_the_highly_reordered_label(): void
+    {
+        $this->at('2026-11-19 20:00');
+        $restaurant = $this->makeRestaurant();
+        $rasagola = $this->makeDish($restaurant, ['name' => 'Rasagola']);
+        $lassi = $this->makeDish($restaurant, ['name' => 'Lassi']);
+
+        // Ten customers, two of whom ordered Rasagola again: below the 25%
+        // repeat ratio, but the restaurant's most re-ordered dish.
+        $customers = User::factory()->count(10)->create(['user_type' => 'customer']);
+        foreach ($customers as $index => $customer) {
+            $this->deliveredOrder($restaurant, $customer, 15, $rasagola);
+            $this->deliveredOrder($restaurant, $customer, 15, $lassi);
+            if ($index < 2) {
+                $this->deliveredOrder($restaurant, $customer, 15, $rasagola);
+            }
+        }
+
+        $products = collect($this->detail($restaurant)->json('data.products'))->keyBy('name');
+
+        $this->assertTrue($products['Rasagola']['is_highly_reordered']);
+        $this->assertSame('Highly reordered', $products['Rasagola']['reorder_label']);
+        $this->assertSame(2, $products['Rasagola']['repeat_customers']);
+
+        $this->assertFalse($products['Lassi']['is_highly_reordered']);
+        $this->assertNull($products['Lassi']['reorder_label']);
+        $this->assertSame(0, $products['Lassi']['repeat_customers']);
+    }
+
     public function test_slow_kitchen_with_one_off_customers_gets_no_chips(): void
     {
         $this->at('2026-11-19 20:00');

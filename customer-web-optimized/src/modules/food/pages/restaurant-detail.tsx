@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BadgePercent,
   Beef,
+  Bookmark,
   Check,
   ChevronDown,
   Leaf,
@@ -22,6 +23,11 @@ import { Price } from '@/shared/components/ui/price';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { ErrorState } from '@/shared/components/ui/state';
 import { ProductListItem } from '@/modules/food/components/restaurant/product-list-item';
+import { RestaurantReviewsPreview } from '@/modules/food/components/restaurant/restaurant-reviews';
+import { isPureVegRestaurant } from '@/modules/food/components/restaurant/restaurant-card-parts';
+import { useFavouritesStore, useIsFavouriteRestaurant } from '@/modules/food/stores/favouritesStore';
+import { useAuthStore } from '@/features/auth/store/authStore';
+import { toast } from '@/shared/components/ui/toast';
 import { AddToCartControl } from '@/shared/components/product/add-to-cart';
 import { discountPercent } from '@/shared/components/product/product-card';
 import { ViewCartBar } from '@/features/cart/components/view-cart-bar';
@@ -37,6 +43,9 @@ import type { Product } from '@/shared/types/catalog';
 import type { OrderItem } from '@/shared/types/models';
 
 type VegFilter = 'veg' | 'nonveg';
+
+/** How long a tapped menu tab owns the highlight while the page scrolls to it. */
+const TAB_SCROLL_GUARD_MS = 900;
 
 /** "By 37K+" — Zomato's compact rating-count caption. */
 function formatRatingCount(count: number): string {
@@ -67,6 +76,13 @@ export function RestaurantPage() {
   const restaurantId = Number(id);
   const searchRef = useRef<HTMLInputElement>(null);
   const infoSentinelRef = useRef<HTMLDivElement>(null);
+  // Sticky filter + tab bar, its horizontal tab strip and each tab button:
+  // the bar's bottom edge is the scroll-spy line, and the active tab is kept
+  // in view inside the strip.
+  const stickyBarRef = useRef<HTMLDivElement>(null);
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tabScrollUntil = useRef(0);
 
   const restaurant = useQuery({
     queryKey: ['restaurant', restaurantId],
@@ -81,6 +97,15 @@ export function RestaurantPage() {
   });
 
   const r = restaurant.data;
+  const pureVeg = !!r && isPureVegRestaurant(r);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const saved = useIsFavouriteRestaurant(restaurantId);
+  const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
+  const setFavourite = useFavouritesStore((s) => s.setRestaurant);
+  const serverFavourite = (r as { is_favourite?: boolean | null } | undefined)?.is_favourite;
+  useEffect(() => {
+    if (isAuthenticated && typeof serverFavourite === 'boolean') setFavourite(restaurantId, serverFavourite);
+  }, [isAuthenticated, serverFavourite, restaurantId, setFavourite]);
   const { data: foodCart } = useCart('food');
   const hasFoodItems = (foodCart?.items ?? []).length > 0;
   const [query, setQuery] = useState('');
@@ -187,8 +212,27 @@ export function RestaurantPage() {
 
   const scrollToSection = (elementId: string) => {
     setActiveSection(elementId);
+    tabScrollUntil.current = Date.now() + TAB_SCROLL_GUARD_MS;
     document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const onBookmark = () => {
+    if (!r) return;
+    const nowSaved = toggleFavourite(r.id);
+    toast(nowSaved ? 'Saved to your restaurants' : 'Removed from saved restaurants', nowSaved ? 'success' : 'info');
+  };
+
+  // Keep the active tab visible in the horizontal strip as the spy moves on.
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    const tab = activeSection ? tabRefs.current[activeSection] : null;
+    if (!strip || !tab) return;
+    const left = tab.offsetLeft - 24;
+    const right = tab.offsetLeft + tab.offsetWidth + 24;
+    if (left < strip.scrollLeft || right > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+    }
+  }, [activeSection]);
 
   // Scroll-spy: keep the matching menu-category chip highlighted as the menu
   // scrolls, so the selector always reflects the section in view.
@@ -199,7 +243,13 @@ export function RestaurantPage() {
     ];
     if (ids.length === 0) return;
     const onScroll = () => {
-      const threshold = 168;
+      // A tapped tab owns the highlight until its smooth scroll settles.
+      if (Date.now() < tabScrollUntil.current) return;
+      // The spy line sits just under the docked filter + tab bar, and never
+      // above the sections' own scroll margin (7.5rem), so a tapped section
+      // reads as current once it lands.
+      const barBottom = stickyBarRef.current?.getBoundingClientRect().bottom ?? 0;
+      const threshold = Math.max(barBottom, 120) + 12;
       let current: string | null = null;
       for (const sectionId of ids) {
         const el = document.getElementById(sectionId);
@@ -286,7 +336,21 @@ export function RestaurantPage() {
               >
                 {r.name}
               </h2>
-              <div className="flex shrink-0 items-center gap-1" />
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={onBookmark}
+                  aria-pressed={saved}
+                  aria-label={saved ? `Remove ${r.name} from saved restaurants` : `Save ${r.name}`}
+                  title={saved ? 'Saved' : 'Save restaurant'}
+                  className={cn(
+                    'tap flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-neutral-100',
+                    saved ? 'text-food-600' : 'text-neutral-700'
+                  )}
+                >
+                  <Bookmark className={cn('h-5 w-5', saved && 'fill-current')} strokeWidth={2} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -393,8 +457,11 @@ export function RestaurantPage() {
 
               {/* Sticky quick-filter + menu-category tabs, styled as the
                   reference's outlined chips and red-underline text tabs. */}
-              <div className="sticky top-14 z-30 -mx-4 mb-1 mt-1 border-b border-neutral-100 bg-white/95 px-4 py-1.5 backdrop-blur sm:mx-0 sm:px-0">
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div
+                ref={stickyBarRef}
+                className="sticky top-14 z-30 -mx-4 mb-1 mt-1 border-b border-neutral-100 bg-white/95 px-4 py-1.5 backdrop-blur sm:mx-0 sm:px-0"
+              >
+                <div ref={tabStripRef} className="relative flex items-center gap-2 overflow-x-auto no-scrollbar">
                   <button
                     type="button"
                     onClick={() => toggleFilter('veg')}
@@ -408,23 +475,30 @@ export function RestaurantPage() {
                   >
                     <Leaf className="h-3.5 w-3.5" /> Veg
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleFilter('nonveg')}
-                    aria-pressed={filters.has('nonveg')}
-                    className={cn(
-                      'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors',
-                      filters.has('nonveg')
-                        ? 'border-danger bg-danger/10 text-danger'
-                        : 'border-neutral-200 text-neutral-600 hover:border-neutral-300'
-                    )}
-                  >
-                    <Beef className="h-3.5 w-3.5" /> Non-veg
-                  </button>
+                  {/* A pure-veg kitchen has nothing non-veg to filter: Veg only. */}
+                  {!pureVeg && (
+                    <button
+                      type="button"
+                      onClick={() => toggleFilter('nonveg')}
+                      aria-pressed={filters.has('nonveg')}
+                      className={cn(
+                        'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors',
+                        filters.has('nonveg')
+                          ? 'border-danger bg-danger/10 text-danger'
+                          : 'border-neutral-200 text-neutral-600 hover:border-neutral-300'
+                      )}
+                    >
+                      <Beef className="h-3.5 w-3.5" /> Non-veg
+                    </button>
+                  )}
                   <span className="mx-1 h-4 w-px shrink-0 bg-neutral-200" />
                   {mostOrdered.length > 0 && (
                     <button
                       type="button"
+                      ref={(el) => {
+                        tabRefs.current['section-recommended'] = el;
+                      }}
+                      aria-current={activeSection === 'section-recommended' ? 'true' : undefined}
                       onClick={() => scrollToSection('section-recommended')}
                       className={cn(
                         'shrink-0 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors',
@@ -440,6 +514,10 @@ export function RestaurantPage() {
                     <button
                       key={cat.id}
                       type="button"
+                      ref={(el) => {
+                        tabRefs.current[`category-${cat.id}`] = el;
+                      }}
+                      aria-current={activeSection === `category-${cat.id}` ? 'true' : undefined}
                       onClick={() => scrollToSection(`category-${cat.id}`)}
                       className={cn(
                         'shrink-0 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors',
@@ -558,6 +636,13 @@ export function RestaurantPage() {
                 {!menu.isLoading && categories.length === 0 && (pastItems.length > 0 || mostOrdered.length > 0) && (
                   <div className="py-8 text-center text-sm text-neutral-500">No more items match your search or filters.</div>
                 )}
+              </div>
+
+              {/* A clear gap after the last dishes, then the customers' own
+                  reviews — every one is shown; the restaurant cannot hide them. */}
+              <div aria-hidden className="-mx-[var(--page-gutter)] mt-6 border-b-8 border-neutral-100" />
+              <div className="pb-4 pt-5">
+                <RestaurantReviewsPreview restaurantId={r.id} />
               </div>
             </div>
           </div>

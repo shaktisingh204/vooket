@@ -662,6 +662,8 @@ export interface OutletReview {
   comment: string | null;
   images?: string[];
   reviewer_name: string;
+  /** "PS" for "Priya S." (older payloads omit it; derive from the name). */
+  reviewer_initials?: string | null;
   created_at: string | null;
 }
 

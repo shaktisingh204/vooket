@@ -3,6 +3,7 @@
 namespace App\Services\Food;
 
 use App\Models\Coupon;
+use App\Models\FavouriteRestaurant;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantOpenSubscription;
@@ -27,6 +28,16 @@ class RestaurantInsightsService
     public const CHIP_ON_TIME = 'On-time preparation';
 
     public const CHIP_FREQUENTLY_REORDERED = 'Frequently reordered';
+
+    public const LABEL_HIGHLY_REORDERED = 'Highly reordered';
+
+    /**
+     * Review statuses customers can see. Every customer review is published
+     * as soon as it is written; only platform moderation can hide one.
+     *
+     * @var list<string>
+     */
+    public const VISIBLE_REVIEW_STATUSES = ['approved', 'published'];
 
     public function __construct(private RestaurantOpeningSchedule $schedule) {}
 
@@ -54,6 +65,9 @@ class RestaurantInsightsService
         $user = $context['user'] ?? null;
         $subscribed = $user
             ? RestaurantOpenSubscription::where('user_id', $user->id)->whereIn('restaurant_id', $ids)->pluck('restaurant_id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $favourites = $user
+            ? FavouriteRestaurant::where('user_id', $user->id)->whereIn('restaurant_id', $ids)->pluck('restaurant_id')->map(fn ($id) => (int) $id)->all()
             : [];
 
         foreach ($restaurants as $restaurant) {
@@ -87,6 +101,7 @@ class RestaurantInsightsService
             $restaurant->setAttribute('photos', array_column($photos[$id] ?? [], 'url'));
             $restaurant->setAttribute('photo_items', $photos[$id] ?? []);
             $restaurant->setAttribute('supports_scheduling', $this->schedule->supportsScheduling($restaurant));
+            $restaurant->setAttribute('is_favourite', in_array($id, $favourites, true));
 
             if ($detail) {
                 $restaurant->setAttribute('schedule_slots', $this->schedule->scheduleSlots($restaurant));
@@ -111,6 +126,7 @@ class RestaurantInsightsService
 
         $stats = $this->productStats((int) $restaurant->id);
         $bestsellers = $this->bestsellerIds($stats);
+        $topReordered = $this->topReorderedIds($stats);
         $minCustomers = (int) config('orders.insights.dish_min_customers', 3);
         $highlyReordered = (float) config('orders.insights.dish_highly_reordered_ratio', 0.25);
 
@@ -125,8 +141,13 @@ class RestaurantInsightsService
             $discount = $originalPrice !== null ? (int) round(($originalPrice - $price) / $originalPrice * 100) : 0;
             $meta = is_array($product->meta) ? $product->meta : [];
 
+            $isHighlyReordered = ($row['customers'] >= $minCustomers && $ratio >= $highlyReordered)
+                || in_array((int) $product->id, $topReordered, true);
+
             $product->setAttribute('reorder_ratio', $ratio);
-            $product->setAttribute('is_highly_reordered', $row['customers'] >= $minCustomers && $ratio >= $highlyReordered);
+            $product->setAttribute('repeat_customers', $row['repeat_customers']);
+            $product->setAttribute('is_highly_reordered', $isHighlyReordered);
+            $product->setAttribute('reorder_label', $isHighlyReordered ? self::LABEL_HIGHLY_REORDERED : null);
             $product->setAttribute('original_price', $originalPrice);
             $product->setAttribute('discount_percent', $discount);
             $product->setAttribute('is_spicy', $this->isSpicy($meta));
@@ -481,6 +502,27 @@ class RestaurantInsightsService
             ->sortByDesc('units')
             ->keys()
             ->take((int) config('orders.insights.bestseller_top_n', 3))
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The restaurant's most re-ordered dishes: the top few by the number of
+     * customers who ordered them more than once (at least two such customers).
+     *
+     * @param  array<int, array{customers: int, repeat_customers: int, units: int}>  $stats
+     * @return list<int>
+     */
+    private function topReorderedIds(array $stats): array
+    {
+        $minRepeat = max(1, (int) config('orders.insights.dish_top_reordered_min_repeat_customers', 2));
+
+        return collect($stats)
+            ->filter(fn (array $row) => $row['repeat_customers'] >= $minRepeat)
+            ->sortByDesc('repeat_customers')
+            ->keys()
+            ->take(max(0, (int) config('orders.insights.dish_top_reordered_n', 3)))
             ->map(fn ($id) => (int) $id)
             ->values()
             ->all();

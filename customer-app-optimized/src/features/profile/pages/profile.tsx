@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   Bell,
+  Bookmark,
   ChevronRight,
   CircleUser,
   FileText,
@@ -183,6 +184,7 @@ function FoodProfile({
 
         <SectionCard title="Food Orders">
           <Row icon={CircleUser} label="Your orders" to="/orders" />
+          <Row icon={Bookmark} label="Saved restaurants" to="/profile/saved-restaurants" />
           <Row icon={WalletIcon} label="Wallet" to="/wallet" />
           <Row icon={Bell} label="Notifications" onClick={onOpenNotifications} />
         </SectionCard>
