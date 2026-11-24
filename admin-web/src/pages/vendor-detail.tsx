@@ -17,18 +17,20 @@ import { PenaltiesTable, PenaltySummaryCards } from '@/components/penalties/pena
 import { WaivePenaltyModal } from '@/components/penalties/waive-penalty-modal';
 import { AddPenaltyModal } from '@/components/penalties/add-penalty-modal';
 import { canManagePenalties, canWaivePenalties } from '@/components/penalties/penalty-meta';
+import { ChangeRequestList } from '@/components/vendors/change-requests';
 import { useAuthStore } from '@/store/authStore';
 import { cn, formatCompactCurrency, formatDateTime, formatNumber } from '@/lib/utils';
 import type { AdminVendorDetail } from '@/typings/models';
 
 const typeLabel: Record<string, string> = { restaurant: 'Restaurant', grocery: 'Grocery store' };
-type Tab = 'overview' | 'penalties';
+type Tab = 'overview' | 'penalties' | 'approvals';
+const TABS: Tab[] = ['overview', 'penalties', 'approvals'];
 
 export function VendorDetailPage() {
   const { id } = useParams();
   const vendorId = Number(id);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'penalties' ? 'penalties' : 'overview';
+  const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'overview';
   const profile = useAuthStore((s) => s.profile);
   const canManage = canManagePenalties(profile);
   const canWaive = canWaivePenalties(profile);
@@ -75,7 +77,7 @@ export function VendorDetailPage() {
       />
 
       <div role="tablist" aria-label="Vendor sections" className="mb-4 flex gap-1 border-b border-ink-100">
-        {(['overview', 'penalties'] as Tab[]).map((t) => (
+        {TABS.map((t) => (
           <button
             key={t}
             type="button"
@@ -88,11 +90,24 @@ export function VendorDetailPage() {
             )}
           >
             {t}
+            {t === 'approvals' && (vendor.pending_change_requests_count ?? 0) > 0 && (
+              <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800" aria-label="pending approvals">
+                {vendor.pending_change_requests_count}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
-      {tab === 'overview' ? <Overview vendor={vendor} /> : <VendorPenaltiesTab vendorId={vendor.id} canWaive={canWaive} />}
+      {tab === 'overview' && <Overview vendor={vendor} />}
+      {tab === 'penalties' && <VendorPenaltiesTab vendorId={vendor.id} canWaive={canWaive} />}
+      {tab === 'approvals' && (
+        <ChangeRequestList
+          filters={{ vendor_id: vendor.id, status: 'all' }}
+          showVendor={false}
+          empty="This vendor has not asked to change its opening hours or bank account."
+        />
+      )}
 
       <AddPenaltyModal
         open={adding}

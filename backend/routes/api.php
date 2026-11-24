@@ -37,6 +37,7 @@ use App\Http\Controllers\API\Admin\StaffReportController;
 use App\Http\Controllers\API\Admin\StaffTaskController;
 use App\Http\Controllers\API\Admin\TaxRuleController;
 use App\Http\Controllers\API\Admin\UserManagementController;
+use App\Http\Controllers\API\Admin\VendorChangeRequestController;
 use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
 use App\Http\Controllers\API\Admin\VendorPenaltyController;
@@ -564,6 +565,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/vendor-penalties', [VendorPenaltyController::class, 'index']);
         Route::get('/vendor-penalties/{id}', [VendorPenaltyController::class, 'show'])->whereNumber('id');
         Route::post('/vendor-penalties/{id}/waive', [VendorPenaltyController::class, 'waive'])->whereNumber('id');
+        // Vendor change approvals (module vendors): opening hours, payout bank account
+        Route::get('/vendor-change-requests', [VendorChangeRequestController::class, 'index']);
+        Route::get('/vendor-change-requests/{id}', [VendorChangeRequestController::class, 'show'])->whereNumber('id');
+        Route::post('/vendor-change-requests/{id}/approve', [VendorChangeRequestController::class, 'approve'])->whereNumber('id');
+        Route::post('/vendor-change-requests/{id}/reject', [VendorChangeRequestController::class, 'reject'])->whereNumber('id');
         // Restaurant referrals (module referrals): register, per-referrer summary, rules, manual review
         Route::get('/referrals', [AdminVendorReferralController::class, 'index']);
         Route::post('/referrals', [AdminVendorReferralController::class, 'store']);

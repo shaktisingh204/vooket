@@ -114,6 +114,14 @@ class Vendor extends Model
         return $this->hasMany(VendorDocument::class);
     }
 
+    /**
+     * Opening-hours and bank-account changes waiting for (or decided by) an admin.
+     */
+    public function changeRequests()
+    {
+        return $this->hasMany(VendorChangeRequest::class);
+    }
+
     public function restaurants()
     {
         return $this->hasMany(Restaurant::class);

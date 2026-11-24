@@ -2,7 +2,7 @@
  * Types for the vendor app's account area: business profile, store location,
  * payout bank details, settlements/payouts and the notification inbox.
  */
-import type { VendorProfile } from './types';
+import type { VendorChangeRequestSummary, VendorProfile } from './types';
 
 /** The owner's full vendor row as returned by /vendor/me and /vendor/profile (sensitive fields revealed). */
 export interface VendorProfileDetails extends VendorProfile {
@@ -17,6 +17,9 @@ export interface VendorProfileDetails extends VendorProfile {
   bank_account_number?: string | null;
   bank_ifsc?: string | null;
   bank_name?: string | null;
+  /** A changed payout account waiting for admin approval (account number masked). */
+  pending_bank_change?: VendorChangeRequestSummary | null;
+  last_rejected_bank_change?: VendorChangeRequestSummary | null;
 }
 
 export interface BankDetailsInput {

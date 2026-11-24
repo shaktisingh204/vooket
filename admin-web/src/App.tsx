@@ -47,6 +47,7 @@ import { StaffTasksPage } from '@/pages/staff-tasks';
 import { StaffReportsPage } from '@/pages/staff-reports';
 import { MyTasksPage } from '@/pages/my-tasks';
 import { VendorDetailPage } from '@/pages/vendor-detail';
+import { VendorApprovalsPage } from '@/pages/vendor-approvals';
 import { VendorPenaltiesPage } from '@/pages/vendor-penalties';
 import { VendorPenaltyRulesPage } from '@/pages/vendor-penalty-rules';
 import { ReferralsPage } from '@/pages/referrals';
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="/users/:id" element={<UserDetailPage />} />
         <Route path="/vendors" element={<VendorsPage />} />
         <Route path="/vendors/:id" element={<VendorDetailPage />} />
+        <Route path="/vendor-approvals" element={<VendorApprovalsPage />} />
         <Route path="/vendor-penalties" element={<VendorPenaltiesPage />} />
         <Route path="/vendor-penalty-rules" element={<VendorPenaltyRulesPage />} />
         <Route path="/referrals" element={<ReferralsPage />} />

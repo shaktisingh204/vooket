@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ApprovesVendorChanges;
 use Tests\TestCase;
 
 /**
@@ -31,7 +32,7 @@ use Tests\TestCase;
  */
 class CommerceSeamsTest extends TestCase
 {
-    use RefreshDatabase;
+    use ApprovesVendorChanges, RefreshDatabase;
 
     private const LAT = 26.9124;
 
@@ -153,9 +154,10 @@ class CommerceSeamsTest extends TestCase
             ? ['day' => 3, 'closed' => true]
             : ['day' => $day, 'open' => '08:00', 'close' => '20:00'], range(0, 6));
         $this->putJson('/api/v1/vendor/hours', ['hours' => $hours])->assertOk();
+        $this->approvePendingVendorChange($vendor);
 
         $saved = $store->fresh()->opening_hours;
-        $this->assertSame(['day' => 3, 'open' => null, 'close' => null, 'closed' => true], $saved[3]);
+        $this->assertSame(['day' => 3, 'open' => null, 'close' => null, 'closed' => true, 'slots' => []], $saved[3]);
 
         // 2026-11-18 is a Wednesday: closed all day.
         Carbon::setTestNow(Carbon::parse('2026-11-18 12:00:00', 'UTC'));

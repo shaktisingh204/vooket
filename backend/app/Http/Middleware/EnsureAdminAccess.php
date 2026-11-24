@@ -39,6 +39,7 @@ class EnsureAdminAccess
         'vendors' => 'vendors',
         'vendor-penalties' => 'vendor_penalties',
         'vendor-penalty-rules' => 'vendor_penalties',
+        'vendor-change-requests' => 'vendors',
         'restaurants' => 'restaurants',
         'stores' => 'stores',
         'dark-stores' => 'stores',

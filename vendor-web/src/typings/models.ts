@@ -46,6 +46,25 @@ export interface VendorProfile {
   rating?: number | null;
   approved_at?: string | null;
   wallet?: Wallet | null;
+  /** A changed payout account waiting for admin approval (account number masked). */
+  pending_bank_change?: PendingVendorChange | null;
+  last_rejected_bank_change?: PendingVendorChange | null;
+  pending_hours_change?: PendingVendorChange | null;
+}
+
+export interface PendingVendorChange {
+  id: number;
+  type: 'opening_hours' | 'bank_details';
+  status: 'pending' | 'approved' | 'rejected';
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  requested: {
+    bank_account_name?: string | null;
+    bank_account_number?: string | null;
+    bank_ifsc?: string | null;
+    bank_name?: string | null;
+  };
 }
 
 export interface Wallet {

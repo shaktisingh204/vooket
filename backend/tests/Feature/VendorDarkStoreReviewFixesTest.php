@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorChangeRequest;
 use App\Models\Zone;
 use App\Services\Dispatch\DeliveryPartnerEligibilityService;
 use App\Services\Maps\ZoneService;
@@ -19,6 +20,7 @@ use App\Services\WeeklyOperatingHours;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ApprovesVendorChanges;
 use Tests\TestCase;
 
 /**
@@ -26,7 +28,7 @@ use Tests\TestCase;
  */
 class VendorDarkStoreReviewFixesTest extends TestCase
 {
-    use RefreshDatabase;
+    use ApprovesVendorChanges, RefreshDatabase;
 
     // ------------------------------------------------------------ admin gate
 
@@ -220,15 +222,18 @@ class VendorDarkStoreReviewFixesTest extends TestCase
                 : ['day' => $day, 'open' => $day === 6 ? '10:00' : '09:00', 'close' => '21:00'];
         }
         $this->putJson('/api/v1/vendor/hours', ['hours' => $hours])->assertOk();
+        $this->approvePendingVendorChange($vendor);
         $restaurant = Restaurant::where('vendor_id', $vendor->id)->firstOrFail();
 
         // Re-sending the unchanged window (the form always does) keeps per-day hours.
         $this->putJson('/api/v1/vendor/profile', ['opens_at' => '09:00', 'closes_at' => '21:00'])->assertOk();
         $saved = WeeklyOperatingHours::normalizeList(WeeklyOperatingHours::extract($restaurant->fresh()->opening_hours));
         $this->assertSame('10:00', $saved[6]['open']);
+        $this->assertFalse(VendorChangeRequest::where('vendor_id', $vendor->id)->pending()->exists(), 'An unchanged window is not a change request');
 
-        // A real change moves every open day; closed days stay closed.
+        // A real change moves every open day once approved; closed days stay closed.
         $this->putJson('/api/v1/vendor/profile', ['opens_at' => '11:00', 'closes_at' => '23:00'])->assertOk();
+        $this->approvePendingVendorChange($vendor);
         $restaurant->refresh();
         $saved = WeeklyOperatingHours::normalizeList(WeeklyOperatingHours::extract($restaurant->opening_hours));
 

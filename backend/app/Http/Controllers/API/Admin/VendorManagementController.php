@@ -89,7 +89,7 @@ class VendorManagementController extends BaseController
             'stores',
             'vendorDocuments',
         ])
-            ->withCount(['products', 'orders'])
+            ->withCount(['products', 'orders', 'changeRequests as pending_change_requests_count' => fn ($query) => $query->pending()])
             ->find($id);
 
         if (! $vendor) {

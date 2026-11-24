@@ -1,11 +1,26 @@
 import { api, apiClient, apiPayload, upload } from '@/lib/api';
+import type { DayHours, TimeSlot } from '@/lib/hours';
 
-/** One weekday's hours. day: 0 = Sunday … 6 = Saturday. */
-export interface DayHours {
-  day: number;
-  open: string | null;
-  close: string | null;
-  closed: boolean;
+export type { DayHours, TimeSlot };
+
+/** A change waiting for (or decided by) an admin. */
+export interface VendorChangeRequestSummary {
+  id: number;
+  type: 'opening_hours' | 'bank_details';
+  status: 'pending' | 'approved' | 'rejected';
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  requested: { hours?: DayHours[] } & Partial<Record<'bank_account_name' | 'bank_account_number' | 'bank_ifsc' | 'bank_name', string | null>>;
+}
+
+export interface HoursResponse {
+  vendor_type: string;
+  /** Approved hours customers see. */
+  hours: DayHours[];
+  max_slots_per_day?: number;
+  pending_change?: VendorChangeRequestSummary | null;
+  last_rejected_change?: VendorChangeRequestSummary | null;
 }
 
 export interface OrderEarningRow {
@@ -52,8 +67,10 @@ export const storeStatusApi = {
 };
 
 export const hoursApi = {
-  get: () => api<{ vendor_type: string; hours: DayHours[] }>('/vendor/hours'),
-  save: (hours: DayHours[]) => apiClient.put<{ vendor_type: string; hours: DayHours[] }>('/vendor/hours', { hours }),
+  get: () => api<HoursResponse>('/vendor/hours'),
+  /** Sends new hours for admin approval; the response still carries the approved hours. */
+  save: (hours: Array<{ day: number; closed: boolean; slots: TimeSlot[] }>) =>
+    apiPayload<HoursResponse>('/vendor/hours', { method: 'PUT', body: { hours } }),
 };
 
 export const orderEarningsApi = {
