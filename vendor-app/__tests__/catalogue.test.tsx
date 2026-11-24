@@ -284,6 +284,56 @@ describe('Vendor catalogue editor', () => {
       }),
     ]);
   });
+
+  it('tags a dish with the meals it is for (Breakfast / Lunch / Evening snacks / Dinner)', async () => {
+    useAuthStore.setState({ user: vendorUser as never });
+    setParams({ id: '802' });
+    const api = mockApi(
+      editorRoutes({
+        'GET /vendor/products/802': product({
+          id: 802,
+          name: 'Chicken Kassa',
+          type: 'food',
+          unit_type: 'item',
+          inventory: null,
+          meal_times: ['dinner'],
+          meal_times_inferred: true,
+        }),
+        'PUT /vendor/products/802': product({ id: 802 }),
+      }),
+    );
+    renderScreen(<ProductEditScreen />);
+
+    await screen.findByDisplayValue('Chicken Kassa');
+    expect(screen.getByText('Suggested from the dish name: tap to change.')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Dinner' }).props.accessibilityState).toEqual({ checked: true });
+
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Lunch' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(request(api, 'PUT', '/vendor/products/802')?.body).toEqual(
+      expect.objectContaining({ meal_times: ['lunch', 'dinner'] }),
+    );
+  });
+
+  it('never sends meal times for a grocery product', async () => {
+    setParams({ id: '801' });
+    const api = mockApi(
+      editorRoutes({
+        'GET /vendor/products/801': product(),
+        'PUT /vendor/products/801': product(),
+      }),
+    );
+    renderScreen(<ProductEditScreen />);
+
+    await screen.findByDisplayValue('Toned Milk');
+    expect(screen.queryByText('Meal times')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(request(api, 'PUT', '/vendor/products/801')?.body).not.toHaveProperty('meal_times');
+  });
 });
 
 describe('Vendor pricing with platform markup', () => {

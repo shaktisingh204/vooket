@@ -17,6 +17,7 @@ import { menuSectionsApi, productsApi } from '@/repositories/vendor';
 import { useVendorMarkup } from '@/repositories/pricing';
 import { customerPriceFor, effectiveMarkupFor } from '@/lib/markup';
 import { useAuthStore, usesPickPackFlow } from '@/store/authStore';
+import { MEAL_TIME_OPTIONS, normalizeMealTimes, toggleMealTime, type MealTime } from '@/lib/mealTimes';
 
 const UNIT_TYPES: { key: ProductUnitType; label: string }[] = [
   { key: 'item', label: 'Item' },
@@ -86,6 +87,8 @@ export default function ProductEditScreen() {
   const [maxQty, setMaxQty] = useState('');
   const [prepTime, setPrepTime] = useState('');
   const [isVeg, setIsVeg] = useState(true);
+  /** Meals the dish fits on the customer time-of-day rail; empty = picked from the name. */
+  const [mealTimes, setMealTimes] = useState<MealTime[]>([]);
   const [available, setAvailable] = useState(true);
   const [couponEligible, setCouponEligible] = useState(true);
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -115,6 +118,7 @@ export default function ProductEditScreen() {
     setMaxQty(p.max_order_qty ? String(p.max_order_qty) : '');
     setPrepTime(numberText(p.preparation_time_min));
     setIsVeg(p.is_veg ?? true);
+    setMealTimes(normalizeMealTimes(p.meal_times));
     setAvailable(p.manual_available ?? p.is_available);
     setCouponEligible(p.meta?.coupon_eligible !== false);
     setCategoryId(p.category_id ?? p.category?.id ?? null);
@@ -289,7 +293,7 @@ export default function ProductEditScreen() {
       vendor_category_id: sectionId,
       is_available: available,
       coupon_eligible: couponEligible,
-      ...(grocery ? {} : { is_veg: isVeg, preparation_time_min: prepNum }),
+      ...(grocery ? {} : { is_veg: isVeg, preparation_time_min: prepNum, meal_times: mealTimes }),
       ...(isNew ? (image ? { image } : {}) : image !== (product.data?.image ?? null) ? { image } : {}),
       ...stockFields,
       ...optionFields,
@@ -425,6 +429,37 @@ export default function ProductEditScreen() {
               </>
             ) : null}
           </Card>
+
+          {!grocery ? (
+            <Card>
+              <Text style={styles.h2}>Meal times</Text>
+              <Text style={[styles.muted, { marginBottom: 8 }]}>
+                {mealTimes.length === 0
+                  ? 'When customers see this dish in "Picked for you". Leave empty and we pick from the dish name.'
+                  : product.data?.meal_times_inferred &&
+                      mealTimes.join() === normalizeMealTimes(product.data.meal_times).join()
+                    ? 'Suggested from the dish name: tap to change.'
+                    : 'When customers see this dish in "Picked for you" on the Food home.'}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} testID="meal-times">
+                {MEAL_TIME_OPTIONS.map((option) => {
+                  const on = mealTimes.includes(option.value);
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => setMealTimes((current) => toggleMealTime(current, option.value))}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={option.label}
+                      hitSlop={4}
+                    >
+                      <Badge text={option.label} color={on ? colors.primary : colors.muted} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Card>
+          ) : null}
 
           <Card>
             <Text style={styles.h2}>Category *</Text>
