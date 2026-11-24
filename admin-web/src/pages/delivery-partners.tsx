@@ -18,6 +18,7 @@ import { toast } from '@/components/ui/toast';
 import { Switch } from '@/components/ui/controls';
 import { approvalStatus } from '@/components/people/status';
 import { OnboardPartnerModal } from '@/components/people/onboard-partner-modal';
+import { PartnerRankBadge, partnerRankOf } from '@/components/ranks/partner-rank';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
 import { formatNumber } from '@/lib/utils';
@@ -159,6 +160,7 @@ export function DeliveryPartnersPage() {
                   <THeadCell>Service</THeadCell>
                   <THeadCell>Approval</THeadCell>
                   <THeadCell>Availability</THeadCell>
+                  <THeadCell>Rank</THeadCell>
                   <THeadCell className="text-right">Rating</THeadCell>
                   <THeadCell className="text-right">Deliveries</THeadCell>
                   <THeadCell className="text-right">Actions</THeadCell>
@@ -218,6 +220,9 @@ export function DeliveryPartnersPage() {
                           onChange={(next) => updateMutation.mutate({ id: p.id, is_online: next })}
                           label={p.is_online ? (p.is_busy ? 'On delivery' : 'Online') : 'Offline'}
                         />
+                      </TCell>
+                      <TCell>
+                        <PartnerRankBadge rank={partnerRankOf(p)} />
                       </TCell>
                       <TCell className="text-right">
                         <div>

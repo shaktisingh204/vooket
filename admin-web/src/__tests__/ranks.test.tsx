@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, type ApiCall } from '@/test/mockApi';
+import { renderApp, signInAs, superAdmin } from '@/test/render';
+import { page } from '@/test/fixtures';
+import { describePlan, validatePartnerTiers, type PartnerRankTier } from '@/repositories/memberships';
+import { validateCustomerTiers } from '@/pages/ranks';
+import { canOpenRoute } from '@/lib/permissions';
+import type { AdminUser } from '@/typings/models';
+
+const ranks = {
+  customer: {
+    tiers: [
+      { id: 1, slug: 'bronze', name: 'Bronze', min_completed: 0, min_spend: '0.00', benefits: null, color: null },
+      { id: 2, slug: 'silver', name: 'Silver', min_completed: 5, min_spend: '1000.00', benefits: ['Priority support'], color: '#c0c0c0' },
+    ],
+  },
+  delivery_partner: {
+    on_time_minutes: 30,
+    tiers: [
+      { id: 1, slug: 'starter', name: 'Starter', min_deliveries: 0, min_rating: '0.00', min_on_time_percent: '0.00', incentive_percent: '0.00', dispatch_priority: 0, benefits: null, color: null },
+      { id: 2, slug: 'pro', name: 'Pro', min_deliveries: 100, min_rating: '4.20', min_on_time_percent: '80.00', incentive_percent: '2.00', dispatch_priority: 1, benefits: null, color: null },
+    ],
+  },
+};
+
+const plan = {
+  id: 7,
+  name: 'Vooket Gold',
+  description: null,
+  price: '99.00',
+  validity_days: 30,
+  order_limit: 10,
+  free_delivery_min_order: '49.00',
+  discount_percent: '10.00',
+  max_discount_per_order: '50.00',
+  min_order_value: '0.00',
+  min_completed_orders: 0,
+  min_rank: null,
+  rank_discounts: [{ rank: 'silver', extra_discount_percent: 2 }],
+  included_ranks: null,
+  zone_ids: null,
+  features: ['Free delivery above ₹49'],
+  is_active: true,
+  sort_order: 0,
+  active_members_count: 3,
+};
+
+describe('rank helpers', () => {
+  it('describes a plan in plain words', () => {
+    expect(describePlan(plan)).toBe('Free delivery above ₹49 · 10% extra off (up to ₹50 per order) · 30 days · 10 orders');
+  });
+
+  it('rejects ranks whose thresholds go down', () => {
+    const tiers = ranks.delivery_partner.tiers as unknown as PartnerRankTier[];
+    expect(validatePartnerTiers(tiers)).toBeNull();
+    expect(validatePartnerTiers([tiers[1], tiers[0]])).toMatch(/Starter must need at least as many deliveries/);
+    expect(validateCustomerTiers([{ slug: 'a', name: 'A', min_completed: 5, min_spend: 0 }, { slug: 'b', name: 'B', min_completed: 1, min_spend: 0 }])).toMatch(/B must need/);
+    expect(validateCustomerTiers([{ slug: 'Bad Key', name: 'A', min_completed: 0, min_spend: 0 }])).toMatch(/lowercase/);
+  });
+
+  it('hides the Ranks screen from admins without loyalty access', () => {
+    const restricted = { ...superAdmin, is_super_admin: false, roles: [{ id: 2, name: 'Ops', slug: 'operations_admin' }], permissions: ['users.view'] } as unknown as AdminUser;
+    expect(canOpenRoute(restricted, '/ranks')).toBe(false);
+    expect(canOpenRoute({ ...restricted, permissions: ['loyalty.view'] } as unknown as AdminUser, '/ranks')).toBe(true);
+  });
+});
+
+describe('Ranks page', () => {
+  beforeEach(() => signInAs());
+
+  it('saves customer rank benefits', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'PUT /admin/ranks/customer': (c: ApiCall) => (c.body as { tiers: unknown[] }).tiers,
+    });
+    renderApp('/ranks');
+
+    const bronze = await screen.findByRole('group', { name: 'Customer rank 1' });
+    await userEvent.type(within(bronze).getByLabelText('Benefits (one per line)'), 'Member prices');
+    await userEvent.click(screen.getByRole('button', { name: 'Save customer ranks' }));
+
+    const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/customer');
+    const tiers = (put.body as { tiers: Array<{ slug: string; benefits: string[] }> }).tiers;
+    expect(tiers[0]).toEqual(expect.objectContaining({ slug: 'bronze', benefits: ['Member prices'] }));
+    expect(tiers[1]).toEqual(expect.objectContaining({ slug: 'silver', benefits: ['Priority support'], color: '#c0c0c0' }));
+  });
+
+  it('saves delivery partner ranks with the on-time window', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'PUT /admin/ranks/delivery-partner': (c: ApiCall) => c.body,
+    });
+    renderApp('/ranks');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Delivery partner ranks' }));
+
+    const window = screen.getByLabelText(/On-time window/);
+    await userEvent.clear(window);
+    await userEvent.type(window, '40');
+    const pro = screen.getByRole('group', { name: 'Partner rank 2' });
+    await userEvent.clear(within(pro).getByLabelText('Incentive % on earnings'));
+    await userEvent.type(within(pro).getByLabelText('Incentive % on earnings'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Save partner ranks' }));
+
+    const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/delivery-partner');
+    const body = put.body as { on_time_minutes: number; tiers: Array<{ slug: string; incentive_percent: number; min_rating: number }> };
+    expect(body.on_time_minutes).toBe(40);
+    expect(body.tiers[1]).toEqual(expect.objectContaining({ slug: 'pro', incentive_percent: 3, min_rating: 4.2 }));
+  });
+
+  it('lists Gold plans and creates a new one', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'GET /admin/membership-plans': [plan],
+      'GET /admin/memberships': { data: [], current_page: 1, last_page: 1, per_page: 20, total: 0 },
+      'GET /admin/zones': page([{ id: 3, name: 'Balasore' }]),
+      'POST /admin/membership-plans': (c: ApiCall) => ({ id: 8, ...(c.body as object) }),
+    });
+    renderApp('/ranks');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Vooket Gold plans' }));
+
+    const card = await screen.findByRole('group', { name: 'Plan Vooket Gold' });
+    expect(within(card).getByText(/₹99 · Free delivery above ₹49/)).toBeInTheDocument();
+    expect(within(card).getByText(/Silver \+2%/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /New plan/ }));
+    await userEvent.type(screen.getByLabelText('Extra discount % for Silver'), '3');
+    await userEvent.click(await screen.findByLabelText('Balasore'));
+    await userEvent.click(screen.getByRole('button', { name: 'Create plan' }));
+
+    const post = await waitForCall(api.calls, 'POST', '/admin/membership-plans');
+    expect(post.body).toEqual(
+      expect.objectContaining({
+        name: 'Vooket Gold',
+        price: 99,
+        validity_days: 30,
+        free_delivery_min_order: 49,
+        rank_discounts: [{ rank: 'silver', extra_discount_percent: 3 }],
+        zone_ids: [3],
+      }),
+    );
+  });
+});
+
+async function waitForCall(calls: ApiCall[], method: string, path: string): Promise<ApiCall> {
+  let call: ApiCall | undefined;
+  await waitFor(() => {
+    call = calls.find((c) => c.method === method && c.path === path);
+    expect(call).toBeDefined();
+  });
+  return call as ApiCall;
+}

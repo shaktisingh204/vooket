@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, OrderHistory } from '@/components/people/history';
 import { approvalStatus } from '@/components/people/status';
 import { PersonalDetailsCard } from '@/components/people/personal-details-card';
+import { PartnerRankCard, partnerRankOf } from '@/components/ranks/partner-rank';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
@@ -93,6 +94,15 @@ export function DeliveryPartnerDetailPage() {
         fallbackName={partner.user?.name}
         canManagePassword={hasPermission(profile, 'delivery_partners.update')}
       />
+
+      <div className="mb-4">
+        <PartnerRankCard
+          partnerId={partner.id}
+          rank={partnerRankOf(partner)}
+          options={(partner as { rank_options?: { slug: string; name: string }[] }).rank_options ?? []}
+          canEdit={hasPermission(profile, 'delivery_partners.update')}
+        />
+      </div>
 
       <Card className="mb-4">
         <InfoGrid

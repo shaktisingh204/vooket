@@ -51,6 +51,7 @@ import { VendorPenaltiesPage } from '@/pages/vendor-penalties';
 import { VendorPenaltyRulesPage } from '@/pages/vendor-penalty-rules';
 import { ReferralsPage } from '@/pages/referrals';
 import { PartnerReferralsPage } from '@/pages/partner-referrals';
+import { RanksPage } from '@/pages/ranks';
 
 export default function App() {
   return (
@@ -72,6 +73,7 @@ export default function App() {
         <Route path="/vendor-penalty-rules" element={<VendorPenaltyRulesPage />} />
         <Route path="/referrals" element={<ReferralsPage />} />
         <Route path="/partner-referrals" element={<PartnerReferralsPage />} />
+        <Route path="/ranks" element={<RanksPage />} />
         <Route path="/riders" element={<RidersPage />} />
         <Route path="/riders/:id" element={<DriverDetailPage />} />
         <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
