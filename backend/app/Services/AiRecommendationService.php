@@ -18,6 +18,7 @@ use App\Services\Ai\RidePatternService;
 use App\Services\Ai\SmartSearch;
 use App\Services\Delivery\FoodServiceabilityService;
 use App\Services\Delivery\GroceryServiceabilityService;
+use App\Support\MealTimes;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -36,12 +37,11 @@ class AiRecommendationService
 {
     private const EXCLUDED_ORDER_STATUSES = ['CANCELLED', 'REJECTED', 'FAILED', 'PAYMENT_FAILED'];
 
-    private const MEAL_KEYWORDS = [
-        'breakfast' => ['breakfast', 'idli', 'dosa', 'poha', 'upma', 'paratha', 'omelette', 'sandwich', 'coffee', 'tea', 'chai', 'toast', 'pancake', 'vada', 'bread', 'egg', 'milk'],
-        'lunch' => ['thali', 'rice', 'biryani', 'dal', 'meal', 'curry', 'roti', 'combo', 'bowl', 'rajma', 'chole'],
-        'snacks' => ['samosa', 'chaat', 'pakora', 'fries', 'momo', 'roll', 'shake', 'tea', 'coffee', 'chai', 'snack', 'chips', 'burger'],
-        'dinner' => ['biryani', 'pizza', 'pasta', 'paneer', 'chicken', 'naan', 'curry', 'kebab', 'noodle', 'tikka', 'dessert'],
-    ];
+    /**
+     * Below this many dishes that fit the current meal, the food rail falls
+     * back to dishes popular near the customer (labelled as such).
+     */
+    public const MIN_MEAL_MATCHES = 3;
 
     private const COMMUTE_KEYWORDS = ['station', 'railway', 'metro', 'airport', 'terminal', 'bus stand', 'junction'];
 
@@ -186,32 +186,47 @@ class AiRecommendationService
         return $products;
     }
 
+    /**
+     * The meal period (breakfast, lunch, snacks, dinner) in force at $at,
+     * from the admin-configured windows in the platform timezone.
+     */
     public function mealPeriod(?CarbonInterface $at = null): string
     {
-        $hour = (int) ($at ?? now(config('services.ai.timezone', 'Asia/Kolkata')))->format('G');
+        return MealTimes::periodAt($at);
+    }
 
-        return match (true) {
-            $hour >= 5 && $hour < 11 => 'breakfast',
-            $hour >= 11 && $hour < 16 => 'lunch',
-            $hour >= 16 && $hour < 19 => 'snacks',
-            default => 'dinner',
-        };
+    /**
+     * Limit a product query to dishes tagged for the given meal.
+     */
+    public function scopeToMeal(Builder $query, string $period): Builder
+    {
+        return $query->whereJsonContains('products.meal_times', $period);
     }
 
     /**
      * @param  int|null  $storeId  scope grocery picks to one (dark) store
      * @param  array{latitude: float, longitude: float}|null  $location
-     * @return array{items: list<Product>, reason: string, meal_period: string}
+     * @param  bool  $matchMeal  food only: return just dishes that fit the meal being eaten (the time-of-day rail)
+     * @return array{items: list<Product>, reason: string, label: string, meal_period: string, meal_name: string, matched_meal: bool, period_ends_at: string}
      */
-    public function recommend(?User $user, string $vertical, int $limit = 10, ?int $storeId = null, ?array $location = null, bool $vegOnly = false): array
+    public function recommend(?User $user, string $vertical, int $limit = 10, ?int $storeId = null, ?array $location = null, bool $vegOnly = false, bool $matchMeal = true): array
     {
         $vertical = in_array($vertical, ['food', 'grocery'], true) ? $vertical : 'food';
-        $period = $this->mealPeriod();
+        $windows = MealTimes::windows();
+        $now = now(MealTimes::timezone());
+        $period = MealTimes::periodAt($now, $windows);
+        $meta = [
+            'meal_period' => $period,
+            'meal_name' => MealTimes::NAMES[$period],
+            'period_ends_at' => MealTimes::periodEndsAt($now, $windows)->toIso8601String(),
+        ];
         // §7.1 explicit preference: Veg Mode limits food picks to veg dishes.
         $vegOnly = $vegOnly && $vertical === 'food';
 
         if (! $this->isEnabled()) {
-            return ['items' => [], 'reason' => 'Recommendations are currently disabled.', 'meal_period' => $period];
+            $disabled = 'Recommendations are currently disabled.';
+
+            return ['items' => [], 'reason' => $disabled, 'label' => $disabled, 'matched_meal' => false] + $meta;
         }
 
         /** @var array<int, float> $scores */
@@ -330,33 +345,36 @@ class AiRecommendationService
 
         // 7. Time of day (food) / commute breakfast boost. Arriving home soon
         // picks dishes for the meal they will be eating when they get in.
-        $mealWords = self::MEAL_KEYWORDS[$arrivingHome
-            ? $this->mealPeriod(now(config('services.ai.timezone', 'Asia/Kolkata'))->setTime((int) $timing['returns_home_hour'], 0))
-            : $period];
+        // Dishes are matched on their stored meal tags (vendor-chosen or
+        // inferred from the name), never on a free-text scan.
+        $mealPeriod = $arrivingHome
+            ? MealTimes::periodAt($now->copy()->setTime((int) $timing['returns_home_hour'], 0), $windows)
+            : $period;
+        $byMeal = $vertical === 'food' && $matchMeal;
         $timeReason = match (true) {
             $commute && $period === 'breakfast' => 'Grab breakfast before your commute',
             $arrivingHome => 'Arrives as you get home',
-            default => ucfirst($period).' picks for right now',
+            default => MealTimes::LABELS[$mealPeriod],
         };
         $timeBoost = ($commute && $period === 'breakfast') || $arrivingHome ? 2 : 1;
         if ($vertical === 'food') {
-            $this->availableProducts('food')
-                ->where(function ($q) use ($mealWords) {
-                    foreach ($mealWords as $word) {
-                        $q->orWhere('name', 'like', '%'.$word.'%');
-                    }
-                })
+            $this->scopeToMeal($this->availableProducts('food'), $mealPeriod)
+                ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
+                ->orderByDesc('is_featured')
+                ->latest('id')
                 ->limit(30)
                 ->pluck('id')
                 ->each(fn ($id) => $add((int) $id, $timeBoost, $timeReason));
         }
 
-        // Availability gate + budget band.
+        // Availability gate + budget band. The time-of-day food rail keeps
+        // only dishes that fit the meal; personal signals rank within it.
         $candidates = $scores
             ? $this->orderable(
                 $this->availableProducts($vertical)
                     ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
                     ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
+                    ->when($byMeal, fn ($q) => $this->scopeToMeal($q, $mealPeriod))
                     ->whereIn('id', array_keys($scores))
                     ->get(),
                 $location,
@@ -387,16 +405,26 @@ class AiRecommendationService
         });
 
         $reason = match (true) {
-            $ranked->isEmpty() => 'Popular near you',
+            $ranked->isEmpty() => $byMeal ? $timeReason : MealTimes::FALLBACK_LABEL,
             $history->isEmpty() => $timeReason,
             ($groceryCycle['state'] ?? null) === 'running_low' => 'Running low on groceries? Quick meals for now',
             default => 'Based on your orders and activity',
         };
 
         // Cold start / top-up: popular in the last 30 days, then featured.
+        // The meal rail tops up only with dishes popular for the same meal.
         if ($ranked->count() < $limit) {
-            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location, $vegOnly);
+            $popular = $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location, $vegOnly, $byMeal ? $mealPeriod : null);
             $ranked = $ranked->concat($popular)->values();
+        }
+
+        // Too few dishes fit this meal: show what is popular near the
+        // customer instead, and say so.
+        $matchedMeal = $byMeal && $ranked->count() >= min($limit, self::MIN_MEAL_MATCHES);
+        if ($byMeal && ! $matchedMeal) {
+            $ranked = $ranked->concat(
+                $this->popular($vertical, $limit - $ranked->count(), $ranked->pluck('id')->all(), $storeId, $location, $vegOnly)
+            )->values();
         }
 
         $this->withCardRelations($ranked);
@@ -404,9 +432,14 @@ class AiRecommendationService
         return [
             'items' => $ranked->all(),
             'reason' => $reason,
-            'meal_period' => $period,
+            'label' => match (true) {
+                ! $byMeal => $reason,
+                ! $matchedMeal => MealTimes::FALLBACK_LABEL,
+                default => MealTimes::LABELS[$mealPeriod],
+            },
+            'matched_meal' => $matchedMeal,
             'grocery_cycle' => $groceryCycle['state'] ?? null,
-        ];
+        ] + ($byMeal ? ['meal_period' => $mealPeriod, 'meal_name' => MealTimes::NAMES[$mealPeriod]] + $meta : $meta);
     }
 
     /**
@@ -500,9 +533,14 @@ class AiRecommendationService
      * @param  array{latitude: float, longitude: float}|null  $location
      * @return Collection<int, Product>
      */
-    public function popular(string $vertical, int $limit, array $exclude = [], ?int $storeId = null, ?array $location = null, bool $vegOnly = false): Collection
+    public function popular(string $vertical, int $limit, array $exclude = [], ?int $storeId = null, ?array $location = null, bool $vegOnly = false, ?string $mealPeriod = null): Collection
     {
         $vegOnly = $vegOnly && $vertical === 'food';
+        $mealPeriod = $vertical === 'food' ? $mealPeriod : null;
+
+        if ($limit <= 0) {
+            return collect();
+        }
 
         $counts = OrderItem::query()
             ->whereHas('order', fn ($q) => $q->where('order_type', $vertical)->where('created_at', '>=', now()->subDays(30))->whereNotIn('status', self::EXCLUDED_ORDER_STATUSES))
@@ -515,6 +553,7 @@ class AiRecommendationService
         $items = $this->orderable($this->availableProducts($vertical)
             ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
             ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
+            ->when($mealPeriod, fn ($q) => $this->scopeToMeal($q, $mealPeriod))
             ->whereNotIn('id', $exclude ?: [0])
             ->where(fn ($q) => $q->whereIn('id', $counts->keys()->all() ?: [0])->orWhere('is_featured', true))
             ->limit(100)
@@ -528,6 +567,7 @@ class AiRecommendationService
                 $this->orderable($this->availableProducts($vertical)
                     ->when($storeId, fn ($q) => $q->where('products.store_id', $storeId))
                     ->when($vegOnly, fn ($q) => $q->where('products.is_veg', true))
+                    ->when($mealPeriod, fn ($q) => $this->scopeToMeal($q, $mealPeriod))
                     ->whereNotIn('id', array_merge($exclude, $items->pluck('id')->all()) ?: [0])
                     ->latest('id')
                     ->limit(min(100, ($limit - $items->count()) * 4))
@@ -538,7 +578,9 @@ class AiRecommendationService
 
         $this->withCardRelations($items);
 
-        return $items->each(fn (Product $p) => $p->setAttribute('recommendation_reason', 'Popular near you'));
+        $popularReason = $mealPeriod ? MealTimes::popularReason($mealPeriod) : MealTimes::FALLBACK_LABEL;
+
+        return $items->each(fn (Product $p) => $p->setAttribute('recommendation_reason', $popularReason));
     }
 
     /**
@@ -966,9 +1008,12 @@ class AiRecommendationService
         if ($meal['items']) {
             $cards[] = [
                 'type' => 'meal_time',
-                'title' => ucfirst($period).' time',
-                'body' => $meal['reason'],
+                'title' => MealTimes::CARD_TITLES[$meal['meal_period']],
+                'body' => $meal['label'],
                 'items' => $meal['items'],
+                'meal_period' => $meal['meal_period'],
+                'matched_meal' => $meal['matched_meal'],
+                'period_ends_at' => $meal['period_ends_at'],
                 'action' => ['type' => 'browse', 'vertical' => 'food'],
             ];
         }

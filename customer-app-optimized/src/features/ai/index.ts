@@ -19,5 +19,15 @@ export {
   AiBuyAgainRail,
   AiRecommendedRail,
   AiSuggestionCards,
+  MealIcon,
   useAiAvailable,
 } from './components/AiSurfaces';
+export {
+  MEAL_NAMES,
+  checkMealClock,
+  mealPeriodAt,
+  mealRailTitle,
+  reportMealPeriodEnd,
+  useMealClock,
+  type MealPeriod,
+} from './mealPeriod';

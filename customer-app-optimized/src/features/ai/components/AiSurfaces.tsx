@@ -12,7 +12,7 @@ import { useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Mic, Sparkles } from 'lucide-react-native';
+import { ChevronRight, Coffee, Mic, Moon, Sparkles, Sun, Sunrise } from 'lucide-react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useAppStore } from '@/shared/stores/appStore';
 import { FoodDishCard, FoodRecommendedCard, FoodSectionTitle } from '@/modules/food/components/food';
@@ -36,6 +36,7 @@ import {
   type AiItem,
   type AiVertical,
 } from '../api';
+import { MEAL_NAMES, mealRailTitle, useMealClock, type MealPeriod } from '../mealPeriod';
 
 const AI_QUERY = {
   staleTime: 5 * 60 * 1000,
@@ -58,8 +59,11 @@ export function useAiRecommendations(vertical: AiVertical, storeId?: number | nu
   const available = useAiAvailable('recommendations');
   // Veg Mode only narrows food picks; keep grocery keyed independently of it.
   const veg = useAppStore((s) => s.vegMode) && vertical === 'food';
+  // Food picks follow the meal of the day: keyed by it, they refetch when
+  // breakfast turns into lunch, lunch into evening snacks, and so on.
+  const meal = useMealClock();
   return useQuery({
-    queryKey: ['ai', 'recommendations', vertical, storeId ?? null, veg],
+    queryKey: ['ai', 'recommendations', vertical, storeId ?? null, veg, vertical === 'food' ? meal : 0],
     queryFn: () => aiApi.recommendations(vertical, { store_id: storeId, veg }),
     enabled: isAuthenticated && available,
     ...AI_QUERY,
@@ -142,6 +146,22 @@ export function useRunAiAction() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Meal of the day                                                     */
+/* ------------------------------------------------------------------ */
+
+const MEAL_ICONS = { breakfast: Sunrise, lunch: Sun, snacks: Coffee, dinner: Moon } as const;
+
+/** Sunrise / sun / cup / moon for breakfast / lunch / evening snacks / dinner. */
+export function MealIcon({ period, size = 16, color = colors.brand[600] }: { period: MealPeriod; size?: number; color?: string }) {
+  const Icon = MEAL_ICONS[period];
+  return (
+    <View testID={`meal-icon-${period}`} accessibilityLabel={MEAL_NAMES[period]}>
+      <Icon size={size} color={color} />
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Recommended for you                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -175,10 +195,18 @@ export function AiRecommendedRail({
 
   const items = data.items.filter((i) => i.kind === 'restaurant' || i.kind === 'product').slice(0, 12);
   if (items.length === 0) return null;
+  // The time-of-day rail names the meal it is for ("Picked for lunch") with
+  // its icon; when too few dishes fit, it says it is showing popular picks.
+  const meal = data.mealPeriod;
+  const railTitle = mealRailTitle(meal, data.matchedMeal, title);
+  const subtitle = data.label ?? data.reason ?? 'Picked for you by Vooket AI';
   return (
-    <View style={styles.section}>
-      <View style={styles.pad}>
-        <FoodSectionTitle title={title.toUpperCase()} subtitle={data.reason ?? 'Picked for you by Vooket AI'} />
+    <View style={styles.section} testID="ai-food-rail">
+      <View style={[styles.pad, meal && data.matchedMeal ? styles.mealHead : null]}>
+        {meal && data.matchedMeal ? <MealIcon period={meal} size={20} /> : null}
+        <View style={styles.mealHeadText}>
+          <FoodSectionTitle title={railTitle.toUpperCase()} subtitle={subtitle} />
+        </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
         {items.map((item) =>
@@ -235,8 +263,9 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
   const runAction = useRunAiAction();
   const router = useRouter();
   const veg = useAppStore((s) => s.vegMode);
+  const meal = useMealClock();
   const query = useQuery({
-    queryKey: ['ai', 'suggestions', veg],
+    queryKey: ['ai', 'suggestions', veg, meal],
     queryFn: () => aiApi.suggestions({ veg }),
     enabled: isAuthenticated && available,
     ...AI_QUERY,
@@ -270,9 +299,12 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
             >
               {card.image ? <ProductImage src={card.image} style={styles.cardImg} rounded={false} /> : null}
               <View style={styles.cardBody}>
-                <Text style={styles.cardTitle} numberOfLines={2}>
-                  {card.title}
-                </Text>
+                <View style={styles.cardTitleRow}>
+                  {card.mealPeriod ? <MealIcon period={card.mealPeriod} /> : null}
+                  <Text style={[styles.cardTitle, styles.cardTitleText]} numberOfLines={2}>
+                    {card.title}
+                  </Text>
+                </View>
                 {card.body ? (
                   <Text style={styles.cardText} numberOfLines={3}>
                     {card.body}
@@ -393,6 +425,10 @@ const styles = StyleSheet.create({
   cardImg: { width: '100%', height: 96 },
   cardBody: { padding: 12, gap: 6 },
   cardTitle: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.ink[900] },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardTitleText: { flex: 1 },
+  mealHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mealHeadText: { flex: 1, minWidth: 0 },
   cardText: { fontFamily: 'Outfit_400Regular', fontSize: 12, color: colors.neutral[500] },
   cardCta: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
   cardCtaText: { fontFamily: 'Outfit_700Bold', fontSize: 12, color: colors.brand[600] },

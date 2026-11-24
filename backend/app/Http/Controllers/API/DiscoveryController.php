@@ -147,7 +147,7 @@ class DiscoveryController extends BaseController
 
             // Personalised food rail: restaurants behind the engine's top food
             // picks (serviceable only), topped up with the popular rail.
-            $foodPickRestaurantIds = collect($this->ai->recommend($user, 'food', 20)['items'])
+            $foodPickRestaurantIds = collect($this->ai->recommend($user, 'food', 20, matchMeal: false)['items'])
                 ->pluck('restaurant_id')
                 ->filter()
                 ->unique()

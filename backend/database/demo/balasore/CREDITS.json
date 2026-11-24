@@ -189,6 +189,16 @@
   "query": "chicken food"
  },
  {
+  "file": "images/dishes/chicken-kassa-curry.webp",
+  "title": "File:Chicken Kassa.jpg",
+  "creator": "Odianeha",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_Kassa.jpg",
+  "query": "chicken kassa",
+  "note": "Replaces images/dishes/chicken-kassa.webp (raw chickens at a market) as the Chicken Kassa dish photo; resized to 800x600 WebP. This file is committed in the repository."
+ },
+ {
   "file": "images/dishes/egg-curry-odia.webp",
   "title": "File:Egg curry Indian style.jpg",
   "creator": "Nayan j Nath",

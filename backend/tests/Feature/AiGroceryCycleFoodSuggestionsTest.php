@@ -38,8 +38,9 @@ class AiGroceryCycleFoodSuggestionsTest extends TestCase
     {
         parent::setUp();
 
-        // 17:30 IST: the snacks window, whose keywords none of these dishes hit.
-        Carbon::setTestNow(Carbon::parse('2026-11-18 17:30', 'Asia/Kolkata'));
+        // 13:00 IST: lunch, so the time-of-day rail keeps the lunch dishes
+        // these grocery-cycle signals rank.
+        Carbon::setTestNow(Carbon::parse('2026-11-18 13:00', 'Asia/Kolkata'));
 
         $this->customer = User::factory()->create(['user_type' => 'customer', 'is_active' => true]);
         $this->foodVendor = $this->makeVendor('restaurant');
@@ -153,7 +154,7 @@ class AiGroceryCycleFoodSuggestionsTest extends TestCase
     public function test_a_recent_big_grocery_shop_damps_cook_at_home_dishes(): void
     {
         $thali = $this->product('food', 'Dal Thali');
-        $pizza = $this->product('food', 'Paneer Pizza');
+        $pizza = $this->product('food', 'Paneer Biryani');
         foreach ([30, 25, 20] as $days) {
             $this->buy($thali, $days);
         }

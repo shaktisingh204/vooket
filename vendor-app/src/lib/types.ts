@@ -175,6 +175,10 @@ export interface VendorProduct {
   markup_capped_at_mrp?: boolean;
   image?: string | null;
   is_veg?: boolean;
+  /** Food: meals the dish fits (breakfast / lunch / snacks / dinner); null = none matched yet. */
+  meal_times?: string[] | null;
+  /** True when meal_times were picked from the dish name rather than by the vendor. */
+  meal_times_inferred?: boolean;
   is_active: boolean;
   /** Effective flag: manual_available && in_stock (read-only). */
   is_available: boolean;

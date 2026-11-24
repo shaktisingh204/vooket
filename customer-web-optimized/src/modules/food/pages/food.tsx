@@ -26,6 +26,7 @@ import { useStickyFoodHeader } from '@/modules/food/hooks/useStickyFoodHeader';
 import { ServiceabilityNotice } from '@/modules/food/components/serviceability-notice';
 import { FoodRecommendedGrid, FoodRecommendedGridSkeleton } from '@/modules/food/components/food-recommended-grid';
 import { FoodRestaurantListCard } from '@/modules/food/components/food-restaurant-list-card';
+import { FoodMealPicks } from '@/modules/food/components/food-meal-picks';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { ErrorState, EmptyState } from '@/shared/components/ui/state';
 import { haversineKm } from '@/shared/utils/geo';
@@ -317,6 +318,9 @@ export function FoodPage() {
               onOpenFilters={() => setSheetOpen(true)}
             />
           )}
+
+          {/* Time-of-day dish picks: breakfast, lunch, evening snacks, dinner. */}
+          {!notServiceable && <FoodMealPicks veg={vegMode} location={origin} />}
 
           {!notServiceable && (
             <section id="food-feed" aria-labelledby="recommended-title" className="scroll-mt-48">

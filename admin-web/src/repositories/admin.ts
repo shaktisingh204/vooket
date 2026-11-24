@@ -232,6 +232,9 @@ export const productsApi = {
   list: (params: FilterParams = {}) => listEndpoint<AdminProduct>('/admin/products', params),
   toggle: (id: number, field: 'is_active' | 'is_available' | 'is_featured') =>
     apiClient.post<AdminProduct>(`/admin/products/${id}/toggle`, { field }),
+  /** Meals a food dish fits on the customer time-of-day rail; [] = infer from the name. */
+  setMealTimes: (id: number, mealTimes: string[]) =>
+    apiClient.put<AdminProduct>(`/admin/products/${id}/meal-times`, { meal_times: mealTimes }),
 };
 
 type CategoryListParams = {

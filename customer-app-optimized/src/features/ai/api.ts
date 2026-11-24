@@ -17,6 +17,7 @@
  */
 import { ApiError, apiClient } from '@/shared/services/client';
 import type { Product, Restaurant, Store } from '@/shared/types/catalog';
+import { asMealPeriod, reportMealPeriodEnd, type MealPeriod } from './mealPeriod';
 
 export type AiVertical = 'food' | 'grocery';
 export type AiEndpoint =
@@ -102,6 +103,10 @@ export interface AiSuggestionCard {
   image: string | null;
   action: AiAction | null;
   items: AiItem[];
+  /** "meal_time" cards: the meal the picks are for (breakfast / lunch / snacks / dinner). */
+  mealPeriod: MealPeriod | null;
+  /** False when too few dishes fit the meal and popular dishes are shown. */
+  matchedMeal: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -277,7 +282,9 @@ export function normalizeAiActions(value: unknown): AiAction[] {
 }
 
 function normalizeSuggestion(raw: unknown, index: number): AiSuggestionCard | null {
-  if (typeof raw === 'string') return { key: `s-${index}`, title: raw, body: null, image: null, action: null, items: [] };
+  if (typeof raw === 'string') {
+    return { key: `s-${index}`, title: raw, body: null, image: null, action: null, items: [], mealPeriod: null, matchedMeal: false };
+  }
   if (!isObj(raw)) return null;
   const title = str(raw.title) ?? str(raw.headline) ?? str(raw.message);
   if (!title) return null;
@@ -290,6 +297,8 @@ function normalizeSuggestion(raw: unknown, index: number): AiSuggestionCard | nu
     image: str(raw.image) ?? str(raw.image_url) ?? null,
     action: actionSource ? normalizeAiAction(actionSource, index) : null,
     items: normalizeAiItems(raw.items ?? raw.products ?? []),
+    mealPeriod: asMealPeriod(raw.meal_period),
+    matchedMeal: raw.matched_meal !== false,
   };
 }
 
@@ -302,6 +311,14 @@ export interface AiRecommendations {
   reason: string | null;
   /** "Buy again / running low" rows when the endpoint returns them inline. */
   buyAgain: AiItem[];
+  /** Food: the meal the picks are for, e.g. "lunch" (time of day, India time). */
+  mealPeriod: MealPeriod | null;
+  /** Rail subtitle, e.g. "Lunch picks for right now" or "Popular near you". */
+  label: string | null;
+  /** False when too few dishes fit the meal and popular dishes are shown instead. */
+  matchedMeal: boolean;
+  /** When the current meal ends (ISO 8601), so the rail can refresh then. */
+  periodEndsAt: string | null;
 }
 
 export interface AiCartSuggestions {
@@ -397,10 +414,16 @@ export const aiApi = {
     const result = await guarded('recommendations', () => apiClient.get<unknown>(`/ai/recommendations?${qs.toString()}`));
     if (result == null) return null;
     const obj = isObj(result) ? result : {};
+    const periodEndsAt = str(obj.period_ends_at);
+    if (vertical === 'food') reportMealPeriodEnd(periodEndsAt);
     return {
       items: normalizeAiItems(Array.isArray(result) ? result : obj.items ?? obj.recommendations ?? obj.data ?? []),
       reason: str(obj.reason),
       buyAgain: normalizeAiItems(obj.buy_again ?? obj.running_low ?? obj.replenishment ?? []),
+      mealPeriod: vertical === 'food' ? asMealPeriod(obj.meal_period) : null,
+      label: str(obj.label),
+      matchedMeal: obj.matched_meal === true,
+      periodEndsAt,
     };
   },
 
@@ -415,6 +438,9 @@ export const aiApi = {
       apiClient.get<unknown>(opts?.veg ? `/ai/suggestions?veg=1` : `/ai/suggestions`)
     );
     if (result == null) return null;
+    for (const raw of arrayOf(result, 'cards', 'suggestions', 'items', 'data')) {
+      if (isObj(raw) && raw.type === 'meal_time') reportMealPeriodEnd(str(raw.period_ends_at));
+    }
     return arrayOf(result, 'cards', 'suggestions', 'items', 'data')
       .map((c, i) => normalizeSuggestion(c, i))
       .filter((x): x is AiSuggestionCard => x !== null)

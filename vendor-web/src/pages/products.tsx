@@ -15,6 +15,8 @@ import { toast } from '@/components/ui/toast';
 import { formatCurrency } from '@/lib/utils';
 import { customerPriceFor, effectiveMarkupFor, useVendorMarkup, type VendorMarkupInfo } from '@/repositories/pricing';
 import type { VendorProduct, ProductType, SelectionType } from '@/typings/models';
+import { useAuthStore } from '@/store/authStore';
+import { MEAL_TIME_OPTIONS, normalizeMealTimes, toggleMealTime, type MealTime } from '@/lib/mealTimes';
 
 type OptionDraft = { id?: number; name: string; price: string; is_default: boolean; is_available: boolean };
 
@@ -37,6 +39,8 @@ type ProductForm = {
   description: string;
   image: string;
   is_veg: boolean;
+  /** Meals the dish fits on the customer time-of-day rail; empty = picked from the name. */
+  meal_times: MealTime[];
   is_featured: boolean;
   is_available: boolean;
   unit_type: string;
@@ -120,6 +124,7 @@ const emptyForm: ProductForm = {
   description: '',
   image: '',
   is_veg: false,
+  meal_times: [],
   is_featured: false,
   is_available: true,
   unit_type: '',
@@ -144,6 +149,7 @@ function toForm(p: VendorProduct): ProductForm {
     description: p.description ?? '',
     image: p.image ?? '',
     is_veg: !!p.is_veg,
+    meal_times: normalizeMealTimes(p.meal_times),
     is_featured: !!p.is_featured,
     // The form edits the vendor's own switch; sold-out is applied on top by the server.
     is_available: p.manual_available ?? !!p.is_available,
@@ -359,6 +365,9 @@ function ProductLoadingModal({ onClose }: { onClose: () => void }) {
 function ProductModal({ product, onClose }: { product: VendorProduct | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<ProductForm>(product ? toForm(product) : { ...emptyForm });
+  const vendorType = useAuthStore((s) => s.profile?.vendor?.vendor_type);
+  // Meal tags are for food dishes only (the Food home's time-of-day rail).
+  const isFood = product ? product.type === 'food' : vendorType === 'restaurant';
   /** On-hand quantity the form's stock field is based on (sent as expected_quantity). */
   const [stockBaseline, setStockBaseline] = useState<number | null>(
     product?.inventory?.quantity != null ? Number(product.inventory.quantity) : null,
@@ -389,6 +398,7 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
         description: form.description || undefined,
         image: form.image || undefined,
         is_veg: form.is_veg,
+        meal_times: isFood ? form.meal_times : undefined,
         is_featured: form.is_featured,
         is_available: form.is_available,
         unit_type: form.unit_type || undefined,
@@ -587,6 +597,38 @@ function ProductModal({ product, onClose }: { product: VendorProduct | null; onC
             <Textarea rows={2} value={form.description} onChange={(e) => set('description', e.target.value)} />
           </Field>
         </div>
+
+        {isFood && (
+          <div className="mt-4 rounded-xl border border-ink-100 px-3 py-3" role="group" aria-labelledby="meal-times-label">
+            <p id="meal-times-label" className="text-sm font-medium text-neutral-800">Meal times</p>
+            <p className="mt-0.5 text-xs text-neutral-500">
+              When customers see this dish in "Picked for you" on the Food home.
+              {form.meal_times.length === 0
+                ? ' Leave empty and we pick from the dish name.'
+                : product?.meal_times_inferred && form.meal_times.join() === normalizeMealTimes(product.meal_times).join()
+                  ? ' Suggested from the dish name: tap to change.'
+                  : ''}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {MEAL_TIME_OPTIONS.map((option) => {
+                const on = form.meal_times.includes(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => set('meal_times', toggleMealTime(form.meal_times, option.value))}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      on ? 'border-brand-600 bg-brand-600 text-white' : 'border-ink-200 bg-white text-neutral-700 hover:border-brand-300'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-ink-100 px-3 py-2.5 text-sm">

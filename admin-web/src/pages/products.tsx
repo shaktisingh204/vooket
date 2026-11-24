@@ -13,6 +13,8 @@ import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { StockModal } from '@/components/products/StockModal';
+import { MealTimesModal } from '@/components/products/MealTimesModal';
+import { mealTimesLabel } from '@/lib/mealTimes';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
 import type { AdminProduct } from '@/typings/models';
@@ -25,6 +27,7 @@ export function ProductsPage() {
   const [page, setPage] = useState(1);
   const [lowStock, setLowStock] = useState(false);
   const [stockFor, setStockFor] = useState<AdminProduct | null>(null);
+  const [mealsFor, setMealsFor] = useState<AdminProduct | null>(null);
   const canEditStock = hasPermission(useAuthStore((s) => s.profile), 'products.update');
   const [params, setParams] = useSearchParams();
   const vendorId = Number(params.get('vendor_id')) || null;
@@ -129,6 +132,12 @@ export function ProductsPage() {
                         <div>
                           <p className="font-semibold text-neutral-900">{p.name}</p>
                           <p className="text-xs text-neutral-400">#{p.id} · {p.type ?? p.category?.name ?? '—'}</p>
+                          {p.type === 'food' && (
+                            <p className="text-xs text-neutral-500" title={p.meal_times_inferred ? 'Picked from the dish name' : 'Chosen by the store or admin'}>
+                              {mealTimesLabel(p.meal_times) || 'No meal times'}
+                              {p.meal_times_inferred && p.meal_times?.length ? ' (auto)' : ''}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </TCell>
@@ -166,6 +175,11 @@ export function ProductsPage() {
                       <StatusBadge status={p.is_active ? 'active' : 'inactive'} />
                     </TCell>
                     <TCell compact className="text-right">
+                      {canEditStock && p.type === 'food' && (
+                        <Button size="sm" variant="ghost" className="mr-1" onClick={() => setMealsFor(p)}>
+                          Meal times
+                        </Button>
+                      )}
                       {canEditStock && p.type === 'grocery' && (
                         <Button size="sm" variant="ghost" className="mr-1" onClick={() => setStockFor(p)}>
                           Stock
@@ -188,6 +202,13 @@ export function ProductsPage() {
           </>
         )}
       </Card>
+      <MealTimesModal
+        product={mealsFor}
+        onOpenChange={(open) => {
+          if (!open) setMealsFor(null);
+        }}
+        onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-products'] })}
+      />
       <StockModal
         product={stockFor}
         onOpenChange={(open) => {
