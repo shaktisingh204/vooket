@@ -54,6 +54,10 @@ class ZoneDeliveryConfig extends Model
         'packaging_charge',
         'handling_fee',
         'admin_fee_per_parcel',
+        'max_delivery_distance_km',
+        'extra_distance_after_km',
+        'extra_distance_fee_per_km',
+        'cod_max_distance_km',
     ];
 
     protected function casts(): array
@@ -68,6 +72,10 @@ class ZoneDeliveryConfig extends Model
             'packaging_charge' => 'decimal:2',
             'handling_fee' => 'decimal:2',
             'admin_fee_per_parcel' => 'decimal:2',
+            'max_delivery_distance_km' => 'decimal:2',
+            'extra_distance_after_km' => 'decimal:2',
+            'extra_distance_fee_per_km' => 'decimal:2',
+            'cod_max_distance_km' => 'decimal:2',
         ];
     }
 

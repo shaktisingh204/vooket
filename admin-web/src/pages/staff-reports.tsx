@@ -147,7 +147,7 @@ export function StaffReportsPage() {
                       <Link to={`/staff/${r.user_id}`} className="font-medium text-neutral-900 hover:text-brand-700">
                         {r.name}
                       </Link>
-                      <p className="text-xs text-neutral-400">{r.staff_code}</p>
+                      <p className="text-xs text-neutral-400">{[r.staff_code, r.phone].filter(Boolean).join(' · ')}</p>
                     </TCell>
                     <TCell>{r.department ?? '—'}</TCell>
                     <TCell>{r.tasks_assigned}</TCell>

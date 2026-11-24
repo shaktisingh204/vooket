@@ -273,11 +273,11 @@ class StaffReportService
     public function exportRows(array $filters, string $type): array
     {
         if ($type === 'performance') {
-            $out = [['Staff ID', 'Name', 'Email', 'Department', 'Tasks assigned', 'Tasks completed', 'Open tasks', 'Overdue tasks', 'Completion rate %', 'On-time rate %', 'Avg completion (hours)', 'Avg work time (hours)', 'Actions', 'Task updates', 'Active time (hours)', 'Active days']];
+            $out = [['Staff ID', 'Name', 'Mobile', 'Email', 'Department', 'Tasks assigned', 'Tasks completed', 'Open tasks', 'Overdue tasks', 'Completion rate %', 'On-time rate %', 'Avg completion (hours)', 'Avg work time (hours)', 'Actions', 'Task updates', 'Active time (hours)', 'Active days']];
 
             foreach ($this->performance($filters)['rows'] as $row) {
                 $out[] = [
-                    $row['staff_code'], $row['name'], $row['email'], $row['department'],
+                    $row['staff_code'], $row['name'], $row['phone'], $row['email'], $row['department'],
                     $row['tasks_assigned'], $row['tasks_completed'], $row['tasks_open'], $row['tasks_overdue'],
                     $row['completion_rate'], $row['on_time_rate'],
                     self::hours($row['avg_completion_seconds']), self::hours($row['avg_work_seconds']),
@@ -288,12 +288,12 @@ class StaffReportService
             return $out;
         }
 
-        $out = [['Date', 'Staff ID', 'Name', 'Email', 'Department', 'Tasks assigned', 'Tasks completed', 'Completed on time', 'Task updates', 'Actions', 'Active time (hours)', 'First seen', 'Last seen']];
+        $out = [['Date', 'Staff ID', 'Name', 'Mobile', 'Email', 'Department', 'Tasks assigned', 'Tasks completed', 'Completed on time', 'Task updates', 'Actions', 'Active time (hours)', 'First seen', 'Last seen']];
         $tz = StaffDirectory::timezone();
 
         foreach ($this->daily($filters) as $row) {
             $out[] = [
-                $row['date'], $row['staff_code'], $row['name'], $row['email'], $row['department'],
+                $row['date'], $row['staff_code'], $row['name'], $row['phone'], $row['email'], $row['department'],
                 $row['tasks_assigned'], $row['tasks_completed'], $row['tasks_completed_on_time'],
                 $row['task_updates'], $row['actions'], self::hours($row['active_seconds']),
                 $row['first_seen_at'] ? CarbonImmutable::parse($row['first_seen_at'])->setTimezone($tz)->format('H:i') : null,
@@ -331,13 +331,13 @@ class StaffReportService
             ->when($filters['user_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
             ->when($filters['department_id'] ?? null, fn ($q, $id) => $q->whereIn('id', $profiles->where('department_id', (int) $id)->keys()->all() ?: [0]))
             ->orderBy('name')
-            ->get(['id', 'name', 'email'])
+            ->get(['id', 'name', 'email', 'phone'])
             ->each(fn (User $user) => $user->setRelation('staffProfile', $profiles->get($user->id)))
             ->keyBy('id');
     }
 
     /**
-     * @return array{user_id: int, staff_code: string, name: string, email: string|null, department: string|null}
+     * @return array{user_id: int, staff_code: string, name: string, email: string|null, phone: string|null, designation: string|null, department: string|null}
      */
     private function identity(User $user): array
     {
@@ -349,6 +349,8 @@ class StaffReportService
             'staff_code' => $profile?->employee_code ?: 'STF-'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
             'name' => (string) $user->name,
             'email' => $user->email,
+            'phone' => $user->phone,
+            'designation' => $profile?->designation,
             'department' => $profile?->department?->name,
         ];
     }

@@ -279,6 +279,7 @@ export interface AdminOrderFinancial {
     handling_fee: string;
     platform_fee: string;
     delivery_fee: string;
+    extra_distance_fee?: string;
     tip_amount: string;
     wallet_used: string;
     discount_amount: string;

@@ -1002,6 +1002,10 @@ class PaymentService
             'handling_fee' => (float) ($snapshot['handling_fee'] ?? 0),
         ];
 
+        if (array_key_exists('extra_distance_fee', $snapshot)) {
+            $expected['extra_distance_fee'] = (float) $snapshot['extra_distance_fee'];
+        }
+
         foreach ($expected as $field => $value) {
             if (abs((float) $order->{$field} - $value) > 0.009) {
                 throw new RuntimeException('Order delivery pricing is inconsistent. Please place the order again.');

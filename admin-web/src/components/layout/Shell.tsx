@@ -58,6 +58,7 @@ const navSections = [
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/orders', label: 'Orders', icon: ReceiptText },
+      { to: '/live-map', label: 'Live map', icon: MapPinned },
       { to: '/rides', label: 'Rides', icon: Car },
       { to: '/sos-incidents', label: 'SOS incidents', icon: Siren },
       { to: '/support-tickets', label: 'Support', icon: ReceiptText },

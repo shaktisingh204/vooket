@@ -62,6 +62,10 @@ export interface CustomerAccountEvent {
   actor_id: number | null;
   actor_name: string | null;
   actor_role: string | null;
+  /** Staff ID and mobile of the admin who made the change (admin actors only). */
+  actor_staff_code?: string | null;
+  actor_phone?: string | null;
+  actor_designation?: string | null;
   reason: string | null;
   old_values: Record<string, unknown> | null;
   new_values: Record<string, unknown> | null;

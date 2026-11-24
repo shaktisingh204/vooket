@@ -19,6 +19,7 @@ use App\Models\Zone;
 use App\Services\AuditService;
 use App\Services\DriverVehicleService;
 use App\Services\PartnerPersonalDetailsService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
 use App\Services\RideService;
@@ -99,7 +100,11 @@ class SettingsController extends BaseController
                 'grocery_free_delivery_km',
                 'grocery_partner_free_distance_earning',
                 'food_partner_base_fee',
-                'food_delivery_partner_fee_per_km' => 'present|nullable|numeric|min:0',
+                'food_delivery_partner_fee_per_km',
+                DeliveryDistanceRuleService::MAX_DISTANCE_KEY,
+                DeliveryDistanceRuleService::EXTRA_AFTER_KEY,
+                DeliveryDistanceRuleService::EXTRA_FEE_KEY,
+                DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY => 'present|nullable|numeric|min:0',
                 'vendor_min_wallet_balance' => 'present|nullable|numeric|min:0|max:'.config('vendor_payout.max_min_wallet_balance', 1000000),
                 'partner_min_wallet_balance' => 'present|nullable|numeric|min:0|max:'.config('partner_payout.max_min_wallet_balance', 1000000),
                 // Automatic COD rule (CodCancellationRuleService); 0 = off.

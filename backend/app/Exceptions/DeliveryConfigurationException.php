@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use App\Models\Zone;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -37,6 +38,31 @@ class DeliveryConfigurationException extends RuntimeException
     {
         return new self(
             'Select a delivery address so we can calculate the delivery charges.'
+        );
+    }
+
+    /**
+     * The restaurant/store is farther from the delivery address than the
+     * maximum delivery distance allowed for the area.
+     */
+    public static function beyondMaxDistance(float $maxKm): self
+    {
+        $km = DeliveryDistanceRuleService::formatKm($maxKm);
+
+        return new self(
+            "This restaurant or store is too far from your delivery address. We deliver within {$km} km only."
+        );
+    }
+
+    /**
+     * Cash on delivery is only offered close to the restaurant/store.
+     */
+    public static function codNotAllowed(float $maxKm): self
+    {
+        $km = DeliveryDistanceRuleService::formatKm($maxKm);
+
+        return new self(
+            "Cash on delivery is available only within {$km} km. Please pay online for this order."
         );
     }
 

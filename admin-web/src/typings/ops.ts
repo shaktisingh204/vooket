@@ -177,6 +177,17 @@ export interface AdminAuditLog {
   new_values: Record<string, unknown> | null;
   created_at: string | null;
   user: { id: number; name: string; email: string | null } | null;
+  /** Who did it: name, Staff ID and mobile of the acting admin. */
+  actor?: {
+    id: number;
+    name: string | null;
+    staff_code: string | null;
+    phone: string | null;
+    email: string | null;
+    designation: string | null;
+  } | null;
+  /** Why, when the action recorded a reason. */
+  reason?: string | null;
 }
 
 export interface AdminLiveOrder {

@@ -4,7 +4,10 @@ namespace App\Services\Delivery;
 
 use App\Models\Product;
 use App\Models\Store;
+use App\Models\Zone;
+use App\Models\ZoneDeliveryConfig;
 use App\Services\Maps\ZoneService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -52,7 +55,10 @@ class GroceryServiceabilityService
      */
     private const HAVERSINE_KM_SQL = '(6371 * 2 * ASIN(SQRT(POWER(SIN(RADIANS(stores.latitude - ?) / 2), 2) + COS(RADIANS(?)) * COS(RADIANS(stores.latitude)) * POWER(SIN(RADIANS(stores.longitude - ?) / 2), 2))))';
 
-    public function __construct(private ZoneService $zones) {}
+    public function __construct(
+        private ZoneService $zones,
+        private DeliveryDistanceRuleService $distanceRules,
+    ) {}
 
     /**
      * Resolve the serviceability of a customer coordinate for Grocery.
@@ -85,7 +91,7 @@ class GroceryServiceabilityService
             'zone_id' => $zone->id,
             'zone_name' => $zone->name,
             'service' => ZoneService::SERVICE_GROCERY,
-            'search_radius_km' => $zone->searchRadiusKm(ZoneService::SERVICE_GROCERY),
+            'search_radius_km' => $this->deliverableRadiusKm($zone),
             'allows_cross_zone_grocery_delivery' => (bool) $zone->allow_cross_zone_grocery_delivery,
             'latitude' => $latitude,
             'longitude' => $longitude,
@@ -236,6 +242,27 @@ class GroceryServiceabilityService
         }
 
         return $this->storeIsServiceable($store, $resolved);
+    }
+
+    /**
+     * The zone's search radius, capped by the maximum delivery distance
+     * (delivery distance rules), so an outlet that could never deliver to the
+     * customer is not listed.
+     */
+    private function deliverableRadiusKm(Zone $zone): ?float
+    {
+        $radius = $zone->searchRadiusKm(ZoneService::SERVICE_GROCERY);
+        $maxDistance = $this->distanceRules->resolve(
+            $zone,
+            ZoneDeliveryConfig::MODULE_GROCERY,
+            ZoneDeliveryConfig::MODE_INSTANT
+        )['max_delivery_distance_km'];
+
+        if ($maxDistance === null) {
+            return $radius;
+        }
+
+        return $radius === null ? $maxDistance : min($radius, $maxDistance);
     }
 
     /**

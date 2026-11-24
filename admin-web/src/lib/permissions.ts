@@ -45,6 +45,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/settings': 'settings',
   '/integrations': 'integrations',
   '/audit-logs': 'audit_logs',
+  '/live-map': 'live_map',
   '/staff': 'staff',
   '/staff-tasks': 'staff',
   '/staff-reports': 'staff',

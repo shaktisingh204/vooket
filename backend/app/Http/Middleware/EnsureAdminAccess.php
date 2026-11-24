@@ -72,6 +72,7 @@ class EnsureAdminAccess
         'staff-departments' => 'staff',
         'staff-tasks' => 'staff',
         'staff-reports' => 'staff',
+        'live-map' => 'live_map',
     ];
 
     /**
@@ -237,6 +238,12 @@ class EnsureAdminAccess
         }
 
         if ($first === 'users' && in_array('roles', $segments, true)) {
+            return true;
+        }
+
+        // Creating staff accounts and editing their login, role and Staff ID
+        // is role assignment, so it stays with the super admin.
+        if ($first === 'staff' && (in_array('accounts', $segments, true) || in_array('account', $segments, true))) {
             return true;
         }
 

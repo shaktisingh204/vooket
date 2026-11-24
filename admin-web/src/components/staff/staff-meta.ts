@@ -99,5 +99,8 @@ export function fromLocalInput(value: string): string | null {
 export const canViewStaff = (profile: AdminUser | null | undefined) => hasPermission(profile, 'staff.view');
 export const canAssignTasks = (profile: AdminUser | null | undefined) => hasPermission(profile, 'staff.create');
 export const canManageStaff = (profile: AdminUser | null | undefined) => hasPermission(profile, 'staff.update');
+/** Creating staff accounts and changing their login, role or Staff ID is super admin only. */
+export const isSuperAdmin = (profile: AdminUser | null | undefined) =>
+  Boolean(profile?.is_super_admin || profile?.roles?.some((r) => r.slug === 'super_admin'));
 export const canDeleteTasks = (profile: AdminUser | null | undefined) => hasPermission(profile, 'staff.delete');
 export const canExportStaff = (profile: AdminUser | null | undefined) => hasPermission(profile, 'staff.export');

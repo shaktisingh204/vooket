@@ -1143,6 +1143,7 @@ function OrderBill({ financial }: { financial: AdminOrderFinancial }) {
         <MoneyRow label="Handling" value={formatMoney(bill.handling_fee)} />
         <MoneyRow label="Platform fee" value={formatMoney(bill.platform_fee)} />
         <MoneyRow label="Delivery" value={formatMoney(bill.delivery_fee)} />
+        {Number(bill.extra_distance_fee ?? 0) > 0 && <MoneyRow label="Extra distance charge" value={formatMoney(bill.extra_distance_fee)} />}
         <MoneyRow label="Tip" value={formatMoney(bill.tip_amount)} />
         <MoneyRow label="Wallet used" value={formatMoney(bill.wallet_used)} />
         <MoneyRow label="Tax (incl.)" value={formatMoney(bill.tax_amount)} />

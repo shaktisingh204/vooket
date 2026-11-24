@@ -14,6 +14,7 @@ use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\FleetReferralController as AdminFleetReferralController;
 use App\Http\Controllers\API\Admin\IntegrationController;
+use App\Http\Controllers\API\Admin\LiveMapController;
 use App\Http\Controllers\API\Admin\MyStaffWorkController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
@@ -453,6 +454,8 @@ Route::prefix('v1')->group(function () {
         // Staff activity tracking (module staff): overview, departments, tasks, reports
         Route::get('/staff', [StaffController::class, 'index']);
         Route::get('/staff/options', [StaffController::class, 'options']);
+        Route::post('/staff/accounts', [StaffController::class, 'store']);
+        Route::put('/staff/{id}/account', [StaffController::class, 'updateAccount'])->whereNumber('id');
         Route::get('/staff/{id}', [StaffController::class, 'show'])->whereNumber('id');
         Route::put('/staff/{id}/profile', [StaffController::class, 'updateProfile'])->whereNumber('id');
         Route::get('/staff/{id}/activity', [StaffController::class, 'activity'])->whereNumber('id');
@@ -503,6 +506,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/rides/{id}/refund', [RideManagementController::class, 'refund'])->whereNumber('id')->middleware('throttle:20,1');
         Route::get('/payments', [PaymentManagementController::class, 'index']);
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
+
+        // Live operations map (module live_map): partners, drivers, active orders and rides
+        Route::get('/live-map', [LiveMapController::class, 'index']);
 
         // Users
         Route::get('/users', [UserManagementController::class, 'index']);

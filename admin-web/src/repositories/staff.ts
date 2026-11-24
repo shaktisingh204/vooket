@@ -95,7 +95,26 @@ export interface StaffDetail extends StaffMember {
 export interface StaffOptions {
   staff: { id: number; name: string; email: string | null; department_id: number | null }[];
   departments: StaffDepartment[];
+  /** Admin-panel roles a staff account can be given. */
+  roles?: { id: number; name: string; slug: string }[];
 }
+
+/** Create a staff account (super admin only). Staff ID is generated when blank. */
+export interface StaffAccountPayload {
+  name: string;
+  designation: string;
+  phone: string;
+  email: string;
+  password: string;
+  role_id: number;
+  employee_code?: string | null;
+  department_id?: number | null;
+}
+
+/** Edit a staff account (super admin only). A blank password keeps the current one. */
+export type StaffAccountUpdatePayload = Partial<Omit<StaffAccountPayload, 'password' | 'department_id'>> & {
+  password?: string | null;
+};
 
 export interface ActivitySection {
   section: string;
@@ -173,6 +192,8 @@ export interface PerformanceRow {
   staff_code: string;
   name: string;
   email: string | null;
+  phone?: string | null;
+  designation?: string | null;
   department: string | null;
   tasks_assigned: number;
   tasks_completed: number;
@@ -210,6 +231,8 @@ export interface DailyReportRow {
   staff_code: string;
   name: string;
   email: string | null;
+  phone?: string | null;
+  designation?: string | null;
   department: string | null;
   tasks_assigned: number;
   tasks_completed: number;
@@ -299,7 +322,9 @@ export const staffApi = {
   },
   options: () => apiClient.get<StaffOptions>('/admin/staff/options'),
   show: (id: number) => apiClient.get<StaffDetail>(`/admin/staff/${id}`),
-  updateProfile: (id: number, body: ProfilePayload) => apiClient.put<StaffMember>(`/admin/staff/${id}/profile`, body),
+  updateProfile: (id: number, body: Partial<ProfilePayload>) => apiClient.put<StaffMember>(`/admin/staff/${id}/profile`, body),
+  createAccount: (body: StaffAccountPayload) => apiClient.post<StaffMember>('/admin/staff/accounts', body),
+  updateAccount: (id: number, body: StaffAccountUpdatePayload) => apiClient.put<StaffMember>(`/admin/staff/${id}/account`, body),
   activity: (id: number, date?: string) => apiClient.get<DailyActivity>(`/admin/staff/${id}/activity${qs({ date })}`),
 };
 
