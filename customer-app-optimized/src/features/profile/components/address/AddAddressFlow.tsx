@@ -26,7 +26,7 @@ type Label = 'Home' | 'Work' | 'Hotel' | 'Other';
 
 const FOOD_LABELS: Label[] = ['Home', 'Work', 'Other'];
 const GROCERY_LABELS: Label[] = ['Home', 'Work', 'Hotel', 'Other'];
-const DEFAULT_REGION = { latitude: 28.6139, longitude: 77.209, latitudeDelta: 0.02, longitudeDelta: 0.02 };
+const DEFAULT_REGION = { latitude: 21.284, longitude: 86.692, latitudeDelta: 0.02, longitudeDelta: 0.02 };
 
 interface PickedPlace {
   address: string;

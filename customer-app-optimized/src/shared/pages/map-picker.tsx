@@ -10,7 +10,7 @@ import { AppHeader } from '@/shared/components/AppHeader';
 import { colors } from '@/shared/theme';
 import { MAP_UNAVAILABLE_MESSAGE, nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 
-const DELHI = { latitude: 28.6139, longitude: 77.209, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+const DEFAULT_CENTER = { latitude: 21.284, longitude: 86.692, latitudeDelta: 0.05, longitudeDelta: 0.05 };
 
 export default function MapPickerScreen() {
   const router = useRouter();
@@ -41,10 +41,10 @@ export default function MapPickerScreen() {
           provider={PROVIDER_DEFAULT}
           style={styles.map}
           initialRegion={{
-            latitude: draft?.latitude ?? DELHI.latitude,
-            longitude: draft?.longitude ?? DELHI.longitude,
-            latitudeDelta: DELHI.latitudeDelta,
-            longitudeDelta: DELHI.longitudeDelta,
+            latitude: draft?.latitude ?? DEFAULT_CENTER.latitude,
+            longitude: draft?.longitude ?? DEFAULT_CENTER.longitude,
+            latitudeDelta: DEFAULT_CENTER.latitudeDelta,
+            longitudeDelta: DEFAULT_CENTER.longitudeDelta,
           }}
           onPress={(e) => {
             const c = e.nativeEvent.coordinate;

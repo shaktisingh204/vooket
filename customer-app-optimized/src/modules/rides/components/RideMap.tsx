@@ -39,7 +39,7 @@ interface RideMapProps {
   drivers?: NearbyDriver[];
 }
 
-const DELHI = { latitude: 28.6139, longitude: 77.209, latitudeDelta: 0.12, longitudeDelta: 0.12 };
+const DEFAULT_CENTER = { latitude: 21.284, longitude: 86.692, latitudeDelta: 0.12, longitudeDelta: 0.12 };
 
 /** A coordinate is usable only when both axes are finite and not the 0,0 null island. */
 function validPoint(p?: MapPoint | null): p is MapPoint {
@@ -74,7 +74,7 @@ export function RideMap({
   const focusRegion = focus
     ? { latitude: focus.latitude, longitude: focus.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 }
     : null;
-  const initialRegion = focusRegion ?? DELHI;
+  const initialRegion = focusRegion ?? DEFAULT_CENTER;
 
   useEffect(() => {
     if (!mapRef.current) return;
