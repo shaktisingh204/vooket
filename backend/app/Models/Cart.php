@@ -25,6 +25,7 @@ class Cart extends Model
         'scheduled_for',
         'subtotal',
         'discount',
+        'gold_discount',
         'tax',
         'delivery_fee',
         'delivery_gst_percent',
@@ -43,6 +44,7 @@ class Cart extends Model
         return [
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
+            'gold_discount' => 'decimal:2',
             'tax' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
             'delivery_gst_amount' => 'decimal:2',

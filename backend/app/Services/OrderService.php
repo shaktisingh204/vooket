@@ -46,6 +46,7 @@ class OrderService
         private DeliverySlotService $deliverySlotService,
         private OrderRulesService $orderRules,
         private ScheduledFoodOrderService $scheduledFoodOrders,
+        private GoldMembershipService $goldMembership,
     ) {}
 
     public function createOrder(User $user, array $data): Order
@@ -358,8 +359,26 @@ class OrderService
 
             $discountAmount = $couponDiscount->major();
 
+            // Vooket Gold: a separate, platform-funded "Gold discount" line
+            // priced after the markup-priced items and the coupon. It is kept
+            // out of discount_amount so the vendor's share and the partner's
+            // earning (which includes the delivery fee) are unchanged.
+            $gold = $this->goldMembership->quote(
+                $user,
+                $dropZone?->id,
+                (float) $subtotal,
+                (float) $discountAmount,
+                $deliveryFee,
+                $deliveryGstAmount,
+            );
+            $goldDiscount = (float) ($gold['amount'] ?? 0);
+            $this->assertGoldQuoteHonoured($cart, $goldDiscount);
+            if ($gold !== null) {
+                $meta['gold'] = $gold;
+            }
+
             $tipAmount = (float) ($data['tip_amount'] ?? 0);
-            $totalAmount = round($subtotal + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount + $tipAmount, 2);
+            $totalAmount = round($subtotal + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount - $goldDiscount + $tipAmount, 2);
             $totalAmount = max(0, $totalAmount);
 
             $walletUsed = 0;
@@ -409,6 +428,8 @@ class OrderService
                 'wallet_used' => $walletUsed,
                 'coupon_discount' => $couponDiscount->major(),
                 'coupon_code' => $couponCode,
+                'gold_discount' => $goldDiscount,
+                'customer_membership_id' => $gold['membership_id'] ?? null,
                 'tip_amount' => $tipAmount,
                 'customer_note' => $data['customer_note'] ?? null,
                 'substitution_preference' => self::normalizeSubstitutionPreference($data['substitution_preference'] ?? null),
@@ -871,6 +892,24 @@ class OrderService
             if (abs((float) ($quote[$field] ?? 0) - $value) > 0.009) {
                 throw DeliveryConfigurationException::quoteChanged();
             }
+        }
+    }
+
+    /**
+     * A Gold discount the customer saw on the cart must not silently shrink
+     * at checkout (membership expired, order limit reached, plan changed).
+     * A larger discount is fine: the customer pays less than quoted.
+     */
+    private function assertGoldQuoteHonoured(Cart $cart, float $goldDiscount): void
+    {
+        $quote = $cart->pricing_quote;
+
+        if (! is_array($quote) || (int) ($quote['version'] ?? 0) !== 1 || ! array_key_exists('gold_discount', $quote)) {
+            return;
+        }
+
+        if ((float) $quote['gold_discount'] - $goldDiscount > 0.009) {
+            throw DeliveryConfigurationException::quoteChanged();
         }
     }
 

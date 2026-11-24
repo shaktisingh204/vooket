@@ -143,7 +143,7 @@ class CustomerLevelService
      * Replace the whole tier table. Tiers are given lowest first; both
      * thresholds must not decrease from one tier to the next.
      *
-     * @param  list<array{slug: string, name: string, min_completed: int, min_spend: float|int|string}>  $tiers
+     * @param  list<array{slug: string, name: string, min_completed: int, min_spend: float|int|string, benefits?: list<string>|null, color?: string|null}>  $tiers
      * @return Collection<int, CustomerLevelTier>
      */
     public function replaceTiers(array $tiers, User $admin): Collection
@@ -198,6 +198,9 @@ class CustomerLevelService
                         'min_completed' => (int) $tier['min_completed'],
                         'min_spend' => round((float) $tier['min_spend'], 2),
                         'sort_order' => $index + 1,
+                        // Older clients send only thresholds: keep what is saved.
+                        ...(array_key_exists('benefits', $tier) ? ['benefits' => self::cleanBenefits($tier['benefits'])] : []),
+                        ...(array_key_exists('color', $tier) ? ['color' => blank($tier['color']) ? null : (string) $tier['color']] : []),
                         'updated_by' => $admin->id,
                     ]
                 );
@@ -266,7 +269,22 @@ class CustomerLevelService
     }
 
     /**
-     * @return list<array{slug: string, name: string, min_completed: int, min_spend: float}>
+     * Trimmed, non-empty benefit lines (null when there are none).
+     *
+     * @return list<string>|null
+     */
+    public static function cleanBenefits(mixed $benefits): ?array
+    {
+        $lines = array_values(array_filter(
+            array_map(fn ($line) => trim((string) $line), is_array($benefits) ? $benefits : []),
+            fn (string $line) => $line !== ''
+        ));
+
+        return $lines === [] ? null : $lines;
+    }
+
+    /**
+     * @return list<array{slug: string, name: string, min_completed: int, min_spend: float, benefits: list<string>|null}>
      */
     private function snapshot(): array
     {
@@ -276,6 +294,7 @@ class CustomerLevelService
                 'name' => $tier->name,
                 'min_completed' => (int) $tier->min_completed,
                 'min_spend' => (float) $tier->min_spend,
+                'benefits' => $tier->benefits,
             ])->values()->all();
     }
 }

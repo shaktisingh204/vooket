@@ -260,6 +260,9 @@ class CustomerManagementController extends BaseController
             'tiers.*.name' => 'required|string|max:50',
             'tiers.*.min_completed' => 'required|integer|min:0|max:1000000',
             'tiers.*.min_spend' => 'required|numeric|min:0|max:100000000',
+            'tiers.*.benefits' => 'sometimes|nullable|array|max:10',
+            'tiers.*.benefits.*' => 'nullable|string|max:120',
+            'tiers.*.color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         if ($validator->fails()) {

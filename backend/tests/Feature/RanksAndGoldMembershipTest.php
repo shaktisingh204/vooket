@@ -1,0 +1,598 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Exceptions\DeliveryConfigurationException;
+use App\Models\Address;
+use App\Models\AppSetting;
+use App\Models\Cart;
+use App\Models\CartItem;
+use App\Models\CustomerAccountEvent;
+use App\Models\CustomerLevelTier;
+use App\Models\CustomerMembership;
+use App\Models\DeliveryPartner;
+use App\Models\MembershipPlan;
+use App\Models\Order;
+use App\Models\Permission;
+use App\Models\Product;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\Vendor;
+use App\Models\Zone;
+use App\Services\DeliveryPartnerRankService;
+use App\Services\OrderService;
+use App\Services\Pricing\ZoneDeliveryConfigService;
+use App\Services\WalletService;
+use Database\Seeders\ConfigurationSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/**
+ * Admin Ranks section (customer + delivery partner ranks) and Vooket Gold:
+ * plans, wallet purchase, admin grant/cancel, and the separate Gold
+ * discount line in cart and order pricing.
+ */
+class RanksAndGoldMembershipTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const LAT = 12.9716;
+
+    private const LNG = 77.5946;
+
+    public function test_ranks_need_loyalty_permissions_and_save_customer_rank_benefits(): void
+    {
+        Sanctum::actingAs($this->makeAdminWithPermissions('support_admin', ['users.view']), ['*']);
+        $this->getJson('/api/v1/admin/ranks')->assertForbidden();
+
+        Sanctum::actingAs($this->makeAdminWithPermissions('marketing_admin', ['loyalty.view', 'loyalty.update']), ['*']);
+        $this->getJson('/api/v1/admin/ranks')
+            ->assertOk()
+            ->assertJsonCount(4, 'data.customer.tiers')
+            ->assertJsonCount(3, 'data.delivery_partner.tiers')
+            ->assertJsonPath('data.delivery_partner.on_time_minutes', 30);
+
+        $this->putJson('/api/v1/admin/ranks/customer', ['tiers' => [
+            ['slug' => 'bronze', 'name' => 'Bronze', 'min_completed' => 0, 'min_spend' => 0, 'benefits' => ['Member prices', ' '], 'color' => '#cd7f32'],
+            ['slug' => 'silver', 'name' => 'Silver', 'min_completed' => 5, 'min_spend' => 1000, 'benefits' => ['Priority support']],
+        ]])->assertOk()->assertJsonCount(2, 'data');
+
+        $this->assertSame(['Member prices'], CustomerLevelTier::where('slug', 'bronze')->first()->benefits);
+        $this->assertSame('#cd7f32', CustomerLevelTier::where('slug', 'bronze')->first()->color);
+
+        $this->putJson('/api/v1/admin/ranks/customer', ['tiers' => [
+            ['slug' => 'bronze', 'name' => 'Bronze', 'min_completed' => 0, 'min_spend' => 0, 'color' => 'gold'],
+        ]])->assertStatus(422);
+    }
+
+    public function test_delivery_partner_rank_is_computed_from_deliveries_rating_and_on_time_and_shown_on_admin_screens(): void
+    {
+        $admin = $this->makeSuperAdmin();
+        Sanctum::actingAs($admin, ['*']);
+
+        $this->putJson('/api/v1/admin/ranks/delivery-partner', [
+            'on_time_minutes' => 30,
+            'tiers' => [
+                ['slug' => 'starter', 'name' => 'Starter', 'min_deliveries' => 0, 'min_rating' => 0, 'min_on_time_percent' => 0],
+                ['slug' => 'pro', 'name' => 'Pro', 'min_deliveries' => 3, 'min_rating' => 4, 'min_on_time_percent' => 60, 'incentive_percent' => 2, 'dispatch_priority' => 1, 'benefits' => ['2% extra on every delivery']],
+                ['slug' => 'elite', 'name' => 'Elite', 'min_deliveries' => 3, 'min_rating' => 4, 'min_on_time_percent' => 90, 'incentive_percent' => 5, 'dispatch_priority' => 2],
+            ],
+        ])->assertOk()->assertJsonCount(3, 'data.tiers');
+
+        $partner = $this->makePartner(rating: 4.5);
+        $customer = $this->makeCustomer();
+        $this->makeDeliveredOrder($customer, $partner, 20);
+        $this->makeDeliveredOrder($customer, $partner, 25);
+        $this->makeDeliveredOrder($customer, $partner, 50);
+
+        $list = $this->getJson('/api/v1/admin/delivery-partners')->assertOk();
+        $row = collect($list->json('data.data'))->firstWhere('id', $partner->id);
+        $this->assertSame('pro', $row['rank']['slug']);
+        $this->assertSame(3, $row['rank']['stats']['deliveries']);
+        $this->assertEqualsWithDelta(66.7, $row['rank']['stats']['on_time_percent'], 0.05);
+        $this->assertSame('elite', $row['rank']['next']['slug']);
+
+        // A wider on-time window makes every delivery on time.
+        AppSetting::query()->where('key', DeliveryPartnerRankService::ON_TIME_SETTING_KEY)->update(['value' => '60']);
+        $this->getJson("/api/v1/admin/delivery-partners/{$partner->id}")
+            ->assertOk()
+            ->assertJsonPath('data.rank.slug', 'elite')
+            ->assertJsonCount(3, 'data.rank_options');
+
+        // Thresholds may not decrease from one rank to the next.
+        $this->putJson('/api/v1/admin/ranks/delivery-partner', ['tiers' => [
+            ['slug' => 'starter', 'name' => 'Starter', 'min_deliveries' => 10, 'min_rating' => 0, 'min_on_time_percent' => 0],
+            ['slug' => 'pro', 'name' => 'Pro', 'min_deliveries' => 3, 'min_rating' => 4, 'min_on_time_percent' => 60],
+        ]])->assertStatus(422);
+    }
+
+    public function test_admin_can_pin_a_partner_rank_with_a_reason(): void
+    {
+        Sanctum::actingAs($this->makeAdminWithPermissions('operations_admin', ['delivery_partners.view', 'delivery_partners.update']), ['*']);
+        $partner = $this->makePartner(rating: 0);
+
+        $this->putJson("/api/v1/admin/delivery-partners/{$partner->id}/rank", ['rank' => 'elite'])->assertStatus(422);
+        $this->putJson("/api/v1/admin/delivery-partners/{$partner->id}/rank", ['rank' => 'elite', 'reason' => 'Fleet captain'])
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'elite')
+            ->assertJsonPath('data.is_override', true)
+            ->assertJsonPath('data.computed_slug', 'starter');
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'delivery_partner_rank_overridden', 'entity_id' => $partner->id]);
+
+        $this->putJson("/api/v1/admin/delivery-partners/{$partner->id}/rank", ['rank' => null, 'reason' => 'Back to computed'])
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'starter');
+    }
+
+    public function test_rank_incentive_is_added_to_the_partner_earning_and_priority_is_reported(): void
+    {
+        $partner = $this->makePartner(rating: 0);
+        $partner->forceFill(['rank_override' => 'elite'])->save();
+        $plain = $this->makePartner(rating: 0);
+
+        $service = app(DeliveryPartnerRankService::class);
+        $earning = $service->applyIncentive($partner->fresh(), ['amount' => 60.0, 'breakdown' => ['basis' => 'x']]);
+
+        $this->assertEqualsWithDelta(63.0, $earning['amount'], 0.001);
+        $this->assertSame('elite', $earning['breakdown']['rank_incentive']['rank']);
+        $this->assertEqualsWithDelta(3.0, $earning['breakdown']['rank_incentive']['amount'], 0.001);
+
+        $this->assertSame(60.0, $service->applyIncentive($plain, ['amount' => 60.0, 'breakdown' => []])['amount']);
+        $this->assertSame([$partner->id => 2, $plain->id => 0], $service->dispatchPriorities([$partner->fresh(), $plain]));
+    }
+
+    public function test_admin_manages_gold_plans(): void
+    {
+        Sanctum::actingAs($this->makeAdminWithPermissions('marketing_admin', ['loyalty.view', 'loyalty.create', 'loyalty.update', 'loyalty.delete']), ['*']);
+
+        $this->postJson('/api/v1/admin/membership-plans', ['name' => 'Gold', 'price' => 99])->assertStatus(422);
+
+        $id = $this->postJson('/api/v1/admin/membership-plans', $this->planPayload([
+            'rank_discounts' => [['rank' => 'gold', 'extra_discount_percent' => 5], ['rank' => 'silver', 'extra_discount_percent' => 0]],
+            'included_ranks' => ['platinum'],
+            'features' => ['Free delivery above ₹49', ''],
+        ]))->assertCreated()->json('data.id');
+
+        $plan = MembershipPlan::findOrFail($id);
+        $this->assertSame([['rank' => 'gold', 'extra_discount_percent' => 5]], $plan->rank_discounts);
+        $this->assertSame(['platinum'], $plan->included_ranks);
+        $this->assertSame(['Free delivery above ₹49'], $plan->features);
+
+        $this->postJson('/api/v1/admin/membership-plans', $this->planPayload(['rank_discounts' => [['rank' => 'diamond', 'extra_discount_percent' => 5]]]))
+            ->assertStatus(422);
+
+        $this->putJson("/api/v1/admin/membership-plans/{$id}", $this->planPayload(['price' => 149, 'is_active' => false]))
+            ->assertOk()
+            ->assertJsonPath('data.is_active', false);
+
+        $this->getJson('/api/v1/admin/membership-plans')->assertOk()->assertJsonPath('data.0.active_members_count', 0);
+
+        // A plan customers bought can only be turned off.
+        CustomerMembership::create([
+            'user_id' => $this->makeCustomer()->id,
+            'membership_plan_id' => $id,
+            'source' => 'admin',
+            'starts_at' => now(),
+            'expires_at' => now()->addDays(30),
+            'plan_snapshot' => $plan->snapshot(),
+        ]);
+        $this->deleteJson("/api/v1/admin/membership-plans/{$id}")->assertStatus(422);
+    }
+
+    public function test_customer_membership_screen_shows_rank_chart_and_plans(): void
+    {
+        $plan = MembershipPlan::create($this->planAttributes([
+            'rank_discounts' => [['rank' => 'silver', 'extra_discount_percent' => 2]],
+            'min_completed_orders' => 2,
+        ]));
+        $customer = $this->makeCustomer();
+        Sanctum::actingAs($customer, ['*']);
+
+        $response = $this->getJson('/api/v1/membership')->assertOk();
+        $response->assertJsonPath('data.brand', 'Vooket Gold')
+            ->assertJsonPath('data.rank.slug', 'bronze')
+            ->assertJsonPath('data.rank.next.slug', 'silver')
+            ->assertJsonCount(4, 'data.rank_chart')
+            ->assertJsonPath('data.rank_chart.0.is_current', true)
+            ->assertJsonPath('data.rank_chart.1.gold.0.extra_discount_percent', 2)
+            ->assertJsonPath('data.plans.0.id', $plan->id)
+            ->assertJsonPath('data.plans.0.can_buy', false)
+            ->assertJsonPath('data.plans.0.ineligible_reason', 'Complete 2 more orders to unlock this plan.')
+            ->assertJsonPath('data.plans.0.rank_benefits.1.total_discount_percent', 12)
+            ->assertJsonPath('data.membership', null);
+
+        $this->postJson('/api/v1/membership/purchase', ['plan_id' => $plan->id])
+            ->assertStatus(422)
+            ->assertJsonPath('reason', 'not_eligible');
+    }
+
+    public function test_customer_buys_gold_with_the_wallet_once_per_request_and_renewal_queues(): void
+    {
+        $plan = MembershipPlan::create($this->planAttributes(['price' => 99, 'validity_days' => 30]));
+        $customer = $this->makeCustomer();
+        Sanctum::actingAs($customer, ['*']);
+
+        $this->postJson('/api/v1/membership/purchase', ['plan_id' => $plan->id])
+            ->assertStatus(422)
+            ->assertJsonPath('reason', 'insufficient_wallet_balance');
+
+        app(WalletService::class)->credit($customer, 'customer', 250, 'CREDIT', null, null, 'Top up', 'test:topup:'.$customer->id);
+
+        $first = $this->postJson('/api/v1/membership/purchase', ['plan_id' => $plan->id], ['Idempotency-Key' => 'buy-1'])
+            ->assertCreated()
+            ->assertJsonPath('data.membership.plan_name', 'Vooket Gold Monthly')
+            ->assertJsonPath('data.membership.source', 'wallet');
+        $this->postJson('/api/v1/membership/purchase', ['plan_id' => $plan->id], ['Idempotency-Key' => 'buy-1'])
+            ->assertCreated()
+            ->assertJsonPath('data.membership.id', $first->json('data.membership.id'));
+
+        $this->assertEqualsWithDelta(151.0, (float) app(WalletService::class)->getAvailableBalance($customer, 'customer')->major(), 0.001);
+        $this->assertSame(1, CustomerMembership::count());
+        $this->assertDatabaseHas('customer_account_events', ['user_id' => $customer->id, 'event' => 'gold_membership_purchased']);
+
+        // A second purchase starts when the first one ends.
+        $this->postJson('/api/v1/membership/purchase', ['plan_id' => $plan->id], ['Idempotency-Key' => 'buy-2'])->assertCreated();
+        $memberships = CustomerMembership::orderBy('id')->get();
+        $this->assertTrue($memberships[1]->starts_at->equalTo($memberships[0]->expires_at));
+
+        $this->getJson('/api/v1/membership')
+            ->assertOk()
+            ->assertJsonPath('data.membership.id', $memberships[0]->id)
+            ->assertJsonPath('data.membership.days_left', 30)
+            ->assertJsonCount(1, 'data.upcoming');
+    }
+
+    public function test_admin_grants_and_cancels_gold_with_a_reason_recorded_in_history(): void
+    {
+        $plan = MembershipPlan::create($this->planAttributes());
+        $customer = $this->makeCustomer();
+        Sanctum::actingAs($this->makeAdminWithPermissions('marketing_admin', ['loyalty.view', 'loyalty.create', 'loyalty.cancel']), ['*']);
+
+        $this->postJson('/api/v1/admin/memberships', ['user_id' => $customer->id, 'plan_id' => $plan->id])->assertStatus(422);
+        $id = $this->postJson('/api/v1/admin/memberships', ['user_id' => $customer->id, 'plan_id' => $plan->id, 'days' => 7, 'reason' => 'Service recovery'])
+            ->assertCreated()
+            ->assertJsonPath('data.source', 'admin')
+            ->assertJsonPath('data.amount_paid', 0)
+            ->json('data.id');
+
+        $this->getJson("/api/v1/admin/memberships?user_id={$customer->id}&status=current")
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $id)
+            ->assertJsonPath('data.data.0.days_left', 7);
+
+        $this->postJson("/api/v1/admin/memberships/{$id}/cancel", ['reason' => 'Granted by mistake'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'cancelled');
+        $this->postJson("/api/v1/admin/memberships/{$id}/cancel", ['reason' => 'Granted by mistake'])->assertStatus(422);
+
+        $events = CustomerAccountEvent::where('user_id', $customer->id)->pluck('event')->all();
+        $this->assertContains('gold_membership_granted', $events);
+        $this->assertContains('gold_membership_cancelled', $events);
+    }
+
+    public function test_gold_discount_is_a_separate_line_in_cart_and_order_with_free_delivery_and_a_cap(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        $plan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => 30, 'free_delivery_min_order' => 49]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->grant($customer, $plan);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+
+        $deliveryFee = (float) $cart['delivery_fee'];
+        $deliveryGst = (float) $cart['delivery_gst_amount'];
+        $this->assertGreaterThan(0, $deliveryFee);
+        $this->assertEqualsWithDelta(30 + $deliveryFee + $deliveryGst, (float) $cart['gold_discount'], 0.001);
+        $this->assertTrue($cart['pricing_quote']['gold']['free_delivery']);
+        $this->assertEqualsWithDelta(30.0, $cart['pricing_quote']['gold']['items_discount'], 0.001);
+        $this->assertEqualsWithDelta(370.0, (float) $cart['total'], 0.001);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'cash_on_delivery',
+            'address_id' => $address->id,
+        ])->fresh();
+
+        // The delivery fee stays on the order (partner earning is unchanged);
+        // the Gold line pays for it, and the coupon discount is untouched.
+        $this->assertEqualsWithDelta($deliveryFee, (float) $order->delivery_fee, 0.001);
+        $this->assertEqualsWithDelta(30 + $deliveryFee + $deliveryGst, (float) $order->gold_discount, 0.001);
+        $this->assertEqualsWithDelta(0.0, (float) $order->discount_amount, 0.001);
+        $this->assertEqualsWithDelta(370.0, (float) $order->total_amount, 0.001);
+        $this->assertSame($zone->id, $order->drop_zone_id);
+        $this->assertNotNull($order->customer_membership_id);
+        $this->assertSame('membership', $order->meta['gold']['source']);
+    }
+
+    public function test_gold_respects_the_order_limit_and_the_plan_zones(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        $otherZone = $this->makeZone('Elsewhere', 20.0, 80.0);
+        $plan = MembershipPlan::create($this->planAttributes(['order_limit' => 1, 'free_delivery_min_order' => null]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->grant($customer, $plan);
+
+        $this->makeFoodCart($customer, $vendor, $product);
+        $first = app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'cash_on_delivery', 'address_id' => $address->id]);
+        $this->assertEqualsWithDelta(40.0, (float) $first->gold_discount, 0.001);
+
+        $this->makeFoodCart($customer, $vendor, $product);
+        $second = app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'cash_on_delivery', 'address_id' => $address->id]);
+        $this->assertEqualsWithDelta(0.0, (float) $second->gold_discount, 0.001);
+        $this->assertNull($second->customer_membership_id);
+
+        // A plan limited to another zone gives nothing here, and the strip
+        // only shows where a free-delivery plan runs.
+        $zoned = MembershipPlan::create($this->planAttributes(['zone_ids' => [$otherZone->id], 'free_delivery_min_order' => 49]));
+        $other = $this->makeCustomer();
+        $otherAddress = $this->makeAddress($other);
+        $this->grant($other, $zoned);
+        $this->makeFoodCart($other, $vendor, $product);
+        $order = app(OrderService::class)->createOrder($other, ['order_type' => 'food', 'payment_method' => 'cash_on_delivery', 'address_id' => $otherAddress->id]);
+        $this->assertEqualsWithDelta(0.0, (float) $order->gold_discount, 0.001);
+
+        $this->getJson('/api/v1/membership/strip?latitude='.self::LAT.'&longitude='.self::LNG)
+            ->assertOk()
+            ->assertJsonPath('data', null);
+        $this->getJson('/api/v1/membership/strip?latitude=20.0&longitude=80.0')
+            ->assertOk()
+            ->assertJsonPath('data.free_delivery_min_order', 49)
+            ->assertJsonPath('data.text', 'FREE delivery with Gold above ₹49 at your location.');
+    }
+
+    public function test_included_rank_gets_gold_without_buying_and_a_lost_discount_asks_to_refresh(): void
+    {
+        [, $vendor, $product] = $this->foodSetup();
+        $plan = MembershipPlan::create($this->planAttributes([
+            'included_ranks' => ['bronze'],
+            'rank_discounts' => [['rank' => 'bronze', 'extra_discount_percent' => 5]],
+            'free_delivery_min_order' => null,
+        ]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+        $this->assertEqualsWithDelta(60.0, (float) $cart['gold_discount'], 0.001);
+        $this->assertSame('rank', $cart['pricing_quote']['gold']['source']);
+
+        // The plan is turned off after the cart was quoted: the order must not
+        // silently charge more than the customer saw.
+        $plan->update(['is_active' => false]);
+        $this->expectException(DeliveryConfigurationException::class);
+        app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'cash_on_delivery', 'address_id' => $address->id]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function planAttributes(array $overrides = []): array
+    {
+        return array_merge([
+            'name' => 'Vooket Gold Monthly',
+            'price' => 0,
+            'validity_days' => 30,
+            'discount_percent' => 10,
+            'free_delivery_min_order' => 49,
+            'is_active' => true,
+        ], $overrides);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function planPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'name' => 'Vooket Gold Monthly',
+            'price' => 99,
+            'validity_days' => 30,
+            'order_limit' => 10,
+            'free_delivery_min_order' => 49,
+            'discount_percent' => 10,
+            'max_discount_per_order' => 50,
+            'min_completed_orders' => 0,
+        ], $overrides);
+    }
+
+    private function grant(User $customer, MembershipPlan $plan): CustomerMembership
+    {
+        return CustomerMembership::create([
+            'user_id' => $customer->id,
+            'membership_plan_id' => $plan->id,
+            'status' => CustomerMembership::STATUS_ACTIVE,
+            'source' => CustomerMembership::SOURCE_ADMIN,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => now()->addDays(30),
+            'plan_snapshot' => $plan->snapshot(),
+        ]);
+    }
+
+    /**
+     * @return array{0: Zone, 1: Vendor, 2: Product}
+     */
+    private function foodSetup(): array
+    {
+        $this->seed(ConfigurationSeeder::class);
+        $zone = $this->makeZone('Zone A', self::LAT, self::LNG);
+        app(ZoneDeliveryConfigService::class)->upsert($zone, 'food', 'standard', [
+            'delivery_fee_per_km' => 20,
+            'delivery_fee_paid_by_admin_per_km' => 4,
+            'free_delivery_above' => null,
+            'free_delivery_km' => 0,
+            'delivery_gst_percent' => 5,
+            'partner_free_distance_earning' => 10,
+            'packaging_charge' => 0,
+            'handling_fee' => 0,
+        ]);
+
+        $vendorUser = User::factory()->create(['user_type' => 'vendor', 'is_active' => true]);
+        $vendor = Vendor::create([
+            'user_id' => $vendorUser->id,
+            'business_name' => 'Kitchen '.Str::random(5),
+            'owner_name' => 'Owner',
+            'phone' => '9'.random_int(100000000, 999999999),
+            'vendor_type' => 'restaurant',
+            'status' => 'approved',
+            'is_active' => true,
+            'latitude' => self::LAT,
+            'longitude' => self::LNG,
+            'zone_id' => $zone->id,
+        ]);
+        $product = Product::create([
+            'vendor_id' => $vendor->id,
+            'name' => 'Burger '.Str::random(6),
+            'slug' => 'burger-'.Str::lower(Str::random(8)),
+            'sku' => 'SKU_'.Str::upper(Str::random(8)),
+            'price' => 100,
+            'type' => 'food',
+            'tax_rate' => 0,
+            'is_active' => true,
+            'is_available' => true,
+        ]);
+
+        return [$zone, $vendor, $product];
+    }
+
+    private function makeZone(string $name, float $lat, float $lng): Zone
+    {
+        return Zone::create([
+            'name' => $name,
+            'code' => 'ZONE-'.Str::upper(Str::random(6)),
+            'type' => 'multi',
+            'country' => 'IN',
+            'food_enabled' => true,
+            'grocery_enabled' => true,
+            'ride_enabled' => false,
+            'priority' => 10,
+            'center_latitude' => $lat,
+            'center_longitude' => $lng,
+            'radius_km' => 3,
+            'polygon' => [
+                ['lat' => $lat - 0.03, 'lng' => $lng - 0.03],
+                ['lat' => $lat - 0.03, 'lng' => $lng + 0.03],
+                ['lat' => $lat + 0.03, 'lng' => $lng + 0.03],
+                ['lat' => $lat + 0.03, 'lng' => $lng - 0.03],
+            ],
+            'is_active' => true,
+        ]);
+    }
+
+    private function makeAddress(User $user): Address
+    {
+        return Address::create([
+            'user_id' => $user->id,
+            'label' => 'Home',
+            'contact_name' => 'Customer',
+            'contact_phone' => '9'.random_int(100000000, 999999999),
+            'address_line_1' => '12, Main Road',
+            'city' => 'Bengaluru',
+            'state' => 'Karnataka',
+            'postal_code' => '560001',
+            'country' => 'IN',
+            'latitude' => 12.9800,
+            'longitude' => 77.6000,
+            'type' => 'home',
+            'is_default' => true,
+        ]);
+    }
+
+    private function makeFoodCart(User $user, Vendor $vendor, Product $product): Cart
+    {
+        $cart = Cart::create([
+            'user_id' => $user->id,
+            'cart_type' => 'food',
+            'vendor_id' => $vendor->id,
+            'subtotal' => 0,
+            'discount' => 0,
+            'tax' => 0,
+            'delivery_fee' => 0,
+            'total' => 0,
+            'items_count' => 0,
+        ]);
+
+        CartItem::create([
+            'cart_id' => $cart->id,
+            'product_id' => $product->id,
+            'unit_price' => $product->price,
+            'quantity' => 4,
+            'line_total' => 400,
+        ]);
+
+        return $cart;
+    }
+
+    private function makePartner(float $rating): DeliveryPartner
+    {
+        $user = User::factory()->create(['user_type' => 'delivery_partner', 'is_active' => true]);
+
+        return DeliveryPartner::create([
+            'user_id' => $user->id,
+            'status' => 'approved',
+            'service_type' => 'food',
+            'rating' => $rating,
+            'rating_count' => $rating > 0 ? 10 : 0,
+        ]);
+    }
+
+    private function makeDeliveredOrder(User $customer, DeliveryPartner $partner, int $minutesAfterPickup): Order
+    {
+        $pickedUp = now()->subHours(2);
+
+        return Order::query()->forceCreate([
+            'order_number' => 'ORD_'.Str::upper(Str::random(10)),
+            'user_id' => $customer->id,
+            'order_type' => 'food',
+            'status' => 'DELIVERED',
+            'payment_method' => 'cash_on_delivery',
+            'payment_status' => 'paid',
+            'subtotal' => 200,
+            'total_amount' => 200,
+            'delivery_partner_id' => $partner->id,
+            'picked_up_at' => $pickedUp,
+            'delivered_at' => $pickedUp->copy()->addMinutes($minutesAfterPickup),
+        ]);
+    }
+
+    private function makeCustomer(): User
+    {
+        return User::factory()->create(['user_type' => 'customer', 'is_active' => true]);
+    }
+
+    private function makeSuperAdmin(): User
+    {
+        $role = Role::updateOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin', 'is_system' => true]);
+        $admin = User::factory()->create(['user_type' => 'super_admin', 'is_active' => true]);
+        $admin->roles()->sync([$role->id]);
+
+        return $admin;
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     */
+    private function makeAdminWithPermissions(string $roleSlug, array $slugs): User
+    {
+        $role = Role::updateOrCreate(['slug' => $roleSlug], ['name' => ucwords(str_replace('_', ' ', $roleSlug)), 'is_system' => true]);
+        $permissionIds = collect($slugs)->map(fn (string $slug) => Permission::firstOrCreate(
+            ['slug' => $slug],
+            ['name' => $slug, 'module' => explode('.', $slug)[0]],
+        )->id);
+        $role->permissions()->sync($permissionIds);
+
+        $admin = User::factory()->create(['user_type' => 'admin', 'is_active' => true]);
+        $admin->roles()->sync([$role->id]);
+
+        return $admin;
+    }
+}
