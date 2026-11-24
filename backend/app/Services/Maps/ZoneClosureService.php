@@ -330,6 +330,9 @@ class ZoneClosureService
             'vendor_message' => $untilFurtherNotice
                 ? "Temporarily closed by Vooket: {$reason}. Reopens: until further notice."
                 : "Temporarily closed by Vooket: {$reason}. Reopens {$reopensLabel}.",
+            'partner_message' => $untilFurtherNotice
+                ? "{$this->serviceLabel($closure->service)} paused in your zone by Vooket: {$reason}. You will not get new jobs here until further notice."
+                : "{$this->serviceLabel($closure->service)} paused in your zone by Vooket: {$reason}. You will not get new jobs here until {$reopensLabel}.",
         ];
     }
 
@@ -362,6 +365,16 @@ class ZoneClosureService
         }
 
         return $closure->reason_label;
+    }
+
+    private function serviceLabel(string $service): string
+    {
+        return match ($service) {
+            ZoneService::SERVICE_FOOD => 'Food deliveries',
+            ZoneService::SERVICE_GROCERY => 'Grocery deliveries',
+            ZoneService::SERVICE_RIDE => 'Rides',
+            default => 'All services',
+        };
     }
 
     private function reopensLabel(?CarbonInterface $reopensAt): ?string

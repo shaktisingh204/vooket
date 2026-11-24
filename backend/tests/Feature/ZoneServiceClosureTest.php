@@ -428,6 +428,57 @@ class ZoneServiceClosureTest extends TestCase
             ->assertJsonPath('data.closure.vendor_message', 'Temporarily closed by Vooket: Maintenance. Reopens: until further notice.');
     }
 
+    public function test_partner_and_driver_see_the_pause_in_their_zone(): void
+    {
+        $partnerUser = User::factory()->create(['user_type' => 'delivery_partner', 'is_active' => true]);
+        $partnerUser->roles()->attach(Role::firstOrCreate(['slug' => 'delivery_partner'], ['name' => 'Delivery Partner']));
+        DeliveryPartner::create([
+            'user_id' => $partnerUser->id,
+            'status' => 'approved',
+            'service_type' => 'food',
+            'service_types' => ['food', 'grocery'],
+            'current_zone_id' => $this->zone->id,
+        ]);
+
+        $driverUser = User::factory()->create(['user_type' => 'driver', 'is_active' => true]);
+        $driverUser->roles()->attach(Role::firstOrCreate(['slug' => 'driver'], ['name' => 'Driver']));
+        Driver::create([
+            'user_id' => $driverUser->id,
+            'vehicle_type_id' => VehicleType::factory()->create(['is_active' => true])->id,
+            'status' => 'approved',
+            'vehicle_number' => 'KA01AB9999',
+            'license_number' => 'KA0120180009',
+            'current_zone_id' => $this->zone->id,
+        ]);
+
+        Sanctum::actingAs($partnerUser);
+        $this->getJson('/api/v1/delivery-partner/zone-closure')
+            ->assertOk()
+            ->assertJsonPath('data.closure', null)
+            ->assertJsonPath('data.closures', []);
+
+        $this->pause('ride', untilFurtherNotice: true);
+        $this->getJson('/api/v1/delivery-partner/zone-closure')->assertOk()->assertJsonPath('data.closure', null);
+
+        // A grocery pause reaches a partner who also delivers grocery.
+        $this->pause('grocery', untilFurtherNotice: true, reason: 'maintenance');
+        $this->getJson('/api/v1/delivery-partner/zone-closure')
+            ->assertOk()
+            ->assertJsonPath('data.paused_services', ['grocery'])
+            ->assertJsonPath('data.closure.partner_message', 'Grocery deliveries paused in your zone by Vooket: Maintenance. You will not get new jobs here until further notice.')
+            ->assertJsonMissingPath('data.closure.closed_by');
+
+        // Drivers only care about Ride.
+        Sanctum::actingAs($driverUser);
+        $this->getJson('/api/v1/driver/zone-closure')
+            ->assertOk()
+            ->assertJsonPath('data.closure.service', 'ride')
+            ->assertJsonPath('data.closure.until_further_notice', true);
+
+        // Each role only reaches its own endpoint.
+        $this->getJson('/api/v1/delivery-partner/zone-closure')->assertForbidden();
+    }
+
     // ------------------------------------------------------------------
     // helpers
     // ------------------------------------------------------------------

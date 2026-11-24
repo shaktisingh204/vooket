@@ -189,6 +189,26 @@ class AdminStoresGeographyTest extends TestCase
             ->assertJsonPath('data.0.id', $sweets->id);
     }
 
+    public function test_categories_filter_by_store(): void
+    {
+        $this->actingAsAdmin();
+        $first = $this->vendor('restaurant', $this->soro)->ensureOutlet();
+        $second = $this->vendor('restaurant', $this->soro, 'Other')->ensureOutlet();
+        $sweets = Category::factory()->create(['name' => 'Sweets']);
+        $snacks = Category::factory()->create(['name' => 'Snacks']);
+        $linked = Category::factory()->create(['name' => 'Thali']);
+        $first->categories()->attach($linked->id);
+
+        Product::create(['vendor_id' => $first->vendor_id, 'restaurant_id' => $first->id, 'category_id' => $sweets->id, 'name' => 'Rasagola', 'slug' => 'rasagola', 'type' => 'food', 'price' => 20]);
+        Product::create(['vendor_id' => $second->vendor_id, 'restaurant_id' => $second->id, 'category_id' => $sweets->id, 'name' => 'Chhena Poda', 'slug' => 'chhena-poda', 'type' => 'food', 'price' => 40]);
+        Product::create(['vendor_id' => $second->vendor_id, 'restaurant_id' => $second->id, 'category_id' => $snacks->id, 'name' => 'Pakoda', 'slug' => 'pakoda', 'type' => 'food', 'price' => 30]);
+
+        $rows = collect($this->getJson('/api/v1/admin/categories?vendor_id='.$first->vendor_id)->assertOk()->json('data'));
+
+        $this->assertEqualsCanonicalizing(['Sweets', 'Thali'], $rows->pluck('name')->all());
+        $this->assertSame(1, $rows->firstWhere('name', 'Sweets')['products_count']);
+    }
+
     public function test_admin_vendor_list_filters_by_district(): void
     {
         $this->actingAsAdmin();

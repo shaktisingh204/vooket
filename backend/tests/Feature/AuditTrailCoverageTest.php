@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\DeliverySlot;
+use App\Models\District;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\Role;
+use App\Models\State;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
@@ -57,6 +59,24 @@ class AuditTrailCoverageTest extends TestCase
 
         $this->assertSame('warning', $entries[3]->level);
         $this->assertSame('Balasore Town', $entries[3]->old_values['name']);
+    }
+
+    public function test_district_create_and_rename_are_attributed_to_the_admin(): void
+    {
+        $admin = $this->actingAsAdmin();
+        $state = State::factory()->create();
+
+        $districtId = $this->postJson('/api/v1/admin/geo/districts', ['state_id' => $state->id, 'name' => 'Khordha'])
+            ->assertCreated()
+            ->json('data.id');
+        $this->putJson("/api/v1/admin/geo/districts/{$districtId}", ['name' => 'Khurda'])->assertOk();
+
+        $entries = AuditLog::where('entity_type', District::class)->where('entity_id', $districtId)->orderBy('id')->get();
+
+        $this->assertSame(['district.created', 'district.updated'], $entries->pluck('action')->all());
+        $this->assertSame([$admin->id], $entries->pluck('user_id')->unique()->values()->all());
+        $this->assertSame('Khordha', $entries[1]->old_values['name']);
+        $this->assertSame('Khurda', $entries[1]->new_values['name']);
     }
 
     public function test_a_rejected_zone_edit_writes_no_audit_entry(): void

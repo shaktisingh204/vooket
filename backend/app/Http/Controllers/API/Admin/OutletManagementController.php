@@ -13,6 +13,7 @@ use App\Services\AuditService;
 use App\Services\Geography\GeographySelection;
 use App\Services\VendorReferralService;
 use App\Services\WalletService;
+use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -229,6 +230,12 @@ class OutletManagementController extends BaseController
         if ($mismatch = GeographySelection::mismatchErrors($data)) {
             return $this->error('Validation failed', $mismatch, 422);
         }
+
+        // Ordering and customers read the saved weekly schedule when there
+        // is one, so a changed single window must be written into it too
+        // (an unchanged window leaves a per-day schedule alone).
+        $window = array_intersect_key($data, array_flip(['opens_at', 'closes_at']));
+        $data = array_diff_key($data, $window) + WeeklyOperatingHours::legacyWindowUpdate($outlet, $window);
 
         $old = $outlet->only(array_keys($data));
         $outlet->update($data);

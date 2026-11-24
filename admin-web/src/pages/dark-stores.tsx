@@ -13,7 +13,7 @@ import { Field, Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Switch } from '@/components/ui/controls';
 import { LocationPicker } from '@/components/maps/LocationPicker';
-import { WeeklyHoursEditor, defaultWeeklyHours, normaliseWeeklyHours, weeklyHoursError } from '@/components/outlets/WeeklyHoursEditor';
+import { WeeklyHoursEditor, defaultWeeklyHours, normaliseWeeklyHours, weeklyHoursError, weeklyHoursPayload } from '@/components/outlets/WeeklyHoursEditor';
 import type { WeeklyHoursRow } from '@/repositories/management';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
@@ -116,7 +116,8 @@ function DarkStoreFormModal({
         longitude: Number(form.longitude),
         // State and District follow from the zone on the server.
         zone_id: form.geography.zone_id,
-        hours: form.hours.map((row) => (row.closed ? { ...row, open: null, close: null } : row)),
+        // Every slot of a split-shift day is sent, so an edit keeps them.
+        hours: weeklyHoursPayload(form.hours),
         is_open: form.is_open,
         is_active: form.is_active,
       };

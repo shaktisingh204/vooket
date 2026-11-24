@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -110,6 +110,14 @@ export function GeographyPicker({
     enabled: value.district_id !== null,
     staleTime: 5 * 60 * 1000,
   });
+
+  // Safety net: a zone that is not offered for this service (e.g. kept from
+  // before the business type changed) must not stay hidden yet submitted.
+  const zoneMissing =
+    !disabled && value.zone_id !== null && zones.isSuccess && !zones.isFetching && !zones.data.some((z) => z.id === value.zone_id);
+  useEffect(() => {
+    if (zoneMissing) onChange({ ...value, zone_id: null });
+  }, [zoneMissing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (level: Level) => setOpen((current) => (current === level ? null : level));
   const loadFailed = states.isError || districts.isError || zones.isError;

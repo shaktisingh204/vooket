@@ -66,3 +66,17 @@ export function maskPhone(phone: string | null | undefined): string {
 export function getInitials(name: string | null | undefined): string {
   return initials(name);
 }
+/**
+ * Open a URL in a new tab without giving it a handle back to this window.
+ * `window.open(url, '_blank', 'noopener')` always returns null (HTML spec),
+ * which looks exactly like a blocked pop-up, so the tab is opened first and
+ * then detached and pointed at the URL. Returns false only when the browser
+ * really blocked the pop-up.
+ */
+export function openInNewTab(url: string): boolean {
+  const tab = window.open('', '_blank');
+  if (!tab) return false;
+  tab.opener = null;
+  tab.location.href = url;
+  return true;
+}

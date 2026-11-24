@@ -351,11 +351,12 @@ class DarkStoreController extends BaseController
             'is_active' => 'sometimes|boolean',
             'opens_at' => 'sometimes|nullable|date_format:H:i',
             'closes_at' => 'sometimes|nullable|date_format:H:i',
+            // Weekly hours with up to three slots a day (split shifts), the
+            // same shape the vendor panel saves; afterValidation() checks
+            // each open day has a slot and that slots do not overlap.
+            ...WeeklyOperatingHours::rules(),
             'hours' => 'sometimes|array|min:1|max:7',
             'hours.*.day' => 'required_with:hours|integer|between:0,6|distinct',
-            'hours.*.closed' => 'sometimes|boolean',
-            'hours.*.open' => 'required_unless:hours.*.closed,true,1|nullable|date_format:H:i',
-            'hours.*.close' => 'required_unless:hours.*.closed,true,1|nullable|date_format:H:i',
             'min_order_amount' => 'sometimes|numeric|min:0',
             'delivery_fee' => 'sometimes|numeric|min:0',
         ];
@@ -391,7 +392,7 @@ class DarkStoreController extends BaseController
         }
 
         if (array_key_exists('hours', $data)) {
-            $attributes['opening_hours'] = array_values($data['hours']);
+            $attributes['opening_hours'] = WeeklyOperatingHours::normalizeList($data['hours']);
         }
 
         return $attributes;

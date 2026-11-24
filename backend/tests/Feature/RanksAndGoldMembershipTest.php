@@ -112,6 +112,41 @@ class RanksAndGoldMembershipTest extends TestCase
         ]])->assertStatus(422);
     }
 
+    public function test_delivery_partner_sees_their_own_rank_and_progress(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $this->putJson('/api/v1/admin/ranks/delivery-partner', [
+            'on_time_minutes' => 30,
+            'tiers' => [
+                ['slug' => 'starter', 'name' => 'Starter', 'min_deliveries' => 0, 'min_rating' => 0, 'min_on_time_percent' => 0],
+                ['slug' => 'pro', 'name' => 'Pro', 'min_deliveries' => 5, 'min_rating' => 4, 'min_on_time_percent' => 60, 'incentive_percent' => 2, 'benefits' => ['2% extra on every delivery']],
+            ],
+        ])->assertOk();
+
+        $partner = $this->makePartner(rating: 4.5);
+        $partner->user->roles()->attach(Role::firstOrCreate(['slug' => 'delivery_partner'], ['name' => 'Delivery Partner']));
+        $customer = $this->makeCustomer();
+        $this->makeDeliveredOrder($customer, $partner, 20);
+        $this->makeDeliveredOrder($customer, $partner, 25);
+
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->getJson('/api/v1/delivery-partner/rank')
+            ->assertOk()
+            ->assertJsonPath('data.rank.slug', 'starter')
+            ->assertJsonPath('data.rank.stats.deliveries', 2)
+            ->assertJsonPath('data.rank.next.slug', 'pro')
+            ->assertJsonPath('data.rank.next.remaining_deliveries', 3)
+            ->assertJsonPath('data.on_time_minutes', 30)
+            ->assertJsonCount(2, 'data.tiers')
+            ->assertJsonPath('data.tiers.0.is_current', true)
+            ->assertJsonPath('data.tiers.1.benefits', ['2% extra on every delivery'])
+            ->assertJsonMissingPath('data.rank.is_override');
+
+        // Customers cannot read a partner rank.
+        Sanctum::actingAs($customer, ['*']);
+        $this->getJson('/api/v1/delivery-partner/rank')->assertForbidden();
+    }
+
     public function test_admin_can_pin_a_partner_rank_with_a_reason(): void
     {
         Sanctum::actingAs($this->makeAdminWithPermissions('operations_admin', ['delivery_partners.view', 'delivery_partners.update']), ['*']);

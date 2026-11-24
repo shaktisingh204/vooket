@@ -12,6 +12,8 @@ import { toast } from '@/components/ui/toast';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import { ActiveJobPanel } from '@/components/jobs/ActiveJob';
 import { RequestQueue } from '@/components/jobs/RequestQueue';
+import { RankCard } from '@/components/operations/RankCard';
+import { ZoneClosureBanner } from '@/components/operations/ZoneClosureBanner';
 import type { PartnerRole } from '@/typings/models';
 
 export function DashboardPage() {
@@ -73,6 +75,8 @@ function DriverDashboard() {
         actions={<AvailabilityToggle />}
       />
 
+      <ZoneClosureBanner role="driver" />
+
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Today" value={formatCurrency(data?.today ?? 0)} icon={CarTaxiFront} tone="brand" sub="Earned today" />
         <StatCard label="This week" value={formatCurrency(data?.this_week ?? 0)} icon={CarTaxiFront} tone="success" />
@@ -108,6 +112,8 @@ function PartnerDashboard() {
         actions={<AvailabilityToggle />}
       />
 
+      <ZoneClosureBanner role="delivery_partner" />
+
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Today" value={formatCurrency(data?.today ?? 0)} icon={Bike} tone="brand" sub="Earned today" />
         <StatCard label="This week" value={formatCurrency(data?.this_week ?? 0)} icon={Bike} tone="success" />
@@ -125,6 +131,10 @@ function PartnerDashboard() {
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-400">Incoming deliveries</h2>
       <RequestQueue />
+
+      <div className="mt-6">
+        <RankCard />
+      </div>
     </>
   );
 }

@@ -168,8 +168,9 @@ export default function ProfileScreen() {
   }
 
   const isRestaurant = vendor.vendor_type === 'restaurant';
-  // A live store's zone is moved by an admin only (the API ignores a pick).
-  const geographyLocked = vendor.status === 'approved';
+  // A live (or suspended, previously live) store's zone is moved by an admin
+  // only (the API ignores a pick).
+  const geographyLocked = vendor.status === 'approved' || vendor.status === 'suspended' || Boolean(vendor.approved_at);
 
   const validate = (): Partial<Record<string, string>> => {
     const next: Partial<Record<string, string>> = {};

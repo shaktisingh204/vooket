@@ -124,8 +124,9 @@ export function ProfilePage() {
       };
 
   const isRestaurant = vendor?.vendor_type === 'restaurant';
-  // A live store's zone is moved by an admin only (the API ignores a pick).
-  const geographyLocked = vendor?.status === 'approved';
+  // A live (or suspended, previously live) store's zone is moved by an admin
+  // only (the API ignores a pick).
+  const geographyLocked = vendor?.status === 'approved' || vendor?.status === 'suspended' || Boolean(vendor?.approved_at);
 
   // State -> District -> Zone. Null until the vendor changes it.
   const [geography, setGeography] = useState<GeographyValue | null>(null);

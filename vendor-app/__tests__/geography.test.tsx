@@ -82,6 +82,31 @@ describe('Register your store: location', () => {
     expect(api.calls).toContainEqual(expect.objectContaining({ path: '/geo/zones', query: { district_id: '7', service: 'grocery' } }));
   });
 
+  it('clears the zone when the business type changes', async () => {
+    const api = mockApi({
+      ...geoRoutes,
+      // Soro runs food only here: it is not offered to a grocery store.
+      'GET /geo/zones': ({ query }: { query: URLSearchParams }) => (query.get('service') === 'grocery' ? [] : [soro]),
+    });
+    renderScreen(<RegisterScreen />);
+
+    fireEvent.press(screen.getByRole('button', { name: 'State' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'State: Odisha' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'District: Baleswar' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Zone: Soro' }));
+    expect(screen.getByText('Soro')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByText('Grocery store'));
+    await waitFor(() => expect(screen.queryByText('Soro')).toBeNull());
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(expect.objectContaining({ path: '/geo/zones', query: { district_id: '7', service: 'grocery' } })),
+    );
+
+    fireEvent.press(screen.getByRole('button', { name: 'Submit application' }));
+    expect(screen.getByText(GEOGRAPHY_REQUIRED_MESSAGE)).toBeOnTheScreen();
+    expect(api.calls.find((c) => c.path === '/auth/vendor/register')).toBeUndefined();
+  });
+
   it('blocks submit until a zone is picked', async () => {
     const api = mockApi(geoRoutes);
     renderScreen(<RegisterScreen />);
@@ -121,6 +146,16 @@ describe('Business profile: service area', () => {
     await waitFor(() => expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile')).toBeDefined());
     const update = api.calls.find((c) => c.method === 'PUT' && c.path === '/vendor/profile');
     expect(update?.body).toMatchObject({ state_id: 1, district_id: 9, zone_id: 30 });
+  });
+
+  it('also locks the zone of a suspended store', async () => {
+    const suspended = { ...owner, vendor: { ...owner.vendor, status: 'suspended', approved_at: '2026-10-01T00:00:00Z' } };
+    mockApi({ ...geoRoutes, 'GET /vendor/me': suspended, 'PUT /vendor/profile': suspended.vendor });
+    useAuthStore.setState({ user: suspended as never });
+    renderScreen(<ProfileScreen />);
+
+    expect(await screen.findByText('Soro')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'District' })).toBeDisabled();
   });
 
   it('locks the zone of a live store and never sends it', async () => {

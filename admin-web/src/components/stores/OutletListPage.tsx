@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Plus, MoreHorizontal, Power, Star, Pencil, LogIn, Store as StoreIcon, X, ReceiptText, Package } from 'lucide-react';
+import { Search, Plus, MoreHorizontal, Power, Star, Pencil, LogIn, Store as StoreIcon, X, ReceiptText, Package, FolderTree } from 'lucide-react';
 import { restaurantsApi, storesApi, vendorsApi } from '@/repositories/admin';
 import type { AdminRestaurant, AdminStore } from '@/typings/models';
 import { PageHeader } from '@/components/ui/page-header';
@@ -17,7 +17,7 @@ import { toast } from '@/components/ui/toast';
 import { ImpersonateVendorModal } from '@/components/review/impersonate-vendor-modal';
 import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
 import { OutletFormModal, STORE_TYPE_OPTIONS } from '@/components/outlets/outlet-form-modal';
-import { formatCompactCurrency } from '@/lib/utils';
+import { formatCompactCurrency, openInNewTab } from '@/lib/utils';
 
 type Outlet = AdminRestaurant | AdminStore;
 
@@ -99,8 +99,8 @@ export function OutletListPage({ kind }: { kind: OutletKind }) {
     mutationFn: ({ vendorId, reason }: { vendorId: number; reason?: string }) => vendorsApi.impersonate(vendorId, reason),
     onSuccess: (res) => {
       setImpersonateTarget(null);
-      const win = window.open(res.handoff_url, '_blank', 'noopener,noreferrer');
-      if (!win) {
+      if (!openInNewTab(res.handoff_url)) {
+        // Only a real pop-up block lands here (see openInNewTab).
         toast('Allow pop-ups to open the vendor panel.', 'error');
         return;
       }
@@ -145,6 +145,12 @@ export function OutletListPage({ kind }: { kind: OutletKind }) {
         icon: <Package className="h-4 w-4" />,
         disabled: !vendorId,
         onSelect: () => vendorId && navigate(`/products?vendor_id=${vendorId}&vendor_name=${encodeURIComponent(o.name)}`),
+      },
+      {
+        label: 'View categories',
+        icon: <FolderTree className="h-4 w-4" />,
+        disabled: !vendorId,
+        onSelect: () => vendorId && navigate(`/categories?vendor_id=${vendorId}&vendor_name=${encodeURIComponent(o.name)}`),
       },
       {
         label: 'Login as vendor',

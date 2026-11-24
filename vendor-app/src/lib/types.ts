@@ -34,6 +34,8 @@ export interface VendorProfile {
   logo?: string | null;
   address?: string | null;
   status: VendorStatus;
+  /** Set once an admin approved the store (kept through a suspension). */
+  approved_at?: string | null;
   rejection_reason?: string | null;
   /** Tax, licence and payout details; revealed to the owner by GET /vendor/me. */
   gst_number?: string | null;

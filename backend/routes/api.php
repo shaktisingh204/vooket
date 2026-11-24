@@ -75,6 +75,7 @@ use App\Http\Controllers\API\OrderController;
 use App\Http\Controllers\API\PartnerAuthController;
 use App\Http\Controllers\API\PartnerDocumentController;
 use App\Http\Controllers\API\PartnerOperationsController;
+use App\Http\Controllers\API\PartnerStatusController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\API\PaymentHistoryController;
 use App\Http\Controllers\API\PaymentPermissionController;
@@ -431,6 +432,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/rides/{rideId}/cash-collect', [DriverController::class, 'confirmCashCollection']);
             Route::post('/rides/{rideId}/cash-settle', [DriverController::class, 'settleCash']);
             Route::get('/earnings', [DriverController::class, 'earnings']);
+            Route::get('/zone-closure', [PartnerStatusController::class, 'driverZoneClosure']);
             Route::get('/earnings/rides', [PartnerOperationsController::class, 'driverRideEarnings']);
             Route::get('/support-tickets', [PartnerOperationsController::class, 'supportIndex']);
             Route::post('/support-tickets', [PartnerOperationsController::class, 'supportStore'])->middleware('throttle:20,1');
@@ -466,6 +468,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/orders/{orderId}/delivery-otp', [DeliveryPartnerController::class, 'requestDeliveryOtp'])->middleware('throttle:partner-delivery-otp');
             Route::post('/orders/{orderId}/verify-delivery-otp', [DeliveryPartnerController::class, 'verifyDeliveryOtp'])->middleware('throttle:partner-delivery-otp-verify');
             Route::get('/earnings', [DeliveryPartnerController::class, 'earnings']);
+            Route::get('/rank', [PartnerStatusController::class, 'partnerRank']);
+            Route::get('/zone-closure', [PartnerStatusController::class, 'partnerZoneClosure']);
             Route::put('/service-types', [PartnerOperationsController::class, 'updateServiceTypes']);
             Route::get('/withdrawals', [DeliveryPartnerController::class, 'withdrawals']);
             Route::get('/settlements', [SettlementHistoryController::class, 'partnerIndex']);

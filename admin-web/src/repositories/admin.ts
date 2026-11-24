@@ -246,6 +246,8 @@ type CategoryListParams = {
   state_id?: number | null;
   district_id?: number | null;
   zone_id?: number | null;
+  /** One store's categories (linked to its outlet or holding its products). */
+  vendor_id?: number | null;
 };
 
 export const categoriesApi = {
@@ -262,6 +264,7 @@ export const categoriesApi = {
     if (params.state_id) query.set('state_id', String(params.state_id));
     if (params.district_id) query.set('district_id', String(params.district_id));
     if (params.zone_id) query.set('zone_id', String(params.zone_id));
+    if (params.vendor_id) query.set('vendor_id', String(params.vendor_id));
     const qs = query.toString();
     const payload = await apiPayload<AdminCategory[]>(`/admin/categories${qs ? `?${qs}` : ''}`);
     const meta = (payload.meta?.pagination ?? {}) as Partial<PaginationMeta>;

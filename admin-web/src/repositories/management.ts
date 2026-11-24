@@ -152,12 +152,22 @@ export interface DarkStoreStaff {
   is_active?: boolean;
 }
 
-/** One weekday of an outlet's schedule; day 0 is Sunday. */
+/** One opening window of a day ("HH:MM"); closing before opening runs past midnight. */
+export interface WeeklyHoursSlot {
+  open: string;
+  close: string;
+}
+
+/**
+ * One weekday of an outlet's schedule; day 0 is Sunday. A day has up to
+ * three `slots` (split shifts); `open` / `close` mirror the first slot.
+ */
 export interface WeeklyHoursRow {
   day: number;
   open: string | null;
   close: string | null;
   closed: boolean;
+  slots?: WeeklyHoursSlot[];
 }
 
 export interface DarkStorePayload {

@@ -11,6 +11,7 @@ import { partnerApi } from '@/api/partner';
 import { DeliveryJob } from '@/components/DeliveryJob';
 import { OfferModal } from '@/components/OfferModal';
 import { RideJob } from '@/components/RideJob';
+import { ZoneClosureBanner } from '@/components/ZoneClosureBanner';
 import { Badge, Button, Card, KV, Label, Muted, Row, Screen, colors } from '@/components/ui';
 import { activeJobKey, useActiveJob } from '@/hooks/useActiveJob';
 import { useOffers, type Offer } from '@/hooks/useOffers';
@@ -154,6 +155,8 @@ export default function Home() {
           </View>
         ) : null}
       </Card>
+
+      <ZoneClosureBanner role={role} />
 
       {overCashLimit ? (
         <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warnSoft }}>

@@ -47,6 +47,19 @@ class VendorController extends BaseController
         ]);
     }
 
+    /**
+     * Whether profile changes to hours and geography need an admin review:
+     * every vendor that is or was live (approved, suspended, or approved at
+     * some point). Only an onboarding application (pending, or rejected
+     * before ever going live) still writes them directly, since the admin
+     * reviews the whole application anyway.
+     */
+    private function changesNeedReview(Vendor $vendor): bool
+    {
+        return in_array($vendor->status, ['approved', 'suspended'], true)
+            || $vendor->approved_at !== null;
+    }
+
     public function me(Request $request)
     {
         // loadMissing keeps the store bound by ResolveVendorContext for dark
@@ -137,11 +150,14 @@ class VendorController extends BaseController
 
         $data = $validator->validated();
 
-        if ($vendor->status === 'approved') {
+        $reviewed = $this->changesNeedReview($vendor);
+
+        if ($reviewed) {
             // An approved store's zone decides where customers see it and
-            // which zone pause applies, so a live vendor cannot re-pick its
-            // State / District / Zone here; an admin moves it (Stores
-            // section). The map pin still re-resolves the zone as before.
+            // which zone pause applies, so a live (or suspended, previously
+            // live) vendor cannot re-pick its State / District / Zone here;
+            // an admin moves it (Stores section). The map pin still
+            // re-resolves the zone as before.
             $data = array_diff_key($data, array_flip(['state_id', 'district_id', 'zone_id']));
         } else {
             if ($mismatch = GeographySelection::mismatchErrors($data)) {
@@ -175,9 +191,11 @@ class VendorController extends BaseController
             }
 
             if ($outlet && $window !== []) {
-                if ($vendor->status === 'approved') {
-                    // Customers already see this restaurant: a new opening
-                    // window becomes a change request like PUT /vendor/hours.
+                if ($reviewed) {
+                    // Customers already see (or saw, before a suspension)
+                    // this restaurant: a new opening window becomes a change
+                    // request like PUT /vendor/hours, so it cannot take
+                    // effect on reinstatement without an admin review.
                     $hours = $this->windowHours($outlet, $window);
                     if ($hours !== null && $this->changeRequests->requestHours($vendor, $hours, $request->user())) {
                         $pendingApproval[] = 'opening hours';

@@ -21,10 +21,13 @@ import type {
   WalletTopupVerifyResult,
   WalletTransactionEntry,
   Zone,
+  ZoneClosureStatus,
 } from './types';
 
 export const driverApi = {
   profile: () => api<Driver>('/driver/profile'),
+  /** An admin pause of Ride in the driver's zone. */
+  zoneClosure: () => api<ZoneClosureStatus>('/driver/zone-closure'),
   update: (body: Record<string, unknown>) => api<Driver>('/driver/profile', { method: 'PUT', body }),
   updateBank: (body: Record<string, unknown>) => api<Driver>('/driver/bank-details', { method: 'POST', body }),
   uploadDocuments: (documents: { type: string; file: LocalFile }[]) =>

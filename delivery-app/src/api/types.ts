@@ -800,3 +800,65 @@ export interface AppNotification {
 }
 
 export type TopupMethod = 'upi' | 'card' | 'net_banking';
+
+/** An admin pause of a service in the partner's / driver's zone (GET .../zone-closure). */
+export interface ZoneClosure {
+  id: number;
+  zone_id: number;
+  zone_name?: string | null;
+  service: 'food' | 'grocery' | 'ride' | 'all';
+  reason: string;
+  message?: string | null;
+  reopens_at?: string | null;
+  reopens_at_label?: string | null;
+  until_further_notice: boolean;
+  partner_message: string;
+}
+
+export interface ZoneClosureStatus {
+  closure: ZoneClosure | null;
+  closures: ZoneClosure[];
+  paused_services: string[];
+}
+
+/** Delivery partner rank (GET /delivery-partner/rank). */
+export interface PartnerRankTier {
+  slug: string;
+  name: string;
+  color?: string | null;
+  min_deliveries: number;
+  min_rating: number;
+  min_on_time_percent: number;
+  incentive_percent: number;
+  benefits: string[];
+  is_current: boolean;
+}
+
+export interface PartnerRank {
+  rank: {
+    slug: string | null;
+    name: string | null;
+    color?: string | null;
+    incentive_percent: number;
+    dispatch_priority: number;
+    benefits: string[];
+    stats: {
+      deliveries: number;
+      rating: number;
+      rating_count: number;
+      timed_deliveries: number;
+      on_time_deliveries: number;
+      on_time_percent: number | null;
+    };
+    next: {
+      slug: string;
+      name: string;
+      min_deliveries: number;
+      min_rating: number;
+      min_on_time_percent: number;
+      remaining_deliveries: number;
+    } | null;
+  };
+  on_time_minutes: number;
+  tiers: PartnerRankTier[];
+}

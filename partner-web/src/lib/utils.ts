@@ -71,3 +71,7 @@ export function maskPhone(phone: string | null | undefined): string {
 export function getInitials(name: string | null | undefined): string {
   return initials(name);
 }
+/** A six-digit Indian PIN code that does not start with 0 (same rule as the server). */
+export function isValidPincode(value: string): boolean {
+  return /^[1-9][0-9]{5}$/.test(value.trim());
+}

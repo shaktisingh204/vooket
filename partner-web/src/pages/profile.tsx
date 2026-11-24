@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Car, Landmark, FileCheck, IdCard } from 'lucide-react';
+import { Car, Landmark, FileCheck, IdCard, Home } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { driverApi, vehicleApi } from '@/repositories/driver';
 import { partnerApi } from '@/repositories/partner';
@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import type { DeliveryPartner, Driver, JobProfile, PartnerRole } from '@/typings/models';
 import { FleetRolesCard } from '@/components/operations/FleetRolesCard';
+import { isValidPincode } from '@/lib/utils';
 
 const DRIVER_DOC_TYPES = ['license', 'insurance', 'rc', 'profile_photo', 'aadhar'] as const;
 
@@ -42,6 +43,7 @@ export function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-2">
         {isDriver ? <DriverForm data={data as Driver} /> : <PartnerForm data={data as DeliveryPartner} />}
         <div className="space-y-6">
+          <AddressForm data={data as Driver | DeliveryPartner} isDriver={isDriver} />
           <BankForm />
           <DocumentsSection />
           <FleetRolesCard />
@@ -227,6 +229,92 @@ function PartnerForm({ data }: { data: DeliveryPartner }) {
         </Field>
         <Button disabled={!hydrated || mutation.isPending} onClick={() => mutation.mutate()}>
           {mutation.isPending ? 'Saving…' : 'Save vehicle details'}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Home address (address, city, state, PIN). Admins see it on the rider /
+ * partner card in the Admin Panel; customers never do. Same fields and PIN
+ * rule as the delivery app's Edit profile, for drivers and partners alike.
+ */
+function AddressForm({ data, isDriver }: { data: Driver | DeliveryPartner; isDriver: boolean }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const hydrated = Object.keys(form).length > 0;
+
+  const values = hydrated
+    ? form
+    : {
+        address: data.address ?? '',
+        city: data.city ?? '',
+        state: data.state ?? '',
+        pincode: data.pincode ?? '',
+      };
+
+  const mutation = useMutation({
+    mutationFn: () => {
+      const body = {
+        address: values.address.trim() || null,
+        city: values.city.trim() || null,
+        state: values.state.trim() || null,
+        pincode: values.pincode.trim() || null,
+      };
+      return (isDriver ? driverApi.update(body) : partnerApi.update(body)) as Promise<unknown>;
+    },
+    onSuccess: () => {
+      toast('Address saved');
+      setForm({});
+      void qc.invalidateQueries({ queryKey: [`${isDriver ? 'driver' : 'partner'}-profile`] });
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Save failed', 'error'),
+  });
+
+  const set = (k: string, v: string) => {
+    setError(null);
+    setForm((f) => ({ ...(Object.keys(f).length > 0 ? f : values), [k]: v }));
+  };
+
+  const save = () => {
+    if (values.pincode.trim() && !isValidPincode(values.pincode)) {
+      setError('Enter a valid 6-digit PIN code.');
+      return;
+    }
+    mutation.mutate();
+  };
+
+  return (
+    <Card>
+      <CardHeader className="px-0 pt-0">
+        <CardTitle className="flex items-center gap-2">
+          <Home className="h-4 w-4 text-brand-600" /> Home address
+        </CardTitle>
+      </CardHeader>
+      <div className="space-y-4">
+        <Field label="Address">
+          <Input value={values.address} maxLength={500} placeholder="House, street, area" onChange={(e) => set('address', e.target.value)} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="City">
+            <Input value={values.city} maxLength={100} onChange={(e) => set('city', e.target.value)} />
+          </Field>
+          <Field label="State">
+            <Input value={values.state} maxLength={100} onChange={(e) => set('state', e.target.value)} />
+          </Field>
+          <Field label="PIN code" hint={error ? <span role="alert" className="text-red-600">{error}</span> : undefined}>
+            <Input
+              value={values.pincode}
+              inputMode="numeric"
+              maxLength={6}
+              onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))}
+            />
+          </Field>
+        </div>
+        <Button disabled={!hydrated || mutation.isPending} onClick={save}>
+          {mutation.isPending ? 'Saving…' : 'Save address'}
         </Button>
       </div>
     </Card>

@@ -18,7 +18,7 @@ import { ImpersonateVendorModal } from '@/components/review/impersonate-vendor-m
 import { toast } from '@/components/ui/toast';
 import { Dropdown } from '@/components/ui/dropdown';
 import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
-import { formatCompactCurrency, formatDate, timeFromNow } from '@/lib/utils';
+import { formatCompactCurrency, formatDate, openInNewTab, timeFromNow } from '@/lib/utils';
 
 const typeLabel: Record<string, string> = { restaurant: 'Restaurant', grocery: 'Grocery store' };
 
@@ -125,10 +125,9 @@ export function VendorsPage() {
     mutationFn: ({ id, reason }: { id: number; reason?: string }) => vendorsApi.impersonate(id, reason),
     onSuccess: (res) => {
       setImpersonateTarget(null);
-      const win = window.open(res.handoff_url, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        // Popup blocked: still tell the user where to go rather than failing silently.
-        toast('Allow pop-ups to open the vendor panel, or use the link below.', 'error');
+      if (!openInNewTab(res.handoff_url)) {
+        // Only a real pop-up block lands here (see openInNewTab).
+        toast('Allow pop-ups to open the vendor panel.', 'error');
         return;
       }
       toast(`Opened vendor panel as ${res.vendor.business_name}`);

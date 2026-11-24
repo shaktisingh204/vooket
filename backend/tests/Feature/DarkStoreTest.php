@@ -86,6 +86,36 @@ class DarkStoreTest extends TestCase
         ]);
     }
 
+    public function test_admin_dark_store_edit_keeps_split_shift_hours(): void
+    {
+        $admin = $this->admin();
+        $vendor = $this->createDarkStore($admin);
+
+        $split = [
+            ['day' => 1, 'closed' => false, 'slots' => [['open' => '07:00', 'close' => '12:00'], ['open' => '16:00', 'close' => '22:00']]],
+            ['day' => 2, 'closed' => true],
+        ];
+
+        $this->putJson("/api/v1/admin/dark-stores/{$vendor->id}", ['hours' => $split, 'phone' => '9811111112'])->assertOk();
+
+        $monday = $vendor->stores()->first()->opening_hours[1];
+        $this->assertSame([['open' => '07:00', 'close' => '12:00'], ['open' => '16:00', 'close' => '22:00']], $monday['slots']);
+        $this->assertSame('07:00', $monday['open']);
+
+        // Overlapping slots and a fourth slot are refused.
+        $this->putJson("/api/v1/admin/dark-stores/{$vendor->id}", ['hours' => [
+            ['day' => 1, 'slots' => [['open' => '07:00', 'close' => '12:00'], ['open' => '11:00', 'close' => '14:00']]],
+        ]])->assertStatus(422);
+        $this->putJson("/api/v1/admin/dark-stores/{$vendor->id}", ['hours' => [
+            ['day' => 1, 'slots' => [
+                ['open' => '06:00', 'close' => '07:00'], ['open' => '08:00', 'close' => '09:00'],
+                ['open' => '10:00', 'close' => '11:00'], ['open' => '12:00', 'close' => '13:00'],
+            ]],
+        ]])->assertStatus(422);
+
+        $this->assertCount(2, $vendor->stores()->first()->opening_hours[1]['slots']);
+    }
+
     public function test_admin_creates_an_approved_grocery_dark_store_with_admin_controlled_hours(): void
     {
         $admin = $this->admin();
@@ -98,7 +128,8 @@ class DarkStoreTest extends TestCase
         $store = $vendor->stores()->first();
         $this->assertTrue($store->is_dark_store);
         $this->assertTrue($store->is_open);
-        $this->assertSame('07:00', $store->opening_hours[0]['open']);
+        $this->assertSame('07:00', $store->opening_hours[1]['open']);
+        $this->assertSame([['open' => '07:00', 'close' => '23:00']], $store->opening_hours[1]['slots']);
 
         $this->getJson('/api/v1/admin/dark-stores')
             ->assertOk()

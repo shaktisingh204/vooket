@@ -11,6 +11,7 @@ import type {
   EarningPeriod,
   DocumentList,
   Paginated,
+  PartnerRank,
   Payout,
   SettlementRecord,
   PaymentCheckoutPayload,
@@ -18,10 +19,15 @@ import type {
   WalletSummary,
   WalletTopupVerifyResult,
   WalletTransactionEntry,
+  ZoneClosureStatus,
 } from './types';
 
 export const partnerApi = {
   profile: () => api<DeliveryPartner>('/delivery-partner/profile'),
+  /** Own rank: tier, stats, benefits, progress to the next tier and the rank chart. */
+  rank: () => api<PartnerRank>('/delivery-partner/rank'),
+  /** An admin pause of a vertical the partner delivers for, in their zone. */
+  zoneClosure: () => api<ZoneClosureStatus>('/delivery-partner/zone-closure'),
   update: (body: Record<string, unknown>) => api<DeliveryPartner>('/delivery-partner/profile', { method: 'PUT', body }),
   updateBank: (body: Record<string, unknown>) =>
     api<DeliveryPartner>('/delivery-partner/bank-details', { method: 'POST', body }),

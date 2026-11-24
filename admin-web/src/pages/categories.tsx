@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Eye, FolderTree, List, Loader2, Pencil, Plus, Search, Star, Trash2, Undo2, Upload, ListPlus, Settings2 } from 'lucide-react';
 import { categoriesApi } from '@/repositories/admin';
@@ -121,6 +122,10 @@ export function CategoriesPage() {
   const [showTrashed, setShowTrashed] = useState(false);
   // Categories used by outlets in this State -> District -> Zone.
   const [geography, setGeography] = useState<GeographyValue>(EMPTY_GEOGRAPHY);
+  // Drilled down from a store (Stores section -> "View categories").
+  const [params, setParams] = useSearchParams();
+  const vendorId = Number(params.get('vendor_id')) || null;
+  const vendorName = params.get('vendor_name');
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [cascade, setCascade] = useState(true);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -133,7 +138,7 @@ export function CategoriesPage() {
   const [detail, setDetail] = useState<number | null>(null);
 
   const listQuery = useQuery({
-    queryKey: ['admin-categories', { page, search, serviceType: serviceType || null, status: status || null, trashed: showTrashed, geography }],
+    queryKey: ['admin-categories', { page, search, serviceType: serviceType || null, status: status || null, trashed: showTrashed, geography, vendorId }],
     queryFn: () =>
       categoriesApi.list({
         page,
@@ -142,6 +147,7 @@ export function CategoriesPage() {
         service_type: serviceType || null,
         status: status || null,
         trashed: showTrashed || null,
+        vendor_id: vendorId,
         ...geography,
       }),
   });
@@ -342,7 +348,11 @@ export function CategoriesPage() {
     <>
       <PageHeader
         title="Categories"
-        description="Manage the catalog categories used across restaurant, retail and ride services."
+        description={
+          vendorId
+            ? `Categories used by ${vendorName ?? `store #${vendorId}`}`
+            : 'Manage the catalog categories used across restaurant, retail and ride services.'
+        }
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" /> New category
@@ -400,8 +410,20 @@ export function CategoriesPage() {
               setPage(1);
             }}
           />
-          {(geography.state_id !== null || geography.zone_id !== null) && view === 'tree' && (
-            <span className="text-xs text-amber-600">Location filters apply to the list view.</span>
+          {(geography.state_id !== null || geography.zone_id !== null || vendorId !== null) && view === 'tree' && (
+            <span className="text-xs text-amber-600">Location and store filters apply to the list view.</span>
+          )}
+          {vendorId && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setParams({});
+                setPage(1);
+              }}
+            >
+              Showing {vendorName ?? `store #${vendorId}`} · Clear
+            </Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-ink-100 pt-3">

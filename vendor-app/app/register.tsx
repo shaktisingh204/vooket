@@ -117,7 +117,14 @@ export default function RegisterScreen() {
               { key: 'grocery', label: 'Grocery store' },
             ]}
             value={form.vendor_type}
-            onChange={(t) => set('vendor_type', t)}
+            onChange={(t) => {
+              if (t === form.vendor_type) return;
+              set('vendor_type', t);
+              // Zones are listed per service: a zone picked for the other
+              // business type may not deliver this one, so pick it again.
+              setGeography((g) => ({ ...g, zone_id: null }));
+              setGeoError(null);
+            }}
           />
 
           <Card style={{ marginTop: 12 }}>

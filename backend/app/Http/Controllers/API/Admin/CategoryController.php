@@ -29,9 +29,24 @@ class CategoryController extends BaseController
 
     public function index(Request $request)
     {
+        $vendorId = $request->integer('vendor_id') ?: null;
+
         $query = Category::query()
             ->withCount('children as children_count')
-            ->withCount('products as products_count');
+            // Drilled down from a store, the count is that store's products.
+            ->withCount(['products as products_count' => fn (Builder $product) => $product
+                ->when($vendorId, fn (Builder $p) => $p->where('vendor_id', $vendorId))]);
+
+        // One store's categories (Stores section -> "View categories"): linked
+        // to the store's outlet or holding one of its products.
+        if ($vendorId) {
+            $outlet = fn (Builder $outlet) => $outlet->where('vendor_id', $vendorId);
+
+            $query->where(fn (Builder $q) => $q
+                ->whereHas('restaurants', $outlet)
+                ->orWhereHas('stores', $outlet)
+                ->orWhereHas('products', fn (Builder $product) => $product->where('vendor_id', $vendorId)));
+        }
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {

@@ -12,6 +12,7 @@ use App\Models\Settlement;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorChangeRequest;
+use App\Services\VendorChangeRequestService;
 use App\Services\WalletService;
 use App\Services\WeeklyOperatingHours;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -93,6 +94,53 @@ class VendorChangeApprovalTest extends TestCase
         $audit = AuditLog::where('action', 'vendor.change_request.approved')->sole();
         $this->assertSame($admin->id, $audit->user_id);
         $this->assertSame($vendor->id, $audit->meta['vendor_id']);
+    }
+
+    public function test_a_suspended_vendor_cannot_change_hours_from_the_profile_without_approval(): void
+    {
+        [$vendor, $restaurant] = $this->restaurantVendor(['status' => 'suspended', 'approved_at' => now()->subMonth(), 'is_active' => false]);
+        Sanctum::actingAs($vendor->user, ['*']);
+        $before = [$restaurant->opens_at, $restaurant->closes_at];
+
+        $this->putJson('/api/v1/vendor/profile', ['opens_at' => '06:00', 'closes_at' => '11:00'])->assertOk();
+
+        $restaurant->refresh();
+        $this->assertSame($before, [$restaurant->opens_at, $restaurant->closes_at]);
+        $this->assertNull(WeeklyOperatingHours::extract($restaurant->opening_hours));
+
+        $change = VendorChangeRequest::query()->where('vendor_id', $vendor->id)->sole();
+        $this->assertSame(VendorChangeRequest::TYPE_OPENING_HOURS, $change->type);
+        $this->assertSame('pending', $change->status);
+        $this->assertSame([['open' => '06:00', 'close' => '11:00']], $change->payload['hours'][1]['slots']);
+    }
+
+    public function test_a_pending_application_still_sets_its_hours_directly(): void
+    {
+        [$vendor, $restaurant] = $this->restaurantVendor(['status' => 'pending', 'is_active' => false]);
+        Sanctum::actingAs($vendor->user, ['*']);
+
+        $this->putJson('/api/v1/vendor/profile', ['opens_at' => '06:00', 'closes_at' => '11:00'])->assertOk();
+
+        $this->assertSame('06:00', substr((string) $restaurant->fresh()->opens_at, 0, 5));
+        $this->assertSame(0, VendorChangeRequest::query()->where('vendor_id', $vendor->id)->count());
+    }
+
+    public function test_admin_outlet_hours_edit_reaches_the_saved_weekly_schedule(): void
+    {
+        [$vendor, $restaurant] = $this->restaurantVendor();
+        app(VendorChangeRequestService::class)->applyHours($vendor, $this->splitShiftWeek());
+        Sanctum::actingAs($this->admin(), ['*']);
+
+        $this->putJson("/api/v1/admin/restaurants/{$restaurant->id}", ['opens_at' => '08:00', 'closes_at' => '20:00'])->assertOk();
+
+        $hours = $restaurant->fresh()->opening_hours;
+        $this->assertSame([['open' => '08:00', 'close' => '20:00']], $hours[1]['slots']);
+        $this->assertSame([['open' => '08:00', 'close' => '20:00']], $hours[3]['slots']);
+        $this->assertTrue($hours[0]['closed'], 'The weekly holiday stays');
+
+        // Re-sending the same window leaves the schedule alone.
+        $this->putJson("/api/v1/admin/restaurants/{$restaurant->id}", ['name' => 'Renamed', 'opens_at' => '08:00', 'closes_at' => '20:00'])->assertOk();
+        $this->assertSame($hours, $restaurant->fresh()->opening_hours);
     }
 
     public function test_rejected_hours_are_never_applied_and_the_vendor_sees_the_reason(): void
