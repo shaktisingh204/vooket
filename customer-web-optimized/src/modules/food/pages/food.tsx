@@ -31,6 +31,7 @@ import { ErrorState, EmptyState } from '@/shared/components/ui/state';
 import { haversineKm } from '@/shared/utils/geo';
 import { cn } from '@/shared/utils/utils';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
+import { WeatherBanner } from '@/shared/components/home/weather-banner';
 
 // The first-order "New Customer" coupon card is a standalone promotional
 // block on the Food home; it is hidden here so the promo rail shows everyday
@@ -303,6 +304,9 @@ export function FoodPage() {
           {notServiceable && (
             <ServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} />
           )}
+
+          {/* Admin weather mode for this zone ("It's raining in your area…"). */}
+          {!notServiceable && <WeatherBanner className="mx-[var(--page-gutter)]" />}
 
           {!notServiceable && (
             <FoodFilterChips

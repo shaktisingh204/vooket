@@ -38,6 +38,7 @@ class Order extends Model
         'packaging_fee',
         'handling_fee',
         'extra_distance_fee',
+        'weather_surcharge',
         'platform_fee',
         'total_amount',
         'wallet_used',
@@ -103,6 +104,7 @@ class Order extends Model
             'packaging_fee' => 'decimal:2',
             'handling_fee' => 'decimal:2',
             'extra_distance_fee' => 'decimal:2',
+            'weather_surcharge' => 'decimal:2',
             'platform_fee' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'wallet_used' => 'decimal:2',
@@ -249,6 +251,8 @@ class Order extends Model
         'handling_fee',
         'extra_distance_km',
         'extra_distance_fee',
+        'weather_surcharge',
+        'weather_mode',
     ];
 
     /**

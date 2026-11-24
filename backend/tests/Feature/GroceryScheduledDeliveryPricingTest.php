@@ -19,6 +19,7 @@ use App\Models\Vendor;
 use App\Models\WalletTransaction;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryFeeService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
 use Database\Seeders\ConfigurationSeeder;
@@ -61,6 +62,10 @@ class GroceryScheduledDeliveryPricingTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-10-05 04:00:00', 'UTC'));
 
         $this->seed(ConfigurationSeeder::class);
+
+        // These orders are paid cash on delivery ~7 km away; keep the COD
+        // radius out of the way so the tests isolate scheduled pricing.
+        $this->setSetting(DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY, '50');
 
         $this->vendorRole = Role::firstOrCreate(['slug' => 'vendor'], ['name' => 'Vendor']);
 

@@ -48,6 +48,9 @@ const PaymentsPage = lazy(() =>
 const SupportTicketsPage = lazy(() =>
   import('@/features/support/pages/support-tickets').then((m) => ({ default: m.SupportTicketsPage }))
 );
+const AssistantPage = lazy(() =>
+  import('@/features/support/pages/assistant').then((m) => ({ default: m.AssistantPage }))
+);
 
 const page = (element: ReactNode) => <Suspense fallback={<PageFallback />}>{element}</Suspense>;
 const protectedPage = (element: ReactNode) => page(<RequireAuth>{element}</RequireAuth>);
@@ -68,5 +71,6 @@ export const sharedRoutes = (
     <Route path="grocery/profile/addresses" element={protectedPage(<AddressesPage />)} />
     <Route path="profile/payments" element={protectedPage(<PaymentsPage />)} />
     <Route path="support" element={protectedPage(<SupportTicketsPage />)} />
+    <Route path="assistant" element={protectedPage(<AssistantPage />)} />
   </>
 );

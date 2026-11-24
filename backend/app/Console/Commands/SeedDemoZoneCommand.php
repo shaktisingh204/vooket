@@ -154,6 +154,10 @@ class SeedDemoZoneCommand extends Command
 
         $this->info("Seeding demo data into {$zone->name} ({$zone->code})...");
 
+        foreach ($catalog['food_categories'] ?? [] as $foodCategory) {
+            $this->attempt('food category', $foodCategory['name'] ?? '?', fn () => $this->seedFoodCategoryImage($foodCategory));
+        }
+
         foreach ($catalog['restaurants'] ?? [] as $restaurant) {
             $this->attempt('restaurant', $restaurant['key'] ?? '?', fn () => $this->seedRestaurant($restaurant));
         }
@@ -284,7 +288,7 @@ class SeedDemoZoneCommand extends Command
         $restaurant->save();
 
         foreach (array_values($data['categories'] ?? []) as $categoryIndex => $categoryData) {
-            $category = $this->globalCategory((string) $categoryData['name'], 'food', null);
+            $category = $this->globalCategory((string) $categoryData['name'], 'food', $this->storeImage($categoryData['image'] ?? null));
             $vendorCategory = $this->vendorCategory($vendor, $restaurant, (string) $categoryData['name'], $categoryIndex, null);
 
             foreach ($categoryData['items'] ?? [] as $item) {
@@ -542,6 +546,41 @@ class SeedDemoZoneCommand extends Command
         }
 
         return $category;
+    }
+
+    /**
+     * Attach the catalog's licensed image to a platform Food category (the
+     * round tiles of the customer Food category strip). An image an admin
+     * already uploaded is never replaced; only an empty or placeholder image
+     * is filled. A category the platform does not have yet is created.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function seedFoodCategoryImage(array $data): void
+    {
+        $name = trim((string) ($data['name'] ?? ''));
+        $slug = trim((string) ($data['slug'] ?? '')) ?: Str::slug($name);
+
+        if ($name === '') {
+            $this->warnLine('Food category without a name skipped.');
+
+            return;
+        }
+
+        $image = $this->storeImage($data['image'] ?? null);
+
+        $category = Category::where('type', 'food')
+            ->where(fn ($query) => $query->where('slug', $slug)->orWhereRaw('LOWER(name) = ?', [mb_strtolower($name)]))
+            ->orderByRaw('parent_id IS NULL DESC')
+            ->orderByRaw('slug = ? DESC', [$slug])
+            ->first()
+            ?? $this->globalCategory($name, 'food', null);
+
+        $current = trim((string) $category->getRawOriginal('image'));
+
+        if ($image !== null && ($current === '' || str_contains(strtolower($current), 'picsum.photos'))) {
+            $category->update(['image' => $image]);
+        }
     }
 
     private function vendorCategory(Vendor $vendor, Restaurant|Store $outlet, string $name, int $sortOrder, ?string $image): VendorCategory

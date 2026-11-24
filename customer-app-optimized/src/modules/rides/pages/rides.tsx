@@ -35,6 +35,7 @@ import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
 import { useRidePlaces, type RidePlace } from '@/modules/rides/hooks/useRidePlaces';
 import { AiRideSuggestions } from '@/features/ai/components/AiRideSuggestions';
 import { Screen } from '@/shared/components/Screen';
+import { WeatherBanner } from '@/shared/components/home/WeatherBanner';
 import { PromoCard } from '@/shared/components/cards';
 import { currentLocation } from '@/shared/utils/location';
 import { formatCurrency } from '@/shared/utils/utils';
@@ -472,6 +473,9 @@ export default function RidesScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {/* Admin weather mode for this zone. */}
+            <WeatherBanner />
+
             {!drop ? (
               <>
                 <View>

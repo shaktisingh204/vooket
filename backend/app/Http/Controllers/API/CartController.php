@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\CouponService;
 use App\Services\Delivery\CartDeliveryEtaService;
+use App\Services\Delivery\ZoneWeatherService;
 use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
@@ -831,11 +832,20 @@ class CartController extends BaseController
             ? 0.0
             : $this->distanceRules->extraDistanceFee($distanceRules, $deliveryDistance);
 
+        // While the destination zone is in a weather mode the active
+        // DeliveryFeeRule weather surcharge is its own bill line, after the
+        // base delivery fee and the extra distance charge.
+        $weatherSurcharge = $pricingUnavailable
+            ? 0.0
+            : PlatformMarkupService::roundCustomerAmount(
+                app(ZoneWeatherService::class)->surcharge($cart->cart_type === 'grocery' ? 'grocery' : 'food', $deliveryZone)
+            );
+
         // Every customer-facing bill line is whole rupees (client rule). The
         // extra distance charge is a delivery charge, so delivery GST covers it.
         $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
 
-        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
+        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
 
         // Freeze the quote the customer is looking at. Order creation resolves
         // the zone and configuration again; if either moved, the order is
@@ -915,6 +925,8 @@ class CartController extends BaseController
             'cod_unavailable_message' => $codAvailable
                 ? null
                 : DeliveryConfigurationException::codNotAllowed((float) $distanceRules['cod_max_distance_km'])->getMessage(),
+            'weather_surcharge' => $weatherSurcharge,
+            'weather_mode' => $weatherSurcharge > 0 && $deliveryZone !== null ? app(ZoneWeatherService::class)->modeOf($deliveryZone) : null,
             'total' => max(0, $total),
             'free_delivery_applied' => ! $pricingUnavailable && $deliveryFee <= 0.0,
             'free_delivery_reason' => $freeReason,
@@ -945,6 +957,7 @@ class CartController extends BaseController
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
             'extra_distance_fee' => $extraDistanceFee,
+            'weather_surcharge' => $weatherSurcharge,
             'pricing_quote' => $pricingQuote,
             'total' => max(0, $total),
             'items_count' => $cart->items->sum('quantity'),

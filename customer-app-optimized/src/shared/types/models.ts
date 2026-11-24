@@ -33,6 +33,8 @@ export interface CartItem {
 
 /** Subset of the backend cart quote the checkout reads. */
 export interface CartPricingQuote {
+  /** Set while the outlet's service is paused in its zone (zone closure). */
+  service_closure?: ServiceClosure | null;
   distance_km?: number | null;
   extra_distance_km?: number;
   /** False when the outlet is beyond the maximum delivery distance. */
@@ -65,6 +67,8 @@ export interface Cart {
   handling_fee?: string;
   /** Extra per-km charge beyond the zone's base delivery distance. */
   extra_distance_fee?: string;
+  /** Added while the delivery zone is in a weather mode (Admin). */
+  weather_surcharge?: string;
   delivery_distance_km?: string | null;
   /** Backend quote; carries the delivery distance rule decisions. */
   pricing_quote?: CartPricingQuote | null;
@@ -72,8 +76,6 @@ export interface Cart {
   coupon_code: string | null;
   items_count: number;
   expires_at?: string | null;
-  /** Server quote; `service_closure` is set while an admin has paused the service in the delivery zone. */
-  pricing_quote?: { service_closure?: ServiceClosure | null } | null;
   items: CartItem[];
   /** Server distance/ETA quote from the outlet to the cart's delivery address (GET /cart). */
   delivery_eta?: DeliveryEta | null;
@@ -146,6 +148,7 @@ export interface Order {
   packaging_fee: string;
   handling_fee: string;
   extra_distance_fee?: string;
+  weather_surcharge?: string;
   platform_fee: string;
   total_amount: string;
   wallet_used: string;
@@ -662,4 +665,44 @@ export interface ReviewSummary {
   average: number | null;
   count: number;
   distribution: Record<string, number>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Home: live order card + zone weather                                */
+/* ------------------------------------------------------------------ */
+
+/** A live Food / Grocery order or ride, as the home "Track order" card shows it. */
+export interface ActiveOrderCard {
+  kind: 'food' | 'grocery' | 'ride';
+  id: number;
+  status: string;
+  /** Plain-English status line from the API ("Preparing your order"). */
+  status_text: string;
+  /** Restaurant / store name, or "Ride to …". */
+  title: string;
+  image?: string | null;
+  order_number?: string;
+  ride_number?: string;
+  items_count?: number;
+  vehicle?: string | null;
+  vehicle_code?: string | null;
+  placed_at?: string | null;
+}
+
+export interface ActiveOrders {
+  orders: ActiveOrderCard[];
+  ride: ActiveOrderCard | null;
+}
+
+export type ZoneWeatherMode = 'normal' | 'rain' | 'heavy_rain' | 'extreme_heat';
+
+/** Weather mode of the zone holding the delivery location. */
+export interface ZoneWeather {
+  mode: ZoneWeatherMode;
+  label: string;
+  is_active: boolean;
+  message: string | null;
+  eta_buffer_minutes: number;
+  surcharge: { food: number; grocery: number };
+  zone_id: number | null;
 }

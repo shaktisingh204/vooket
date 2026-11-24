@@ -579,6 +579,7 @@ class OrderController extends BaseController
             'packaging_fee' => $order->packaging_fee,
             'handling_fee' => $order->handling_fee,
             'extra_distance_fee' => $order->extra_distance_fee,
+            'weather_surcharge' => $order->weather_surcharge,
             'discount_amount' => $order->discount_amount,
             'coupon_discount' => $order->coupon_discount,
             'tip_amount' => $order->tip_amount,

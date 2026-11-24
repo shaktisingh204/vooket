@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { Header } from './Header';
 import { BottomNav } from './BottomNav';
@@ -75,7 +75,19 @@ export function AppShell() {
   const isRidesHome = pathname === '/rides';
   const isRidesSelector = pathname === '/rides/destination';
   const isRideConfirmPickup = pathname === '/rides/confirm-pickup';
-  const hideBottomNav = isRidesSelector || isRideConfirmPickup;
+  // The Food / Grocery / Rides switcher shows ONLY on the three home screens
+  // (Grocery without a selected category). Every inner screen — restaurant,
+  // cart, orders, profile, search… — hides it, and `--bottom-dock-h` drops to
+  // 0 there so fixed action bars sit flush with the bottom edge.
+  const homeService: 'food' | 'grocery' | 'rides' | null =
+    pathname === '/food' ? 'food' : isGroceryHero ? 'grocery' : isRidesHome ? 'rides' : null;
+  const hideBottomNav = homeService === null;
+  // Measured height of the whole dock (switcher + live order card + cart pill),
+  // so page padding and fixed bars always clear it.
+  const [dockHeight, setDockHeight] = useState<number | null>(null);
+  const dockStyle = {
+    '--bottom-dock-h': hideBottomNav ? '0px' : dockHeight ? `${Math.ceil(dockHeight)}px` : undefined,
+  } as CSSProperties;
   // The rides home owns a full-height map + booking sheet and re-applies its own
   // max-width and gutter, so it drops the shared shell's column.
   const fullBleedMain =
@@ -125,6 +137,7 @@ export function AppShell() {
       className={`flex min-h-dvh flex-col ${isGrocery ? 'bg-grocery-50' : isFoodSurface ? 'bg-white' : 'bg-ink-50'}`}
       data-service-theme={topTheme}
       data-module={moduleContext}
+      style={dockStyle}
     >
       {/* The food cart paints its own Zomato header (back / restaurant /
           delivery-location row), so the shared band is dropped there too. */}
@@ -142,7 +155,7 @@ export function AppShell() {
       >
         <Outlet />
       </main>
-      {!hideBottomNav && <BottomNav />}
+      {homeService !== null && <BottomNav service={homeService} onHeightChange={setDockHeight} />}
       <CartConflictDialog />
     </div>
   );

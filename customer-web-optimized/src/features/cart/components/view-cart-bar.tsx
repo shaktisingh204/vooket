@@ -10,7 +10,11 @@ const toneFor = (type: OrderType) =>
     ? { bar: 'bg-grocery-500 text-ink-900 hover:bg-grocery-400', chip: 'bg-ink-900/10' }
     : { bar: 'bg-food-600 hover:bg-food-700', chip: 'bg-white/20' };
 
-export function ViewCartBar({ type, bottomClass }: { type: OrderType; bottomClass?: string }) {
+/**
+ * `inline` renders the pill in normal flow (inside the home dock, stacked
+ * above the live order card) instead of fixed above the bottom navigation.
+ */
+export function ViewCartBar({ type, bottomClass, inline = false }: { type: OrderType; bottomClass?: string; inline?: boolean }) {
   const { data: cart } = useCart(type);
 
   const count = (cart?.items ?? []).reduce((n, i) => n + i.quantity, 0);
@@ -22,8 +26,12 @@ export function ViewCartBar({ type, bottomClass }: { type: OrderType; bottomClas
   return (
     <div
       className={cn(
-        'fixed inset-x-0 z-40 px-[var(--page-gutter)]',
-        bottomClass ?? 'bottom-[calc(var(--bottom-dock-h)+env(safe-area-inset-bottom)+var(--spacing)*3)]'
+        inline
+          ? 'w-full'
+          : [
+              'fixed inset-x-0 z-40 px-[var(--page-gutter)]',
+              bottomClass ?? 'bottom-[calc(var(--bottom-dock-h)+env(safe-area-inset-bottom)+var(--spacing)*3)]',
+            ]
       )}
     >
       <Link

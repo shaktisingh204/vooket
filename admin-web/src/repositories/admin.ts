@@ -40,6 +40,7 @@ import type {
   AdminZonePolygonPoint,
   ZoneClosureReason,
   ZoneClosureService,
+  AdminZoneWeather,
   CategoryServiceType,
   MapsClientConfig,
   PartnerReviewStatus,
@@ -450,6 +451,11 @@ export const zonesApi = {
     reasons: () => api<{ reasons: ZoneClosureReason[] }>('/admin/zones/closure-reasons'),
     updateReasons: (reasons: Array<{ code?: string; label: string }>) =>
       apiClient.put<{ reasons: ZoneClosureReason[] }>('/admin/zones/closure-reasons', { reasons }),
+  },
+  weather: {
+    get: (id: number) => api<AdminZoneWeather>(`/admin/zones/${id}/weather`),
+    update: (id: number, body: Record<string, unknown>) =>
+      apiClient.put<AdminZoneWeather>(`/admin/zones/${id}/weather`, body),
   },
   deliveryConfigs: {
     global: () => api<Record<string, any>>('/admin/zones/delivery-config-global'),

@@ -119,6 +119,12 @@ afterEach(() => {
   require('@/shared/stores/toastStore').useToastStore.getState().clearToasts();
 });
 
+// Haptics are a native call; tests only need to know a tap asked for one.
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+}));
+
 // Deliver React Query notifications synchronously instead of on a 0ms timer,
 // so responses land inside RNTL's waitFor/findBy window rather than after it.
 require('@tanstack/react-query').notifyManager.setScheduler((callback) => callback());

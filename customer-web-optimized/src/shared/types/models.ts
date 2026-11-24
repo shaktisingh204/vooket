@@ -50,6 +50,8 @@ export interface Cart {
   handling_fee?: string;
   /** Extra per-km charge beyond the zone's base delivery distance. */
   extra_distance_fee?: string;
+  /** Added while the delivery zone is in a weather mode (Admin). */
+  weather_surcharge?: string;
   delivery_distance_km?: string | null;
   /** Backend quote; carries the delivery distance rule decisions. */
   pricing_quote?: CartPricingQuote | null;
@@ -57,13 +59,13 @@ export interface Cart {
   coupon_code: string | null;
   items_count: number;
   expires_at?: string | null;
-  /** Server quote; `service_closure` is set while an admin has paused the service in the delivery zone. */
-  pricing_quote?: { service_closure?: ServiceClosure | null } | null;
   items: CartItem[];
 }
 
 /** Subset of the backend cart quote the checkout reads. */
 export interface CartPricingQuote {
+  /** Set while the outlet's service is paused in its zone (zone closure). */
+  service_closure?: ServiceClosure | null;
   distance_km?: number | null;
   extra_distance_km?: number;
   /** False when the outlet is beyond the maximum delivery distance. */
@@ -159,6 +161,7 @@ export interface Order {
   packaging_fee: string;
   handling_fee: string;
   extra_distance_fee?: string;
+  weather_surcharge?: string;
   platform_fee: string;
   total_amount: string;
   wallet_used: string;

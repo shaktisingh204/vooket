@@ -134,6 +134,54 @@ describe('Admin service zones', () => {
     expect(await screen.findByText('Grocery reopened')).toBeInTheDocument();
   });
 
+  it('sets a zone to heavy rain with extra time and a weather surcharge', async () => {
+    const weather = {
+      zone_id: 1,
+      weather_mode: 'normal',
+      label: 'Normal',
+      weather_eta_buffer_minutes: 0,
+      weather_message: null,
+      default_message: null,
+      weather_updated_at: null,
+      surcharge: { food: { amount: 0, source: 'none' }, grocery: { amount: 0, source: 'none' } },
+      modes: [
+        { value: 'normal', label: 'Normal', default_message: null },
+        { value: 'rain', label: 'Rain', default_message: "It's raining in your area — deliveries may take longer." },
+        { value: 'heavy_rain', label: 'Heavy rain', default_message: 'Heavy rain in your area — deliveries may take longer than usual.' },
+        { value: 'extreme_heat', label: 'Extreme heat', default_message: 'Extreme heat in your area — deliveries may take a little longer.' },
+      ],
+    };
+    const api = mockApi({
+      ...base,
+      'GET /admin/zones': page([zone({ weather_mode: 'rain' })]),
+      'GET /admin/zones/1/weather': weather,
+      'PUT /admin/zones/1/weather': { ...weather, weather_mode: 'heavy_rain' },
+    });
+    renderApp('/zones');
+    const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
+    expect(within(row).getByText('Rain')).toBeInTheDocument();
+
+    await userEvent.click(within(row).getByTitle('Weather mode'));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /Heavy rain/ }));
+    expect(within(dialog).getByLabelText('Extra delivery time (min)')).toHaveValue(20);
+    const food = within(dialog).getByLabelText('Food weather surcharge (₹)');
+    await userEvent.clear(food);
+    await userEvent.type(food, '25');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save weather' }));
+
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(
+        expect.objectContaining({
+          method: 'PUT',
+          path: '/admin/zones/1/weather',
+          body: expect.objectContaining({ weather_mode: 'heavy_rain', weather_eta_buffer_minutes: 20, food_surcharge: 25 }),
+        }),
+      ),
+    );
+    expect(await screen.findByText('Weather mode updated')).toBeInTheDocument();
+  });
+
   it('shows the empty state when the search matches nothing', async () => {
     mockApi({ ...base, 'GET /admin/zones': page([]) });
     renderApp('/zones');

@@ -196,6 +196,33 @@ class SeedDemoZoneCommandTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_attaches_licensed_images_to_food_categories_without_replacing_admin_uploads(): void
+    {
+        Storage::fake('public');
+        File::ensureDirectoryExists($this->directory.'/images/categories');
+        File::put($this->directory.'/images/categories/biryani.webp', 'biryani-bytes');
+        File::put($this->directory.'/images/categories/desserts.webp', 'desserts-bytes');
+        File::put($this->directory.'/images/categories/food-pizza.webp', 'pizza-bytes');
+
+        $biryani = Category::create(['name' => 'Biryani', 'slug' => 'biryani', 'type' => 'food', 'is_active' => true]);
+        $desserts = Category::create(['name' => 'Desserts', 'slug' => 'desserts', 'type' => 'food', 'is_active' => true, 'image' => 'https://picsum.photos/200']);
+        $pizza = Category::create(['name' => 'Pizza', 'slug' => 'food-pizza', 'type' => 'food', 'is_active' => true, 'image' => '/storage/category-images/admin-upload.webp']);
+
+        $catalog = $this->catalog();
+        $catalog['food_categories'] = [
+            ['name' => 'Biryani', 'slug' => 'biryani', 'image' => 'images/categories/biryani.webp'],
+            ['name' => 'Desserts', 'slug' => 'desserts', 'image' => 'images/categories/desserts.webp'],
+            ['name' => 'Pizza', 'slug' => 'food-pizza', 'image' => 'images/categories/food-pizza.webp'],
+        ];
+
+        $this->runCommand($catalog)->assertSuccessful();
+
+        $this->assertSame('/storage/demo/BLS-TEST/categories/biryani.webp', $biryani->fresh()->getRawOriginal('image'));
+        $this->assertSame('/storage/demo/BLS-TEST/categories/desserts.webp', $desserts->fresh()->getRawOriginal('image'));
+        $this->assertSame('/storage/category-images/admin-upload.webp', $pizza->fresh()->getRawOriginal('image'));
+        Storage::disk('public')->assertExists('demo/BLS-TEST/categories/biryani.webp');
+    }
+
     /**
      * @param  array<string, mixed>  $catalog
      * @param  array<string, mixed>  $options

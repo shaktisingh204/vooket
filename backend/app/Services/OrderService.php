@@ -18,6 +18,7 @@ use App\Models\Vendor;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
 use App\Services\Ai\ActivityTracker;
+use App\Services\Delivery\ZoneWeatherService;
 use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneClosureService;
@@ -333,10 +334,17 @@ class OrderService
             $handlingFee = PlatformMarkupService::roundCustomerAmount($pricing['handling_fee']);
             $platformFee = 0;
 
+            // Weather mode of the destination zone adds its surcharge line,
+            // resolved exactly as the cart quote resolves it.
+            $weather = app(ZoneWeatherService::class);
+            $weatherSurcharge = PlatformMarkupService::roundCustomerAmount(
+                $weather->surcharge($orderType === 'grocery' ? 'grocery' : 'food', $dropZone)
+            );
+
             // The order is authoritative, but never silently reprices a cart the
             // customer already saw. If a zone configuration changed since the
             // cart was quoted, ask the client to refresh instead.
-            $this->assertCartQuoteMatches($cart, $deliveryFee, $deliveryGstAmount, $packagingFee, $handlingFee, $extraDistanceFee);
+            $this->assertCartQuoteMatches($cart, $deliveryFee, $deliveryGstAmount, $packagingFee, $handlingFee, $extraDistanceFee, $weatherSurcharge);
 
             $meta['delivery_pricing'] = $this->groceryDeliveryConfig->snapshot(
                 $pricing['config'],
@@ -364,6 +372,8 @@ class OrderService
                         'extra_distance_fee_per_km' => $distanceRules['extra_distance_fee_per_km'],
                         'cod_max_distance_km' => $distanceRules['cod_max_distance_km'],
                     ],
+                    'weather_surcharge' => $weatherSurcharge,
+                    'weather_mode' => $weatherSurcharge > 0 && $dropZone !== null ? $weather->modeOf($dropZone) : null,
                 ]
             );
             $couponDiscount = Money::zero();
@@ -392,7 +402,7 @@ class OrderService
             $discountAmount = $couponDiscount->major();
 
             $tipAmount = (float) ($data['tip_amount'] ?? 0);
-            $totalAmount = round($subtotal + $deliveryFee + $extraDistanceFee + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount + $tipAmount, 2);
+            $totalAmount = round($subtotal + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - (float) $discountAmount + $tipAmount, 2);
             $totalAmount = max(0, $totalAmount);
 
             $walletUsed = 0;
@@ -438,6 +448,7 @@ class OrderService
                 'packaging_fee' => $packagingFee,
                 'handling_fee' => $handlingFee,
                 'extra_distance_fee' => $extraDistanceFee,
+                'weather_surcharge' => $weatherSurcharge,
                 'platform_fee' => $platformFee,
                 'total_amount' => $totalAmount + $walletUsed,
                 'wallet_used' => $walletUsed,
@@ -880,7 +891,8 @@ class OrderService
         float $deliveryGstAmount,
         float $packagingFee,
         float $handlingFee,
-        float $extraDistanceFee = 0.0
+        float $extraDistanceFee = 0.0,
+        float $weatherSurcharge = 0.0
     ): void {
         $quote = $cart->pricing_quote;
 
@@ -901,6 +913,7 @@ class OrderService
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
             'extra_distance_fee' => $extraDistanceFee,
+            'weather_surcharge' => $weatherSurcharge,
         ];
 
         foreach ($authoritative as $field => $value) {

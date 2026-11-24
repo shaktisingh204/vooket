@@ -32,6 +32,7 @@ import { currentLocation as getCurrentLocation } from '@/shared/utils/location';
 import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
 import { cn } from '@/shared/utils/utils';
 import { toast } from '@/shared/components/ui/toast';
+import { WeatherBanner } from '@/shared/components/home/weather-banner';
 
 const VEHICLE_META: Record<string, { icon: LucideIcon; tile: string }> = {
   bike: { icon: Bike, tile: 'bg-success/10 text-success' },
@@ -427,6 +428,9 @@ export function RidesPage() {
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <span className="h-1.5 w-14 rounded-full bg-neutral-200" />
           </div>
+
+          {/* Admin weather mode for this zone. */}
+          <WeatherBanner className="mx-5 mb-2 shrink-0" />
 
           {/* Fixed header: destination prompt or route summary */}
           <div className="shrink-0 px-5 pb-3">

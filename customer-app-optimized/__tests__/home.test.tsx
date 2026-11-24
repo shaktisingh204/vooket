@@ -23,7 +23,7 @@ describe('Customer home', () => {
     const api = mockApi(homeRoutes([restaurant]));
     renderScreen(<FoodHome />);
 
-    expect(screen.getByText('Search for restaurants, dishes or cuisines')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Search for restaurants, dishes or cuisines')).toBeOnTheScreen();
     expect(await screen.findByText('Spice Route Kitchen')).toBeOnTheScreen();
     expect(await screen.findByText('Biryani')).toBeOnTheScreen();
     expect(api.calls.map((c) => c.path)).toEqual(
@@ -40,7 +40,7 @@ describe('Customer home', () => {
     mockApi(homeRoutes([]));
     renderScreen(<FoodHome />);
 
-    expect(await screen.findByText('Search for restaurants, dishes or cuisines')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Search for restaurants, dishes or cuisines')).toBeOnTheScreen();
     expect(screen.queryByText('Spice Route Kitchen')).toBeNull();
   });
 });

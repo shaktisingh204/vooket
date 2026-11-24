@@ -97,14 +97,17 @@ class FoodRestaurantEtaService
             }
         }
 
+        $weather = app(ZoneWeatherService::class);
+        $weatherBuffer = $weather->etaBufferAt($destination);
+
         foreach ($restaurants as $index => $restaurant) {
-            $eta = $this->estimate(
+            $eta = $weather->applyEtaBuffer($this->estimate(
                 $restaurant,
                 $destination,
                 $partners,
                 $legs[$index] ?? null,
                 true,
-            );
+            ), $weatherBuffer);
             $restaurant->setAttribute('delivery_eta', $eta);
             $restaurant->setAttribute('distance_km', self::outletDistanceKm($restaurant->latitude, $restaurant->longitude, $destination, $eta));
         }

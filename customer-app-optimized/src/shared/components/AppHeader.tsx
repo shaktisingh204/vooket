@@ -2,12 +2,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
+  Headset,
   MapPin,
   Wallet,
 } from 'lucide-react-native';
+import { HelpSheet } from '@/features/support/components/HelpSheet';
+import { tapHaptic } from '@/shared/utils/haptics';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { SearchBar } from '@/shared/components/SearchBar';
 import { GroceryEtaRow } from '@/modules/grocery/components/grocery';
@@ -72,6 +76,8 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
   const theme = serviceTheme(service);
 
   const isTop = TOP_ROUTES.includes(pathname);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpContext = pathname === '/grocery' ? 'grocery' : pathname === '/rides' ? 'rides' : pathname === '/food' ? 'food' : 'general';
   const overlay = variant === 'overlay';
   const useDark = variant === 'dark' || (variant === 'auto' && !isTop);
   const isGrocery = pathname === '/grocery';
@@ -182,6 +188,15 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
         <View style={styles.actions}>
           {/* Wallet replaces the old cart + notification pair: the balance is
                 one tap away, and the reference band carries no cart or bell. */}
+          {/* Help: AI assistant or a human, in one tap. */}
+          <Pressable
+            onPress={() => setHelpOpen(true)}
+            style={styles.iconBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Help"
+          >
+            <Headset size={20} color={groceryOnLight ? colors.ink[900] : '#fff'} />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/wallet' as never)}
             style={styles.iconBtn}
@@ -190,7 +205,10 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
             <Wallet size={20} color={groceryOnLight ? colors.ink[900] : '#fff'} />
           </Pressable>
           <Pressable
-            onPress={() => router.push((user ? '/profile' : '/auth/login') as never)}
+            onPress={() => {
+              tapHaptic();
+              router.push((user ? '/profile' : '/auth/login') as never);
+            }}
             style={[styles.avatarWrap, groceryOnLight && styles.avatarWrapGrocery]}
             accessibilityLabel="Account"
           >
@@ -241,6 +259,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
       )}
 
       <LocationSelector open={locOpen} onOpenChange={setLocOpen} />
+      <HelpSheet visible={helpOpen} onClose={() => setHelpOpen(false)} context={helpContext} />
     </>
   );
 }

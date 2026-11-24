@@ -38,6 +38,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
+import { withHaptic } from '@/shared/utils/haptics';
 import { OutletReviews } from '@/shared/components/OutletReviews';
 import { ViewCartBar } from '@/shared/components/cards';
 import { Screen } from '@/shared/components/Screen';
@@ -756,7 +757,7 @@ export default function RestaurantScreen() {
         </ScrollView>
 
         {r && sections.length > 0 && (
-          <Pressable onPress={() => setSheet('menu')} style={[styles.menuFab, !bottomBar && { bottom: 16 + BOTTOM_NAV_SPACE }]} accessibilityRole="button" accessibilityLabel="Browse menu sections">
+          <Pressable onPress={withHaptic(() => setSheet('menu'))} style={[styles.menuFab, !bottomBar && { bottom: 16 + BOTTOM_NAV_SPACE }]} accessibilityRole="button" accessibilityLabel="Browse menu sections">
             <Utensils size={18} color="#fff" strokeWidth={2.2} />
             <Text style={styles.menuFabText}>Menu</Text>
           </Pressable>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\API\ActiveOrderController;
 use App\Http\Controllers\API\AddressController;
 use App\Http\Controllers\API\Admin\AdminController;
 use App\Http\Controllers\API\Admin\AuditLogController;
@@ -97,6 +98,7 @@ use App\Http\Controllers\API\VendorAuthController;
 use App\Http\Controllers\API\VendorReferralController;
 use App\Http\Controllers\API\WalletController;
 use App\Http\Controllers\API\WebhookSubscriptionController;
+use App\Http\Controllers\API\ZoneWeatherController;
 use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\EnsureVendorApproved;
@@ -190,6 +192,9 @@ Route::prefix('v1')->group(function () {
     // Public zone serviceability (drives the address map picker gating)
     Route::get('/serviceability', [ServiceabilityController::class, 'check']);
     Route::get('/serviceability/services', [ServiceabilityController::class, 'services']);
+
+    // Public weather mode of the zone at a location (home weather banner)
+    Route::get('/zone-weather', [ZoneWeatherController::class, 'show']);
 
     // Inbound payment provider webhooks (signature-verified, not auth'd)
     Route::post('/webhooks/razorpay', [PaymentWebhookController::class, 'razorpay'])
@@ -364,6 +369,7 @@ Route::prefix('v1')->group(function () {
 
         // Orders history / activity
         Route::get('/activity', [UserController::class, 'activity']);
+        Route::get('/active-orders', [ActiveOrderController::class, 'index']);
         Route::get('/saved-places', [UserController::class, 'savedPlaces']);
         Route::post('/saved-places', [UserController::class, 'storeSavedPlace']);
         Route::delete('/saved-places/{savedPlace}', [UserController::class, 'destroySavedPlace']);
@@ -686,6 +692,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/toggle', [ZoneController::class, 'toggleStatus']);
             Route::delete('/{id}', [ZoneController::class, 'destroy']);
             Route::get('/{zone}/delivery-configs', [ZoneDeliveryConfigController::class, 'show']);
+            Route::get('/{zone}/weather', [App\Http\Controllers\API\Admin\ZoneWeatherController::class, 'show']);
+            Route::put('/{zone}/weather', [App\Http\Controllers\API\Admin\ZoneWeatherController::class, 'update']);
             Route::put('/{zone}/delivery-configs', [ZoneDeliveryConfigController::class, 'upsert']);
             Route::delete('/{zone}/delivery-configs', [ZoneDeliveryConfigController::class, 'destroy']);
         });

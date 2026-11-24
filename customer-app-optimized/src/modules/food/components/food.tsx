@@ -40,6 +40,8 @@ import { bannerRoute } from '@/shared/utils/banner';
 import { serviceTheme, SERVICE_ROUTES, colors, featured, notch } from '@/modules/food/styles/theme';
 import type { ServiceType } from '@/modules/food/styles/theme';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
+import { imageUrl } from '@/shared/utils/images';
+import { withHaptic } from '@/shared/utils/haptics';
 import { VegMark } from '@/shared/components/ui/primitives';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { AddToCartControl } from '@/shared/components/product/AddToCart';
@@ -201,6 +203,40 @@ function CategoryPressable({
   );
 }
 
+/**
+ * Round category artwork (food-reference strip). Every tile is the same
+ * circle: an uploaded image fills it (`cover`), and a category without an
+ * image — or one that fails to load — shows a soft tinted circle with a dish
+ * icon and the category initial instead of a grey placeholder.
+ */
+export function CategoryCircle({ name, image, size = 68 }: { name: string; image?: string | null; size?: number }) {
+  const uri = imageUrl(image);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const showImage = Boolean(uri) && failedUri !== uri;
+  const circle = { width: size, height: size, borderRadius: size / 2 };
+
+  if (showImage) {
+    return (
+      <View style={[styles.catCircle, circle]}>
+        <Image
+          source={{ uri }}
+          style={styles.catCircleImg}
+          resizeMode="cover"
+          onError={() => setFailedUri(uri)}
+          accessibilityIgnoresInvertColors
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.catCircle, styles.catCircleFallback, circle]} testID="category-fallback">
+      <UtensilsCrossed size={Math.round(size * 0.34)} color={colors.food[600]} strokeWidth={1.8} />
+      <Text style={styles.catCircleInitial}>{name.trim().slice(0, 1).toUpperCase()}</Text>
+    </View>
+  );
+}
+
 function CategoryChip({
   name,
   image,
@@ -219,11 +255,9 @@ function CategoryChip({
       style={({ pressed }) => [styles.catChip, pressed && { opacity: 0.9 }]}
       accessibilityLabel={`${name} food`}
     >
-      {/* Borderless category artwork: the PNG sits directly on the surface with
-          no disc or ring, so its own shading reads as a floating 3D object —
-          as in the reference. `contain` preserves the image's proportions. */}
+      {/* Round cut-out artwork, the same circle for every category. */}
       <View style={[styles.catImgWrap, active && styles.catImgWrapActive]}>
-        <ProductImage src={image} style={styles.catImg} rounded={false} resizeMode="contain" />
+        <CategoryCircle name={name} image={image} />
       </View>
       <Text style={[styles.catName, active && styles.catNameActive]} numberOfLines={1}>
         {name}
@@ -269,8 +303,10 @@ export function FoodCategories({
         style={({ pressed }) => [styles.catChip, pressed && { opacity: 0.9 }]}
         accessibilityLabel="All restaurants"
       >
-        <View style={[styles.catImgWrapAll, selectedId === null && styles.catImgWrapActive]}>
-          <Image source={ALL_CATEGORY_IMG} style={styles.catImgAll} resizeMode="contain" />
+        <View style={[styles.catImgWrap, selectedId === null && styles.catImgWrapActive]}>
+          <View style={[styles.catCircle, styles.catCircleAll]}>
+            <Image source={ALL_CATEGORY_IMG} style={styles.catImgAll} resizeMode="contain" />
+          </View>
         </View>
         <Text style={[styles.catName, selectedId === null && styles.catNameActive]} numberOfLines={1}>
           All
@@ -400,7 +436,7 @@ export function FoodFilterChips({
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
       <Pressable
-        onPress={onOpenFilters}
+        onPress={withHaptic(onOpenFilters)}
         accessibilityRole="button"
         accessibilityLabel={count > 0 ? `Filters, ${count} active` : 'Filters'}
         style={[styles.filterChip, styles.filterButton, count > 0 ? styles.filterChipActive : styles.filterChipIdle]}
@@ -763,7 +799,7 @@ export function VegModeToggle({
 }) {
   return (
     <Pressable
-      onPress={() => onChange(!enabled)}
+      onPress={withHaptic(() => onChange(!enabled))}
       accessibilityRole="switch"
       accessibilityState={{ checked: enabled }}
       accessibilityLabel="Veg Mode — show pure veg restaurants only"
@@ -1907,8 +1943,32 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   catImgAll: {
-    width: 76,
-    height: 76,
+    width: 58,
+    height: 58,
+  },
+  catCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.food[50],
+  },
+  catCircleImg: {
+    width: '100%',
+    height: '100%',
+  },
+  catCircleAll: {
+    backgroundColor: colors.ink[50],
+  },
+  catCircleFallback: {
+    gap: 1,
+  },
+  catCircleInitial: {
+    fontFamily: 'Outfit_800ExtraBold',
+    fontSize: 12,
+    color: colors.food[700],
   },
   catName: {
     fontFamily: 'Outfit_700Black',
@@ -1934,9 +1994,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.food[600],
   },
   skeletonCat: {
-    width: 76,
-    height: 76,
-    borderRadius: 20,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     backgroundColor: colors.neutral[200],
   },
   skeletonCatLabel: {
