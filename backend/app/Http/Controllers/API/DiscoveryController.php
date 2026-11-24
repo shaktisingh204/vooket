@@ -16,6 +16,7 @@ use App\Services\AiRecommendationService;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
 use App\Services\Delivery\GroceryServiceabilityService;
+use App\Services\Food\RestaurantInsightsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -42,14 +43,25 @@ class DiscoveryController extends BaseController
         // with its own flag, radius and cross-zone rule.
         $groceryResolved = $this->groceryServiceability->resolveFromRequest($request);
 
+        // Ratings come only from the reviews customers can read: the stored
+        // restaurants.rating / rating_count columns are never shown (see
+        // RestaurantInsightsService::visibleReviewTotals).
+        $visibleReviews = fn ($q) => $q->whereIn('status', RestaurantInsightsService::VISIBLE_REVIEW_STATUSES);
         $restaurantsQuery = Restaurant::where('is_open', true)
             ->with(['vendor:id,business_name,logo,cover_image'])
-            ->withAvg('reviews as avg_rating', 'rating')
+            ->withAvg(['reviews as avg_rating' => $visibleReviews], 'rating')
+            ->withCount(['reviews as review_count' => $visibleReviews])
             ->orderBy('is_featured', 'desc');
 
         $this->serviceability->constrain($restaurantsQuery, $resolved);
 
         $restaurants = $restaurantsQuery->get();
+        foreach ($restaurants as $restaurant) {
+            $count = (int) $restaurant->review_count;
+            $restaurant->mergeCasts(['rating' => 'float', 'rating_count' => 'integer']);
+            $restaurant->setAttribute('rating', $count > 0 ? round((float) $restaurant->avg_rating, 1) : 0.0);
+            $restaurant->setAttribute('rating_count', $count);
+        }
 
         // Attach the browsing ETA before the rails are sliced so every food
         // collection shares the same per-restaurant estimate.

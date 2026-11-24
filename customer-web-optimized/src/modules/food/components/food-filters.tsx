@@ -1,6 +1,7 @@
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import type { Restaurant } from '@/shared/types/catalog';
 import { cn } from '@/shared/utils/utils';
+import { tapHaptic, withHaptic } from '@/shared/utils/haptics';
 
 /**
  * The Food home's filter model. Every field maps to a real attribute the
@@ -123,7 +124,10 @@ export function VegModeToggle({ enabled, onChange }: { enabled: boolean; onChang
       role="switch"
       aria-checked={enabled}
       aria-label="Veg Mode — show pure veg restaurants only"
-      onClick={() => onChange(!enabled)}
+      onClick={() => {
+        tapHaptic();
+        onChange(!enabled);
+      }}
       className="tap flex w-11 shrink-0 flex-col items-center justify-center gap-[3px]"
     >
 
@@ -206,7 +210,7 @@ export function FoodFilterChips({ filters, onChange, onOpenFilters }: FoodFilter
     <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
       <button
         type="button"
-        onClick={onOpenFilters}
+        onClick={withHaptic(onOpenFilters)}
         aria-haspopup="dialog"
         aria-label={count > 0 ? `Filters, ${count} active` : 'Filters'}
         className={foodChipClass(
@@ -225,7 +229,7 @@ export function FoodFilterChips({ filters, onChange, onOpenFilters }: FoodFilter
         <button
           key={q.key}
           type="button"
-          onClick={q.toggle}
+          onClick={withHaptic(q.toggle)}
           aria-pressed={q.active}
           className={foodChipClass(q.active)}
         >

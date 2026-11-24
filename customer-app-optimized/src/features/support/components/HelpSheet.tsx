@@ -28,7 +28,11 @@ export function HelpSheet({
   /** The assistant needs an account; Help & support also serves guests. */
   const go = (path: string, needsAccount: boolean) => {
     onClose();
-    router.push((needsAccount && !isAuthenticated ? '/auth/login' : path) as never);
+    // A guest signs in first and AuthPage's `?redirect=` brings them back to
+    // the help option they chose.
+    router.push(
+      (needsAccount && !isAuthenticated ? `/auth/login?redirect=${encodeURIComponent(path)}` : path) as never
+    );
   };
 
   return (

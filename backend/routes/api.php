@@ -56,6 +56,7 @@ use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\CartController;
 use App\Http\Controllers\API\CmsPageController;
 use App\Http\Controllers\API\CouponController;
+use App\Http\Controllers\API\CustomerLocationController;
 use App\Http\Controllers\API\DeliveryPartnerController;
 use App\Http\Controllers\API\DiscoveryController;
 use App\Http\Controllers\API\DriverController;
@@ -255,6 +256,10 @@ Route::prefix('v1')->group(function () {
             // Cash on delivery / online availability for this customer (COD rule).
             Route::get('/payment-permissions', [PaymentPermissionController::class, 'show']);
         });
+
+        // The ordering customer's live location for the admin live map
+        // (accepted only while an order or ride is active).
+        Route::post('/customer/location', [CustomerLocationController::class, 'update'])->middleware('throttle:customer-location');
 
         // Addresses
         Route::apiResource('addresses', AddressController::class);

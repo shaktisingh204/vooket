@@ -25,8 +25,9 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { SelectedOptionsList } from '@/shared/components/product/selected-options';
 import { toast } from '@/shared/components/ui/toast';
 import { useTrackingHeaderStore } from '@/features/orders/store/trackingHeaderStore';
-import { cn, isOrderPaid, isOrderPastVendorAcceptance } from '@/shared/utils/utils';
+import { cn, isOrderPaid, isOrderPastVendorAcceptance, formatCurrency } from '@/shared/utils/utils';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
+import { isLiveOrderStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -49,6 +50,8 @@ export function OrderDetailPage() {
   const { data: tracking } = useRealtimeTracking(orderId);
 
   const order = liveOrder ?? initial;
+  // Share the customer's own live location (admin live map) while this order is live.
+  useShareLiveLocation(isLiveOrderStatus(order?.status));
   const orderServiceType = String(order?.order_type) === 'grocery' ? 'grocery' : String(order?.order_type) === 'ride' ? 'ride' : 'food';
   const getDefaultCategory = (type: string) => {
     if (type === 'grocery') return 'missing_item';
@@ -429,7 +432,7 @@ export function OrderDetailPage() {
               </button>
             </div>
             <p className="mb-3 text-xs text-neutral-500">
-              Order {order?.order_number} · {restaurantName} · {order ? `₹${order.total_amount}` : ''}
+              Order {order?.order_number} · {restaurantName} · {order ? formatCurrency(order.total_amount) : ''}
             </p>
             {supportSuccess ? (
               <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{supportSuccess}</div>

@@ -50,6 +50,11 @@ export interface LiveMapOrder {
   live_latitude: number | null;
   live_longitude: number | null;
   live_updated_at: string | null;
+  /** The ordering customer's own device position, while their app shares it and it is fresh. */
+  customer_live_latitude?: number | null;
+  customer_live_longitude?: number | null;
+  customer_live_accuracy?: number | null;
+  customer_live_updated_at?: string | null;
   created_at: string | null;
 }
 
@@ -68,6 +73,11 @@ export interface LiveMapRide {
   zone_id: number | null;
   pickup: LiveMapPoint;
   drop: LiveMapPoint | null;
+  /** The rider's own device position, while their app shares it and it is fresh. */
+  customer_live_latitude?: number | null;
+  customer_live_longitude?: number | null;
+  customer_live_accuracy?: number | null;
+  customer_live_updated_at?: string | null;
 }
 
 export interface LiveMapSnapshot {

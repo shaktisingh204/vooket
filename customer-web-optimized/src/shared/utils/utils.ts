@@ -5,14 +5,35 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatCurrency(value: string | number, currency = 'INR'): string {
-  const num = typeof value === 'string' ? parseFloat(value) : value;
+/**
+ * Whole-rupee amount under the client's rounding rule: a fractional part ABOVE
+ * 50 paise rounds up, 50 paise or below rounds down (100.30 -> 100,
+ * 100.50 -> 100, 100.51 -> 101). Mirrors PlatformMarkupService on the server
+ * and roundRupees in the customer app. Works in integer paise so float noise
+ * (100.5000001) cannot flip the result.
+ */
+export function roundRupees(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value < 0) return -roundRupees(-value);
+  const paise = Math.round(value * 100);
+  const rupees = Math.floor(paise / 100);
+  return paise % 100 > 50 ? rupees + 1 : rupees;
+}
+
+/**
+ * Customer-facing amount. The client rule is "do not display decimal values
+ * to customers", so every amount is shown in whole rupees ("₹120"), rounded
+ * with roundRupees.
+ */
+export function formatCurrency(value: string | number | null | undefined, currency = 'INR'): string {
+  const num = typeof value === 'string' ? parseFloat(value) : Number(value ?? NaN);
   if (Number.isNaN(num)) return '₹0';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,
-    maximumFractionDigits: 2,
-  }).format(num);
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(roundRupees(num));
 }
 
 export function formatDate(iso: string): string {

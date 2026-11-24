@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Restaurant;
+use App\Models\Review;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
@@ -388,6 +389,40 @@ class FoodServiceabilityTest extends TestCase
 
         $this->assertSame([], $far->json('data.food.recommended'));
         $this->assertFalse($far->json('meta.serviceability.is_serviceable'));
+    }
+
+    public function test_discovery_home_ratings_come_only_from_visible_reviews(): void
+    {
+        $zone = $this->zone();
+        $seeded = $this->restaurant('Seeded Kitchen', $zone);
+        $seeded->forceFill(['rating' => 4.7, 'rating_count' => 170])->save();
+        $reviewed = $this->restaurant('Reviewed Kitchen', $zone);
+        $review = fn (Restaurant $r, int $rating, string $status, int $order) => Review::create([
+            'user_id' => User::factory()->create(['user_type' => 'customer'])->id,
+            'reviewable_type' => Restaurant::class,
+            'reviewable_id' => $r->id,
+            'order_id' => $order,
+            'rating' => $rating,
+            'comment' => 'Review',
+            'status' => $status,
+        ]);
+        $review($seeded, 1, 'hidden', 1);
+        $review($reviewed, 5, 'approved', 2);
+        $review($reviewed, 4, 'published', 3);
+        $review($reviewed, 1, 'hidden', 4);
+
+        $rows = collect($this->getJson('/api/v1/discovery/home?latitude='.self::CUSTOMER_LAT.'&longitude='.self::CUSTOMER_LNG)
+            ->assertOk()
+            ->json('data.food.popular'))->keyBy('id');
+
+        // A seeded 4.7 / 170 with no readable review shows as unrated ("New").
+        $this->assertEquals(0, $rows[$seeded->id]['rating']);
+        $this->assertSame(0, $rows[$seeded->id]['rating_count']);
+        $this->assertNull($rows[$seeded->id]['avg_rating']);
+        // Hidden reviews never move the average.
+        $this->assertEquals(4.5, $rows[$reviewed->id]['rating']);
+        $this->assertSame(2, $rows[$reviewed->id]['rating_count']);
+        $this->assertEquals(4.5, $rows[$reviewed->id]['avg_rating']);
     }
 
     public function test_discovery_search_excludes_out_of_zone_restaurants(): void

@@ -17,6 +17,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Rating } from '@/shared/components/ui/rating';
 import { toast } from '@/shared/components/ui/toast';
 import { cn } from '@/shared/utils/utils';
+import { isLiveRideStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
 
 const RIDE_FLOW: string[] = ['REQUESTING', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS', 'COMPLETED'];
 const RIDE_FLOW_LABELS: Record<string, string> = {
@@ -52,6 +53,8 @@ export function RideDetailPage() {
   const mapsApiKey = appConfig?.maps?.enabled === true && appConfig?.maps?.public_key ? appConfig.maps.public_key : null;
 
   const ride = liveRide ?? initial;
+  // Share the customer's own live location (admin live map) while this ride is live.
+  useShareLiveLocation(isLiveRideStatus(ride?.status));
 
   const cancel = useMutation({
     mutationFn: () => ridesService.cancel(rideId, 'Customer cancelled'),

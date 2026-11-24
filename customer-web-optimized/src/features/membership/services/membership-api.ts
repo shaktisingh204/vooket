@@ -5,6 +5,7 @@
  * Mirrors customer-app-optimized/src/features/membership/services/membershipApi.ts.
  */
 import { apiClient } from '@/shared/services/apiClient';
+import { formatCurrency } from '@/shared/utils/utils';
 
 export const GOLD_BRAND = 'Vooket Gold';
 
@@ -113,7 +114,7 @@ export const membershipApi = {
 
 /** "₹49" in whole rupees (customers never see decimals). */
 export function rupees(value: number | null | undefined): string {
-  return `₹${Math.round(Number(value) || 0).toLocaleString('en-IN')}`;
+  return formatCurrency(Number(value) || 0);
 }
 
 export function planBenefitLines(plan: GoldPlan): string[] {

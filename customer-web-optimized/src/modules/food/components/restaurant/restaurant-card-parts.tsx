@@ -1,5 +1,5 @@
 import type { Restaurant } from '@/shared/types/catalog';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 
 /**
  * The bits every restaurant card shares, no matter which layout it uses.
@@ -35,7 +35,7 @@ export function restaurantRating(restaurant: Restaurant): number | null {
 export function restaurantOffer(restaurant: Restaurant): string | null {
   const freeAbove = restaurant.free_delivery_above ? parseFloat(restaurant.free_delivery_above) : null;
   if (freeAbove !== null && Number.isFinite(freeAbove) && freeAbove > 0) {
-    return `Free above ₹${freeAbove.toLocaleString('en-IN')}`;
+    return `Free above ${formatCurrency(freeAbove)}`;
   }
   if (parseFloat(restaurant.delivery_fee) === 0) return 'Free delivery';
   return null;

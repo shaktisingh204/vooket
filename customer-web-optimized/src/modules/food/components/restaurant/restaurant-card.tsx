@@ -1,6 +1,7 @@
 import { Bike, Clock, MapPin } from 'lucide-react';
 import { NotchRestaurantCard } from '@/modules/food/components/restaurant/notch-restaurant-card';
 import type { Restaurant } from '@/shared/types/catalog';
+import { formatCurrency } from '@/shared/utils/utils';
 
 /**
  * The card used by the Restaurants grid (`/restaurants`).
@@ -34,11 +35,11 @@ export function RestaurantCard({
         </span>
         <span className="flex items-center gap-1">
           <Bike className="h-3 w-3 text-neutral-400" />
-          {riskfree ? 'Free' : `₹${restaurant.delivery_fee}`}
+          {riskfree ? 'Free' : formatCurrency(restaurant.delivery_fee)}
         </span>
         <span className="flex items-center gap-1">
           <MapPin className="h-3 w-3 text-neutral-400" />{' '}
-          {restaurant.min_order_amount ? `₹${restaurant.min_order_amount}+` : '—'}
+          {restaurant.min_order_amount ? `${formatCurrency(restaurant.min_order_amount)}+` : '—'}
         </span>
       </div>
     </NotchRestaurantCard>

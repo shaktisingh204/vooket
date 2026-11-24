@@ -21,7 +21,8 @@ export function HelpSheet({
 
   const go = (path: string) => {
     onOpenChange(false);
-    navigate(isAuthenticated ? path : '/auth/login');
+    // A guest signs in first and is then sent back to the help option they chose.
+    navigate(isAuthenticated ? path : `/auth/login?redirect=${encodeURIComponent(path)}`);
   };
 
   return (

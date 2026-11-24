@@ -216,6 +216,10 @@ class AppServiceProvider extends ServiceProvider
             (int) config('tracking.location_updates_per_minute', 30)
         )->by('driver-location:'.($request->user()?->id ?: $request->ip().':guest')));
 
+        RateLimiter::for('customer-location', fn (Request $request) => Limit::perMinute(
+            (int) config('tracking.customer_live_location.updates_per_minute', 6)
+        )->by('customer-location:'.($request->user()?->id ?: $request->ip().':guest')));
+
         RateLimiter::for('tracking', fn (Request $request) => Limit::perMinute(
             60
         )->by($request->user()?->id ?: $request->ip().':guest'));

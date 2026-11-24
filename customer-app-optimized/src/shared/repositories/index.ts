@@ -669,6 +669,10 @@ export const user = {
   getPaymentPermissions(): Promise<PaymentPermissions> {
     return apiClient.get(`/profile/payment-permissions`);
   },
+  /** The customer's live position while an order or ride is active (admin live map). */
+  async reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }): Promise<void> {
+    await apiClient.post(`/customer/location`, payload);
+  },
   updateProfile(
     data: Partial<User>,
   ): Promise<User & { email_verification_required?: boolean; email_delivery_failed?: boolean; pending_email?: string | null }> {

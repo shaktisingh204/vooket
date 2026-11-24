@@ -50,6 +50,7 @@ import { formatCurrency, isOrderPaid, isOrderPastVendorAcceptance } from '@/shar
 import { resolveOrderSupportModule } from '@/shared/utils/support';
 import { colors, withAlpha } from '@/shared/theme';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
+import { isLiveOrderStatus, useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
 
 /** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
 const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
@@ -90,6 +91,8 @@ export default function OrderDetailScreen() {
       : null;
 
   const order = liveOrder ?? initialQuery.data;
+  // Share the customer's own live location (admin live map) while this order is live.
+  useShareLiveLocation(isLiveOrderStatus(order?.status));
 
   // The support form's module comes from the order's own `order_type` — never
   // from the merchant name, the screen title or the order id. `null` means the

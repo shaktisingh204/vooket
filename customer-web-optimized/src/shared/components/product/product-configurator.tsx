@@ -222,7 +222,7 @@ export function ProductConfigurator({
 
                 {price > 0 && (
                   <span className="shrink-0 text-[15px] font-bold text-neutral-900">
-                    ₹{price.toLocaleString('en-IN')}
+                    {formatCurrency(price)}
                   </span>
                 )}
 

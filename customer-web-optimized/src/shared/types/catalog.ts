@@ -176,6 +176,8 @@ export interface DeliveryEta {
 export interface Restaurant {
   id: number;
   vendor_id: number;
+  /** Signed-in listings: whether this restaurant is on the customer's saved list (null for a guest). */
+  is_favourite?: boolean | null;
   name: string;
   slug: string;
   description: string | null;
@@ -211,6 +213,12 @@ export interface Restaurant {
   products?: Product[];
   featured_item?: FeaturedItem | null;
   vendor?: { id: number; business_name: string } | null;
+  /** Earned badges from real order history, e.g. "Frequently reordered", "On-time preparation". */
+  feature_chips?: string[] | null;
+  /** Header photos: cover first, then the most ordered dish photos. */
+  photos?: string[] | null;
+  /** The same photos with the dish name to show under each. */
+  photo_items?: { url: string; caption?: string | null; product_id?: number | null }[] | null;
 }
 
 export interface Store {

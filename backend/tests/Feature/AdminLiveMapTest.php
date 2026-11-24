@@ -100,6 +100,80 @@ class AdminLiveMapTest extends TestCase
         $this->getJson('/api/v1/admin/live-map?types[]=planets')->assertStatus(422);
     }
 
+    public function test_customer_shares_live_location_only_while_an_order_or_ride_is_active(): void
+    {
+        $zone = $this->zone('Central');
+        $customer = User::factory()->create(['user_type' => 'customer']);
+        $point = ['latitude' => 20.3311, 'longitude' => 85.8422, 'accuracy' => 12.5];
+
+        $this->postJson('/api/v1/customer/location', $point)->assertUnauthorized();
+
+        Sanctum::actingAs($customer);
+        $this->postJson('/api/v1/customer/location', $point)
+            ->assertStatus(409)
+            ->assertJsonPath('errors.reason', 'no_active_order');
+
+        // A finished order is not a reason to track anyone.
+        $this->order($customer, 'DELIVERED', $zone, null);
+        $this->postJson('/api/v1/customer/location', $point)->assertStatus(409);
+        $this->assertNull($customer->fresh()->live_location_at);
+
+        $this->order($customer, 'PREPARING', $zone, null);
+        $this->postJson('/api/v1/customer/location', ['latitude' => 120, 'longitude' => 85.84])->assertStatus(422);
+        $this->postJson('/api/v1/customer/location', $point)->assertOk();
+
+        $fresh = $customer->fresh();
+        $this->assertEqualsWithDelta(20.3311, $fresh->live_latitude, 0.00001);
+        $this->assertEqualsWithDelta(85.8422, $fresh->live_longitude, 0.00001);
+        $this->assertEqualsWithDelta(12.5, $fresh->live_location_accuracy, 0.001);
+        $this->assertNotNull($fresh->live_location_at);
+
+        // Never echoed back on the customer's own profile.
+        $this->getJson('/api/v1/profile')->assertOk()->assertJsonMissingPath('data.live_latitude');
+
+        // A ride counts as active too.
+        $rider = User::factory()->create(['user_type' => 'customer']);
+        $this->ride($rider, Driver::factory()->create(['current_zone_id' => $zone->id]), Ride::STATUS_DRIVER_ARRIVING, $zone);
+        Sanctum::actingAs($rider);
+        $this->postJson('/api/v1/customer/location', $point)->assertOk();
+
+        config(['tracking.customer_live_location.enabled' => false]);
+        $this->postJson('/api/v1/customer/location', $point)->assertForbidden();
+    }
+
+    public function test_live_map_shows_the_customers_fresh_live_location(): void
+    {
+        $zone = $this->zone('Central');
+        $customer = User::factory()->create(['name' => 'Asha Customer', 'user_type' => 'customer']);
+        $silent = User::factory()->create(['name' => 'Ravi Customer', 'user_type' => 'customer']);
+        $order = $this->order($customer, 'PREPARING', $zone, null);
+        $quietOrder = $this->order($silent, 'PREPARING', $zone, null);
+        $ride = $this->ride($customer, Driver::factory()->create(['current_zone_id' => $zone->id]), Ride::STATUS_DRIVER_ARRIVING, $zone);
+
+        Sanctum::actingAs($customer);
+        $this->postJson('/api/v1/customer/location', ['latitude' => 20.3311, 'longitude' => 85.8422])->assertOk();
+
+        Sanctum::actingAs($this->admin(['live_map.view']), ['*']);
+        $data = $this->getJson('/api/v1/admin/live-map')->assertOk()->json('data');
+        $orders = collect($data['orders'])->keyBy('id');
+
+        // The customer's own position, separate from the delivery address pin.
+        $this->assertEqualsWithDelta(20.3311, $orders[$order->id]['customer_live_latitude'], 0.00001);
+        $this->assertEqualsWithDelta(85.8422, $orders[$order->id]['customer_live_longitude'], 0.00001);
+        $this->assertNotNull($orders[$order->id]['customer_live_updated_at']);
+        $this->assertEqualsWithDelta(20.35, $orders[$order->id]['delivery_latitude'], 0.0001);
+        $this->assertNull($orders[$quietOrder->id]['customer_live_latitude']);
+
+        $rides = collect($data['rides'])->keyBy('id');
+        $this->assertEqualsWithDelta(20.3311, $rides[$ride->id]['customer_live_latitude'], 0.00001);
+
+        // A stale position is not presented as live.
+        $this->travel(16)->minutes();
+        $data = $this->getJson('/api/v1/admin/live-map')->assertOk()->json('data');
+        $this->assertNull(collect($data['orders'])->keyBy('id')[$order->id]['customer_live_latitude']);
+        $this->assertNull(collect($data['rides'])->keyBy('id')[$ride->id]['customer_live_updated_at']);
+    }
+
     public function test_it_requires_the_live_map_permission(): void
     {
         $this->getJson('/api/v1/admin/live-map')->assertUnauthorized();

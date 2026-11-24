@@ -3,6 +3,7 @@ import { MapPin, Wallet, ChevronDown, Headset } from 'lucide-react';
 import { HelpSheet } from '@/shared/components/home/help-sheet';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Avatar } from '@/shared/components/ui/avatar';
+import { tapHaptic } from '@/shared/utils/haptics';
 import { SearchBar } from '@/shared/components/service/search-bar';
 import { LocationSelector } from '@/shared/components/location-selector';
 import { GroceryCategoryHeader, GroceryEtaRow } from '@/modules/grocery/components/grocery-header';
@@ -230,8 +231,9 @@ export function Header({ variant = 'default', overlayOnDark = true }: HeaderProp
                   darkText ? 'ring-ink-900/15' : 'ring-white/20'
                 )}
                 aria-label="Account"
+                onClick={tapHaptic}
               >
-                <Avatar name={user?.name ?? 'Guest'} size="sm" />
+                <Avatar src={user?.avatar} name={user?.name ?? 'Guest'} size="sm" />
               </Link>
             </div>
           </div>

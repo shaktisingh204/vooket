@@ -5,7 +5,7 @@ import type { Offer } from '@/shared/types/catalog';
 import { SERVICE_ROUTES, serviceTheme } from '@/shared/components/service/service-theme';
 import type { ServiceType } from '@/shared/types/models';
 import { toast } from '@/shared/components/ui/toast';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 
 /**
  * Compose the reference's red offer line ("₹80 OFF above ₹149 ›") from the
@@ -18,9 +18,9 @@ export function spotLightOfferLine(offer: Offer): string | null {
   const min = offer.min_order ? parseFloat(offer.min_order) : null;
   let head: string | null = null;
   if (value !== null && offer.type === 'percentage') head = `${value}% OFF`;
-  else if (value !== null && offer.type === 'flat') head = `₹${value} OFF`;
+  else if (value !== null && offer.type === 'flat') head = `${formatCurrency(value)} OFF`;
   if (head && min !== null && Number.isFinite(min) && min > 0) {
-    return `${head} above ₹${min.toLocaleString('en-IN')}`;
+    return `${head} above ${formatCurrency(min)}`;
   }
   return head;
 }

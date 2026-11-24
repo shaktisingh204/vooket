@@ -314,6 +314,12 @@ export interface UserRepository {
   searchPlaces(query: string, country?: string): Promise<import('@/shared/types/models').SearchPlacesResponse>;
   placeDetails(placeId: string): Promise<import('@/shared/types/models').PlaceDetails>;
   reverseGeocode(latitude: number, longitude: number): Promise<import('@/shared/types/models').ReverseGeocode>;
+  /** `GET /profile/payment-permissions`: whether COD / online are allowed for this account. */
+  getPaymentPermissions(): Promise<import('@/shared/types/models').PaymentPermissions>;
+  /** `POST /profile/avatar` (multipart field `avatar`, jpeg/png/webp up to 2 MB). */
+  uploadAvatar(file: File): Promise<{ avatar: string | null }>;
+  /** `POST /customer/location`: the customer's live position while an order or ride is active. */
+  reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }): Promise<void>;
 }
 
 export interface SearchRepository {

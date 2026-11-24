@@ -87,11 +87,15 @@ class FavouriteRestaurantsTest extends TestCase
         $customer = $this->customer();
         FavouriteRestaurant::create(['user_id' => $customer->id, 'restaurant_id' => $saved->id]);
 
-        $this->getJson("/api/v1/food/restaurants/{$saved->id}")->assertOk()->assertJsonPath('data.is_favourite', false);
+        // A guest has no saved list, so the flag is unknown (null), not false.
+        $guest = $this->getJson("/api/v1/food/restaurants/{$saved->id}")->assertOk()->json('data');
+        $this->assertArrayHasKey('is_favourite', $guest);
+        $this->assertNull($guest['is_favourite']);
 
         Sanctum::actingAs($customer);
         $this->getJson("/api/v1/food/restaurants/{$saved->id}")->assertOk()->assertJsonPath('data.is_favourite', true);
         $this->getJson("/api/v1/food/restaurants/{$other->id}")->assertOk()->assertJsonPath('data.is_favourite', false);
+
     }
 
     public function test_favourites_are_private_to_each_customer_and_need_login(): void

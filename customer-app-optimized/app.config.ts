@@ -58,7 +58,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'com.superbasket.customer',
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'SuperBasket uses your location to show nearby stores, restaurants, drivers and delivery estimates.',
+        'SuperBasket uses your location to show nearby stores, restaurants, drivers and delivery estimates, and shares it with our operations team while an order or ride is active.',
       LSApplicationQueriesSchemes: ['tez', 'phonepe', 'paytmmp'],
     },
   },
@@ -119,7 +119,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-location',
       {
         locationWhenInUsePermission:
-          'Allow SuperBasket to use your location to show nearby stores, restaurants, drivers and delivery estimates.',
+          'Allow SuperBasket to use your location to show nearby stores, restaurants, drivers and delivery estimates, and to share it with our operations team while an order or ride is active.',
       },
     ],
     'expo-video',

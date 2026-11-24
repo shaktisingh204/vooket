@@ -55,6 +55,11 @@ class User extends Authenticatable
         'remember_token',
         'pending_email_code',
         'payment_customer_id',
+        // Live location is for the admin live map only, never echoed back.
+        'live_latitude',
+        'live_longitude',
+        'live_location_accuracy',
+        'live_location_at',
     ];
 
     protected function casts(): array
@@ -77,6 +82,11 @@ class User extends Authenticatable
             // CustomerPaymentPermissionService so every change is recorded.
             'cod_enabled' => 'boolean',
             'online_enabled' => 'boolean',
+            // Set only by CustomerLocationController (never mass assignable).
+            'live_latitude' => 'float',
+            'live_longitude' => 'float',
+            'live_location_accuracy' => 'float',
+            'live_location_at' => 'datetime',
         ];
     }
 

@@ -1328,7 +1328,9 @@ function Chip({
   const isFilters = a11y === 'Filters';
   return (
     <Pressable
-      onPress={onPress}
+      // Filters, Veg and Non-veg (and the other menu chips) tap-vibrate like
+      // the Menu button and the home Filters / Veg mode.
+      onPress={withHaptic(onPress)}
       style={[styles.chip, active && styles.chipOn]}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}

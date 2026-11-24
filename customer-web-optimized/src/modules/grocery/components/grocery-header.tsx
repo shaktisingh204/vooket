@@ -9,6 +9,7 @@ import { findGroceryCategory } from '@/modules/grocery/utils/groceryCategories';
 import { serviceTheme } from '@/shared/components/service/service-theme';
 import { estimateDeliveryMinutes, formatDistanceKm } from '@/shared/utils/geo';
 import { cn } from '@/shared/utils/utils';
+import { tapHaptic } from '@/shared/utils/haptics';
 
 /**
  * The real nearest-store ETA for the Grocery top band.
@@ -158,8 +159,9 @@ export function GroceryCategoryHeader({
             to={user ? '/profile' : '/auth/login'}
             aria-label="Account"
             className={cn('shrink-0 rounded-full ring-2 ring-grocery-200 transition-transform hover:scale-105')}
+            onClick={tapHaptic}
           >
-            <Avatar name={user?.name ?? 'Guest'} size="sm" />
+            <Avatar src={user?.avatar} name={user?.name ?? 'Guest'} size="sm" />
           </Link>
         </div>
 

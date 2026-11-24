@@ -80,6 +80,13 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
 
   const saved = useIsFavouriteRestaurant(restaurant.id);
   const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
+  const reconcileFavourite = useFavouritesStore((s) => s.reconcileFromFeed);
+  // A signed-in feed row says whether the account saved this kitchen, so the
+  // bookmark is right on a new device before "Saved restaurants" is opened.
+  const serverFavourite = restaurant.is_favourite;
+  useEffect(() => {
+    if (typeof serverFavourite === 'boolean') reconcileFavourite(restaurant.id, serverFavourite);
+  }, [restaurant.id, serverFavourite, reconcileFavourite]);
 
   // Older payloads have no `photos` list; for those the carousel falls back to
   // the kitchen's own dish photos from the (shared, cached) menu query.

@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import RestaurantScreen from '../app/restaurant/[id]';
 import CartScreen from '../app/cart';
@@ -324,7 +325,10 @@ describe('Restaurant page', () => {
     renderScreen(<RestaurantScreen />);
 
     expect(await screen.findByText('Chilli Chicken')).toBeOnTheScreen();
+    (Haptics.impactAsync as jest.Mock).mockClear();
     fireEvent.press(screen.getAllByLabelText('Veg')[0]);
+    // The menu chips tap-vibrate like the Menu button (client item D6).
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
     await waitFor(() => expect(screen.queryByText('Chilli Chicken')).toBeNull());
     // Narrowed: the pinned deals section steps aside, the dish shows once.
     expect(screen.getAllByText('Chocolate Truffle Sundae')).toHaveLength(1);

@@ -59,6 +59,7 @@ import { useCartStore } from '@/features/cart/store/cartStore';
 import { estimateDeliveryMinutes, haversineKm } from '@/shared/utils/geo';
 import { getBranding } from '@/shared/utils/branding';
 import { cn, formatCurrency } from '@/shared/utils/utils';
+import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 
 type GroceryCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
@@ -249,8 +250,15 @@ export function GroceryCartPage() {
   // Blinkit has no separate checkout page: the payment choice and the place
   // order button live in the cart, so the order is placed right here with the
   // same payload the checkout screen used to send.
-  const [payMethod, setPayMethod] = useState<PayMethod>('wallet');
+  const [preferredPayMethod, setPayMethod] = useState<PayMethod>('wallet');
   const [payOpen, setPayOpen] = useState(false);
+  // Cash on delivery is off when the account lost it after repeated
+  // cancellations (`GET /profile/payment-permissions`) or the address is beyond
+  // the COD radius in the backend quote: the option is disabled and a chosen
+  // COD falls back to online payment.
+  const cod = withDistanceCodRule(useCodAvailability(), cart?.pricing_quote);
+  const codBlocked = !cod.codAllowed;
+  const payMethod: PayMethod = codBlocked && preferredPayMethod === 'cash_on_delivery' ? 'online' : preferredPayMethod;
   const groceryDeliveryNote = useCartStore((s) => s.groceryDeliveryNote);
   const clearDeliveryNote = useCartStore((s) => s.clearDeliveryNote);
 
@@ -496,19 +504,24 @@ export function GroceryCartPage() {
               {PAY_OPTIONS.map((o) => {
                 const Icon = o.icon;
                 const active = payMethod === o.value;
+                const unavailable = o.value === 'cash_on_delivery' && codBlocked;
                 return (
                   <button
                     key={o.value}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    aria-disabled={unavailable}
+                    disabled={unavailable}
                     onClick={() => {
+                      if (unavailable) return;
                       setPayMethod(o.value);
                       setPayOpen(false);
                     }}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors',
-                      active ? 'border-grocery-500 bg-grocery-50' : 'border-neutral-200 bg-white hover:border-neutral-300'
+                      active ? 'border-grocery-500 bg-grocery-50' : 'border-neutral-200 bg-white hover:border-neutral-300',
+                      unavailable && 'cursor-not-allowed opacity-60 hover:border-neutral-200'
                     )}
                   >
                     <span
@@ -526,7 +539,9 @@ export function GroceryCartPage() {
                       <span className="block text-xs text-neutral-500">
                         {o.value === 'wallet' && wallet.data?.balance
                           ? `Balance ${formatCurrency(Number(wallet.data.balance))}`
-                          : o.desc}
+                          : unavailable
+                            ? cod.message ?? 'Not available for this order'
+                            : o.desc}
                       </span>
                     </span>
                     <span

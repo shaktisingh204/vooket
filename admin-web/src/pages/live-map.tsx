@@ -32,6 +32,7 @@ const COLORS = {
   driverIdle: '#2563eb',
   driverBusy: '#7c3aed',
   customer: '#dc2626',
+  customerLive: '#db2777',
   pickup: '#0891b2',
   drop: '#111827',
 };
@@ -53,6 +54,97 @@ function escapeHtml(value: string | null | undefined): string {
 
 function seen(at: string | null): string {
   return at ? `Last location ${timeFromNow(at)}` : 'Location time unknown';
+}
+
+export interface LiveMapMarker {
+  position: { lat: number; lng: number };
+  color: string;
+  title: string;
+  html: string;
+  scale?: number;
+}
+
+function customerSeen(at: string | null | undefined): string {
+  return at ? `Updated ${timeFromNow(at)}` : 'Update time unknown';
+}
+
+/** Every marker the live map draws for one snapshot (pure, so it is testable without Google Maps). */
+export function liveMapMarkers(data: LiveMapSnapshot): LiveMapMarker[] {
+  const list: LiveMapMarker[] = [];
+
+  for (const p of data.partners) {
+    const busy = p.status === 'on_order';
+    list.push({
+      position: { lat: p.latitude, lng: p.longitude },
+      color: busy ? COLORS.partnerBusy : COLORS.partnerIdle,
+      title: `Partner: ${p.name ?? '#' + p.id}`,
+      html: `<strong>Delivery partner: ${escapeHtml(p.name)}</strong><br/>${escapeHtml(p.phone)}<br/>${busy ? `On order ${escapeHtml(p.orders.map((o) => o.order_number).join(', '))}` : 'Idle'}<br/><small>${escapeHtml(seen(p.last_location_at))}</small>`,
+    });
+  }
+
+  for (const d of data.drivers) {
+    const busy = d.status === 'on_ride';
+    list.push({
+      position: { lat: d.latitude, lng: d.longitude },
+      color: busy ? COLORS.driverBusy : COLORS.driverIdle,
+      title: `Driver: ${d.name ?? '#' + d.id}`,
+      html: `<strong>Ride driver: ${escapeHtml(d.name)}</strong><br/>${escapeHtml(d.phone)}<br/>${busy && d.ride ? `On ride ${escapeHtml(d.ride.ride_number)}` : 'Idle'}<br/><small>${escapeHtml(seen(d.last_location_at))}</small>`,
+    });
+  }
+
+  for (const o of data.orders) {
+    list.push({
+      position: { lat: o.delivery_latitude, lng: o.delivery_longitude },
+      color: COLORS.customer,
+      scale: 7,
+      title: `Order ${o.order_number}`,
+      html: `<strong>Order ${escapeHtml(o.order_number)}</strong> (${escapeHtml(o.order_type)})<br/>Customer: ${escapeHtml(o.customer_name)}<br/>Status: ${escapeHtml(o.status.replace(/_/g, ' ').toLowerCase())}<br/>${escapeHtml(o.delivery_address)}${o.live_updated_at ? `<br/><small>Courier location ${escapeHtml(timeFromNow(o.live_updated_at))}</small>` : ''}`,
+    });
+  }
+
+  // The ordering customer's own live location (separate from the delivery
+  // address pin), only while their app shares it and it is fresh.
+  for (const o of data.orders) {
+    if (o.customer_live_latitude == null || o.customer_live_longitude == null) continue;
+    list.push({
+      position: { lat: o.customer_live_latitude, lng: o.customer_live_longitude },
+      color: COLORS.customerLive,
+      scale: 6,
+      title: `Customer live location · Order ${o.order_number}`,
+      html: `<strong>Customer live location</strong><br/>${escapeHtml(o.customer_name)} · Order ${escapeHtml(o.order_number)}<br/><small>${escapeHtml(customerSeen(o.customer_live_updated_at))}</small>`,
+    });
+  }
+
+  for (const r of data.rides) {
+    if (r.customer_live_latitude != null && r.customer_live_longitude != null) {
+      list.push({
+        position: { lat: r.customer_live_latitude, lng: r.customer_live_longitude },
+        color: COLORS.customerLive,
+        scale: 6,
+        title: `Customer live location · Ride ${r.ride_number}`,
+        html: `<strong>Customer live location</strong><br/>${escapeHtml(r.customer_name)} · Ride ${escapeHtml(r.ride_number)}<br/><small>${escapeHtml(customerSeen(r.customer_live_updated_at))}</small>`,
+      });
+    }
+
+    list.push({
+      position: { lat: r.pickup.latitude, lng: r.pickup.longitude },
+      color: COLORS.pickup,
+      scale: 7,
+      title: `Ride ${r.ride_number} pickup`,
+      html: `<strong>Ride ${escapeHtml(r.ride_number)} pickup</strong><br/>Customer: ${escapeHtml(r.customer_name)}<br/>Status: ${escapeHtml(r.status.replace(/_/g, ' ').toLowerCase())}<br/>${escapeHtml(r.pickup.address)}`,
+    });
+    if (r.drop) {
+      list.push({
+        position: { lat: r.drop.latitude, lng: r.drop.longitude },
+        color: COLORS.drop,
+        scale: 6,
+        title: `Ride ${r.ride_number} drop`,
+        html: `<strong>Ride ${escapeHtml(r.ride_number)} drop</strong><br/>${escapeHtml(r.drop.address)}`,
+      });
+    }
+  }
+
+  return list;
 }
 
 /**
@@ -154,6 +246,7 @@ function Legend() {
     [COLORS.driverIdle, 'Driver idle'],
     [COLORS.driverBusy, 'Driver on ride'],
     [COLORS.customer, 'Customer delivery address'],
+    [COLORS.customerLive, 'Customer live location'],
     [COLORS.pickup, 'Ride pickup'],
     [COLORS.drop, 'Ride drop'],
   ];
@@ -223,62 +316,7 @@ function LiveMapCanvas({
     }
   }, [ready, focus]);
 
-  const markers = useMemo(() => {
-    if (!data) return [];
-
-    const list: { position: google.maps.LatLngLiteral; color: string; title: string; html: string; scale?: number }[] = [];
-
-    for (const p of data.partners) {
-      const busy = p.status === 'on_order';
-      list.push({
-        position: { lat: p.latitude, lng: p.longitude },
-        color: busy ? COLORS.partnerBusy : COLORS.partnerIdle,
-        title: `Partner: ${p.name ?? '#' + p.id}`,
-        html: `<strong>Delivery partner: ${escapeHtml(p.name)}</strong><br/>${escapeHtml(p.phone)}<br/>${busy ? `On order ${escapeHtml(p.orders.map((o) => o.order_number).join(', '))}` : 'Idle'}<br/><small>${escapeHtml(seen(p.last_location_at))}</small>`,
-      });
-    }
-
-    for (const d of data.drivers) {
-      const busy = d.status === 'on_ride';
-      list.push({
-        position: { lat: d.latitude, lng: d.longitude },
-        color: busy ? COLORS.driverBusy : COLORS.driverIdle,
-        title: `Driver: ${d.name ?? '#' + d.id}`,
-        html: `<strong>Ride driver: ${escapeHtml(d.name)}</strong><br/>${escapeHtml(d.phone)}<br/>${busy && d.ride ? `On ride ${escapeHtml(d.ride.ride_number)}` : 'Idle'}<br/><small>${escapeHtml(seen(d.last_location_at))}</small>`,
-      });
-    }
-
-    for (const o of data.orders) {
-      list.push({
-        position: { lat: o.delivery_latitude, lng: o.delivery_longitude },
-        color: COLORS.customer,
-        scale: 7,
-        title: `Order ${o.order_number}`,
-        html: `<strong>Order ${escapeHtml(o.order_number)}</strong> (${escapeHtml(o.order_type)})<br/>Customer: ${escapeHtml(o.customer_name)}<br/>Status: ${escapeHtml(o.status.replace(/_/g, ' ').toLowerCase())}<br/>${escapeHtml(o.delivery_address)}${o.live_updated_at ? `<br/><small>Courier location ${escapeHtml(timeFromNow(o.live_updated_at))}</small>` : ''}`,
-      });
-    }
-
-    for (const r of data.rides) {
-      list.push({
-        position: { lat: r.pickup.latitude, lng: r.pickup.longitude },
-        color: COLORS.pickup,
-        scale: 7,
-        title: `Ride ${r.ride_number} pickup`,
-        html: `<strong>Ride ${escapeHtml(r.ride_number)} pickup</strong><br/>Customer: ${escapeHtml(r.customer_name)}<br/>Status: ${escapeHtml(r.status.replace(/_/g, ' ').toLowerCase())}<br/>${escapeHtml(r.pickup.address)}`,
-      });
-      if (r.drop) {
-        list.push({
-          position: { lat: r.drop.latitude, lng: r.drop.longitude },
-          color: COLORS.drop,
-          scale: 6,
-          title: `Ride ${r.ride_number} drop`,
-          html: `<strong>Ride ${escapeHtml(r.ride_number)} drop</strong><br/>${escapeHtml(r.drop.address)}`,
-        });
-      }
-    }
-
-    return list;
-  }, [data]);
+  const markers = useMemo(() => (data ? liveMapMarkers(data) : []), [data]);
 
   // Redraw overlays whenever new positions arrive.
   useEffect(() => {

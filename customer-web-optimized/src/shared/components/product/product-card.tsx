@@ -4,7 +4,7 @@ import type { Product } from '@/shared/types/catalog';
 import { Image } from '@/shared/components/ui/image';
 import { Price } from '@/shared/components/ui/price';
 import { AddToCartControl } from './add-to-cart';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 import type { OrderType } from '@/shared/types/models';
 
 interface ProductCardProps {
@@ -91,7 +91,7 @@ export function ProductCard({ product, type, horizontal = false, addSize, classN
             <Price value={product.price} size="sm" />
             {product.compare_at_price && (
               <span className="text-[10px] text-neutral-400 line-through">
-                ₹{Number(product.compare_at_price).toLocaleString('en-IN')}
+                {formatCurrency(product.compare_at_price)}
               </span>
             )}
           </div>

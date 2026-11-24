@@ -25,7 +25,7 @@ import { LocationSelector } from '@/shared/components/location-selector';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/shared/components/ui/state';
 import { Rating } from '@/shared/components/ui/rating';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 import type { Category, Store } from '@/shared/types/catalog';
 import { WeatherBanner } from '@/shared/components/home/weather-banner';
 
@@ -574,12 +574,12 @@ function StoreTerms({ store, distanceKm }: { store: Store; distanceKm: number | 
         )}
         {Number(store.min_order_amount) > 0 && (
           <span className="inline-flex items-center gap-1">
-            <PackageOpen className="h-3.5 w-3.5" /> Min order ₹{Number(store.min_order_amount).toLocaleString('en-IN')}
+            <PackageOpen className="h-3.5 w-3.5" /> Min order {formatCurrency(store.min_order_amount)}
           </span>
         )}
         {Number(store.delivery_fee) > 0 ? (
           <span className="inline-flex items-center gap-1">
-            <TagIcon className="h-3.5 w-3.5" /> Delivery ₹{Number(store.delivery_fee).toLocaleString('en-IN')}
+            <TagIcon className="h-3.5 w-3.5" /> Delivery {formatCurrency(store.delivery_fee)}
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 font-semibold text-success">

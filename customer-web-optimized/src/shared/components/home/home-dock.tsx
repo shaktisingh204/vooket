@@ -62,12 +62,31 @@ export function ActiveOrderCard({ order, more = 0 }: { order: ActiveOrder; more?
  */
 export function HomeDock({ service }: { service: HomeService }) {
   const { data } = useActiveOrders();
-  const active = pickActiveOrder(data, service);
+  // On the Rides home the live card sits inside the booking sheet, under the
+  // destination field (see RidesActiveOrderCard): floating it above the
+  // switcher covered "Where do you want to go?" on short phones.
+  const active = service === 'rides' ? null : pickActiveOrder(data, service);
 
   return (
     <div className="flex flex-col gap-2 px-[var(--page-gutter)] pb-2 empty:hidden">
       {service !== 'rides' ? <ViewCartBar type={service} inline /> : null}
       {active ? <ActiveOrderCard order={active.card} more={active.more} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The Rides home's live order / ride card, rendered in the booking sheet's
+ * flow instead of the fixed bottom dock so it can never cover the
+ * destination field.
+ */
+export function RidesActiveOrderCard({ className }: { className?: string }) {
+  const { data } = useActiveOrders();
+  const active = pickActiveOrder(data, 'rides');
+  if (!active) return null;
+  return (
+    <div className={className} data-testid="rides-active-order">
+      <ActiveOrderCard order={active.card} more={active.more} />
     </div>
   );
 }

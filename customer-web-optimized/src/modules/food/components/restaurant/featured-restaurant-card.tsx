@@ -7,13 +7,13 @@ import type { Product, Restaurant } from '@/shared/types/catalog';
 import { Image } from '@/shared/components/ui/image';
 import { formatDistanceKm } from '@/shared/utils/geo';
 import { deliveryDistanceKm, deliveryEtaText } from '@/modules/food/utils/delivery-eta';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 import { RestaurantVegMark, isPureVegRestaurant, restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurant-card-parts';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/modules/food/stores/favouritesStore';
 import { toast } from '@/shared/components/ui/toast';
 
 /** ₹ price in the Indian grouping, the way the reference prints it. */
-const dishPrice = (price: string | number) => `₹${Number(price).toLocaleString('en-IN')}`;
+const dishPrice = (price: string | number) => formatCurrency(price);
 
 /**
  * How many dish slides a card shows: enough to swipe through, few enough that
@@ -70,6 +70,13 @@ export function FeaturedRestaurantCard({
   const pureVeg = isPureVegRestaurant(restaurant);
   const saved = useIsFavouriteRestaurant(restaurant.id);
   const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
+  const reconcileFavourite = useFavouritesStore((s) => s.reconcileFromFeed);
+  // A signed-in feed row says whether the account saved this kitchen, so the
+  // bookmark is right on a new device before "Saved restaurants" is opened.
+  const serverFavourite = restaurant.is_favourite;
+  useEffect(() => {
+    if (typeof serverFavourite === 'boolean') reconcileFavourite(restaurant.id, serverFavourite);
+  }, [restaurant.id, serverFavourite, reconcileFavourite]);
 
   const onBookmark = (e: MouseEvent) => {
     // The whole card is a link: the bookmark must not open the restaurant.

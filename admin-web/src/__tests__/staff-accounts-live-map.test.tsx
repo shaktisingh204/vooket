@@ -5,6 +5,7 @@ import { mockApi, respond } from '@/test/mockApi';
 import { renderApp, signInAs, superAdmin } from '@/test/render';
 import type { ApiCall } from '@/test/mockApi';
 import type { AdminUser } from '@/typings/models';
+import { liveMapMarkers } from '@/pages/live-map';
 
 const restricted = (permissions: string[]) =>
   ({ ...superAdmin, id: 7, is_super_admin: false, roles: [{ id: 2, name: 'Support', slug: 'support_admin' }], permissions }) as unknown as AdminUser;
@@ -127,5 +128,39 @@ describe('Live map', () => {
     await waitFor(() =>
       expect(api.calls).toContainEqual(expect.objectContaining({ path: '/admin/live-map', query: expect.objectContaining({ zone_id: '3' }) })),
     );
+  });
+
+  it("plots the ordering customer's live location apart from the delivery address", () => {
+    const now = new Date().toISOString();
+    const order = {
+      id: 1, order_number: 'ORD_1', order_type: 'food', status: 'PREPARING', customer_name: 'Asha', zone_id: 3,
+      delivery_latitude: 20.35, delivery_longitude: 85.85, delivery_address: '1 Main Road', partner_id: null,
+      live_latitude: null, live_longitude: null, live_updated_at: null, created_at: now,
+    };
+    const markers = liveMapMarkers({
+      partners: [],
+      drivers: [],
+      orders: [
+        { ...order, customer_live_latitude: 20.331, customer_live_longitude: 85.842, customer_live_updated_at: now },
+        { ...order, id: 2, order_number: 'ORD_2', customer_live_latitude: null, customer_live_longitude: null },
+      ],
+      rides: [
+        {
+          id: 9, ride_number: 'RIDE_9', status: 'driver_arriving', customer_name: 'Ravi', driver_id: 4, zone_id: 3,
+          pickup: { latitude: 20.25, longitude: 85.8, address: 'Pickup' }, drop: null,
+          customer_live_latitude: 20.26, customer_live_longitude: 85.81, customer_live_updated_at: now,
+        },
+      ],
+      zones: [],
+      counts: { partners_online: 0, partners_on_order: 0, drivers_online: 0, drivers_on_ride: 0, active_orders: 2, active_rides: 1 },
+      generated_at: now,
+    });
+
+    const live = markers.filter((m) => m.title.startsWith('Customer live location'));
+    expect(live.map((m) => m.title)).toEqual(['Customer live location · Order ORD_1', 'Customer live location · Ride RIDE_9']);
+    expect(live[0].position).toEqual({ lat: 20.331, lng: 85.842 });
+    expect(live[0].html).toContain('Updated just now');
+    // The delivery-address pins are still drawn for both orders.
+    expect(markers.filter((m) => m.title.startsWith('Order ')).length).toBe(2);
   });
 });

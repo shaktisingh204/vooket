@@ -7,6 +7,7 @@ use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\Order;
 use App\Models\Ride;
+use App\Models\User;
 use App\Models\Zone;
 use App\Services\RideService;
 use App\Services\Tracking\OrderTrackingService;
@@ -18,8 +19,9 @@ use Illuminate\Validation\Rule;
 /**
  * Live operations map (module `live_map`): every online delivery partner and
  * ride driver at their last reported location with their status, customers
- * with an active order (delivery address, plus the courier's live position
- * once assigned) and the pickup / drop of every active ride.
+ * with an active order (delivery address, the courier's live position once
+ * assigned, and the customer's own live location while their app shares it)
+ * and the pickup / drop (plus the rider's live location) of every active ride.
  *
  * The admin page polls this endpoint, so it returns plain coordinates only,
  * never KYC, bank or token data.
@@ -178,7 +180,7 @@ class LiveMapController extends BaseController
     private function orders(?int $zoneId): array
     {
         return Order::query()
-            ->with(['user:id,name', 'deliveryPartner:id,latitude,longitude,last_location_at'])
+            ->with(['user:id,name,live_latitude,live_longitude,live_location_accuracy,live_location_at', 'deliveryPartner:id,latitude,longitude,last_location_at'])
             ->whereIn('status', self::caseless(self::ACTIVE_ORDER_STATUSES))
             ->when($zoneId, fn ($q) => $q->where('drop_zone_id', $zoneId))
             ->latest('id')
@@ -213,6 +215,7 @@ class LiveMapController extends BaseController
                     'live_latitude' => $live ? (float) $partner->latitude : null,
                     'live_longitude' => $live ? (float) $partner->longitude : null,
                     'live_updated_at' => $live ? $partner->last_location_at?->toIso8601String() : null,
+                    ...self::customerLive($order->user),
                     'created_at' => $order->created_at?->toIso8601String(),
                 ];
             })
@@ -227,7 +230,7 @@ class LiveMapController extends BaseController
     private function rides(?int $zoneId): array
     {
         return Ride::query()
-            ->with('user:id,name')
+            ->with('user:id,name,live_latitude,live_longitude,live_location_accuracy,live_location_at')
             ->whereIn('status', RideManagementController::ACTIVE_STATUSES)
             ->when($zoneId, fn ($q) => $q->where('pickup_zone_id', $zoneId))
             ->latest('id')
@@ -239,6 +242,7 @@ class LiveMapController extends BaseController
                 'ride_number' => $ride->ride_number,
                 'status' => $ride->status,
                 'customer_name' => $ride->user?->name,
+                ...self::customerLive($ride->user),
                 'driver_id' => $ride->driver_id,
                 'zone_id' => $ride->pickup_zone_id,
                 'pickup' => [
@@ -254,6 +258,30 @@ class LiveMapController extends BaseController
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * The ordering customer's own device position (POST /customer/location),
+     * only while it is fresh; null fields when the customer has not shared it
+     * or it is older than tracking.customer_live_location.stale_after_minutes.
+     *
+     * @return array{customer_live_latitude: float|null, customer_live_longitude: float|null, customer_live_accuracy: float|null, customer_live_updated_at: string|null}
+     */
+    private static function customerLive(?User $user): array
+    {
+        $staleAfter = (int) config('tracking.customer_live_location.stale_after_minutes', 15);
+        $fresh = $user !== null
+            && $user->live_latitude !== null
+            && $user->live_longitude !== null
+            && $user->live_location_at !== null
+            && $user->live_location_at->gte(now()->subMinutes($staleAfter));
+
+        return [
+            'customer_live_latitude' => $fresh ? (float) $user->live_latitude : null,
+            'customer_live_longitude' => $fresh ? (float) $user->live_longitude : null,
+            'customer_live_accuracy' => $fresh && $user->live_location_accuracy !== null ? (float) $user->live_location_accuracy : null,
+            'customer_live_updated_at' => $fresh ? $user->live_location_at->toIso8601String() : null,
+        ];
     }
 
     /**

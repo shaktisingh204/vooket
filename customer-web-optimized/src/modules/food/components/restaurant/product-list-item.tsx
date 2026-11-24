@@ -8,7 +8,7 @@ import { discountPercent } from '@/shared/components/product/product-card';
 import { AddToCartControl } from '@/shared/components/product/add-to-cart';
 import { hasActiveOptionGroups } from '@/shared/utils/productOptions';
 import { toast } from '@/shared/components/ui/toast';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 
 function VegMark({ isVeg }: { isVeg: boolean | null }) {
   if (isVeg === null) return null;
@@ -130,7 +130,7 @@ export function ProductListItem({ product, type = 'food' }: { product: Product; 
           <Price value={product.price} size="md" />
           {discounted && (
             <span className="text-xs text-neutral-400 line-through">
-              ₹{Number(product.compare_at_price).toLocaleString('en-IN')}
+              {formatCurrency(product.compare_at_price)}
             </span>
           )}
         </div>

@@ -31,9 +31,10 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { ErrorState } from '@/shared/components/ui/state';
 import { currentLocation as getCurrentLocation } from '@/shared/utils/location';
 import { useRidesDraftStore } from '@/modules/rides/store/ridesDraftStore';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 import { toast } from '@/shared/components/ui/toast';
 import { WeatherBanner } from '@/shared/components/home/weather-banner';
+import { RidesActiveOrderCard } from '@/shared/components/home/home-dock';
 
 const VEHICLE_META: Record<string, { icon: LucideIcon; tile: string }> = {
   bike: { icon: Bike, tile: 'bg-success/10 text-success' },
@@ -514,6 +515,9 @@ export function RidesPage() {
                   </button>
                 </div>
 
+                {/* Live order / ride: below the destination field, never over it. */}
+                <RidesActiveOrderCard />
+
                 {saved.length > 0 && (
                   <div>
                     <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">Saved places</p>
@@ -639,7 +643,7 @@ export function RidesPage() {
                     <span className="text-sm font-bold">
                       {(() => {
                         const e = estimates.find((x) => x.vehicle_type.id === selectedVt.id);
-                        return e ? `₹${Math.round(parseFloat(e.estimated_fare))}` : '';
+                        return e ? formatCurrency(e.estimated_fare) : '';
                       })()}
                     </span>
                   )}

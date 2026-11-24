@@ -85,4 +85,18 @@ export class ApiUserRepository implements UserRepository {
     const params = new URLSearchParams({ lat: String(latitude), lng: String(longitude) });
     return apiClient.get<import('@/shared/types/models').ReverseGeocode>(`/geocode/reverse?${params.toString()}`);
   }
+
+  async getPaymentPermissions() {
+    return apiClient.get<import('@/shared/types/models').PaymentPermissions>('/profile/payment-permissions');
+  }
+
+  async uploadAvatar(file: File) {
+    const form = new FormData();
+    form.append('avatar', file, file.name);
+    return apiClient.post<{ avatar: string | null }>('/profile/avatar', form);
+  }
+
+  async reportLocation(payload: { latitude: number; longitude: number; accuracy?: number | null }) {
+    await apiClient.post('/customer/location', payload);
+  }
 }

@@ -19,6 +19,19 @@ return [
     'location_updates_per_minute' => (int) env('TRACKING_LOCATION_UPDATES_PER_MINUTE', 30),
 
     /**
+     * Ordering customer's live location for the admin live map. The customer
+     * apps report it (foreground only, after the OS permission prompt) while
+     * an order or ride is active; the map shows it only while it is fresher
+     * than stale_after_minutes. Switch off with CUSTOMER_LIVE_LOCATION_ENABLED
+     * if the client decides the delivery-address pin is enough.
+     */
+    'customer_live_location' => [
+        'enabled' => (bool) env('CUSTOMER_LIVE_LOCATION_ENABLED', true),
+        'updates_per_minute' => (int) env('CUSTOMER_LOCATION_UPDATES_PER_MINUTE', 6),
+        'stale_after_minutes' => (int) env('CUSTOMER_LIVE_LOCATION_STALE_MINUTES', 15),
+    ],
+
+    /**
      * A partner location older than this many seconds is considered stale.
      * Stale partners are excluded from new dispatch and the customer UI must
      * surface "Location updating..." instead of pretending the position is

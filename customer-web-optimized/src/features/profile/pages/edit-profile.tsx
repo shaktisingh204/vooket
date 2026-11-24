@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Camera, Loader2 } from 'lucide-react';
 import { repositories } from '@/shared/repositories';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { Card } from '@/shared/components/ui/card';
@@ -9,6 +9,9 @@ import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Avatar } from '@/shared/components/ui/avatar';
 import { toast } from '@/shared/components/ui/toast';
+
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
 export function EditProfilePage() {
   const { user, setUser } = useAuthStore();
@@ -30,6 +33,33 @@ export function EditProfilePage() {
     onError: () => toast('Could not update profile', 'error'),
   });
 
+  // POST /profile/avatar: the photo is stored on the account, so it also shows
+  // on the customer's record in the admin panel.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const avatar = useMutation({
+    mutationFn: (file: File) => repositories.user.uploadAvatar(file),
+    onSuccess: (result) => {
+      if (user) setUser({ ...user, avatar: result.avatar ?? null });
+      toast('Profile photo updated');
+    },
+    onError: (err) => toast(err instanceof Error ? err.message : 'Could not upload photo', 'error'),
+  });
+
+  const onPickPhoto = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!AVATAR_TYPES.includes(file.type)) {
+      toast('Choose a JPG, PNG or WebP photo', 'error');
+      return;
+    }
+    if (file.size > AVATAR_MAX_BYTES) {
+      toast('Photo must be 2 MB or smaller', 'error');
+      return;
+    }
+    avatar.mutate(file);
+  };
+
   return (
     <div className="mx-auto max-w-md space-y-5">
       <div>
@@ -40,10 +70,35 @@ export function EditProfilePage() {
       </div>
 
       <Card className="flex items-center gap-4 p-5">
-        <Avatar name={name || 'User'} size="lg" />
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          disabled={avatar.isPending}
+          aria-label="Change profile photo"
+          className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+        >
+          <Avatar src={user?.avatar} name={name || 'User'} size="lg" />
+          <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-brand-600 text-white">
+            {avatar.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+          </span>
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={AVATAR_TYPES.join(',')}
+          className="hidden"
+          onChange={onPickPhoto}
+        />
         <div>
           <p className="text-sm font-bold text-neutral-900">{name || 'Your name'}</p>
-          <p className="text-xs text-neutral-500">Profile photo coming soon</p>
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={avatar.isPending}
+            className="text-xs font-semibold text-brand-600 disabled:text-neutral-400"
+          >
+            {avatar.isPending ? 'Uploading…' : user?.avatar ? 'Change photo' : 'Add photo'}
+          </button>
         </div>
       </Card>
 

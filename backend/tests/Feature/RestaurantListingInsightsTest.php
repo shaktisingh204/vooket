@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantOpenSubscription;
+use App\Models\Review;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
@@ -150,6 +151,42 @@ class RestaurantListingInsightsTest extends TestCase
         return $order;
     }
 
+    private function review(Restaurant $restaurant, int $rating, string $status): Review
+    {
+        static $order = 0;
+
+        return Review::create([
+            'user_id' => User::factory()->create(['user_type' => 'customer'])->id,
+            'reviewable_type' => Restaurant::class,
+            'reviewable_id' => $restaurant->id,
+            'order_id' => ++$order,
+            'rating' => $rating,
+            'comment' => 'Review '.$order,
+            'status' => $status,
+        ]);
+    }
+
+    public function test_header_rating_ignores_stored_figures_when_no_review_is_visible(): void
+    {
+        $this->at('2026-11-19 20:00');
+        // A seeded or edited rating with no readable review: the header must
+        // not claim "4.7 By 170" while the review list says "No reviews yet".
+        $restaurant = $this->makeRestaurant(['rating' => 4.7, 'rating_count' => 170]);
+        $this->review($restaurant, 2, 'hidden');
+        $this->review($restaurant, 5, 'pending');
+
+        $this->detail($restaurant)
+            ->assertJsonPath('data.rating_count', 0)
+            ->assertJsonPath('data.rating_count_label', null);
+        $this->assertEquals(0, $this->detail($restaurant)->json('data.rating'));
+
+        $this->review($restaurant, 4, 'approved');
+        $this->detail($restaurant)
+            ->assertJsonPath('data.rating_count', 1)
+            ->assertJsonPath('data.rating_count_label', 'By 1');
+        $this->assertEquals(4.0, $this->detail($restaurant)->json('data.rating'));
+    }
+
     private function detail(Restaurant $restaurant)
     {
         return $this->getJson("/api/v1/food/restaurants/{$restaurant->id}?latitude=".self::LAT.'&longitude='.self::LNG)->assertOk();
@@ -215,6 +252,9 @@ class RestaurantListingInsightsTest extends TestCase
     {
         $this->at('2026-11-19 20:00');
         $restaurant = $this->makeRestaurant(['rating' => 4.3, 'rating_count' => 450]);
+        $this->review($restaurant, 5, 'approved');
+        $this->review($restaurant, 4, 'published');
+        $this->review($restaurant, 1, 'hidden');
         $this->makeDish($restaurant, ['name' => 'Chocolate Truffle Sundae', 'image' => 'https://cdn.example.com/sundae.jpg', 'is_featured' => true]);
         $this->makeDish($restaurant, ['name' => 'No photo dish']);
         $other = Vendor::create([
@@ -255,9 +295,10 @@ class RestaurantListingInsightsTest extends TestCase
         $this->assertTrue($row['delivering']);
         $this->assertTrue($row['is_pure_veg']);
         $this->assertSame('Soro', $row['locality']);
-        $this->assertEquals(4.3, $row['rating']);
-        $this->assertSame(450, $row['rating_count']);
-        $this->assertSame('By 400+', $row['rating_count_label']);
+        // Only the reviews customers can read count; the stored 4.3 / 450 never shows.
+        $this->assertEquals(4.5, $row['rating']);
+        $this->assertSame(2, $row['rating_count']);
+        $this->assertSame('By 2', $row['rating_count_label']);
         $this->assertSame('Flat ₹150 OFF above ₹349', $row['best_offer_label']);
         $this->assertSame(2, $row['offers_count']);
         $this->assertSame(['FLAT150', 'PCT30'], array_column($row['offers'], 'code'));

@@ -4,7 +4,7 @@ import { discountPercent } from '@/shared/components/product/product-card';
 import { ProductConfigurator } from '@/shared/components/product/product-configurator';
 import type { Product } from '@/shared/types/catalog';
 import type { OrderType } from '@/shared/types/models';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 
 interface VariableProductModalProps {
   product: Product;
@@ -59,10 +59,10 @@ export function VariableProductModal({ product, type, open, onOpenChange }: Vari
               {product.name}
             </h3>
             <p className="mt-0.5 text-sm font-bold text-neutral-800">
-              ₹{Number(product.price).toLocaleString('en-IN')}
+              {formatCurrency(product.price)}
               {hasDiscount && (
                 <span className="ml-1.5 text-xs font-normal text-neutral-400 line-through">
-                  ₹{Number(product.compare_at_price).toLocaleString('en-IN')}
+                  {formatCurrency(product.compare_at_price)}
                 </span>
               )}
             </p>

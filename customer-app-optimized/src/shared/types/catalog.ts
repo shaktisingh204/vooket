@@ -163,6 +163,8 @@ export interface DeliveryEta {
 export interface Restaurant {
   id: number;
   vendor_id: number;
+  /** Signed-in listings: whether this restaurant is on the customer's saved list (null for a guest). */
+  is_favourite?: boolean | null;
   name: string;
   slug: string;
   description: string | null;

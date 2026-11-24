@@ -24,6 +24,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { ErrorState } from '@/shared/components/ui/state';
 import { ProductListItem } from '@/modules/food/components/restaurant/product-list-item';
 import { RestaurantReviewsPreview } from '@/modules/food/components/restaurant/restaurant-reviews';
+import { RestaurantPhotoHeader, restaurantHeaderPhotos } from '@/modules/food/components/restaurant/restaurant-photo-header';
 import { isPureVegRestaurant } from '@/modules/food/components/restaurant/restaurant-card-parts';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/modules/food/stores/favouritesStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -38,7 +39,8 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { formatDistanceKm } from '@/shared/utils/geo';
 import { deliveryDistanceKm, deliveryEtaText } from '@/modules/food/utils/delivery-eta';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
+import { tapHaptic } from '@/shared/utils/haptics';
 import type { Product } from '@/shared/types/catalog';
 import type { OrderItem } from '@/shared/types/models';
 
@@ -98,6 +100,11 @@ export function RestaurantPage() {
 
   const r = restaurant.data;
   const pureVeg = !!r && isPureVegRestaurant(r);
+  const headerPhotos = useMemo(() => (r ? restaurantHeaderPhotos(r) : []), [r]);
+  const featureChips = useMemo(
+    () => (r?.feature_chips ?? []).filter((c): c is string => typeof c === 'string' && c.trim().length > 0),
+    [r]
+  );
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const queryClient = useQueryClient();
   const saved = useIsFavouriteRestaurant(restaurantId);
@@ -136,6 +143,7 @@ export function RestaurantPage() {
   };
 
   const toggleFilter = (value: VegFilter) => {
+    tapHaptic();
     setFilters((prev) => {
       const next = new Set(prev);
       if (next.has(value)) next.delete(value);
@@ -209,6 +217,7 @@ export function RestaurantPage() {
   }, [menu.data]);
 
   const scrollToMenu = () => {
+    tapHaptic();
     document.getElementById('restaurant-menu')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -361,6 +370,13 @@ export function RestaurantPage() {
             </div>
           </div>
 
+          {/* Auto-sliding photo header (cover + most ordered dishes), as in the app. */}
+          {headerPhotos.length > 0 && (
+            <div className="mx-auto w-full max-w-3xl md:px-[var(--page-gutter)]">
+              <RestaurantPhotoHeader photos={headerPhotos} name={r.name} className="md:rounded-2xl" />
+            </div>
+          )}
+
           {/* White information panel, flush under the bar as in the reference. */}
           <div className="relative z-10 bg-white">
             <div className="mx-auto w-full max-w-3xl px-[var(--page-gutter)] pt-3">
@@ -424,14 +440,18 @@ export function RestaurantPage() {
                 )}
               </p>
 
-              {/* Small badges: the reference's "Frequently reordered" chip plus
-                  the facts this payload really carries. */}
+              {/* Small badges: the server's earned chips ("Frequently reordered"
+                  only when customers really reorder, "On-time preparation")
+                  plus the facts this payload really carries. */}
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {r.is_featured && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-700">
-                    <Check className="h-3.5 w-3.5 text-z-green" /> Frequently reordered
+                {featureChips.map((chip) => (
+                  <span
+                    key={chip}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-700"
+                  >
+                    <Check className="h-3.5 w-3.5 text-z-green" /> {chip}
                   </span>
-                )}
+                ))}
                 {r.order_type === 'both' && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-700">
                     Delivery &amp; Pickup
@@ -444,7 +464,7 @@ export function RestaurantPage() {
                 )}
                 {r.min_order_amount && parseFloat(String(r.min_order_amount)) > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-700">
-                    Min. order ₹{Number(r.min_order_amount).toLocaleString('en-IN')}
+                    Min. order {formatCurrency(r.min_order_amount)}
                   </span>
                 )}
               </div>
@@ -454,7 +474,7 @@ export function RestaurantPage() {
                 <div className="-mx-[var(--page-gutter)] mt-3.5 flex items-center gap-2.5 border-y border-neutral-100 bg-white px-[var(--page-gutter)] py-3">
                   <BadgePercent className="h-4.5 w-4.5 shrink-0 text-z-info" />
                   <p className="min-w-0 flex-1 truncate text-[15px] font-bold text-neutral-900">
-                    FREE DELIVERY above ₹{Number(r.free_delivery_above).toLocaleString('en-IN')}
+                    FREE DELIVERY above {formatCurrency(r.free_delivery_above)}
                   </p>
                 </div>
               )}
@@ -756,7 +776,7 @@ function PastOrderRow({
           <Price value={product.price} size="md" />
           {discounted && (
             <span className="text-xs text-neutral-400 line-through">
-              ₹{Number(product.compare_at_price).toLocaleString('en-IN')}
+              {formatCurrency(product.compare_at_price)}
             </span>
           )}
         </div>

@@ -7,6 +7,7 @@ use App\Models\FavouriteRestaurant;
 use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\RestaurantOpenSubscription;
+use App\Models\Review;
 use App\Models\User;
 use App\Services\RestaurantOperatingHoursService;
 use Illuminate\Support\Carbon;
@@ -58,6 +59,7 @@ class RestaurantInsightsService
 
         $ids = $restaurants->pluck('id')->map(fn ($id) => (int) $id)->all();
         $stats = $this->restaurantStats($ids);
+        $reviewTotals = $this->visibleReviewTotals($ids);
         $coupons = $this->activeFoodCoupons();
         $photos = $this->dishPhotos($restaurants, $stats);
         $detail = (bool) ($context['detail'] ?? false);
@@ -75,7 +77,7 @@ class RestaurantInsightsService
             $status = $this->schedule->status($restaurant);
             $eta = is_array($restaurant->getAttribute('delivery_eta')) ? $restaurant->getAttribute('delivery_eta') : null;
             $offers = $this->offersFor($restaurant, $coupons);
-            $ratingCount = $this->ratingCount($restaurant);
+            $ratingCount = $reviewTotals[$id]['count'] ?? 0;
 
             $restaurant->mergeCasts(['rating' => 'float', 'rating_count' => 'integer']);
 
@@ -90,7 +92,7 @@ class RestaurantInsightsService
             $restaurant->setAttribute('locality', $this->locality($restaurant));
             $restaurant->setAttribute('eta_min', $eta['min_minutes'] ?? null);
             $restaurant->setAttribute('eta_max', $eta['max_minutes'] ?? null);
-            $restaurant->setAttribute('rating', $this->rating($restaurant, $ratingCount));
+            $restaurant->setAttribute('rating', $ratingCount > 0 ? $reviewTotals[$id]['average'] : 0.0);
             $restaurant->setAttribute('rating_count', $ratingCount);
             $restaurant->setAttribute('rating_count_label', self::ratingCountLabel($ratingCount));
             $restaurant->setAttribute('is_pure_veg', (bool) $restaurant->is_veg);
@@ -101,7 +103,9 @@ class RestaurantInsightsService
             $restaurant->setAttribute('photos', array_column($photos[$id] ?? [], 'url'));
             $restaurant->setAttribute('photo_items', $photos[$id] ?? []);
             $restaurant->setAttribute('supports_scheduling', $this->schedule->supportsScheduling($restaurant));
-            $restaurant->setAttribute('is_favourite', in_array($id, $favourites, true));
+            // Null for a guest: "unknown", so a cached guest listing never
+            // un-bookmarks the account's saved restaurants after sign-in.
+            $restaurant->setAttribute('is_favourite', $user ? in_array($id, $favourites, true) : null);
 
             if ($detail) {
                 $restaurant->setAttribute('schedule_slots', $this->schedule->scheduleSlots($restaurant));
@@ -587,26 +591,31 @@ class RestaurantInsightsService
         return $photos;
     }
 
-    private function ratingCount(Restaurant $restaurant): int
+    /**
+     * Rating and count shown to customers, derived only from the reviews
+     * customers can read (approved / published). The stored
+     * restaurants.rating / rating_count columns are never shown: a seeded or
+     * edited figure would contradict the review list, and the client rule is
+     * that restaurants cannot influence their rating. No visible review means
+     * count 0, which the apps show as "New".
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{count: int, average: float}>
+     */
+    private function visibleReviewTotals(array $ids): array
     {
-        $reviews = $restaurant->getAttribute('review_count') ?? $restaurant->getAttribute('reviews_count');
-
-        if ($reviews !== null && (int) $reviews > 0) {
-            return (int) $reviews;
-        }
-
-        return (int) ($restaurant->getAttributes()['rating_count'] ?? 0);
-    }
-
-    private function rating(Restaurant $restaurant, int $count): float
-    {
-        $average = $restaurant->getAttribute('avg_rating');
-
-        if ($average !== null && (float) $average > 0) {
-            return round((float) $average, 1);
-        }
-
-        return $count > 0 ? round((float) ($restaurant->getAttributes()['rating'] ?? 0), 1) : 0.0;
+        return Review::query()
+            ->where('reviewable_type', (new Restaurant)->getMorphClass())
+            ->whereIn('reviewable_id', $ids)
+            ->whereIn('status', self::VISIBLE_REVIEW_STATUSES)
+            ->groupBy('reviewable_id')
+            ->selectRaw('reviewable_id, COUNT(*) as total, AVG(rating) as average')
+            ->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->reviewable_id => [
+                'count' => (int) $row->total,
+                'average' => round((float) $row->average, 1),
+            ]])
+            ->all();
     }
 
     /**

@@ -179,6 +179,22 @@ export class MockUserRepository implements UserRepository {
     await delay(100);
     throw new Error('reverse_geocode_not_supported_in_mock');
   }
+
+  async getPaymentPermissions(): Promise<import('@/shared/types/models').PaymentPermissions> {
+    await delay(100);
+    return { cod_enabled: true, online_enabled: true, cod_disabled_reason: null, cod_message: null, cancellation_threshold: 2 };
+  }
+
+  async uploadAvatar(file: File) {
+    await delay();
+    const avatar = URL.createObjectURL(file);
+    mockUser.avatar = avatar;
+    return { avatar };
+  }
+
+  async reportLocation() {
+    await delay(50);
+  }
 }
 
 export { mockRestaurants, mockStores, mockProducts, mockCategories };

@@ -65,6 +65,17 @@ export interface Cart {
 }
 
 /** Subset of the backend cart quote the checkout reads. */
+/** `GET /profile/payment-permissions`: the customer's own payment options. */
+export interface PaymentPermissions {
+  cod_enabled: boolean;
+  online_enabled: boolean;
+  /** `cancellation_limit` when the automatic cancellation rule turned COD off, `admin` when support did. */
+  cod_disabled_reason: 'cancellation_limit' | 'admin' | null;
+  /** Customer-facing explanation, e.g. "Cash on delivery is disabled after 2 cancellations — pay online". */
+  cod_message: string | null;
+  cancellation_threshold: number;
+}
+
 export interface CartPricingQuote {
   /** Set while the outlet's service is paused in its zone (zone closure). */
   service_closure?: ServiceClosure | null;

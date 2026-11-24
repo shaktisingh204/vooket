@@ -23,12 +23,24 @@ interface FavouritesState {
   pendingGuestIds: number[];
   /** Account the list belongs to (null for a guest's list). */
   ownerId: number | null;
+  /**
+   * Restaurants bookmarked or un-bookmarked on this device this session. A
+   * listing payload fetched before the tap must not undo it, so the feed's
+   * `is_favourite` is ignored for these (not persisted).
+   */
+  touchedIds: number[];
   /** Toggles a restaurant and returns whether it is now saved. */
   toggleRestaurant: (id: number) => boolean;
   /** Reflect the server's verdict for one restaurant (the detail payload). */
   setRestaurant: (id: number, saved: boolean) => void;
   /** Load the account's saved list, adding only the bookmarks made here as a guest. */
   syncFromServer: () => Promise<void>;
+  /**
+   * Reconcile one restaurant with a signed-in listing row's `is_favourite`
+   * (the feed cards). Skipped for a guest, for restaurants changed on this
+   * device this session and for guest bookmarks not uploaded yet.
+   */
+  reconcileFromFeed: (id: number, saved: boolean) => void;
   /** Forget every bookmark on this device (sign-out or a different account). */
   reset: () => void;
 }
@@ -43,10 +55,14 @@ export const useFavouritesStore = create<FavouritesState>()(
       restaurantIds: [],
       pendingGuestIds: [],
       ownerId: null,
+      touchedIds: [],
       toggleRestaurant: (id) => {
         const current = get().restaurantIds;
         const saved = current.includes(id);
-        set({ restaurantIds: saved ? without(current, id) : [id, ...current] });
+        set({
+          restaurantIds: saved ? without(current, id) : [id, ...current],
+          touchedIds: [id, ...without(get().touchedIds, id)],
+        });
 
         if (!isSignedIn()) {
           const pending = without(get().pendingGuestIds, id);
@@ -78,7 +94,14 @@ export const useFavouritesStore = create<FavouritesState>()(
         await Promise.allSettled(guestOnly.map((id) => favouritesService.addRestaurant(id)));
         set({ restaurantIds: [...guestOnly, ...serverIds], pendingGuestIds: [], ownerId: userId });
       },
-      reset: () => set({ restaurantIds: [], pendingGuestIds: [], ownerId: null }),
+      reconcileFromFeed: (id, saved) => {
+        if (!isSignedIn()) return;
+        const state = get();
+        if (state.touchedIds.includes(id)) return;
+        if (!saved && state.pendingGuestIds.includes(id)) return;
+        state.setRestaurant(id, saved);
+      },
+      reset: () => set({ restaurantIds: [], pendingGuestIds: [], ownerId: null, touchedIds: [] }),
     }),
     {
       name: 'vooket.favourite-restaurants',
@@ -93,9 +116,14 @@ export function useIsFavouriteRestaurant(id: number): boolean {
 
 // Bookmarks belong to one account: forget them on sign-out (including a 401
 // that signs the customer out) and when a different account signs in, so the
-// next person on this device neither sees nor inherits them.
+// next person on this device neither sees nor inherits them. On sign-in (and
+// on start-up with a restored session) the account's saved list is loaded, so
+// listing cards show the right bookmark on a new device and bookmarks made as
+// a guest are uploaded straight away instead of when "Saved" is opened.
 useAuthStore.subscribe((state, previous) => {
   const signedOut = previous.isAuthenticated && !state.isAuthenticated;
   const switched = !!previous.user?.id && !!state.user?.id && previous.user.id !== state.user.id;
   if (signedOut || switched) useFavouritesStore.getState().reset();
+  const signedIn = state.isAuthenticated && (!previous.isAuthenticated || switched);
+  if (signedIn) useFavouritesStore.getState().syncFromServer().catch(() => undefined);
 });

@@ -60,6 +60,7 @@ import { getBranding } from '@/shared/utils/branding';
 import { deliveryEtaText } from '@/modules/food/utils/delivery-eta';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { cn, formatCurrency } from '@/shared/utils/utils';
+import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 
 type FoodCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
@@ -1022,7 +1023,10 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
   // order cannot be placed at all.
   const quote = cart.pricing_quote ?? null;
   const undeliverable = quote?.deliverable === false;
-  const codBlocked = quote?.cod_available === false;
+  // COD is also off when the account lost it after repeated cancellations
+  // (`GET /profile/payment-permissions`) or support turned it off.
+  const cod = withDistanceCodRule(useCodAvailability(), quote);
+  const codBlocked = !cod.codAllowed;
   const payMethod: PayMethod = codBlocked && preferredMethod === 'cash_on_delivery' ? 'online' : preferredMethod;
 
   const wallet = useQuery({
@@ -1136,7 +1140,7 @@ function PaymentBar({ cart, onChooseAddress }: { cart: FoodCart; onChooseAddress
     {
       value: 'cash_on_delivery',
       label: 'Cash on delivery',
-      desc: codBlocked ? quote?.cod_unavailable_message ?? 'Not available for this address' : 'Pay when you receive',
+      desc: codBlocked ? cod.message ?? 'Not available for this address' : 'Pay when you receive',
       icon: Banknote,
     },
   ];

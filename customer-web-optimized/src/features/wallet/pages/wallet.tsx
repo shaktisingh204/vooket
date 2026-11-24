@@ -10,7 +10,7 @@ import { BottomSheet } from '@/shared/components/ui/bottom-sheet';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/shared/components/ui/state';
 import { toast } from '@/shared/components/ui/toast';
-import { cn } from '@/shared/utils/utils';
+import { cn, formatCurrency } from '@/shared/utils/utils';
 import type { WalletTransaction } from '@/shared/types/catalog';
 
 const TOPUPS = [100, 500, 1000];
@@ -27,7 +27,7 @@ export function WalletPage() {
   const topup = useMutation({
     mutationFn: (amt: number) => repositories.wallet.topup(amt),
     onSuccess: () => {
-      toast(`₹${amount} added to wallet`);
+      toast(`${formatCurrency(amount)} added to wallet`);
       setTopupOpen(false);
       queryClient.invalidateQueries({ queryKey: ['wallet'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] });
@@ -181,7 +181,7 @@ function TransactionDetail({ tx, open, onClose }: { tx: WalletTransaction | null
             <DetailRow label="Type" value={tx.type.replace(/_/g, ' ')} />
             <DetailRow label="Date" value={new Date(tx.created_at).toLocaleString('en-IN')} />
             <DetailRow label="Status" value={tx.status} />
-            <DetailRow label="Balance after" value={`₹${tx.balance_after}`} />
+            <DetailRow label="Balance after" value={formatCurrency(tx.balance_after)} />
           </div>
         </div>
       )}

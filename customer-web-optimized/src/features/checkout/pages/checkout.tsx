@@ -18,6 +18,7 @@ import { completeOrderPayment, createUsableCheckout } from '@/shared/services/ra
 import { getBranding } from '@/shared/utils/branding';
 import { useCartStore } from '@/features/cart/store/cartStore';
 import { cn } from '@/shared/utils/utils';
+import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 
 type PayMethod = 'wallet' | 'cash_on_delivery' | 'online';
 
@@ -128,9 +129,12 @@ export function CheckoutPage() {
   // Delivery distance rules decided by the backend quote.
   const quote = cart.data?.pricing_quote ?? null;
   const undeliverable = quote?.deliverable === false;
-  const codBlocked = quote?.cod_available === false;
+  // COD is off when the account lost it (repeated cancellations / admin) or
+  // when the address is beyond the COD radius in the backend quote.
+  const cod = withDistanceCodRule(useCodAvailability(), quote);
+  const codBlocked = !cod.codAllowed;
 
-  // Cash on delivery is not allowed this far away: switch to online payment.
+  // Cash on delivery is not allowed for this account or address: switch to online payment.
   useEffect(() => {
     if (codBlocked && payMethod === 'cash_on_delivery') setPayMethod('online');
   }, [codBlocked, payMethod]);
@@ -252,7 +256,7 @@ export function CheckoutPage() {
             payMethod={payMethod}
             setPayMethod={setPayMethod}
             walletBalance={wallet.data?.balance}
-            codUnavailableMessage={codBlocked ? quote?.cod_unavailable_message ?? 'Cash on delivery is not available for this address.' : null}
+            codUnavailableMessage={codBlocked ? cod.message ?? 'Cash on delivery is not available for this address.' : null}
           />
 
           <CouponCard
