@@ -339,6 +339,28 @@ php artisan demo:seed-zone BLS-ARJUNPUR \
   exist (otherwise existing passwords are kept and not printed).
 - In production it refuses to run without `--force`. Do not seed demo data
   into a zone that serves real customers.
+- Each catalog dish carries `meal_times` (breakfast / lunch / snacks /
+  dinner) for the Food home's time-of-day rail. To apply changed meal tags or
+  a replaced dish photo to an already-seeded demo **without** re-seeding
+  (prices, availability, names, options and stock stay as they are), run
+  `php artisan demo:apply-dish-updates BLS-ARJUNPUR --catalog=database/demo/balasore/catalog.json`
+  (`--only=chicken-kassa` limits it to listed dish keys, `--dry-run` previews,
+  `--force` in production). Images are read from the catalog folder unless
+  `--images` is given; only files present there are applied.
+
+### Meal-time picks
+
+After deploying the meal-time picks migrations, tag the existing food dishes
+once (safe to re-run; dishes a vendor or admin tagged are never touched):
+
+```bash
+php artisan migrate --force
+php artisan products:infer-meal-times --only-empty
+```
+
+The meal windows (default breakfast 05:00-11:00, lunch 11:00-16:00, evening
+snacks 16:00-19:00, dinner 19:00-05:00, India time) are edited in Admin →
+Settings → Recommendations.
 
 ---
 

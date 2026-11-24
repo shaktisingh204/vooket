@@ -34,8 +34,8 @@ class InferProductMealTimes extends Command
 
         Product::query()
             ->where('type', 'food')
-            ->when($onlyEmpty, fn ($q) => $q->where(fn ($q) => $q->whereNull('meal_times')->orWhere('meal_times', '[]')))
-            ->when(! $onlyEmpty, fn ($q) => $q->where(fn ($q) => $q->whereNull('meal_times')->orWhere('meal_times', '[]')->orWhere('meal_times_inferred', true)))
+            ->when($onlyEmpty, fn ($q) => $q->where(fn ($q) => $q->whereNull('meal_times')->orWhereJsonLength('meal_times', 0)))
+            ->when(! $onlyEmpty, fn ($q) => $q->where(fn ($q) => $q->whereNull('meal_times')->orWhereJsonLength('meal_times', 0)->orWhere('meal_times_inferred', true)))
             ->with('category:id,name')
             ->select(['id', 'name', 'category_id', 'meal_times', 'meal_times_inferred'])
             ->chunkById(200, function ($products) use ($dryRun, &$scanned, &$changed, &$untagged, &$sample) {
