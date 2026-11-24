@@ -998,8 +998,43 @@ export interface AdminZone {
   online_grocery_partners?: number;
   online_drivers?: number;
   delivery_configs_count?: number;
+  /** Temporary service pauses in force (riot, festival, weather...). */
+  active_closures?: AdminZoneClosure[];
   created_at?: string;
   updated_at?: string;
+}
+
+export type ZoneClosureService = 'food' | 'grocery' | 'ride' | 'all';
+
+export interface ZoneClosureReason {
+  code: string;
+  label: string;
+}
+
+/** One temporary pause of a service in a zone; also its log entry. */
+export interface AdminZoneClosure {
+  id: number;
+  zone_id: number;
+  zone_name?: string | null;
+  service: ZoneClosureService;
+  reason_code: string;
+  reason_label: string;
+  /** Text shown to customers/vendors (preset label, or the custom text for "Other"). */
+  reason: string;
+  message: string | null;
+  closed_at: string | null;
+  reopens_at: string | null;
+  reopens_at_label: string | null;
+  until_further_notice: boolean;
+  customer_message: string;
+  vendor_message: string;
+  is_active: boolean;
+  closed_by: number | null;
+  closed_by_name: string | null;
+  reopened_at: string | null;
+  reopen_type: 'manual' | 'scheduled' | null;
+  reopened_by: number | null;
+  reopened_by_name: string | null;
 }
 
 export interface MapsServiceabilityConfig {

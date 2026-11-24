@@ -8,6 +8,7 @@ use App\Exceptions\DeliverySlotException;
 use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\OrderRuleException;
 use App\Exceptions\PaymentMethodNotAllowedException;
+use App\Exceptions\ZoneServiceClosedException;
 use App\Models\DeliveryPartner;
 use App\Models\Order;
 use App\Models\Payment;
@@ -205,6 +206,8 @@ class OrderController extends BaseController
             return $this->error($this->safeMessage($e), null, 422);
         } catch (DeliveryConfigurationException $e) {
             return $this->error($this->safeMessage($e), null, 422);
+        } catch (ZoneServiceClosedException $e) {
+            return $e->render();
         } catch (ValidationException $e) {
             return $this->error('Validation failed', $e->errors(), 422);
         } catch (\Exception $e) {

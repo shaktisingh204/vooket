@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\OnlinePaymentUnavailableException;
 use App\Exceptions\PaymentMethodNotAllowedException;
 use App\Exceptions\RideActionException;
+use App\Exceptions\ZoneServiceClosedException;
 use App\Models\Driver;
 use App\Models\Review;
 use App\Models\Ride;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Models\VehicleType;
 use App\Services\CustomerPaymentPermissionService;
 use App\Services\Integration\GoLiveChecker;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\Ride\CustomerRidePresenter;
 use App\Services\Ride\RidePaymentService;
@@ -54,6 +56,17 @@ class RideController extends BaseController
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        // Ride paused by an admin in the pickup zone: show the reason and the
+        // expected reopen time instead of fares that cannot be booked.
+        $pickupClosure = app(ZoneClosureService::class)->activeClosure(
+            app(ZoneService::class)->resolve((float) $request->input('pickup_latitude'), (float) $request->input('pickup_longitude'), ZoneService::SERVICE_RIDE),
+            ZoneService::SERVICE_RIDE
+        );
+
+        if ($pickupClosure !== null) {
+            return ZoneServiceClosedException::for($pickupClosure)->render();
         }
 
         try {
@@ -186,6 +199,8 @@ class RideController extends BaseController
             return $this->success($this->customerRide($ride), 'Ride requested', 201);
         } catch (RideActionException $e) {
             return $this->error($e->getMessage(), null, $e->status());
+        } catch (ZoneServiceClosedException $e) {
+            return $e->render();
         } catch (\Exception $e) {
             return $this->error($this->safeMessage($e), null, 400);
         }

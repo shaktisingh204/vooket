@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\DeliveryConfigurationException;
 use App\Exceptions\OrderRuleException;
+use App\Exceptions\ZoneServiceClosedException;
 use App\Jobs\BroadcastOrderTracking;
 use App\Models\Cart;
 use App\Models\CartItem;
@@ -19,6 +20,7 @@ use App\Models\ZoneDeliveryConfig;
 use App\Services\Ai\ActivityTracker;
 use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Integration\WebhookNotifier;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
@@ -911,6 +913,7 @@ class OrderService
      * @return array{0: Zone|null, 1: Zone|null}
      *
      * @throws \Exception when the vendor or drop address is outside the service area
+     * @throws ZoneServiceClosedException when the service is paused in either zone
      */
     protected function resolveOrderZones(string $orderType, ?Vendor $vendor, ?array $addressSnapshot): array
     {
@@ -923,7 +926,8 @@ class OrderService
                 $orderType
             );
 
-            if (! $pickupCheck['serviceable'] && $pickupCheck['reason'] !== ZoneService::REASON_NO_ZONE) {
+            if (! $pickupCheck['serviceable']
+                && ! in_array($pickupCheck['reason'], [ZoneService::REASON_NO_ZONE, ZoneService::REASON_TEMPORARILY_CLOSED], true)) {
                 throw new \Exception('Store is outside the delivery service area');
             }
 
@@ -947,6 +951,13 @@ class OrderService
         if ($dropZone === null && $this->zoneConfigs->zonesConfigured()) {
             throw new \Exception('Delivery address is outside the store service area');
         }
+
+        // An admin may have paused this service in the customer's zone or in
+        // the store's zone (riot, festival, weather...). Refuse the order with
+        // the customer-facing reason and expected reopen time.
+        $closures = app(ZoneClosureService::class);
+        $closures->assertOpen($dropZone, $orderType);
+        $closures->assertOpen($pickupZone, $orderType);
 
         return [$pickupZone, $dropZone];
     }

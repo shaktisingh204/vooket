@@ -1,4 +1,5 @@
 import type { Address, DeliveryEta, Product, ProductVariant, Restaurant, Store } from './catalog';
+import type { ServiceClosure } from './api';
 
 export type ServiceType = 'food' | 'grocery' | 'rides';
 
@@ -55,6 +56,8 @@ export interface Cart {
   coupon_code: string | null;
   items_count: number;
   expires_at?: string | null;
+  /** Server quote; `service_closure` is set while an admin has paused the service in the delivery zone. */
+  pricing_quote?: { service_closure?: ServiceClosure | null } | null;
   items: CartItem[];
   /** Server distance/ETA quote from the outlet to the cart's delivery address (GET /cart). */
   delivery_eta?: DeliveryEta | null;

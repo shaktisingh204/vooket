@@ -60,6 +60,7 @@ import { getBranding } from '@/shared/utils/branding';
 import { deliveryEtaText } from '@/modules/food/utils/delivery-eta';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { cn, formatCurrency } from '@/shared/utils/utils';
+import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 
 type FoodCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
 
@@ -152,6 +153,10 @@ export function FoodCartPage() {
           cart={cart}
           onChooseAddress={() => openLocationSelector()}
         />
+      )}
+
+      {hasItems && cart && (
+        <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
       )}
 
       {hasItems && cart && parseFloat(cart.discount) > 0 && (

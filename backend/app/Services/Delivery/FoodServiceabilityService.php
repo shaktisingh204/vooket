@@ -3,6 +3,8 @@
 namespace App\Services\Delivery;
 
 use App\Models\Restaurant;
+use App\Models\Zone;
+use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -57,7 +59,11 @@ class FoodServiceabilityService
         $check = $this->zones->isServiceable($latitude, $longitude, ZoneService::SERVICE_FOOD);
 
         if (! $check['serviceable']) {
-            return $this->unavailable($check['reason'] ?? ZoneService::REASON_OUTSIDE_SERVICE_AREA);
+            return $this->unavailable(
+                $check['reason'] ?? ZoneService::REASON_OUTSIDE_SERVICE_AREA,
+                $check['closure'] ?? null,
+                ($check['reason'] ?? null) === ZoneService::REASON_TEMPORARILY_CLOSED ? $check['model'] : null,
+            );
         }
 
         $zone = $check['model'];
@@ -75,6 +81,12 @@ class FoodServiceabilityService
             'service' => ZoneService::SERVICE_FOOD,
             'search_radius_km' => $zone->searchRadiusKm(ZoneService::SERVICE_FOOD),
             'allows_cross_zone_food_delivery' => (bool) $zone->allow_cross_zone_food_delivery,
+            // Cross-zone outlets whose own zone has this service paused must
+            // not be offered either.
+            'paused_zone_ids' => $zone->allow_cross_zone_food_delivery
+                ? app(ZoneClosureService::class)->closedZoneIds(ZoneService::SERVICE_FOOD)
+                : [],
+            'closure' => null,
             'latitude' => $latitude,
             'longitude' => $longitude,
         ];
@@ -109,6 +121,7 @@ class FoodServiceabilityService
             'zone_name' => $resolved['zone_name'] ?? null,
             'search_radius_km' => $resolved['search_radius_km'] ?? null,
             'allows_cross_zone_food_delivery' => (bool) ($resolved['allows_cross_zone_food_delivery'] ?? false),
+            'closure' => $resolved['closure'] ?? null,
             'zone_version' => $this->zones->configurationVersion(),
         ];
     }
@@ -140,6 +153,10 @@ class FoodServiceabilityService
 
         if (! ($resolved['allows_cross_zone_food_delivery'] ?? false)) {
             $query->whereHas('vendor', fn ($vendor) => $vendor->where('zone_id', $resolved['zone_id']));
+        } elseif (($resolved['paused_zone_ids'] ?? []) !== []) {
+            $query->whereHas('vendor', fn ($vendor) => $vendor->where(function ($zone) use ($resolved) {
+                $zone->whereNull('zone_id')->orWhereNotIn('zone_id', $resolved['paused_zone_ids']);
+            }));
         }
 
         return $query;
@@ -180,20 +197,25 @@ class FoodServiceabilityService
             return (int) $restaurant->vendor?->zone_id === (int) $resolved['zone_id'];
         }
 
-        return true;
+        $vendorZoneId = $restaurant->vendor?->zone_id;
+
+        return $vendorZoneId === null || ! in_array((int) $vendorZoneId, $resolved['paused_zone_ids'] ?? [], true);
     }
 
     /**
+     * @param  array<string, mixed>|null  $closure
      * @return array<string, mixed>
      */
-    private function unavailable(string $reason): array
+    private function unavailable(string $reason, ?array $closure = null, ?Zone $zone = null): array
     {
         return [
             'serviceable' => false,
             'reason' => $reason,
             'zone' => null,
-            'zone_id' => null,
-            'zone_name' => null,
+            'zone_id' => $zone?->id,
+            'zone_name' => $zone?->name,
+            'closure' => $closure,
+            'paused_zone_ids' => [],
             'service' => ZoneService::SERVICE_FOOD,
             'search_radius_km' => null,
             'allows_cross_zone_food_delivery' => false,

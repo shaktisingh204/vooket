@@ -41,6 +41,7 @@ use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
 use App\Http\Controllers\API\Admin\VendorPenaltyController;
 use App\Http\Controllers\API\Admin\VendorReferralController as AdminVendorReferralController;
+use App\Http\Controllers\API\Admin\ZoneClosureController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
 use App\Http\Controllers\API\AiController;
@@ -661,6 +662,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/delivery-config-global', [ZoneDeliveryConfigController::class, 'globalValues']);
             Route::get('/delivery-config-status', [ZoneDeliveryConfigController::class, 'status']);
             Route::post('/delivery-config-backfill', [ZoneDeliveryConfigController::class, 'backfill']);
+            // Temporary service pauses (riot, festival, weather...) + preset reasons
+            Route::get('/closure-reasons', [ZoneClosureController::class, 'reasons']);
+            Route::put('/closure-reasons', [ZoneClosureController::class, 'updateReasons']);
+            Route::get('/{zone}/closures', [ZoneClosureController::class, 'index'])->whereNumber('zone');
+            Route::post('/{zone}/closures', [ZoneClosureController::class, 'store'])->whereNumber('zone');
+            Route::post('/{zone}/closures/{closure}/reopen', [ZoneClosureController::class, 'reopen'])->whereNumber(['zone', 'closure']);
             Route::get('/{id}', [ZoneController::class, 'show']);
             Route::put('/{id}', [ZoneController::class, 'update']);
             Route::post('/{id}/toggle', [ZoneController::class, 'toggleStatus']);
@@ -773,6 +780,8 @@ Route::prefix('v1')->group(function () {
 
     Route::prefix('vendor')->middleware(['auth:sanctum', 'role:vendor,dark_store_staff', ResolveVendorContext::class, EnsureVendorApproved::class])->group(function () {
         Route::get('/me', [VendorController::class, 'me']);
+        // "Temporarily closed by Vooket" banner (zone service pause)
+        Route::get('/zone-closure', [VendorController::class, 'zoneClosure']);
         Route::put('/profile', [VendorController::class, 'updateProfile']);
         Route::post('/profile/upload-image', [VendorController::class, 'uploadImage']);
         Route::put('/profile/bank', [VendorController::class, 'updateBankDetails'])->middleware('throttle:20,1');

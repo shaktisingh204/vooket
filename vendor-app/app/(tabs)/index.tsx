@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Badge, Card, Screen, colors, styles } from '@/components/ui';
 import { NotificationBell } from '@/components/NotificationBell';
+import { ZoneClosureBanner } from '@/components/ZoneClosureBanner';
 import { errorMessage } from '@/lib/api';
 import { money, shortDate, statusColor, statusLabel } from '@/lib/orderStatus';
 import type { VendorDashboard } from '@/lib/types';
@@ -89,6 +90,7 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => q.refetch()} />}
       >
+        <ZoneClosureBanner />
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>

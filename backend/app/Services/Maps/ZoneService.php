@@ -44,6 +44,13 @@ class ZoneService
 
     public const REASON_INVALID_COORDINATES = 'INVALID_COORDINATES';
 
+    /**
+     * The zone offers the service but an admin has paused it temporarily
+     * (riot, festival, weather...). The result then carries the zone and a
+     * `closure` payload with the reason and expected reopen time.
+     */
+    public const REASON_TEMPORARILY_CLOSED = 'SERVICE_TEMPORARILY_CLOSED';
+
     public function services(): array
     {
         return [self::SERVICE_FOOD, self::SERVICE_GROCERY, self::SERVICE_RIDE];
@@ -72,7 +79,11 @@ class ZoneService
      * no "bootstrap grace" fallback — an unresolved location is never treated
      * as serviceable.
      *
-     * @return array{serviceable: bool, zone: array{id: int, name: string}|null, model: Zone|null, service: string, reason: string|null}
+     * A zone where the service is temporarily paused resolves to
+     * `serviceable = false` with reason `SERVICE_TEMPORARILY_CLOSED`, the zone
+     * itself and a `closure` payload (reason + expected reopen time).
+     *
+     * @return array{serviceable: bool, zone: array{id: int, name: string}|null, model: Zone|null, service: string, reason: string|null, closure: array<string, mixed>|null}
      */
     public function isServiceable(?float $latitude, ?float $longitude, string $service): array
     {
@@ -87,6 +98,13 @@ class ZoneService
         $zone = $this->resolve($latitude, $longitude, $service);
 
         if ($zone !== null) {
+            $closures = app(ZoneClosureService::class);
+            $closure = $closures->activeClosure($zone, $service);
+
+            if ($closure !== null) {
+                return $this->result(false, $zone, $service, self::REASON_TEMPORARILY_CLOSED, $closures->payload($closure));
+            }
+
             return $this->result(true, $zone, $service, null);
         }
 
@@ -139,9 +157,10 @@ class ZoneService
     }
 
     /**
-     * @return array{serviceable: bool, zone: array{id: int, name: string}|null, model: Zone|null, service: string, reason: string|null}
+     * @param  array<string, mixed>|null  $closure
+     * @return array{serviceable: bool, zone: array{id: int, name: string}|null, model: Zone|null, service: string, reason: string|null, closure: array<string, mixed>|null}
      */
-    protected function result(bool $serviceable, ?Zone $zone, string $service, ?string $reason): array
+    protected function result(bool $serviceable, ?Zone $zone, string $service, ?string $reason, ?array $closure = null): array
     {
         return [
             'serviceable' => $serviceable,
@@ -149,6 +168,7 @@ class ZoneService
             'model' => $zone,
             'service' => $service,
             'reason' => $reason,
+            'closure' => $closure,
         ];
     }
 

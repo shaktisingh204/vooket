@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import type { ImpersonationContext } from '@/repositories/vendor';
 import { StoreOpenToggle } from '@/components/operations/StoreOpenToggle';
 import type { VendorType } from '@/typings/models';
+import { ZoneClosureBanner } from '@/components/operations/ZoneClosureBanner';
 
 function navFor(vendorType: VendorType) {
   const isFood = vendorType === 'restaurant';
@@ -305,6 +306,7 @@ export function Shell() {
             {vendor?.is_active ? 'Live' : 'Suspended'}
           </div>
         </header>
+        <ZoneClosureBanner />
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
           <Outlet />
         </main>

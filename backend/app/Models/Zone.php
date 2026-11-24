@@ -118,6 +118,14 @@ class Zone extends Model
         return $this->hasMany(ZoneDeliveryConfig::class);
     }
 
+    /**
+     * Temporary admin pauses of a service in this zone (active and past).
+     */
+    public function serviceClosures(): HasMany
+    {
+        return $this->hasMany(ZoneServiceClosure::class);
+    }
+
     public function serviceEnabled(string $service): bool
     {
         return match ($service) {
