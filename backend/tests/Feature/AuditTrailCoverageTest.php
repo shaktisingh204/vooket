@@ -11,12 +11,14 @@ use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorChangeRequest;
 use App\Models\Zone;
 use App\Services\ImpersonationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ApprovesVendorChanges;
 use Tests\TestCase;
 
 /**
@@ -26,7 +28,7 @@ use Tests\TestCase;
  */
 class AuditTrailCoverageTest extends TestCase
 {
-    use RefreshDatabase;
+    use ApprovesVendorChanges, RefreshDatabase;
 
     public function test_zone_create_edit_toggle_and_delete_are_attributed_to_the_admin(): void
     {
@@ -73,6 +75,7 @@ class AuditTrailCoverageTest extends TestCase
     {
         [$vendor] = $this->restaurantVendor();
         $vendor->update(['bank_account_name' => 'Old Name', 'bank_account_number' => '111122223333', 'bank_ifsc' => 'SBIN0001111', 'bank_name' => 'SBI']);
+        $before = AuditLog::where('action', 'vendor.bank_details.updated')->count();
         Sanctum::actingAs($vendor->user, ['*']);
 
         $this->putJson('/api/v1/vendor/profile/bank', [
@@ -83,8 +86,15 @@ class AuditTrailCoverageTest extends TestCase
             'bank_name' => 'HDFC Bank',
         ])->assertOk();
 
+        // A changed account waits for an admin; the approving admin is recorded.
+        $this->assertSame($before, AuditLog::where('action', 'vendor.bank_details.updated')->count());
+        $admin = $this->makeAdmin();
+        Sanctum::actingAs($admin, ['*']);
+        $requestId = VendorChangeRequest::where('vendor_id', $vendor->id)->value('id');
+        $this->postJson("/api/v1/admin/vendor-change-requests/{$requestId}/approve")->assertOk();
+
         $entry = $this->latestEntry('vendor.bank_details.updated', $vendor->id);
-        $this->assertSame($vendor->user_id, $entry->user_id);
+        $this->assertSame($admin->id, $entry->user_id);
         $this->assertSame('warning', $entry->level);
         $this->assertSame('••••••••3333', $entry->old_values['bank_account_number']);
         $this->assertSame('••••••••7777', $entry->new_values['bank_account_number']);
@@ -93,7 +103,7 @@ class AuditTrailCoverageTest extends TestCase
         $this->assertSame('Old Name', $entry->old_values['bank_account_name']);
         $this->assertSame('New Name', $entry->new_values['bank_account_name']);
 
-        $stored = json_encode(AuditLog::where('entity_type', Vendor::class)->get()->toArray());
+        $stored = json_encode(AuditLog::whereIn('entity_type', [Vendor::class, VendorChangeRequest::class])->get()->toArray());
         $this->assertStringNotContainsString('999988887777', (string) $stored);
         $this->assertStringNotContainsString('111122223333', (string) $stored);
         $this->assertStringNotContainsString('HDFC0002222', (string) $stored);
@@ -163,16 +173,21 @@ class AuditTrailCoverageTest extends TestCase
         [$vendor, $restaurant] = $this->restaurantVendor();
         Sanctum::actingAs($vendor->user, ['*']);
 
+        $admin = $this->makeAdmin();
         $hours = collect(range(0, 6))->map(fn (int $day) => ['day' => $day, 'open' => '09:00', 'close' => '21:00'])->all();
         $this->putJson('/api/v1/vendor/hours', ['hours' => $hours])->assertOk();
+        $this->approvePendingVendorChange($vendor, admin: $admin);
 
         $hours[0] = ['day' => 0, 'closed' => true];
         $this->putJson('/api/v1/vendor/hours', ['hours' => $hours])->assertOk();
+        Sanctum::actingAs($admin, ['*']);
+        $this->approvePendingVendorChange($vendor, admin: $admin);
+        Sanctum::actingAs($vendor->user, ['*']);
 
         $entries = AuditLog::where('action', 'catalog.outlet.hours_updated')->where('entity_id', $restaurant->id)->orderBy('id')->get();
         $this->assertCount(2, $entries);
         $this->assertSame(Restaurant::class, $entries[1]->entity_type);
-        $this->assertSame($vendor->user_id, $entries[1]->user_id);
+        $this->assertSame($admin->id, $entries[1]->user_id, 'Hours change when the admin approves them');
         $this->assertSame($vendor->id, $entries[1]->meta['vendor_id']);
 
         $sunday = fn (?array $schedule) => collect($schedule ?? [])->firstWhere('day', 0);

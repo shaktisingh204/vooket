@@ -13,11 +13,12 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ApprovesVendorChanges;
 use Tests\TestCase;
 
 class RestaurantScheduleTest extends TestCase
 {
-    use RefreshDatabase;
+    use ApprovesVendorChanges, RefreshDatabase;
 
     private Role $vendorRole;
 
@@ -310,8 +311,13 @@ class RestaurantScheduleTest extends TestCase
             'closes_at' => '21:45',
         ])->assertStatus(200);
 
+        // Preparation time applies at once; the new opening window waits for an admin.
         $restaurant->refresh();
         $this->assertSame(35.0, (float) $restaurant->avg_prep_time_min);
+        $this->assertSame('09:00', RestaurantOperatingHoursService::normalize($restaurant->opens_at));
+        $this->approvePendingVendorChange($vendor);
+
+        $restaurant->refresh();
         $this->assertSame('08:30', RestaurantOperatingHoursService::normalize($restaurant->opens_at));
         $this->assertSame('21:45', RestaurantOperatingHoursService::normalize($restaurant->closes_at));
 

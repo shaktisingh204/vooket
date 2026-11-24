@@ -264,22 +264,21 @@ class RestaurantOpeningSchedule
             $date = $today->copy()->addDays($offset);
             $row = $schedule[$date->dayOfWeek] ?? null;
 
-            if ($row === null || $row['closed'] || ! $row['open'] || ! $row['close']) {
-                continue;
+            // A holiday has no slots; a split-shift day has up to three.
+            foreach ($row['slots'] ?? [] as $slot) {
+                [$open, $close] = $slot['open'] === $slot['close']
+                    ? [RestaurantOperatingHoursService::DEFAULT_OPENS_AT, RestaurantOperatingHoursService::DEFAULT_CLOSES_AT]
+                    : [$slot['open'], $slot['close']];
+
+                $start = $this->at($date, $open);
+                $end = $this->at($date, $close);
+
+                if ($end->lte($start)) {
+                    $end->addDay();
+                }
+
+                $windows[] = ['start' => $start, 'end' => $end];
             }
-
-            [$open, $close] = $row['open'] === $row['close']
-                ? [RestaurantOperatingHoursService::DEFAULT_OPENS_AT, RestaurantOperatingHoursService::DEFAULT_CLOSES_AT]
-                : [$row['open'], $row['close']];
-
-            $start = $this->at($date, $open);
-            $end = $this->at($date, $close);
-
-            if ($end->lte($start)) {
-                $end->addDay();
-            }
-
-            $windows[] = ['start' => $start, 'end' => $end];
         }
 
         usort($windows, fn (array $a, array $b) => $a['start'] <=> $b['start']);

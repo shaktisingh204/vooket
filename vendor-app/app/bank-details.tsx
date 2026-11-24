@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Field, Row, Screen, styles } from '@/components/ui';
+import { Button, Card, Field, Row, Screen, colors, styles } from '@/components/ui';
 import { ApiError, errorMessage } from '@/lib/api';
 import type { BankDetailsInput, VendorProfileDetails } from '@/lib/accountTypes';
 import { profileApi } from '@/repositories/account';
@@ -20,6 +20,9 @@ export default function BankDetailsScreen() {
   const staff = isDarkStoreStaff(user);
   const qc = useQueryClient();
   const hasBank = !!(vendor?.bank_account_number && vendor?.bank_ifsc);
+  // Payouts always use the approved account above; a change waits for an admin.
+  const pending = vendor?.pending_bank_change ?? null;
+  const rejected = vendor?.last_rejected_bank_change ?? null;
 
   const [editing, setEditing] = useState(!hasBank);
   const [form, setForm] = useState<BankDetailsInput>({
@@ -70,10 +73,15 @@ export default function BankDetailsScreen() {
     setSaving(true);
     setError(null);
     try {
-      await profileApi.saveBank(form);
+      const saved = await profileApi.saveBank(form);
       await refreshProfile();
       qc.invalidateQueries({ queryKey: ['earnings'] });
-      Alert.alert('Bank details saved', 'Future payouts will be sent to this account.');
+      if (hasBank && saved?.pending_bank_change) {
+        // A change to an existing account waits for an admin.
+        Alert.alert('Change pending admin approval', 'Payouts keep going to your current account until an admin approves the new one.');
+      } else {
+        Alert.alert('Bank details saved', 'Future payouts will be sent to this account.');
+      }
       router.back();
     } catch (e) {
       if (e instanceof ApiError && e.errors) {
@@ -108,7 +116,14 @@ export default function BankDetailsScreen() {
               <Row label="Account number" value={mask(vendor.bank_account_number)} />
               <Row label="IFSC" value={vendor.bank_ifsc ?? '—'} />
               <Row label="Bank" value={vendor.bank_name ?? '—'} />
-              {!editing ? <Button title="Change bank account" variant="secondary" onPress={() => setEditing(true)} style={{ marginTop: 12 }} /> : null}
+              {!editing ? (
+                <Button
+                  title={pending ? 'Send a different account' : 'Change bank account'}
+                  variant="secondary"
+                  onPress={() => setEditing(true)}
+                  style={{ marginTop: 12 }}
+                />
+              ) : null}
             </Card>
           ) : (
             <Card>
@@ -116,9 +131,28 @@ export default function BankDetailsScreen() {
             </Card>
           )}
 
+          {pending ? (
+            <Card style={{ borderColor: colors.warn, borderWidth: 1 }}>
+              <Text style={[styles.bold, { color: colors.warn }]}>Change pending admin approval</Text>
+              <Text style={[styles.muted, { marginBottom: 6 }]}>Payouts keep going to the account on file until an admin approves this one.</Text>
+              <Row label="Account holder" value={pending.requested.bank_account_name ?? '—'} />
+              <Row label="Account number" value={pending.requested.bank_account_number ?? '—'} />
+              <Row label="IFSC" value={pending.requested.bank_ifsc ?? '—'} />
+              <Row label="Bank" value={pending.requested.bank_name ?? '—'} />
+            </Card>
+          ) : rejected ? (
+            <Card style={{ borderColor: colors.primary, borderWidth: 1 }}>
+              <Text style={[styles.bold, { color: colors.primary }]}>Your last bank account change was not approved</Text>
+              {rejected.review_note ? <Text style={styles.muted}>Reason: {rejected.review_note}</Text> : null}
+            </Card>
+          ) : null}
+
           {editing ? (
             <Card>
               <Text style={styles.h2}>{hasBank ? 'New bank account' : 'Bank account'}</Text>
+              {hasBank ? (
+                <Text style={[styles.muted, { marginBottom: 8 }]}>An admin approves the new account before payouts use it.</Text>
+              ) : null}
               {error ? <Text style={styles.error}>{error}</Text> : null}
               <Field label="Account holder name" value={form.bank_account_name} onChangeText={set('bank_account_name')} autoCapitalize="words" />
               {err('bank_account_name')}
@@ -144,7 +178,7 @@ export default function BankDetailsScreen() {
               {err('bank_ifsc')}
               <Field label="Bank name" value={form.bank_name} onChangeText={set('bank_name')} autoCapitalize="words" />
               {err('bank_name')}
-              <Button title="Save bank details" onPress={save} loading={saving} />
+              <Button title={hasBank ? 'Send for approval' : 'Save bank details'} onPress={save} loading={saving} />
               {hasBank ? <Button title="Cancel" variant="ghost" onPress={() => setEditing(false)} style={{ marginTop: 6 }} /> : null}
             </Card>
           ) : null}

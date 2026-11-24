@@ -9,15 +9,16 @@ use App\Models\Restaurant;
 use App\Models\SettlementItem;
 use App\Models\Store;
 use App\Models\Vendor;
+use App\Models\VendorChangeRequest;
 use App\Models\VendorDocument;
 use App\Services\AuditService;
 use App\Services\CommissionService;
 use App\Services\KycDocumentService;
+use App\Services\VendorChangeRequestService;
 use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -34,7 +35,10 @@ class VendorOperationsController extends BaseController
      */
     public const DOCUMENT_TYPES = ['gst_certificate', 'pan_card', 'fssai_license', 'trade_license', 'cancelled_cheque', 'id_proof', 'address_proof', 'other'];
 
-    public function __construct(private KycDocumentService $kyc) {}
+    public function __construct(
+        private KycDocumentService $kyc,
+        private VendorChangeRequestService $changeRequests,
+    ) {}
 
     private function vendorFor(Request $request): ?Vendor
     {
@@ -121,14 +125,14 @@ class VendorOperationsController extends BaseController
             return $this->error('Vendor profile not found', null, 404);
         }
 
-        $outlet = $this->outlets($vendor)[0] ?? null;
-
-        return $this->success([
-            'vendor_type' => $vendor->vendor_type,
-            'hours' => WeeklyOperatingHours::forOutlet($outlet),
-        ]);
+        return $this->success($this->hoursPayload($vendor));
     }
 
+    /**
+     * New weekly hours (up to three slots per day, or a holiday) are not
+     * applied straight away: they become a change request that an admin
+     * approves. Customers keep seeing the approved hours until then.
+     */
     public function updateHours(Request $request): JsonResponse
     {
         $vendor = $this->vendorFor($request);
@@ -143,16 +147,30 @@ class VendorOperationsController extends BaseController
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
-        $hours = WeeklyOperatingHours::normalizeList($validator->validated()['hours']);
-        $legacy = WeeklyOperatingHours::legacyWindow($hours);
+        $pending = $this->changeRequests->requestHours($vendor, $validator->validated()['hours'], $request->user());
 
-        DB::transaction(function () use ($vendor, $hours, $legacy) {
-            foreach ($this->outlets($vendor) as $outlet) {
-                $outlet->update(array_merge(['opening_hours' => $hours], $legacy));
-            }
-        });
+        return $this->success(
+            $this->hoursPayload($vendor),
+            $pending ? 'New hours sent for admin approval' : 'Your hours are unchanged',
+        );
+    }
 
-        return $this->success(['vendor_type' => $vendor->vendor_type, 'hours' => $hours], 'Operating hours updated');
+    /**
+     * Approved hours plus the change waiting for an admin, if any.
+     *
+     * @return array<string, mixed>
+     */
+    private function hoursPayload(Vendor $vendor): array
+    {
+        $summary = $this->changeRequests->vendorSummary($vendor, VendorChangeRequest::TYPE_OPENING_HOURS);
+
+        return [
+            'vendor_type' => $vendor->vendor_type,
+            'hours' => $this->changeRequests->currentHours($vendor),
+            'max_slots_per_day' => WeeklyOperatingHours::MAX_SLOTS_PER_DAY,
+            'pending_change' => $summary['pending'],
+            'last_rejected_change' => $summary['last_rejected'],
+        ];
     }
 
     // -------------------------------------------------------------- earnings

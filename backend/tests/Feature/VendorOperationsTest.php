@@ -16,11 +16,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\ApprovesVendorChanges;
 use Tests\TestCase;
 
 class VendorOperationsTest extends TestCase
 {
-    use RefreshDatabase;
+    use ApprovesVendorChanges, RefreshDatabase;
 
     private function makeVendor(string $type = 'restaurant', string $status = 'approved'): Vendor
     {
@@ -87,10 +88,11 @@ class VendorOperationsTest extends TestCase
                 ['day' => 1, 'open' => '08:00', 'close' => '20:00', 'closed' => false],
                 ['day' => 0, 'closed' => true],
                 ['day' => 5, 'open' => '18:00', 'close' => '02:00'],
-            ]])->assertOk()->assertJsonCount(7, 'data.hours');
+            ]])->assertOk()->assertJsonCount(7, 'data.hours')->assertJsonPath('data.pending_change.status', 'pending');
+            $this->approvePendingVendorChange($vendor);
 
             $hours = $this->getJson('/api/v1/vendor/hours')->json('data.hours');
-            $this->assertSame(['day' => 1, 'open' => '08:00', 'close' => '20:00', 'closed' => false], $hours[1]);
+            $this->assertSame(['day' => 1, 'open' => '08:00', 'close' => '20:00', 'closed' => false, 'slots' => [['open' => '08:00', 'close' => '20:00']]], $hours[1]);
             $this->assertTrue($hours[0]['closed']);
             $this->assertTrue($hours[3]['closed'], 'Days not sent are closed');
         }

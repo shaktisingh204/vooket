@@ -284,11 +284,39 @@ export interface EarningRow {
   settlement_status: string;
 }
 
+/** One weekday's hours (day 0 = Sunday). Up to three slots, or closed (holiday). */
 export interface HoursRow {
   day: number;
-  open: string;
-  close: string;
+  open: string | null;
+  close: string | null;
   closed: boolean;
+  slots?: { open: string; close: string }[];
+}
+
+/** A vendor change waiting for (or decided by) an admin. */
+export interface VendorChangeRequestSummary {
+  id: number;
+  type: 'opening_hours' | 'bank_details';
+  status: 'pending' | 'approved' | 'rejected';
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  requested: {
+    hours?: HoursRow[];
+    bank_account_name?: string | null;
+    bank_account_number?: string | null;
+    bank_ifsc?: string | null;
+    bank_name?: string | null;
+  };
+}
+
+/** GET/PUT /vendor/hours: approved hours plus any change waiting for an admin. */
+export interface HoursResponse {
+  vendor_type?: string;
+  hours: HoursRow[];
+  max_slots_per_day?: number;
+  pending_change?: VendorChangeRequestSummary | null;
+  last_rejected_change?: VendorChangeRequestSummary | null;
 }
 
 export interface SupportTicket {

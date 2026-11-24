@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\API\Vendor;
 
 use App\Http\Controllers\API\BaseController;
+use App\Models\Restaurant;
 use App\Models\Store;
 use App\Models\Vendor;
+use App\Models\VendorChangeRequest;
 use App\Services\Maps\ZoneService;
 use App\Services\RestaurantOperatingHoursService;
+use App\Services\VendorChangeRequestService;
 use App\Services\WeeklyOperatingHours;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +19,10 @@ use Illuminate\Support\Str;
 
 class VendorController extends BaseController
 {
-    public function __construct(protected ZoneService $zoneService) {}
+    public function __construct(
+        protected ZoneService $zoneService,
+        protected VendorChangeRequestService $changeRequests,
+    ) {}
 
     public function me(Request $request)
     {
@@ -29,6 +35,7 @@ class VendorController extends BaseController
         if ($vendor && $isOwner) {
             // The vendor's own panel shows and edits its tax, bank and KYC details.
             $vendor->revealSensitive();
+            $this->withChangeRequests($vendor);
             $user->setAttribute('vendor', $vendor);
             $user->vendor->setAttribute('wallet', $user->wallet);
         }
@@ -111,21 +118,45 @@ class VendorController extends BaseController
         $schedule = array_intersect_key($data, array_flip(RestaurantOperatingHoursService::fieldKeys()));
         $data = array_diff_key($data, $schedule);
 
+        // Payout bank fields: the first account is saved, a change waits for an admin.
+        $bank = array_intersect_key($data, array_flip(VendorChangeRequestService::BANK_FIELDS));
+        $data = array_diff_key($data, $bank);
+        $pendingApproval = [];
+
         if ($schedule !== [] && $vendor->vendor_type === 'restaurant') {
             if ($error = $this->scheduleConflictError($vendor, $schedule)) {
                 return $error;
             }
 
             $outlet = $vendor->ensureOutlet();
-
-            // A saved weekly schedule (PUT /vendor/hours) is what customers are
-            // held to, so a changed single window is applied to it instead of
-            // only to the legacy columns nobody reads any more.
             $window = array_intersect_key($schedule, array_flip(['opens_at', 'closes_at']));
-            $outlet?->update(array_merge(
-                array_diff_key($schedule, $window),
-                WeeklyOperatingHours::legacyWindowUpdate($outlet, $window),
-            ));
+
+            if ($outlet && ($prep = array_diff_key($schedule, $window)) !== []) {
+                $outlet->update($prep);
+            }
+
+            if ($outlet && $window !== []) {
+                if ($vendor->status === 'approved') {
+                    // Customers already see this restaurant: a new opening
+                    // window becomes a change request like PUT /vendor/hours.
+                    $hours = $this->windowHours($outlet, $window);
+                    if ($hours !== null && $this->changeRequests->requestHours($vendor, $hours, $request->user())) {
+                        $pendingApproval[] = 'opening hours';
+                    }
+                } else {
+                    // Still in onboarding: nothing is customer-facing yet, and
+                    // the admin reviews the whole application anyway. A saved
+                    // weekly schedule follows a changed single window.
+                    $outlet->update(WeeklyOperatingHours::legacyWindowUpdate($outlet, $window));
+                }
+            }
+        }
+
+        if ($bank !== [] && $this->changeRequests->bankDiffers($vendor, $bank)) {
+            $result = $this->changeRequests->requestBankDetails($vendor, $bank, $request->user());
+            if ($result['status'] === VendorChangeRequestService::BANK_PENDING) {
+                $pendingApproval[] = 'bank account';
+            }
         }
 
         foreach (['logo', 'cover_image'] as $field) {
@@ -166,7 +197,51 @@ class VendorController extends BaseController
 
         $this->syncOutletLocation($vendor, $data);
 
-        return $this->success($vendor->fresh()->revealSensitive(), 'Profile updated');
+        $message = $pendingApproval === []
+            ? 'Profile updated'
+            : 'Profile updated. The new '.implode(' and ', $pendingApproval).' will apply after admin approval.';
+
+        return $this->success($this->withChangeRequests($vendor->fresh()->revealSensitive()), $message);
+    }
+
+    /**
+     * The full weekly schedule a single opens_at / closes_at edit leads to,
+     * or null when it changes nothing.
+     *
+     * @param  array<string, mixed>  $window
+     * @return list<array<string, mixed>>|null
+     */
+    private function windowHours(Restaurant $outlet, array $window): ?array
+    {
+        if (WeeklyOperatingHours::extract($outlet->opening_hours) !== null) {
+            return WeeklyOperatingHours::legacyWindowUpdate($outlet, $window)['opening_hours'] ?? null;
+        }
+
+        $open = RestaurantOperatingHoursService::normalize($window['opens_at'] ?? $outlet->opens_at);
+        $close = RestaurantOperatingHoursService::normalize($window['closes_at'] ?? $outlet->closes_at);
+        $hours = WeeklyOperatingHours::uniform(
+            $open ?? RestaurantOperatingHoursService::DEFAULT_OPENS_AT,
+            $close ?? RestaurantOperatingHoursService::DEFAULT_CLOSES_AT,
+        );
+
+        return $hours === WeeklyOperatingHours::forOutlet($outlet) ? null : $hours;
+    }
+
+    /**
+     * Adds the payout bank and opening-hours changes waiting for an admin to
+     * the vendor's own profile payload. Payouts always use the approved
+     * account shown in the bank_* fields.
+     */
+    private function withChangeRequests(Vendor $vendor): Vendor
+    {
+        $bank = $this->changeRequests->vendorSummary($vendor, VendorChangeRequest::TYPE_BANK_DETAILS);
+        $hours = $this->changeRequests->vendorSummary($vendor, VendorChangeRequest::TYPE_OPENING_HOURS);
+
+        $vendor->setAttribute('pending_bank_change', $bank['pending']);
+        $vendor->setAttribute('last_rejected_bank_change', $bank['last_rejected']);
+        $vendor->setAttribute('pending_hours_change', $hours['pending']);
+
+        return $vendor;
     }
 
     /**
@@ -204,14 +279,23 @@ class VendorController extends BaseController
         }
 
         $data = $validator->validated();
-        $vendor->update([
+
+        // The first account is saved straight away; changing it later needs
+        // an admin's approval, and payouts keep using the approved account.
+        $result = $this->changeRequests->requestBankDetails($vendor, [
             'bank_account_name' => trim($data['bank_account_name']),
             'bank_account_number' => $data['bank_account_number'],
             'bank_ifsc' => $data['bank_ifsc'],
             'bank_name' => trim($data['bank_name']),
-        ]);
+        ], $request->user());
 
-        return $this->success($vendor->fresh()->revealSensitive(), 'Bank details saved');
+        $message = match ($result['status']) {
+            VendorChangeRequestService::BANK_PENDING => 'Change sent for admin approval. Payouts use your current account until it is approved.',
+            VendorChangeRequestService::BANK_UNCHANGED => 'These are your current bank details',
+            default => 'Bank details saved',
+        };
+
+        return $this->success($this->withChangeRequests($vendor->fresh()->revealSensitive()), $message);
     }
 
     /**

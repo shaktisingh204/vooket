@@ -71,6 +71,8 @@ export interface AdminVendorDetail extends AdminVendor {
   longitude?: string | null;
   products_count?: number;
   orders_count?: number;
+  /** Opening hours / bank account changes waiting for admin approval. */
+  pending_change_requests_count?: number;
   restaurants?: { id: number; name: string; cuisine_type?: string | null; is_open: boolean }[];
   stores?: { id: number; name: string; store_type?: string | null; is_open: boolean }[];
   /** Laravel serializes the `vendorDocuments` relation as `vendor_documents`. */

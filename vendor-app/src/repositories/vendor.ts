@@ -7,6 +7,7 @@ import type {
   Category,
   EarningRow,
   EarningsOverview,
+  HoursResponse,
   HoursRow,
   MenuSection,
   PlatformCategories,
@@ -47,11 +48,14 @@ export const dashboardApi = {
 export const storeApi = {
   /** C8 */
   setOpen: (isOpen: boolean) => http.patch<{ is_open: boolean }>('/vendor/status', { is_open: isOpen }),
-  getHours: async (): Promise<HoursRow[]> => {
-    const data = await api<{ hours?: HoursRow[] } | HoursRow[]>('/vendor/hours');
-    return Array.isArray(data) ? data : data?.hours ?? [];
+  /** Approved weekly hours plus a change waiting for admin approval, if any. */
+  getHours: async (): Promise<HoursResponse> => {
+    const data = await api<HoursResponse | HoursRow[]>('/vendor/hours');
+    return Array.isArray(data) ? { hours: data } : { ...data, hours: data?.hours ?? [] };
   },
-  saveHours: (hours: HoursRow[]) => http.put<{ hours: HoursRow[] }>('/vendor/hours', { hours }),
+  /** New hours are not applied straight away: they wait for an admin. */
+  saveHours: (hours: Array<{ day: number; closed: boolean; slots: { open: string; close: string }[] }>) =>
+    http.put<HoursResponse>('/vendor/hours', { hours }),
 };
 
 export type OrderListParams = { page?: number; per_page?: number; status?: string | null; search?: string | null };

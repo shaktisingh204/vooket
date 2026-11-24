@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, Landmark, IdCard, Image as ImageIcon, X, Clock } from 'lucide-react';
 import { mapApi, outletsApi, profileApi } from '@/repositories/vendor';
@@ -11,6 +12,8 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { StatusBadge } from '@/components/ui/status';
 import { toast } from '@/components/ui/toast';
 import { OutletLocationPicker } from '@/components/location/OutletLocationPicker';
+
+const BANK_KEYS = ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name'] as const;
 
 function ImageUploader({
   label,
@@ -130,16 +133,14 @@ export function ProfilePage() {
   });
   const restaurantOutlet = outlets?.find((o) => o.type === 'restaurant');
 
-  const toTimeInput = (value?: string | null) => (value ? value.slice(0, 5) : '');
   const [schedule, setSchedule] = useState<Record<string, string> | null>(null);
   const [scheduleErrors, setScheduleErrors] = useState<Record<string, string>>({});
 
+  // Opening hours (split shifts, holidays) are edited on the Hours & KYC page.
   const scheduleValues = schedule ?? {
     avg_prep_time_min: restaurantOutlet?.avg_prep_time_min
       ? String(Math.round(Number(restaurantOutlet.avg_prep_time_min)))
       : '20',
-    opens_at: toTimeInput(restaurantOutlet?.opens_at),
-    closes_at: toTimeInput(restaurantOutlet?.closes_at),
   };
 
   const setScheduleField = (key: string, value: string) => {
@@ -153,14 +154,6 @@ export function ProfilePage() {
 
     if (!scheduleValues.avg_prep_time_min.trim() || !Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
       next.avg_prep_time_min = 'Enter a whole number of minutes between 1 and 180.';
-    }
-    if (!scheduleValues.opens_at) {
-      next.opens_at = 'Opening time is required.';
-    }
-    if (!scheduleValues.closes_at) {
-      next.closes_at = 'Closing time is required.';
-    } else if (scheduleValues.opens_at && scheduleValues.opens_at === scheduleValues.closes_at) {
-      next.closes_at = 'Closing time must be different from opening time.';
     }
 
     return next;
@@ -181,13 +174,22 @@ export function ProfilePage() {
     for (const key of ['email', 'phone'] as const) {
       if (typeof payload[key] === 'string' && !(payload[key] as string).trim()) delete payload[key];
     }
+    // Bank fields are only sent when they differ from the approved account: a
+    // change waits for admin approval, so re-sending the same values (or a
+    // blank field) must not touch it.
+    let bankChanged = false;
+    for (const key of BANK_KEYS) {
+      if (!(key in payload)) continue;
+      const next = String(payload[key] ?? '').trim();
+      const current = String(vendor?.[key] ?? '').trim();
+      if (!next || next === current) delete payload[key];
+      else bankChanged = true;
+    }
     if (isRestaurant) {
       payload.avg_prep_time_min = Number(scheduleValues.avg_prep_time_min);
-      payload.opens_at = scheduleValues.opens_at;
-      payload.closes_at = scheduleValues.closes_at;
     }
 
-    saveMutation.mutate(payload);
+    saveMutation.mutate({ payload, bankChanged });
   };
 
   // The first edit seeds the form from the loaded values so the other fields
@@ -195,9 +197,13 @@ export function ProfilePage() {
   const set = (k: string, v: string) => setForm((f) => ({ ...(Object.keys(f).length > 0 ? f : values), [k]: v }));
 
   const saveMutation = useMutation({
-    mutationFn: (payload: Record<string, unknown>) => profileApi.update(payload),
-    onSuccess: () => {
-      toast('Profile updated');
+    mutationFn: ({ payload }: { payload: Record<string, unknown>; bankChanged: boolean }) => profileApi.update(payload),
+    onSuccess: (saved, { bankChanged }) => {
+      toast(
+        bankChanged && saved?.pending_bank_change
+          ? 'Profile updated. The new bank account will be used after admin approval.'
+          : 'Profile updated'
+      );
       setForm({});
       setSchedule(null);
       void qc.invalidateQueries({ queryKey: ['vendor-profile'] });
@@ -307,31 +313,12 @@ export function ProfilePage() {
                     </span>
                   )}
                 </Field>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Opening time">
-                    <Input
-                      type="time"
-                      value={scheduleValues.opens_at}
-                      onChange={(e) => setScheduleField('opens_at', e.target.value)}
-                    />
-                    {scheduleErrors.opens_at && (
-                      <span className="mt-1.5 block text-xs font-medium text-red-500">{scheduleErrors.opens_at}</span>
-                    )}
-                  </Field>
-                  <Field label="Closing time">
-                    <Input
-                      type="time"
-                      value={scheduleValues.closes_at}
-                      onChange={(e) => setScheduleField('closes_at', e.target.value)}
-                    />
-                    {scheduleErrors.closes_at && (
-                      <span className="mt-1.5 block text-xs font-medium text-red-500">{scheduleErrors.closes_at}</span>
-                    )}
-                  </Field>
-                </div>
-                <p className="text-xs text-neutral-400">
-                  Times use a 24-hour clock. For overnight service, set a closing time earlier than the opening time —
-                  for example 18:00 to 02:00 means open through the night until 2 AM.
+                <p className="text-xs text-neutral-500">
+                  Opening hours, split shifts and holidays are set on the{' '}
+                  <Link to="/store-settings" className="font-medium text-brand-700 hover:underline">
+                    Hours &amp; KYC
+                  </Link>{' '}
+                  page.
                 </p>
               </div>
             </Card>
@@ -343,6 +330,30 @@ export function ProfilePage() {
                 <Landmark className="h-4 w-4 text-brand-600" /> Payout bank details
               </CardTitle>
             </CardHeader>
+            {vendor.pending_bank_change && (
+              <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                <p className="font-semibold">Change pending admin approval</p>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  New account {vendor.pending_bank_change.requested.bank_account_number ?? ''}
+                  {vendor.pending_bank_change.requested.bank_ifsc ? ` · ${vendor.pending_bank_change.requested.bank_ifsc}` : ''}
+                  {vendor.pending_bank_change.requested.bank_name ? ` · ${vendor.pending_bank_change.requested.bank_name}` : ''}.
+                  Payouts keep going to the account below until an admin approves it.
+                </p>
+              </div>
+            )}
+            {!vendor.pending_bank_change && vendor.last_rejected_bank_change && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="status">
+                <p className="font-semibold">Your last bank account change was not approved</p>
+                {vendor.last_rejected_bank_change.review_note && (
+                  <p className="mt-0.5 text-xs">Reason: {vendor.last_rejected_bank_change.review_note}</p>
+                )}
+              </div>
+            )}
+            {vendor.bank_account_number && (
+              <p className="mb-3 text-xs text-neutral-500">
+                Showing your approved account. Changing it needs admin approval before payouts use the new account.
+              </p>
+            )}
             <div className="space-y-4">
               <Field label="Account name">
                 <Input value={values.bank_account_name} onChange={(e) => set('bank_account_name', e.target.value)} />
