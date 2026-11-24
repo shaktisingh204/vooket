@@ -7,6 +7,7 @@ use App\Models\Address;
 use App\Models\AppSetting;
 use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\Coupon;
 use App\Models\CustomerAccountEvent;
 use App\Models\CustomerLevelTier;
 use App\Models\CustomerMembership;
@@ -19,8 +20,10 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
+use App\Services\Delivery\ZoneWeatherService;
 use App\Services\DeliveryPartnerRankService;
 use App\Services\OrderService;
+use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Services\WalletService;
 use Database\Seeders\ConfigurationSeeder;
@@ -308,6 +311,78 @@ class RanksAndGoldMembershipTest extends TestCase
         $this->assertSame($zone->id, $order->drop_zone_id);
         $this->assertNotNull($order->customer_membership_id);
         $this->assertSame('membership', $order->meta['gold']['source']);
+    }
+
+    /**
+     * Bill order: base delivery fee -> extra distance charge -> weather
+     * surcharge -> Gold discount -> coupon, each its own line. Gold is priced
+     * on the item total before the coupon; Gold free delivery waives every
+     * delivery charge but never the weather surcharge.
+     */
+    public function test_distance_weather_gold_and_coupon_lines_combine_in_order(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        foreach ([
+            DeliveryDistanceRuleService::EXTRA_AFTER_KEY => '0.5',
+            DeliveryDistanceRuleService::EXTRA_FEE_KEY => '10',
+        ] as $key => $value) {
+            AppSetting::updateOrCreate(['key' => $key], ['value' => $value, 'label' => $key, 'group' => 'delivery', 'type' => 'number']);
+        }
+        app(ZoneWeatherService::class)->setZoneSurcharge($zone, 'food', 25);
+        $zone->update(['weather_mode' => 'rain']);
+        Coupon::create([
+            'code' => 'FLAT20',
+            'name' => 'FLAT20',
+            'type' => 'fixed',
+            'value' => '20',
+            'min_order_amount' => '0',
+            'service' => 'food',
+            'per_user_limit' => 5,
+            'is_active' => true,
+            'status' => 'active',
+        ]);
+
+        $plan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => null, 'free_delivery_min_order' => 49]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->grant($customer, $plan);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'FLAT20', 'cart_type' => 'food'])->assertOk();
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+
+        $delivery = (float) $cart['delivery_fee'];
+        $extra = (float) $cart['extra_distance_fee'];
+        $weather = (float) $cart['weather_surcharge'];
+        $gst = (float) $cart['delivery_gst_amount'];
+        $this->assertGreaterThan(0, $delivery);
+        $this->assertGreaterThan(0, $extra);
+        $this->assertEqualsWithDelta(25.0, $weather, 0.001);
+        $this->assertEqualsWithDelta(round(($delivery + $extra) * 0.05), $gst, 0.001);
+
+        // Gold: 10% of the full ₹400 items (not of ₹380 after the coupon),
+        // plus free delivery on the base fee, extra distance and their GST.
+        $this->assertEqualsWithDelta(40.0, $cart['pricing_quote']['gold']['items_discount'], 0.001);
+        $this->assertEqualsWithDelta($delivery + $extra + $gst, $cart['pricing_quote']['gold']['delivery_waiver'], 0.001);
+        $this->assertEqualsWithDelta(20.0, (float) $cart['discount'], 0.001);
+
+        // The customer still pays the weather surcharge.
+        $expectedTotal = 400 + $delivery + $extra + $weather + $gst - (40 + $delivery + $extra + $gst) - 20;
+        $this->assertEqualsWithDelta(365.0, $expectedTotal, 0.001);
+        $this->assertEqualsWithDelta($expectedTotal, (float) $cart['total'], 0.001);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'online',
+            'address_id' => $address->id,
+        ])->fresh();
+
+        $this->assertEqualsWithDelta($extra, (float) $order->extra_distance_fee, 0.001);
+        $this->assertEqualsWithDelta($weather, (float) $order->weather_surcharge, 0.001);
+        $this->assertEqualsWithDelta(40 + $delivery + $extra + $gst, (float) $order->gold_discount, 0.001);
+        $this->assertEqualsWithDelta(20.0, (float) $order->coupon_discount, 0.001);
+        $this->assertEqualsWithDelta($expectedTotal, (float) $order->total_amount, 0.001);
     }
 
     public function test_gold_respects_the_order_limit_and_the_plan_zones(): void
