@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\MediaUrlCast;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Support\MealTimes;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,8 @@ class Product extends Model
         'image',
         'images',
         'is_veg',
+        'meal_times',
+        'meal_times_inferred',
         'is_featured',
         'is_active',
         'is_available',
@@ -81,6 +84,8 @@ class Product extends Model
             'images' => 'array',
             'image' => MediaUrlCast::class,
             'is_veg' => 'boolean',
+            'meal_times' => 'array',
+            'meal_times_inferred' => 'boolean',
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'is_available' => 'boolean',
@@ -110,7 +115,42 @@ class Product extends Model
 
             $product->is_available = (bool) ($product->manual_available ?? true)
                 && (bool) ($product->in_stock ?? true);
+
+            $product->syncMealTimes();
         });
+    }
+
+    /**
+     * Keep a food dish's meal tags usable by the time-of-day rail. Tags a
+     * vendor or admin chose are kept (and marked as chosen); an empty list
+     * means "work it out", so the meals are inferred from the dish name and
+     * category and stored, and inferred tags follow a rename.
+     */
+    public function syncMealTimes(): void
+    {
+        if ($this->type !== 'food') {
+            return;
+        }
+
+        $tags = MealTimes::normaliseTags($this->meal_times);
+        $explicitChange = $this->isDirty('meal_times') && $tags !== [] && ! $this->isDirty('meal_times_inferred');
+
+        if ($explicitChange) {
+            $this->meal_times = $tags;
+            $this->meal_times_inferred = false;
+
+            return;
+        }
+
+        $renamed = $this->isDirty('name') || $this->isDirty('category_id');
+
+        if ($tags === [] || ($this->meal_times_inferred && $renamed)) {
+            $category = $this->category_id ? Category::query()->whereKey($this->category_id)->value('name') : null;
+            $inferred = MealTimes::infer((string) $this->name, $category);
+
+            $this->meal_times = $inferred === [] ? null : $inferred;
+            $this->meal_times_inferred = true;
+        }
     }
 
     /**
