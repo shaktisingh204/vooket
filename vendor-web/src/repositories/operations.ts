@@ -95,4 +95,23 @@ export const kycDocumentsApi = {
     formData.append('documents[0][file]', file);
     return upload<VendorKycDocument[]>('/vendor/documents', formData);
   },
+  /** Ten-minute signed link to a private KYC file (a new tab cannot send the bearer token). */
+  link: (downloadPath: string) => api<{ url: string; expires_at: string }>(`${downloadPath}/link`),
+  /** Open a document in a new tab through a signed link. */
+  open: async (downloadPath: string) => {
+    // Open the tab synchronously so popup blockers allow it, then point it at the file.
+    const tab = window.open('', '_blank');
+    try {
+      const { url } = await kycDocumentsApi.link(downloadPath);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else {
+        window.open(url, '_blank', 'noopener');
+      }
+    } catch (err) {
+      tab?.close();
+      throw err;
+    }
+  },
 };

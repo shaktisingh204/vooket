@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Car, Landmark, FileCheck, IdCard, Home } from 'lucide-react';
+import { Car, ExternalLink, Landmark, FileCheck, IdCard, Home } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { driverApi, vehicleApi } from '@/repositories/driver';
 import { partnerApi } from '@/repositories/partner';
+import { kycDocumentsApi } from '@/repositories/documents';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Field, Select } from '@/components/ui/input';
@@ -390,6 +391,8 @@ export function DocumentsSection() {
   const { profile } = useAuthStore();
   const [file, setFile] = useState<File | null>(null);
   const [docType, setDocType] = useState<string>('license');
+  const uploadedQ = useQuery({ queryKey: ['kyc-documents', role], queryFn: () => kycDocumentsApi.list(isDriver) });
+  const uploaded = uploadedQ.data?.documents ?? [];
 
   const existing = useMemo(() => {
     // Drivers' uploads live in vehicle_documents; delivery partners keep a documents list.
@@ -409,6 +412,7 @@ export function DocumentsSection() {
       toast('Document uploaded for verification');
       setFile(null);
       void qc.invalidateQueries({ queryKey: [`${isDriver ? 'driver' : 'partner'}-profile`] });
+      void qc.invalidateQueries({ queryKey: ['kyc-documents', role] });
       void useAuthStore.getState().refreshProfile().catch(() => undefined);
     },
     onError: (err) => toast(err instanceof Error ? err.message : 'Upload failed', 'error'),
@@ -422,14 +426,44 @@ export function DocumentsSection() {
         </CardTitle>
       </CardHeader>
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          {existing.length === 0 && <span className="text-sm text-neutral-400">No documents uploaded yet</span>}
-          {existing.map((t) => (
-            <span key={t} className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium capitalize text-emerald-700 ring-1 ring-inset ring-emerald-200">
-              {t}
-            </span>
-          ))}
-        </div>
+        {uploaded.length > 0 ? (
+          // Files are private: each opens through a short-lived signed link.
+          <ul className="divide-y divide-ink-100 rounded-xl border border-ink-100">
+            {uploaded.map((d) => (
+              <li key={`${d.type}-${d.key}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium capitalize text-neutral-900">{d.type.replace(/_/g, ' ')}</span>
+                  <span className="block truncate text-xs text-neutral-400">{d.filename ?? '—'}</span>
+                  {d.status === 'rejected' && d.rejection_reason && <span className="block text-xs text-red-600">Reason: {d.rejection_reason}</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <StatusBadge status={d.status} />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`View ${d.type.replace(/_/g, ' ')}`}
+                    onClick={() =>
+                      void kycDocumentsApi
+                        .open(d.download_path)
+                        .catch((err: unknown) => toast(err instanceof Error ? err.message : 'Could not open the document', 'error'))
+                    }
+                  >
+                    View <ExternalLink className="h-3 w-3" />
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {existing.length === 0 && <span className="text-sm text-neutral-400">No documents uploaded yet</span>}
+            {existing.map((t) => (
+              <span key={t} className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium capitalize text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Document type">
             <Select value={docType} onChange={(e) => setDocType(e.target.value)}>
