@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import type { AdminSetting } from '@/typings/models';
+import { MEAL_TIME_OPTIONS, mealWindowsError, parseMealWindows, type MealTime } from '@/lib/mealTimes';
 
 type GroupDraft = Record<number, string | boolean>;
 
@@ -113,6 +114,56 @@ function SettingField({ setting, value, onDraft }: {
       />
       {setting.help_text && <p className="mt-1 text-xs text-neutral-500">{setting.help_text}</p>}
       {setting.key !== label && <p className="mt-1 font-mono text-[10px] text-neutral-400">{setting.key}</p>}
+    </div>
+  );
+}
+
+/**
+ * Meal time windows (`meal_time_windows`): when the customer Food home shows
+ * breakfast, lunch, evening snack or dinner picks. Edited as four start/end
+ * time pairs and saved with the group's Save button as JSON.
+ */
+function MealWindowsField({ setting, value, onDraft }: {
+  setting: AdminSetting;
+  value: string | boolean | undefined;
+  onDraft: (id: number, value: string | boolean) => void;
+}) {
+  const windows = parseMealWindows(typeof value === 'string' ? value : setting.value);
+  const problem = mealWindowsError(windows);
+  const update = (meal: MealTime, edge: 'start' | 'end', time: string) =>
+    onDraft(setting.id, JSON.stringify({ ...windows, [meal]: { ...windows[meal], [edge]: time } }));
+
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-neutral-700">{setting.label || 'Meal time windows'}</span>
+      <div className="space-y-2 rounded-xl border border-ink-200 p-3">
+        {MEAL_TIME_OPTIONS.map((option) => (
+          <div key={option.value} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2">
+            <span className="text-sm text-neutral-800">{option.label}</span>
+            <Input
+              type="time"
+              aria-label={`${option.label} starts`}
+              value={windows[option.value].start}
+              onChange={(e) => update(option.value, 'start', e.target.value)}
+              className="w-28"
+            />
+            <span className="text-xs text-neutral-400">to</span>
+            <Input
+              type="time"
+              aria-label={`${option.label} ends`}
+              value={windows[option.value].end}
+              onChange={(e) => update(option.value, 'end', e.target.value)}
+              className="w-28"
+            />
+          </div>
+        ))}
+      </div>
+      {problem ? (
+        <p role="alert" className="mt-1 text-xs text-red-600">{problem}</p>
+      ) : (
+        setting.help_text && <p className="mt-1 text-xs text-neutral-500">{setting.help_text}</p>
+      )}
+      <p className="mt-1 font-mono text-[10px] text-neutral-400">{setting.key}</p>
     </div>
   );
 }
@@ -308,6 +359,8 @@ function SettingsGroupCard({ group, settings, drafts, onDraft }: {
           .map((s) =>
             s.key === 'platform_logo' ? (
               <PlatformLogoField key={s.id} setting={s} />
+            ) : s.key === 'meal_time_windows' ? (
+              <MealWindowsField key={s.id} setting={s} value={drafts[s.id]} onDraft={onDraft} />
             ) : (
               <SettingField key={s.id} setting={s} value={drafts[s.id]} onDraft={onDraft} />
             )
