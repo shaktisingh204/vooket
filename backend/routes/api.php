@@ -136,6 +136,15 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:20,1');
     });
 
+    // KYC document behind a short-lived signed link (minted by the authenticated
+    // /kyc-documents/.../link route). No bearer token: the signature is the credential.
+    Route::get('/kyc-documents/signed/{owner}/{ownerId}/{document}', [KycDocumentController::class, 'signed'])
+        ->name('kyc-documents.signed')
+        ->whereIn('owner', ['driver', 'delivery_partner', 'vendor'])
+        ->whereNumber('ownerId')
+        ->whereNumber('document')
+        ->middleware(['signed:relative', 'throttle:60,1']);
+
     // Public catalog / discovery
     Route::get('/zones', [ZoneController::class, 'publicActive']);
 
@@ -412,6 +421,12 @@ Route::prefix('v1')->group(function () {
 
         // Private KYC document download (admin or the owning driver/partner/vendor only).
         Route::get('/kyc-documents/{owner}/{ownerId}/{document}', [KycDocumentController::class, 'show'])
+            ->whereIn('owner', ['driver', 'delivery_partner', 'vendor'])
+            ->whereNumber('ownerId')
+            ->whereNumber('document')
+            ->middleware('throttle:60,1');
+        // Ten-minute signed link to the same document, for viewers that cannot send the token.
+        Route::get('/kyc-documents/{owner}/{ownerId}/{document}/link', [KycDocumentController::class, 'link'])
             ->whereIn('owner', ['driver', 'delivery_partner', 'vendor'])
             ->whereNumber('ownerId')
             ->whereNumber('document')

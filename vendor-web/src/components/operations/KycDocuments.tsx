@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileUp } from 'lucide-react';
+import { ExternalLink, FileUp } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
@@ -77,7 +77,23 @@ export function KycDocuments({ compact = false }: { compact?: boolean }) {
                 <span className="font-medium text-neutral-800">{label(d.type)}</span>
                 <span className="ml-2 text-xs text-neutral-400">{d.filename} · {formatDate(d.created_at)}</span>
               </span>
-              <Badge tone={d.status === 'approved' ? 'success' : d.status === 'rejected' ? 'danger' : 'warning'}>{d.status}</Badge>
+              <span className="flex shrink-0 items-center gap-2">
+                <Badge tone={d.status === 'approved' ? 'success' : d.status === 'rejected' ? 'danger' : 'warning'}>{d.status}</Badge>
+                {d.download_path && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`View ${label(d.type)}`}
+                    onClick={() =>
+                      void kycDocumentsApi
+                        .open(d.download_path)
+                        .catch((e: unknown) => toast(e instanceof Error ? e.message : 'Could not open the document', 'error'))
+                    }
+                  >
+                    View <ExternalLink className="h-3 w-3" />
+                  </Button>
+                )}
+              </span>
             </li>
           ))}
         </ul>

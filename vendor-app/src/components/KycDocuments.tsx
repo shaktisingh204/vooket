@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,6 +67,22 @@ export function KycDocuments({ vendorType, canUpload }: { vendorType?: VendorKin
   const q = useQuery({ queryKey: ['kyc-documents'], queryFn: () => onboardingApi.documents() });
   const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState<number | null>(null);
+
+  /** Files are private: fetch a short-lived signed link and open it in the phone's viewer. */
+  const view = async (doc: KycDocument) => {
+    if (!doc.download_path) return;
+    setError(null);
+    setOpening(doc.id);
+    try {
+      const { url } = await onboardingApi.documentLink(doc.download_path);
+      await Linking.openURL(url);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setOpening(null);
+    }
+  };
 
   const upload = async (type: string, source: 'camera' | 'gallery' | 'file') => {
     setError(null);
@@ -151,6 +167,17 @@ export function KycDocuments({ vendorType, canUpload }: { vendorType?: VendorKin
                 )}
               </View>
               {doc ? <Badge text={STATUS_LABEL[doc.status] ?? doc.status} color={statusColor(doc.status)} /> : null}
+              {canUpload && doc?.download_path ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${kycLabel(type)}`}
+                  disabled={opening !== null}
+                  onPress={() => void view(doc)}
+                  style={{ marginLeft: 8, paddingHorizontal: 10, paddingVertical: 6 }}
+                >
+                  {opening === doc.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={{ color: colors.primary, fontWeight: '700' }}>View</Text>}
+                </Pressable>
+              ) : null}
               {showButton ? (
                 <Pressable
                   accessibilityRole="button"

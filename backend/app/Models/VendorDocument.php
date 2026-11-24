@@ -9,6 +9,14 @@ class VendorDocument extends Model
 {
     use HasFactory;
 
+    /**
+     * Storage-internal path of a private file. Never serialized: files are
+     * opened through the authenticated /kyc-documents route by document id.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['file_path'];
+
     protected $fillable = [
         'vendor_id',
         'type',

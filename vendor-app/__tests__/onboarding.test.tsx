@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import RegisterScreen from '../app/register';
@@ -255,6 +255,22 @@ describe('Application status: KYC and re-apply', () => {
     const upload = api.calls.find((c) => c.method === 'POST' && c.path === '/vendor/documents');
     expect(upload?.body).toBeInstanceOf(FormData);
     alertSpy.mockRestore();
+  });
+
+  it('opens a private KYC document through a short-lived signed link', async () => {
+    useAuthStore.setState({ user: pendingUser as never, isAuthenticated: true, initialized: true, bootError: null });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const signed = 'https://api.test/api/v1/kyc-documents/signed/vendor/3/7?expires=1&fp=x&signature=y&viewer=9';
+    const api = mockApi({
+      'GET /vendor/documents': { ...kyc, documents: [{ ...kyc.documents[0], download_path: '/kyc-documents/vendor/3/7' }] },
+      'GET /kyc-documents/vendor/3/7/link': { url: signed, expires_at: '2026-11-19T10:10:00Z' },
+    });
+    renderScreen(<ApplicationStatusScreen />);
+
+    fireEvent.press(await screen.findByRole('button', { name: 'View FSSAI licence' }));
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith(signed));
+    expect(api.calls.some((c) => c.path === '/kyc-documents/vendor/3/7/link')).toBe(true);
+    openURL.mockRestore();
   });
 
   it('refuses an unsupported file before uploading', async () => {

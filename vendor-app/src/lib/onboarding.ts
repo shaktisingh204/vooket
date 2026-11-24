@@ -214,6 +214,8 @@ export interface KycDocument {
   status: KycStatus;
   rejection_reason: string | null;
   created_at: string | null;
+  /** Authenticated API path of the file (`/kyc-documents/vendor/{vendor}/{id}`); files are private. */
+  download_path: string | null;
 }
 
 export interface KycDocuments {
@@ -254,6 +256,7 @@ export function normaliseKyc(raw: unknown): KycDocuments {
       status: String(d.status ?? 'pending'),
       rejection_reason: (d.rejection_reason as string | null) ?? null,
       created_at: (d.created_at as string | null) ?? null,
+      download_path: typeof d.download_path === 'string' && d.download_path.startsWith('/kyc-documents/') ? d.download_path : null,
     })),
   };
 }

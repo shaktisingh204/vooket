@@ -173,7 +173,7 @@ docker compose up -d                   # `app` runs migrations on start (RUN_MIG
 
 # One-off tasks (first deploy only)
 docker compose exec app php artisan platform:bootstrap --force   # roles, admin, settings, categories, vehicle types
-docker compose exec app php artisan kyc:privatize-documents
+docker compose exec app php artisan documents:make-private
 docker compose exec app php artisan storage:link   # image already links public/storage; harmless
 ```
 
@@ -206,7 +206,7 @@ composer install --no-dev --optimize-autoloader   # 2. runs package:discover; wo
 php artisan key:generate --force         # 3. writes APP_KEY into .env (--force: APP_ENV=production)
 php artisan migrate --force              # 4. needs MySQL reachable from here on
 php artisan platform:bootstrap --force   # production defaults, see "Production bootstrap" below
-php artisan kyc:privatize-documents
+php artisan documents:make-private
 php artisan storage:link
 php artisan config:cache && php artisan route:cache && php artisan event:cache
 
@@ -281,7 +281,7 @@ Commands an operator runs by hand. All are safe to re-run.
 | Command | When |
 |---------|------|
 | `php artisan platform:bootstrap --force` | Every deploy (adds new defaults only) |
-| `php artisan kyc:privatize-documents [--dry-run]` | First deploy, and once on any install that stored KYC documents on the public disk |
+| `php artisan documents:make-private [--dry-run]` | First deploy, and once on any install that stored KYC documents on the public disk (old name `kyc:privatize-documents` still works). Copies each file to the private disk, verifies it (size + SHA-256), rewrites the stored path, then deletes the public copy; a file it could not verify is kept and the command exits non-zero. Moves profile photos to `partner-photos/`. Logs its counts |
 | `php artisan settlements:link-payouts` | Once after the release that adds migration `2026_11_19_090000_add_settlement_lifecycle_to_payouts` (and harmless on every deploy). It links payouts that were already marked paid to the daily settlements they paid, so those settlements show as paid instead of due |
 | `php artisan zone-delivery-configs:backfill [--dry-run]` | Once after upgrading an install whose zones predate per-zone delivery pricing; copies the global Food/Grocery delivery values into zones that have none. Zones without a config refuse checkout with an actionable 422 |
 | `php artisan go-live:check [--strict] [--json]` | Every deploy |

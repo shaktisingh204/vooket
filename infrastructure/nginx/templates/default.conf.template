@@ -39,6 +39,14 @@ server {
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 
+    # KYC / identity documents are private (served only by the API to an admin
+    # or their owner). Refuse their old public directories outright, so a file
+    # left behind before `php artisan documents:make-private` ran is never
+    # reachable by URL. A regex location wins over the /storage/ prefix below.
+    location ~* ^/storage/(delivery-partner-documents|driver-documents|vendor-documents)(/|$) {
+        return 404;
+    }
+
     # Public uploads (php artisan storage:link equivalent). Shared volume.
     location /storage/ {
         alias /var/www/storage-app/public/;

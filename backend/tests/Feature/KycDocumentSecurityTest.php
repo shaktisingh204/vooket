@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -251,7 +252,7 @@ class KycDocumentSecurityTest extends TestCase
             ->assertHeader('Content-Type', 'application/octet-stream');
     }
 
-    public function test_privatize_command_moves_legacy_public_kyc_files(): void
+    public function test_make_private_command_moves_legacy_public_kyc_files(): void
     {
         $partner = $this->makePartner();
         Storage::disk('public')->put('delivery-partner-documents/aadhaar.pdf', '%PDF');
@@ -261,16 +262,226 @@ class KycDocumentSecurityTest extends TestCase
             ['type' => 'profile_photo', 'file_path' => 'delivery-partner-documents/me.png', 'filename' => 'me.png', 'status' => 'pending'],
         ]]);
 
-        $this->artisan('kyc:privatize-documents')->assertSuccessful();
+        $this->artisan('documents:make-private')->assertSuccessful();
 
         Storage::disk('public')->assertMissing('delivery-partner-documents/aadhaar.pdf');
         Storage::disk('local')->assertExists('delivery-partner-documents/aadhaar.pdf');
-        Storage::disk('public')->assertExists('delivery-partner-documents/me.png');
         $this->assertSame('local', $partner->fresh()->documents[0]['disk']);
 
+        // The profile photo stays public, but outside the KYC directory.
+        Storage::disk('public')->assertMissing('delivery-partner-documents/me.png');
+        Storage::disk('public')->assertExists('partner-photos/me.png');
+        $this->assertSame('partner-photos/me.png', $partner->fresh()->documents[1]['file_path']);
+        $this->assertSame('public', $partner->fresh()->documents[1]['disk']);
+
         // Re-running is a no-op.
-        $this->artisan('kyc:privatize-documents')->assertSuccessful();
+        $this->artisan('documents:make-private')->assertSuccessful();
         Storage::disk('local')->assertExists('delivery-partner-documents/aadhaar.pdf');
+        Storage::disk('public')->assertExists('partner-photos/me.png');
+        $this->assertSame('partner-photos/me.png', $partner->fresh()->documents[1]['file_path']);
+
+        // The owner can still open the moved document.
+        Sanctum::actingAs($partner->user, ['*']);
+        $this->get("/api/v1/kyc-documents/delivery_partner/{$partner->id}/0")->assertOk();
+    }
+
+    public function test_make_private_command_covers_driver_and_vendor_documents_and_rewrites_legacy_paths(): void
+    {
+        [$driver, $vehicle] = $this->makeDriverWithVehicle();
+        $vendor = $this->makeVendor();
+        Storage::disk('public')->put('driver-documents/licence.jpg', 'jpg-bytes');
+        Storage::disk('public')->put('vendor-documents/7/cheque.pdf', '%PDF cheque');
+        Storage::disk('public')->put('vendor-documents/orphan.pdf', '%PDF orphan');
+
+        $licence = VehicleDocument::create([
+            'driver_id' => $driver->id,
+            'vehicle_id' => $vehicle->id,
+            'type' => 'license',
+            'file_path' => '/storage/driver-documents/licence.jpg',
+            'filename' => 'licence.jpg',
+            'status' => 'pending',
+        ]);
+        $cheque = VendorDocument::create([
+            'vendor_id' => $vendor->id,
+            'type' => 'cancelled_cheque',
+            'file_path' => 'vendor-documents/7/cheque.pdf',
+            'filename' => 'cheque.pdf',
+            'status' => 'pending',
+        ]);
+
+        $this->artisan('documents:make-private')->assertSuccessful();
+
+        foreach (['driver-documents/licence.jpg', 'vendor-documents/7/cheque.pdf', 'vendor-documents/orphan.pdf'] as $path) {
+            Storage::disk('public')->assertMissing($path);
+            Storage::disk('local')->assertExists($path);
+        }
+        $this->assertSame('driver-documents/licence.jpg', $licence->fresh()->file_path);
+        $this->assertSame('vendor-documents/7/cheque.pdf', $cheque->fresh()->file_path);
+        $this->assertSame('%PDF cheque', Storage::disk('local')->get('vendor-documents/7/cheque.pdf'));
+    }
+
+    public function test_make_private_command_never_deletes_a_file_it_could_not_verify(): void
+    {
+        $vendor = $this->makeVendor();
+        Storage::disk('public')->put('vendor-documents/pan.pdf', '%PDF the real pan');
+        // A different file already sits at the private path: it must not be overwritten.
+        Storage::disk('local')->put('vendor-documents/pan.pdf', '%PDF something else');
+        VendorDocument::create([
+            'vendor_id' => $vendor->id,
+            'type' => 'pan_card',
+            'file_path' => 'vendor-documents/pan.pdf',
+            'filename' => 'pan.pdf',
+            'status' => 'pending',
+        ]);
+
+        $this->artisan('documents:make-private')->assertFailed();
+
+        $this->assertSame('%PDF the real pan', Storage::disk('public')->get('vendor-documents/pan.pdf'));
+        $this->assertSame('%PDF something else', Storage::disk('local')->get('vendor-documents/pan.pdf'));
+    }
+
+    public function test_make_private_dry_run_changes_nothing(): void
+    {
+        $vendor = $this->makeVendor();
+        Storage::disk('public')->put('vendor-documents/gst.pdf', '%PDF');
+        VendorDocument::create([
+            'vendor_id' => $vendor->id,
+            'type' => 'gst_certificate',
+            'file_path' => 'vendor-documents/gst.pdf',
+            'filename' => 'gst.pdf',
+            'status' => 'pending',
+        ]);
+
+        $this->artisan('documents:make-private', ['--dry-run' => true])
+            ->expectsOutputToContain('Would move 1 document(s)')
+            ->assertSuccessful();
+
+        Storage::disk('public')->assertExists('vendor-documents/gst.pdf');
+        Storage::disk('local')->assertMissing('vendor-documents/gst.pdf');
+    }
+
+    public function test_new_profile_photos_are_kept_out_of_the_kyc_directory(): void
+    {
+        $partner = $this->makePartner();
+        Sanctum::actingAs($partner->user, ['*']);
+
+        $this->postJson('/api/v1/delivery-partner/documents', [
+            'documents' => [['type' => 'profile_photo', 'file' => UploadedFile::fake()->image('me.png')]],
+        ])->assertCreated();
+
+        $this->assertStringStartsWith('partner-photos/', $partner->fresh()->documents[0]['file_path']);
+    }
+
+    public function test_download_is_never_cacheable(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $response = $this->get("/api/v1/kyc-documents/vendor/{$vendor->id}/{$document->id}")->assertOk();
+
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_admin_needs_the_matching_permission_to_read_vendor_documents(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+        $url = "/api/v1/kyc-documents/vendor/{$vendor->id}/{$document->id}";
+
+        Sanctum::actingAs($this->makeStaff(null), ['*']);
+        $this->getJson($url)->assertForbidden();
+
+        Sanctum::actingAs($this->makeStaff('vendors.view'), ['*']);
+        $this->get($url)->assertOk();
+    }
+
+    public function test_signed_link_opens_the_document_only_for_a_permitted_caller(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+        $linkRoute = "/api/v1/kyc-documents/vendor/{$vendor->id}/{$document->id}/link";
+
+        $this->getJson($linkRoute)->assertUnauthorized();
+
+        Sanctum::actingAs($this->makeVendor()->user, ['*']);
+        $this->getJson($linkRoute)->assertForbidden();
+
+        Sanctum::actingAs($vendor->user, ['*']);
+        $url = $this->getJson($linkRoute)->assertOk()->json('data.url');
+        $this->assertStringNotContainsString('/storage/', $url);
+
+        $this->app['auth']->forgetGuards();
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
+
+        // Tampering with any signed parameter invalidates the link.
+        $this->get(str_replace("/vendor/{$vendor->id}/", '/vendor/'.($vendor->id + 1).'/', $url))->assertForbidden();
+        $this->get(preg_replace('/signature=[^&]+/', 'signature=forged', $url))->assertForbidden();
+        $this->get(strtok($url, '?'))->assertForbidden();
+
+        // It expires.
+        $this->travel(11)->minutes();
+        $this->get($url)->assertForbidden();
+    }
+
+    public function test_admin_gets_a_signed_link_and_it_dies_with_their_access(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+        $staff = $this->makeStaff('vendors.view');
+
+        Sanctum::actingAs($staff, ['*']);
+        $url = $this->getJson("/api/v1/kyc-documents/vendor/{$vendor->id}/{$document->id}/link")->assertOk()->json('data.url');
+        $this->get($url)->assertOk();
+
+        $staff->roles()->detach();
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_admin_vendor_detail_lists_documents_without_their_storage_path(): void
+    {
+        $vendor = $this->makeVendor();
+        $document = $this->makeVendorDocument($vendor);
+
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+        $response = $this->getJson("/api/v1/admin/vendors/{$vendor->id}")
+            ->assertOk()
+            ->assertJsonPath('data.vendor_documents.0.id', $document->id)
+            ->assertJsonMissingPath('data.vendor_documents.0.file_path');
+
+        $this->assertStringNotContainsString('/storage/vendor-documents', $response->getContent());
+    }
+
+    private function makeVendorDocument(Vendor $vendor): VendorDocument
+    {
+        Storage::disk('local')->put("vendor-documents/{$vendor->id}/gst.pdf", '%PDF-1.4 test');
+
+        return VendorDocument::create([
+            'vendor_id' => $vendor->id,
+            'type' => 'gst_certificate',
+            'file_path' => "vendor-documents/{$vendor->id}/gst.pdf",
+            'filename' => 'gst.pdf',
+            'status' => 'pending',
+        ]);
+    }
+
+    private function makeStaff(?string $permission): User
+    {
+        $role = Role::firstOrCreate(['slug' => 'support_staff_'.($permission ?? 'none')], ['name' => 'Staff '.($permission ?? 'none')]);
+
+        if ($permission !== null) {
+            $role->permissions()->syncWithoutDetaching([
+                Permission::firstOrCreate(['slug' => $permission], ['name' => $permission, 'module' => strtok($permission, '.')])->id,
+            ]);
+        }
+
+        $staff = User::factory()->create(['user_type' => 'admin', 'is_active' => true]);
+        $staff->roles()->sync([$role->id]);
+
+        return $staff;
     }
 
     private function makePartner(): DeliveryPartner
