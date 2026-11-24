@@ -17,6 +17,8 @@ class CustomerLevelTier extends Model
         'min_completed',
         'min_spend',
         'sort_order',
+        'benefits',
+        'color',
         'updated_by',
     ];
 
@@ -26,6 +28,7 @@ class CustomerLevelTier extends Model
             'min_completed' => 'integer',
             'min_spend' => 'decimal:2',
             'sort_order' => 'integer',
+            'benefits' => 'array',
         ];
     }
 }

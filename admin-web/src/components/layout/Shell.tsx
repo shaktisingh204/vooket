@@ -44,6 +44,7 @@ import {
   Gavel,
   SlidersHorizontal,
   BadgeCheck,
+  Crown,
 } from 'lucide-react';
 import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
@@ -87,6 +88,7 @@ const navSections = [
       { to: '/delivery-partners', label: 'Delivery partners', icon: Bike },
       { to: '/vendors', label: 'Vendors', icon: Store },
       { to: '/vendor-approvals', label: 'Vendor approvals', icon: BadgeCheck },
+      { to: '/ranks', label: 'Ranks', icon: Crown },
     ],
   },
   {

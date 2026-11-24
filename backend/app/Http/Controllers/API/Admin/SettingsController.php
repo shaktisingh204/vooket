@@ -17,6 +17,7 @@ use App\Models\VehicleDocument;
 use App\Models\VehicleType;
 use App\Models\Zone;
 use App\Services\AuditService;
+use App\Services\DeliveryPartnerRankService;
 use App\Services\DriverVehicleService;
 use App\Services\PartnerPersonalDetailsService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
@@ -546,9 +547,11 @@ class SettingsController extends BaseController
         // The list only needs the licence number and the personal details
         // card; bank and KYC data stay on the detail view.
         $personalDetails = app(PartnerPersonalDetailsService::class);
-        $partners->getCollection()->each(function (DeliveryPartner $partner) use ($personalDetails) {
+        $ranks = app(DeliveryPartnerRankService::class)->rankMany($partners->getCollection());
+        $partners->getCollection()->each(function (DeliveryPartner $partner) use ($personalDetails, $ranks) {
             $partner->makeVisible('license_number');
             $partner->setAttribute('personal_details', $personalDetails->forPartner($partner));
+            $partner->setAttribute('rank', $ranks[$partner->id] ?? null);
         });
 
         return $this->success($partners);
@@ -580,6 +583,9 @@ class SettingsController extends BaseController
             'total_orders' => (clone $deliveries)->count(),
         ]);
         $partner->setAttribute('personal_details', app(PartnerPersonalDetailsService::class)->forPartner($partner));
+        $rankService = app(DeliveryPartnerRankService::class);
+        $partner->setAttribute('rank', $rankService->rankOf($partner));
+        $partner->setAttribute('rank_options', $rankService->tiers()->map(fn ($tier) => ['slug' => $tier->slug, 'name' => $tier->name])->values());
 
         return $this->success($partner->revealSensitive());
     }

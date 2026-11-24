@@ -535,6 +535,8 @@ class DeliveryService
             $oldStatus = (string) $locked->status;
 
             $earning = $this->resolvePartnerEarning($locked);
+            // Rank benefit: the partner's rank incentive % on top of the earning.
+            $earning = app(DeliveryPartnerRankService::class)->applyIncentive($partner, $earning);
 
             $locked->update([
                 'status' => 'DELIVERED',

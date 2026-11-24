@@ -751,6 +751,9 @@ function BillCard({ order }: { order: Order }) {
         {parseFloat(order.discount_amount) > 0 && (
           <BillRow label="Discount" value={`-${order.discount_amount}`} tone="text-success" />
         )}
+        {parseFloat(order.gold_discount ?? '0') > 0 && (
+          <BillRow label="Vooket Gold discount" value={`-${order.gold_discount}`} tone="text-success" />
+        )}
         {parseFloat(order.tax_amount) > 0 && <BillRow label="Taxes (included)" value={order.tax_amount} />}
         {parseFloat(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (
           <div className="flex items-center justify-between">

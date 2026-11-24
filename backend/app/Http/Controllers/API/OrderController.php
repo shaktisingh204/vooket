@@ -582,6 +582,7 @@ class OrderController extends BaseController
             'weather_surcharge' => $order->weather_surcharge,
             'discount_amount' => $order->discount_amount,
             'coupon_discount' => $order->coupon_discount,
+            'gold_discount' => $order->gold_discount,
             'tip_amount' => $order->tip_amount,
             'total_amount' => $order->total_amount,
             'payment_method' => $order->payment_method,

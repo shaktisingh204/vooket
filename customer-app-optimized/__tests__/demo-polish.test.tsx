@@ -83,7 +83,7 @@ describe('Profile', () => {
     expect(screen.queryByText(/ Pass$/)).toBeNull();
   });
 
-  it('hides the Gold banner on the Food profile and marks notifications as read', async () => {
+  it('shows the Join Vooket Gold card on the Food profile and marks notifications as read', async () => {
     useAppStore.setState({ service: 'food' });
     const api = mockApi({
       'GET /app-config': {},
@@ -100,7 +100,10 @@ describe('Profile', () => {
     renderScreen(<ProfileScreen />);
 
     expect(await screen.findByText('Your profile')).toBeOnTheScreen();
-    expect(screen.queryByText(/Gold/)).toBeNull();
+    // The membership card is branded Vooket Gold (never "SuperApp Gold") and opens the Membership screen.
+    expect(screen.queryByText(/SuperApp Gold/)).toBeNull();
+    fireEvent.press(screen.getByText('Join Vooket Gold'));
+    expect(router.push).toHaveBeenCalledWith('/membership');
 
     fireEvent.press(screen.getAllByText('Notifications')[0]);
     fireEvent.press(await screen.findByText('Order delivered'));

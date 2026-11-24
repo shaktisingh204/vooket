@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, OrderHistory, RideHistory } from '@/components/people/history';
 import { LevelBadge, PermissionBadge } from '@/components/customers/customer-badges';
 import { CustomerHistoryTab } from '@/components/customers/customer-history';
+import { GoldMembershipCard } from '@/components/ranks/gold-membership-card';
 import {
   EditNameModal,
   LevelOverrideModal,
@@ -236,6 +237,14 @@ export function UserDetailPage() {
               )}
             </Card>
           </div>
+
+          {hasPermission(profile, 'loyalty.view') && (
+            <GoldMembershipCard
+              customerId={customer.id}
+              canGrant={hasPermission(profile, 'loyalty.create')}
+              canCancel={hasPermission(profile, 'loyalty.cancel')}
+            />
+          )}
 
           <div className="space-y-4">
             <OrderHistory

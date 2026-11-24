@@ -77,6 +77,7 @@ export default function RootLayout() {
           <Stack.Screen name="ride/[id]" />
           <Stack.Screen name="ride/receipt/[id]" />
           <Stack.Screen name="wallet" />
+          <Stack.Screen name="membership" />
           <Stack.Screen name="profile/index" />
           <Stack.Screen name="profile/edit" />
           <Stack.Screen name="profile/payments" />

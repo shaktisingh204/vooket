@@ -42,6 +42,8 @@ export interface Cart {
   delivery_mode?: 'instant' | 'scheduled';
   subtotal: string;
   discount: string;
+  /** Vooket Gold: the separate "Gold discount" bill line (items % off + free delivery). */
+  gold_discount?: string;
   tax: string;
   delivery_fee: string;
   delivery_gst_percent: string;
@@ -154,6 +156,8 @@ export interface Order {
   delivery_address_snapshot?: Address | null;
   subtotal: string;
   discount_amount: string;
+  /** Vooket Gold discount line (separate from the coupon discount). */
+  gold_discount?: string;
   tax_amount: string;
   delivery_fee: string;
   delivery_gst_percent: string;

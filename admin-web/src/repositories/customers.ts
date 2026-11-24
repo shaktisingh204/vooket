@@ -133,6 +133,9 @@ export const CUSTOMER_EVENT_LABELS: Record<string, string> = {
   email_changed: 'Email changed',
   avatar_changed: 'Profile photo changed',
   account_deleted: 'Account deleted',
+  gold_membership_purchased: 'Joined Vooket Gold',
+  gold_membership_granted: 'Vooket Gold given',
+  gold_membership_cancelled: 'Vooket Gold ended',
 };
 
 /** Exact rupee amount with paise (wallet balances must not be rounded). */

@@ -7,6 +7,7 @@ use App\Infrastructure\Interfaces\RealtimeProviderInterface;
 use App\Models\DeliveryPartner;
 use App\Models\DispatchLog;
 use App\Models\Order;
+use App\Services\DeliveryPartnerRankService;
 use App\Services\DeliverySlotService;
 use App\Services\Maps\RouteEstimator;
 use App\Services\OrderStateMachine;
@@ -629,14 +630,24 @@ class OrderDispatchService
         $maxRadius = (float) config('dispatch.max_radius_km', 10);
         $maxCandidates = (int) config('dispatch.max_candidates', 8);
 
-        return $this->eligibility->eligibleCandidates($order)
+        $candidates = $this->eligibility->eligibleCandidates($order)
             ->map(fn (DeliveryPartner $partner) => [
                 'partner' => $partner,
                 'distance_km' => $this->distanceKmBetween($pickupLat, $pickupLng, (float) $partner->latitude, (float) $partner->longitude),
             ])
             ->reject(fn (array $candidate) => $candidate['distance_km'] > $maxRadius)
-            ->reject(fn (array $candidate) => in_array($candidate['partner']->id, $alreadyOffered, true))
-            ->sortBy('distance_km')
+            ->reject(fn (array $candidate) => in_array($candidate['partner']->id, $alreadyOffered, true));
+
+        // Rank benefit: within the same half-kilometre band a higher-ranked
+        // partner is offered first; otherwise nearest first as before.
+        $priorities = app(DeliveryPartnerRankService::class)->dispatchPriorities($candidates->pluck('partner'));
+
+        return $candidates
+            ->sortBy([
+                fn (array $a, array $b) => floor($a['distance_km'] * 2) <=> floor($b['distance_km'] * 2),
+                fn (array $a, array $b) => ($priorities[$b['partner']->id] ?? 0) <=> ($priorities[$a['partner']->id] ?? 0),
+                fn (array $a, array $b) => $a['distance_km'] <=> $b['distance_km'],
+            ])
             ->take($maxCandidates);
     }
 

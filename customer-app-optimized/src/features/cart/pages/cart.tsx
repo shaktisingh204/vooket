@@ -1942,6 +1942,9 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
   if (parseFloat(cart.discount) > 0) {
     rows.push({ label: `Coupon discount${cart.coupon_code ? ` (${cart.coupon_code})` : ''}`, value: -Number(cart.discount), tone: 'success' });
   }
+  if (parseFloat(cart.gold_discount ?? '0') > 0) {
+    rows.push({ label: 'Vooket Gold discount', value: -Number(cart.gold_discount), tone: 'success' });
+  }
   if (parseFloat(cart.tax) > 0) rows.push({ label: 'Taxes', value: Number(cart.tax) });
 
   const deliveryFee = parseFloat(cart.delivery_fee);

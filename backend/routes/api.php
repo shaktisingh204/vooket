@@ -16,6 +16,7 @@ use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\FleetReferralController as AdminFleetReferralController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\LiveMapController;
+use App\Http\Controllers\API\Admin\MembershipPlanController;
 use App\Http\Controllers\API\Admin\MyStaffWorkController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\API\Admin\PaymentManagementController;
 use App\Http\Controllers\API\Admin\PayoutController;
 use App\Http\Controllers\API\Admin\PricingMarkupController;
 use App\Http\Controllers\API\Admin\PromotionController;
+use App\Http\Controllers\API\Admin\RankController;
 use App\Http\Controllers\API\Admin\RefundController;
 use App\Http\Controllers\API\Admin\ReportController;
 use App\Http\Controllers\API\Admin\RideManagementController;
@@ -63,6 +65,7 @@ use App\Http\Controllers\API\GroceryController;
 use App\Http\Controllers\API\ImpersonationExchangeController;
 use App\Http\Controllers\API\KycDocumentController;
 use App\Http\Controllers\API\LoyaltyController;
+use App\Http\Controllers\API\MembershipController;
 use App\Http\Controllers\API\NotificationController;
 use App\Http\Controllers\API\OrderController;
 use App\Http\Controllers\API\PartnerAuthController;
@@ -196,6 +199,9 @@ Route::prefix('v1')->group(function () {
     // Public weather mode of the zone at a location (home weather banner)
     Route::get('/zone-weather', [ZoneWeatherController::class, 'show']);
 
+    // Public Vooket Gold home strip for a location
+    Route::get('/membership/strip', [MembershipController::class, 'strip'])->middleware('throttle:60,1');
+
     // Inbound payment provider webhooks (signature-verified, not auth'd)
     Route::post('/webhooks/razorpay', [PaymentWebhookController::class, 'razorpay'])
         ->middleware('throttle:60,1');
@@ -325,6 +331,10 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [LoyaltyController::class, 'show']);
             Route::get('/transactions', [LoyaltyController::class, 'transactions']);
         });
+
+        // Vooket Gold membership: rank, rank chart, plans, wallet purchase
+        Route::get('/membership', [MembershipController::class, 'show']);
+        Route::post('/membership/purchase', [MembershipController::class, 'purchase'])->middleware('throttle:10,1');
 
         // Notifications
         Route::prefix('notifications')->group(function () {
@@ -537,6 +547,18 @@ Route::prefix('v1')->group(function () {
         // Customer rank thresholds (settings.view / settings.update)
         Route::get('/settings/customer-levels', [CustomerManagementController::class, 'levelTiers']);
         Route::put('/settings/customer-levels', [CustomerManagementController::class, 'updateLevelTiers']);
+        // Ranks section (loyalty.*): customer and delivery partner ranks
+        Route::get('/ranks', [RankController::class, 'index']);
+        Route::put('/ranks/customer', [RankController::class, 'updateCustomer']);
+        Route::put('/ranks/delivery-partner', [RankController::class, 'updateDeliveryPartner']);
+        // Vooket Gold plans and customer memberships (loyalty.*)
+        Route::get('/membership-plans', [MembershipPlanController::class, 'index']);
+        Route::post('/membership-plans', [MembershipPlanController::class, 'store']);
+        Route::put('/membership-plans/{id}', [MembershipPlanController::class, 'update'])->whereNumber('id');
+        Route::delete('/membership-plans/{id}', [MembershipPlanController::class, 'destroy'])->whereNumber('id');
+        Route::get('/memberships', [MembershipPlanController::class, 'memberships']);
+        Route::post('/memberships', [MembershipPlanController::class, 'grant']);
+        Route::post('/memberships/{id}/cancel', [MembershipPlanController::class, 'cancel'])->whereNumber('id');
 
         // Refunds
         Route::get('/refunds', [RefundController::class, 'index']);
@@ -761,6 +783,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/delivery-partners', [SettingsController::class, 'deliveryPartners']);
         Route::get('/delivery-partners/{id}', [SettingsController::class, 'deliveryPartnerDetail']);
         Route::put('/delivery-partners/{id}', [SettingsController::class, 'updateDeliveryPartner']);
+        Route::put('/delivery-partners/{id}/rank', [RankController::class, 'overrideDeliveryPartner'])->whereNumber('id');
         Route::post('/delivery-partners', [PartnerOnboardingController::class, 'storeDeliveryPartner']);
         Route::post('/delivery-partners/{id}/documents', [PartnerOnboardingController::class, 'uploadDeliveryPartnerDocuments'])->whereNumber('id');
         Route::put('/delivery-partners/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDeliveryPartnerDocument'])->whereNumber(['id', 'document']);

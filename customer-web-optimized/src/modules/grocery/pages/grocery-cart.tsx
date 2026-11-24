@@ -1086,6 +1086,13 @@ function BillDetails({ cart, feePending }: { cart: GroceryCart; feePending: bool
           </div>
         )}
 
+        {parseFloat(cart.gold_discount ?? '0') > 0 && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-neutral-500">Vooket Gold discount</span>
+            <span className="font-semibold text-success">-{formatCurrency(cart.gold_discount ?? '0')}</span>
+          </div>
+        )}
+
         {tax > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
             <span className="text-neutral-500">Taxes</span>

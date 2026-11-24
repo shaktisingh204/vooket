@@ -16,6 +16,7 @@ use App\Services\CouponService;
 use App\Services\Delivery\CartDeliveryEtaService;
 use App\Services\Delivery\ZoneWeatherService;
 use App\Services\Food\ScheduledFoodOrderService;
+use App\Services\GoldMembershipService;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
@@ -346,6 +347,7 @@ class CartController extends BaseController
                     'subtotal' => 0,
                     'tax' => 0,
                     'discount' => 0,
+                    'gold_discount' => 0,
                     'delivery_gst_amount' => 0,
                     'total' => 0,
                     'items_count' => 0,
@@ -845,7 +847,21 @@ class CartController extends BaseController
         // extra distance charge is a delivery charge, so delivery GST covers it.
         $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
 
-        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
+        // Vooket Gold: one separate "Gold discount" line (platform-funded),
+        // priced on the markup-priced item total before the coupon. Gold free
+        // delivery waives every delivery charge (base fee, extra distance
+        // charge and their GST) but never the weather surcharge.
+        $gold = app(GoldMembershipService::class)->quote(
+            $cart->user,
+            $deliveryZone?->id,
+            $subtotal,
+            $discount,
+            $deliveryFee + $extraDistanceFee,
+            $deliveryGstAmount,
+        );
+        $goldDiscount = (float) ($gold['amount'] ?? 0);
+
+        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee - $goldDiscount - $discount, 2);
 
         // Freeze the quote the customer is looking at. Order creation resolves
         // the zone and configuration again; if either moved, the order is
@@ -927,6 +943,8 @@ class CartController extends BaseController
                 : DeliveryConfigurationException::codNotAllowed((float) $distanceRules['cod_max_distance_km'])->getMessage(),
             'weather_surcharge' => $weatherSurcharge,
             'weather_mode' => $weatherSurcharge > 0 && $deliveryZone !== null ? app(ZoneWeatherService::class)->modeOf($deliveryZone) : null,
+            'gold_discount' => $goldDiscount,
+            'gold' => $gold,
             'total' => max(0, $total),
             'free_delivery_applied' => ! $pricingUnavailable && $deliveryFee <= 0.0,
             'free_delivery_reason' => $freeReason,
@@ -950,6 +968,7 @@ class CartController extends BaseController
             'subtotal' => $subtotal,
             'tax' => $tax,
             'discount' => round($discount, 2),
+            'gold_discount' => $goldDiscount,
             'coupon_code' => $couponCode,
             'delivery_fee' => $deliveryFee,
             'delivery_gst_percent' => $deliveryGstPercent,

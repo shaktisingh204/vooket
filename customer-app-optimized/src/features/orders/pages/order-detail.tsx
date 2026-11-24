@@ -637,6 +637,7 @@ function BillCard({ order }: { order: Order }) {
       <View style={styles.bill}>
         <BillRow label="Subtotal" value={order.subtotal} />
         {parseFloat(order.discount_amount) > 0 && <BillRow label="Discount" value={order.discount_amount} positive />}
+        {parseFloat(order.gold_discount ?? '0') > 0 && <BillRow label="Vooket Gold discount" value={order.gold_discount ?? '0'} positive />}
         {parseFloat(order.tax_amount) > 0 && <BillRow label="Taxes" value={order.tax_amount} />}
         {parseFloat(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (
           <View style={styles.billRow}>

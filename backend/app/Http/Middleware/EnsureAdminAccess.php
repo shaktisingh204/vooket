@@ -74,6 +74,10 @@ class EnsureAdminAccess
         'staff-tasks' => 'staff',
         'staff-reports' => 'staff',
         'live-map' => 'live_map',
+        // Ranks and Vooket Gold are loyalty features.
+        'ranks' => 'loyalty',
+        'membership-plans' => 'loyalty',
+        'memberships' => 'loyalty',
     ];
 
     /**
