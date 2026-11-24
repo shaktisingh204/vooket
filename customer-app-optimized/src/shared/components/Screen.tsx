@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,7 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { AppHeader } from '@/shared/components/AppHeader';
-import { BottomNav } from '@/shared/components/BottomNav';
+import { usePathname } from 'expo-router';
+import { BottomNav, isHomeRoute } from '@/shared/components/BottomNav';
 import { colors } from '@/shared/theme';
 
 interface ScreenProps {
@@ -18,6 +19,10 @@ interface ScreenProps {
   header?: React.ReactNode | 'auto' | null;
   children: React.ReactNode;
   bottomBar?: React.ReactNode;
+  /**
+   * Show the Food / Grocery / Rides switcher. It only ever renders on the three
+   * home routes; inner screens never show it, whatever they pass here.
+   */
   bottomNav?: boolean;
   scroll?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
@@ -59,6 +64,11 @@ export function Screen({
   overlay,
   stickyHeader,
 }: ScreenProps) {
+  const pathname = usePathname();
+  const showNav = bottomNav && isHomeRoute(pathname);
+  // Measured height of the dock (switcher + live order card + cart pill), so
+  // the scroll content and bottom bar always clear it.
+  const [navHeight, setNavHeight] = useState(90);
   const body = (
     <>
       {header !== null && (header === 'auto' ? <AppHeader /> : header)}
@@ -67,7 +77,7 @@ export function Screen({
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={[
-            padded && { paddingBottom: 24 + (bottomBar ? 88 : 0) + (bottomNav ? 90 : 0) },
+            padded && { paddingBottom: 24 + (bottomBar ? 88 : 0) + (showNav ? navHeight : 0) },
             contentStyle,
           ]}
           showsVerticalScrollIndicator={false}
@@ -99,11 +109,11 @@ export function Screen({
         </View>
       ) : null}
       {bottomBar ? (
-        <View style={[styles.bottomBarWrap, bottomNav && { paddingBottom: 16 + 90 }]}>
+        <View style={[styles.bottomBarWrap, showNav && { paddingBottom: 16 + navHeight }]}>
           {bottomBar}
         </View>
       ) : null}
-      {bottomNav ? <BottomNav /> : null}
+      {showNav ? <BottomNav onHeightChange={setNavHeight} /> : null}
     </KeyboardAvoidingView>
   );
 }

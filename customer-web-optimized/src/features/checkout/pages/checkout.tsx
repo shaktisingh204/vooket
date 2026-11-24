@@ -430,6 +430,9 @@ function BillSummary({
         </div>
         {!feePending && packagingFee > 0 && <Row label="Packaging charge" value={cart.packaging_fee ?? '0'} />}
         {!feePending && handlingFee > 0 && <Row label="Handling fee" value={cart.handling_fee ?? '0'} />}
+        {!feePending && parseFloat(cart.weather_surcharge ?? '0') > 0 && (
+          <Row label="Weather surcharge" value={cart.weather_surcharge ?? '0'} />
+        )}
         {!feePending && parseFloat(cart.delivery_gst_amount) > 0 && (
           <div className="flex items-center justify-between">
             <span className="text-neutral-500">Delivery GST ({Number(cart.delivery_gst_percent)}%)</span>

@@ -10,7 +10,7 @@ import type {
   VehicleType, Ride, RideEstimate, RideRoute, NearbyDriver, AppConfig,
   SearchPlacesResponse, PlaceDetails, ReverseGeocode,
   ReorderResult, RideTracking, RideReceipt, OutletReview, ReviewSummary,
-  PaymentHistoryEntry, SavedCard,
+  PaymentHistoryEntry, SavedCard, ActiveOrders, ZoneWeather,
 } from '@/shared/types/models';
 import type { DeliverySlot } from '@/shared/types/slots';
 import type { PaymentPermissions } from '@/shared/hooks/useCodAvailability';
@@ -381,6 +381,11 @@ export const support = {
 };
 
 export const orders = {
+  /** The customer's live Food/Grocery orders and ride (home "Track order" card). */
+  async getActive(): Promise<ActiveOrders> {
+    const result = await apiClient.get<Partial<ActiveOrders> | null>(`/active-orders`);
+    return { orders: result?.orders ?? [], ride: result?.ride ?? null };
+  },
   /**
    * History for exactly one module: the backend filters orders by module in
    * SQL (`orders.order_type`) or reads the rides table for `rides`, so the
@@ -786,4 +791,12 @@ export const auth = {
   },
 };
 
-export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews };
+/** Weather mode of the zone at a delivery location (home weather banner). */
+export const weather = {
+  getAt(location: { latitude: number; longitude: number }): Promise<ZoneWeather> {
+    const qs = new URLSearchParams({ latitude: String(location.latitude), longitude: String(location.longitude) });
+    return apiClient.get(`/zone-weather?${qs.toString()}`);
+  },
+};
+
+export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews, weather };

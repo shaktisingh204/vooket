@@ -44,6 +44,11 @@ class Zone extends Model
         'allow_ride_drop_outside_zone',
         'is_active',
         'meta',
+        'weather_mode',
+        'weather_eta_buffer_minutes',
+        'weather_message',
+        'weather_updated_at',
+        'weather_updated_by',
         'created_by',
         'updated_by',
     ];
@@ -67,6 +72,8 @@ class Zone extends Model
             'polygon' => 'array',
             'is_active' => 'boolean',
             'meta' => 'array',
+            'weather_eta_buffer_minutes' => 'integer',
+            'weather_updated_at' => 'datetime',
         ];
     }
 

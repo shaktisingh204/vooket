@@ -1,5 +1,57 @@
 {
   "zone_code": "BLS-ARJUNPUR",
+  "food_categories": [
+    {
+      "name": "Starters",
+      "slug": "starters",
+      "image": "images/categories/starters.webp"
+    },
+    {
+      "name": "Main Course",
+      "slug": "main-course",
+      "image": "images/categories/main-course.webp"
+    },
+    {
+      "name": "Biryani",
+      "slug": "biryani",
+      "image": "images/categories/biryani.webp"
+    },
+    {
+      "name": "Breads",
+      "slug": "breads",
+      "image": "images/categories/breads.webp"
+    },
+    {
+      "name": "Desserts",
+      "slug": "desserts",
+      "image": "images/categories/desserts.webp"
+    },
+    {
+      "name": "Beverages",
+      "slug": "beverages",
+      "image": "images/categories/beverages.webp"
+    },
+    {
+      "name": "Pizza",
+      "slug": "food-pizza",
+      "image": "images/categories/food-pizza.webp"
+    },
+    {
+      "name": "Burgers & Sandwiches",
+      "slug": "food-burgers-sandwiches",
+      "image": "images/categories/food-burgers-sandwiches.webp"
+    },
+    {
+      "name": "South Indian",
+      "slug": "food-south-indian",
+      "image": "images/categories/food-south-indian.webp"
+    },
+    {
+      "name": "Chinese",
+      "slug": "food-chinese",
+      "image": "images/categories/food-chinese.webp"
+    }
+  ],
   "restaurants": [
     {
       "key": "dalma-ghara-soro",

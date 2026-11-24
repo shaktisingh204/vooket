@@ -1,4 +1,6 @@
-import { MapPin, Wallet, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { MapPin, Wallet, ChevronDown, Headset } from 'lucide-react';
+import { HelpSheet } from '@/shared/components/home/help-sheet';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Avatar } from '@/shared/components/ui/avatar';
 import { SearchBar } from '@/shared/components/service/search-bar';
@@ -65,6 +67,7 @@ export function Header({ variant = 'default', overlayOnDark = true }: HeaderProp
   const setLocOpen = (open: boolean) => (open ? openLocationSelector() : closeLocationSelector());
 
   const pathname = location.pathname;
+  const [helpOpen, setHelpOpen] = useState(false);
   const isTop = TOP_ROUTES.includes(pathname);
   const isGrocery = pathname === '/grocery';
 
@@ -196,6 +199,18 @@ export function Header({ variant = 'default', overlayOnDark = true }: HeaderProp
             </button>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              {/* Help: AI assistant or a human, in one tap. */}
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className={cn(
+                  'tap flex h-10 w-10 items-center justify-center rounded-full transition-colors',
+                  darkText ? 'hover:bg-ink-900/10' : 'hover:bg-white/10'
+                )}
+                aria-label="Help"
+              >
+                <Headset className="h-5 w-5" />
+              </button>
               {/* Wallet replaces the old cart + notification pair: the balance
                   one tap away, and the reference band carries no cart or bell. */}
               <Link
@@ -233,6 +248,11 @@ export function Header({ variant = 'default', overlayOnDark = true }: HeaderProp
       </header>
 
       <LocationSelector open={locOpen} onOpenChange={setLocOpen} />
+      <HelpSheet
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        context={pathname === '/grocery' ? 'grocery' : pathname === '/rides' ? 'rides' : pathname === '/food' ? 'food' : 'general'}
+      />
     </>
   );
 }

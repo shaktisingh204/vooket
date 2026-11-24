@@ -1913,6 +1913,7 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
   const hasGst = parseFloat(cart.delivery_gst_amount) > 0;
   const packagingFee = parseFloat(cart.packaging_fee ?? '0');
   const handlingFee = parseFloat(cart.handling_fee ?? '0');
+  const weatherSurcharge = parseFloat(cart.weather_surcharge ?? '0');
 
   return (
     <View style={styles.card}>
@@ -1941,6 +1942,12 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
         <View style={styles.billRow}>
           <Text style={styles.billLabel}>Handling fee</Text>
           <Text style={styles.billValue}>{formatCurrency(handlingFee)}</Text>
+        </View>
+      )}
+      {weatherSurcharge > 0 && (
+        <View style={styles.billRow}>
+          <Text style={styles.billLabel}>Weather surcharge</Text>
+          <Text style={styles.billValue}>{formatCurrency(weatherSurcharge)}</Text>
         </View>
       )}
       {hasGst && (

@@ -648,7 +648,11 @@ export function CategoriesPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <MediaUploadField
               label="Main category image"
-              hint="Large tile image shown in the grocery category grid."
+              hint={
+                form.type === 'food'
+                  ? 'Shown as a round image in the customer Food category strip. Use a square photo with the food in the centre.'
+                  : 'Large tile image shown in the grocery category grid.'
+              }
               emptyHint="PNG, JPG or WebP · up to 4MB"
               value={form.image}
               uploading={saveUploadMutation.isPending}

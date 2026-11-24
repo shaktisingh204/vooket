@@ -3,13 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Restaurant;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
@@ -108,6 +113,38 @@ class FoodCategoryRailTest extends TestCase
         $this->assertSame(['Starters'], $rail->pluck('name')->all());
         $this->assertStringEndsWith('/storage/dishes/paneer-tikka.webp', $rail->first()['image']);
         $this->assertStringNotContainsString('picsum', (string) $rail->first()['image']);
+    }
+
+    public function test_an_admin_uploaded_category_image_is_shown_on_the_food_strip(): void
+    {
+        Storage::fake('public');
+        $role = Role::firstOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin']);
+        $role->permissions()->sync([Permission::firstOrCreate(['slug' => 'categories.update'], ['name' => 'categories update', 'module' => 'categories'])->id]);
+        $admin = User::factory()->create(['user_type' => 'super_admin', 'is_active' => true]);
+        $admin->roles()->sync([$role->id]);
+        Sanctum::actingAs($admin);
+
+        $biryani = Category::create(['name' => 'Biryani', 'slug' => 'biryani', 'type' => 'food', 'sort_order' => 1, 'is_active' => true]);
+        $restaurant = $this->restaurant('Biryani Point', self::LAT, self::LNG);
+        $this->dish($restaurant, $biryani, ['image' => '/storage/dishes/dish.webp']);
+
+        $uploaded = $this->post('/api/v1/admin/categories/upload-image', [
+            'image' => UploadedFile::fake()->image('biryani.png', 400, 400),
+        ], ['Accept' => 'application/json'])->assertOk()->json('data.image');
+
+        Storage::disk('public')->assertExists('category-images/'.basename((string) $uploaded));
+
+        $this->putJson("/api/v1/admin/categories/{$biryani->id}", [
+            'name' => 'Biryani',
+            'type' => 'food',
+            'image' => $uploaded,
+        ])->assertOk();
+
+        $image = collect($this->getJson('/api/v1/food/categories?latitude='.self::LAT.'&longitude='.self::LNG)->assertOk()->json('data'))
+            ->firstWhere('id', $biryani->id)['image'];
+
+        // The uploaded artwork wins over the dish-photo fallback.
+        $this->assertStringEndsWith('category-images/'.basename((string) $uploaded), (string) $image);
     }
 
     private function zone(): Zone

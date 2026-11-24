@@ -47,6 +47,8 @@ export interface Cart {
   delivery_gst_amount: string;
   packaging_fee?: string;
   handling_fee?: string;
+  /** Added while the delivery zone is in a weather mode (Admin). */
+  weather_surcharge?: string;
   delivery_distance_km?: string | null;
   total: string;
   coupon_code: string | null;
@@ -139,6 +141,7 @@ export interface Order {
   delivery_gst_amount: string;
   packaging_fee: string;
   handling_fee: string;
+  weather_surcharge?: string;
   platform_fee: string;
   total_amount: string;
   wallet_used: string;

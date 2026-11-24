@@ -44,7 +44,13 @@ class CartDeliveryEtaService
         if ($cart->cart_type === 'grocery') {
             $store = $product->store_id ? Store::find($product->store_id) : null;
 
-            return $store ? $this->groceryEta->estimate($store, $destination) : null;
+            if (! $store) {
+                return null;
+            }
+
+            $weather = app(ZoneWeatherService::class);
+
+            return $weather->applyEtaBuffer($this->groceryEta->estimate($store, $destination), $weather->etaBufferAt($destination));
         }
 
         $restaurant = $product->restaurant_id ? Restaurant::find($product->restaurant_id) : null;

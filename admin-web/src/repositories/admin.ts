@@ -37,6 +37,7 @@ import type {
   AdminWebhookSubscription,
   AdminZone,
   AdminZonePolygonPoint,
+  AdminZoneWeather,
   CategoryServiceType,
   MapsClientConfig,
   PartnerReviewStatus,
@@ -429,6 +430,11 @@ export const zonesApi = {
   remove: (id: number) => apiClient.delete(`/admin/zones/${id}`),
   validate: (polygon: AdminZonePolygonPoint[]) =>
     apiClient.post<{ valid: boolean }>('/admin/zones/validate', { polygon }),
+  weather: {
+    get: (id: number) => api<AdminZoneWeather>(`/admin/zones/${id}/weather`),
+    update: (id: number, body: Record<string, unknown>) =>
+      apiClient.put<AdminZoneWeather>(`/admin/zones/${id}/weather`, body),
+  },
   deliveryConfigs: {
     global: () => api<Record<string, any>>('/admin/zones/delivery-config-global'),
     status: () =>

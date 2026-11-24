@@ -1000,6 +1000,7 @@ class PaymentService
             'delivery_gst_amount' => (float) ($snapshot['delivery_gst_amount'] ?? 0),
             'packaging_fee' => (float) ($snapshot['packaging_charge'] ?? 0),
             'handling_fee' => (float) ($snapshot['handling_fee'] ?? 0),
+            'weather_surcharge' => (float) ($snapshot['weather_surcharge'] ?? 0),
         ];
 
         foreach ($expected as $field => $value) {

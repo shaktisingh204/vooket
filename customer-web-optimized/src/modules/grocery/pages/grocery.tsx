@@ -27,6 +27,7 @@ import { EmptyState, ErrorState } from '@/shared/components/ui/state';
 import { Rating } from '@/shared/components/ui/rating';
 import { cn } from '@/shared/utils/utils';
 import type { Category, Store } from '@/shared/types/catalog';
+import { WeatherBanner } from '@/shared/components/home/weather-banner';
 
 /**
  * Nearest-store grocery experience.
@@ -387,6 +388,8 @@ export function GroceryPage() {
       )}
 
       <div className={isHome ? 'mx-auto w-full max-w-5xl space-y-6 px-[var(--page-gutter)] pt-4' : undefined}>
+        {/* Admin weather mode for this zone. */}
+        {isHome && <WeatherBanner />}
         {/* Loading the nearest store: never show another store's products. */}
         {storeLoading && !activeStore && (
           <div className="space-y-4">
@@ -510,7 +513,9 @@ export function GroceryPage() {
         )}
       </div>
 
-      <ViewCartBar type="grocery" />
+      {/* On the home the "View cart" pill lives in the bottom dock, above the
+          live order card; the category view has no dock, so it keeps it here. */}
+      {!isHome && <ViewCartBar type="grocery" />}
       <LocationSelector open={locOpen} onOpenChange={setLocOpen} />
     </div>
   );

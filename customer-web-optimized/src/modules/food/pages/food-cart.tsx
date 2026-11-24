@@ -942,6 +942,14 @@ function BillCard({ cart }: { cart: FoodCart }) {
               </span>
             </div>
           )}
+          {parseFloat(cart.weather_surcharge ?? '0') > 0 && (
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-neutral-500">Weather surcharge</span>
+              <span className="font-semibold text-neutral-800">
+                <Price value={cart.weather_surcharge ?? '0'} size="sm" />
+              </span>
+            </div>
+          )}
           {hasGst && (
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="text-neutral-500">Delivery GST ({Number(cart.delivery_gst_percent)}%)</span>

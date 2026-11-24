@@ -1141,6 +1141,9 @@ function OrderBill({ financial }: { financial: AdminOrderFinancial }) {
         <MoneyRow label="Discount" value={formatMoney(bill.discount_amount)} negative={discount} />
         <MoneyRow label="Packaging" value={formatMoney(bill.packaging_fee)} />
         <MoneyRow label="Handling" value={formatMoney(bill.handling_fee)} />
+        {Number(bill.weather_surcharge ?? 0) > 0 && (
+          <MoneyRow label="Weather surcharge" value={formatMoney(bill.weather_surcharge)} />
+        )}
         <MoneyRow label="Platform fee" value={formatMoney(bill.platform_fee)} />
         <MoneyRow label="Delivery" value={formatMoney(bill.delivery_fee)} />
         <MoneyRow label="Tip" value={formatMoney(bill.tip_amount)} />

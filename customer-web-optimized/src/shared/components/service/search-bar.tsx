@@ -1,8 +1,67 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Search, Mic } from 'lucide-react';
 import { useAppStore } from '@/shared/stores/appStore';
+import { useSearchHints } from '@/shared/hooks/useHomeExtras';
 import { serviceTheme, activeService } from './service-theme';
 import { cn } from '@/shared/utils/utils';
+
+/** How long each word stays before the next one slides up. */
+const HINT_INTERVAL_MS = 2500;
+const HINT_SLIDE_MS = 380;
+
+/**
+ * `Search "biryani"` → `Search "rasagola"` …: the quoted word slides up and the
+ * next slides in from below. With reduced motion the words change in place.
+ */
+function RotatingHint({ words }: { words: string[] }) {
+  const [index, setIndex] = useState(0);
+  const [sliding, setSliding] = useState(false);
+  const swapTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (words.length < 2) return;
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setInterval(() => {
+      if (reduce) {
+        setIndex((i) => (i + 1) % words.length);
+        return;
+      }
+      setSliding(true);
+      swapTimer.current = window.setTimeout(() => {
+        setIndex((i) => (i + 1) % words.length);
+        setSliding(false);
+      }, HINT_SLIDE_MS);
+    }, HINT_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timer);
+      if (swapTimer.current !== null) window.clearTimeout(swapTimer.current);
+    };
+  }, [words.length]);
+
+  const current = words[index % words.length] ?? '';
+  const next = words[(index + 1) % words.length] ?? '';
+  const slide = 'transition-[transform,opacity] duration-[380ms] ease-out';
+
+  return (
+    <span className="flex min-w-0 flex-1 items-center">
+      <span className="shrink-0">Search&nbsp;</span>
+      <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
+        <span className={cn('absolute inset-x-0 top-0 truncate leading-5', sliding && cn(slide, '-translate-y-full opacity-0'))}>
+          &quot;{current}&quot;
+        </span>
+        {words.length > 1 ? (
+          <span
+            aria-hidden
+            className={cn('absolute inset-x-0 top-0 truncate leading-5', sliding ? cn(slide, 'translate-y-0 opacity-100') : 'translate-y-full opacity-0')}
+          >
+            &quot;{next}&quot;
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
 
 interface SearchBarProps {
   className?: string;
@@ -27,6 +86,7 @@ export function SearchBar({ className, onMic, variant = 'dark' }: SearchBarProps
   const light = variant === 'light';
   const brand = variant === 'brand';
   const food = variant === 'food';
+  const hints = useSearchHints(service === 'food' || service === 'grocery' ? service : 'rides');
 
   return (
     <div className={cn('relative', className)}>
@@ -59,7 +119,11 @@ export function SearchBar({ className, onMic, variant = 'dark' }: SearchBarProps
                   : 'text-white/70'
           )}
         />
-        <span className="min-w-0 flex-1 truncate">{theme.searchPlaceholder}</span>
+        {hints.length > 0 ? (
+          <RotatingHint words={hints} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{theme.searchPlaceholder}</span>
+        )}
         {food ? <span aria-hidden className="h-[22px] w-px shrink-0 bg-neutral-200" /> : null}
         <button
           type="button"

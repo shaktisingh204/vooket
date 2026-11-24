@@ -1,13 +1,35 @@
 import { Platform, StyleSheet, View } from 'react-native';
+import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { ServiceModuleSwitcher } from '@/shared/components/ServiceModuleSwitcher';
+import { HomeDock } from '@/shared/components/home/HomeDock';
 
-export function BottomNav() {
+/**
+ * The only routes that show the Food / Grocery / Rides switcher. Every inner
+ * screen (restaurant, cart, orders, profile, search…) hides it.
+ */
+export const HOME_ROUTES = ['/food', '/grocery', '/rides'] as const;
+
+export function isHomeRoute(pathname: string | null | undefined): boolean {
+  return (HOME_ROUTES as readonly string[]).includes(pathname ?? '');
+}
+
+export function BottomNav({ onHeightChange }: { onHeightChange?: (height: number) => void }) {
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const service = pathname === '/grocery' ? 'grocery' : pathname === '/rides' ? 'rides' : 'food';
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <View
+      style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}
+      pointerEvents="box-none"
+      onLayout={(e) => onHeightChange?.(Math.round(e.nativeEvent.layout.height))}
+    >
+      {/* Live order card + "View cart" pill float above the switcher. */}
+      <View style={styles.dock} pointerEvents="box-none">
+        <HomeDock service={service} />
+      </View>
       {Platform.OS === 'web' ? (
         <View style={styles.glassFallback}>
           <ServiceModuleSwitcher />
@@ -24,6 +46,9 @@ export function BottomNav() {
 }
 
 const styles = StyleSheet.create({
+  dock: {
+    marginBottom: 8,
+  },
   wrapper: {
     position: 'absolute',
     left: 0,

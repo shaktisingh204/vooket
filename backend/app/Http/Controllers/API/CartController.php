@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Restaurant;
 use App\Services\CouponService;
 use App\Services\Delivery\CartDeliveryEtaService;
+use App\Services\Delivery\ZoneWeatherService;
 use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Maps\ZoneService;
 use App\Services\OrderRulesService;
@@ -780,10 +781,18 @@ class CartController extends BaseController
 
         $discount = $discountPaise / 100;
 
+        // While the destination zone is in a weather mode the active
+        // DeliveryFeeRule weather surcharge is its own bill line.
+        $weatherSurcharge = $pricingUnavailable
+            ? 0.0
+            : PlatformMarkupService::roundCustomerAmount(
+                app(ZoneWeatherService::class)->surcharge($cart->cart_type === 'grocery' ? 'grocery' : 'food', $deliveryZone)
+            );
+
         // Every customer-facing bill line is whole rupees (client rule).
         $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount($deliveryFee * $deliveryGstPercent / 100);
 
-        $total = round($subtotal + $tax + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee - $discount, 2);
+        $total = round($subtotal + $tax + $deliveryFee + $deliveryGstAmount + $packagingFee + $handlingFee + $weatherSurcharge - $discount, 2);
 
         // Freeze the quote the customer is looking at. Order creation resolves
         // the zone and configuration again; if either moved, the order is
@@ -839,6 +848,8 @@ class CartController extends BaseController
             'delivery_gst_amount' => $deliveryGstAmount,
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
+            'weather_surcharge' => $weatherSurcharge,
+            'weather_mode' => $weatherSurcharge > 0 && $deliveryZone !== null ? app(ZoneWeatherService::class)->modeOf($deliveryZone) : null,
             'total' => max(0, $total),
             'free_delivery_applied' => ! $pricingUnavailable && $deliveryFee <= 0.0,
             'free_delivery_reason' => $freeReason,
@@ -868,6 +879,7 @@ class CartController extends BaseController
             'delivery_gst_amount' => $deliveryGstAmount,
             'packaging_fee' => $packagingFee,
             'handling_fee' => $handlingFee,
+            'weather_surcharge' => $weatherSurcharge,
             'pricing_quote' => $pricingQuote,
             'total' => max(0, $total),
             'items_count' => $cart->items->sum('quantity'),

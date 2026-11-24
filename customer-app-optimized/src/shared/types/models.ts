@@ -50,6 +50,8 @@ export interface Cart {
   delivery_gst_amount: string;
   packaging_fee?: string;
   handling_fee?: string;
+  /** Added while the delivery zone is in a weather mode (Admin). */
+  weather_surcharge?: string;
   delivery_distance_km?: string | null;
   total: string;
   coupon_code: string | null;
@@ -126,6 +128,7 @@ export interface Order {
   delivery_gst_amount: string;
   packaging_fee: string;
   handling_fee: string;
+  weather_surcharge?: string;
   platform_fee: string;
   total_amount: string;
   wallet_used: string;
@@ -642,4 +645,44 @@ export interface ReviewSummary {
   average: number | null;
   count: number;
   distribution: Record<string, number>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Home: live order card + zone weather                                */
+/* ------------------------------------------------------------------ */
+
+/** A live Food / Grocery order or ride, as the home "Track order" card shows it. */
+export interface ActiveOrderCard {
+  kind: 'food' | 'grocery' | 'ride';
+  id: number;
+  status: string;
+  /** Plain-English status line from the API ("Preparing your order"). */
+  status_text: string;
+  /** Restaurant / store name, or "Ride to …". */
+  title: string;
+  image?: string | null;
+  order_number?: string;
+  ride_number?: string;
+  items_count?: number;
+  vehicle?: string | null;
+  vehicle_code?: string | null;
+  placed_at?: string | null;
+}
+
+export interface ActiveOrders {
+  orders: ActiveOrderCard[];
+  ride: ActiveOrderCard | null;
+}
+
+export type ZoneWeatherMode = 'normal' | 'rain' | 'heavy_rain' | 'extreme_heat';
+
+/** Weather mode of the zone holding the delivery location. */
+export interface ZoneWeather {
+  mode: ZoneWeatherMode;
+  label: string;
+  is_active: boolean;
+  message: string | null;
+  eta_buffer_minutes: number;
+  surcharge: { food: number; grocery: number };
+  zone_id: number | null;
 }

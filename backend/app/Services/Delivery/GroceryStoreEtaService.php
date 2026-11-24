@@ -63,8 +63,11 @@ class GroceryStoreEtaService
             }
         }
 
+        $weather = app(ZoneWeatherService::class);
+        $weatherBuffer = $weather->etaBufferAt($destination);
+
         foreach ($stores as $index => $store) {
-            $eta = $this->estimate($store, $destination, $partners, $legs[$index] ?? null, true);
+            $eta = $weather->applyEtaBuffer($this->estimate($store, $destination, $partners, $legs[$index] ?? null, true), $weatherBuffer);
             $store->setAttribute('delivery_eta', $eta);
             // §7.3: server distance (routed leg, else great-circle) for every store.
             $store->setAttribute('distance_km', FoodRestaurantEtaService::outletDistanceKm($store->latitude, $store->longitude, $destination, $eta));

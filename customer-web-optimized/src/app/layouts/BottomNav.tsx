@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { ServiceModuleSwitcher } from '@/shared/components/service/service-module-switcher';
+import { HomeDock } from '@/shared/components/home/home-dock';
 import { prefetchModule } from '@/app/routes/prefetch';
 
 /**
@@ -18,15 +20,39 @@ import { prefetchModule } from '@/app/routes/prefetch';
  * viewport. Its height is pinned to `--bottom-dock-h`, which `AppShell` and
  * every fixed action bar below use to keep flush with its top edge.
  */
-export function BottomNav() {
+export function BottomNav({
+  service,
+  onHeightChange,
+}: {
+  /** The home this dock sits on (decides the cart pill and live order card). */
+  service: 'food' | 'grocery' | 'rides';
+  /** Reports the full dock height (live order card + cart pill + switcher). */
+  onHeightChange?: (height: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onHeightChange || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => onHeightChange(el.getBoundingClientRect().height));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onHeightChange]);
+
   return (
-    <nav
-      aria-label="Services"
-      className="fixed inset-x-0 bottom-0 z-40 min-h-[var(--bottom-dock-h)] border-t border-ink-100/80 bg-white/60 pb-safe backdrop-blur-2xl"
-    >
-      <div className="w-full p-2">
-        <ServiceModuleSwitcher onModuleIntent={prefetchModule} />
+    <div ref={ref} className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col">
+      {/* Live order card + "View cart" pill float above the switcher. */}
+      <div className="pointer-events-auto">
+        <HomeDock service={service} />
       </div>
-    </nav>
+      <nav
+        aria-label="Services"
+        className="pointer-events-auto min-h-[5.125rem] border-t border-ink-100/80 bg-white/60 pb-safe backdrop-blur-2xl"
+      >
+        <div className="w-full p-2">
+          <ServiceModuleSwitcher onModuleIntent={prefetchModule} />
+        </div>
+      </nav>
+    </div>
   );
 }

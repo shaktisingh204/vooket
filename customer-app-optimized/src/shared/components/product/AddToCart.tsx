@@ -8,6 +8,7 @@ import { useCart, useCartAdd, useUpdateCartItem, useRemoveCartItem, resolveCartL
 import { useCartConflictStore } from '@/features/cart/store/cartConflictStore';
 import { hasCrossStoreConflict } from '@/shared/utils/cartConflict';
 import { toast } from '@/shared/stores/toastStore';
+import { withHaptic } from '@/shared/utils/haptics';
 import { colors } from '@/shared/theme';
 
 interface AddToCartProps {
@@ -114,11 +115,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
     return (
       <>
         <Pressable
-          onPress={
-            requiresConfigurator
-              ? openConfigurator
-              : handleAdd
-          }
+          onPress={withHaptic(requiresConfigurator ? openConfigurator : handleAdd)}
           disabled={busy}
           accessibilityLabel="Add to cart"
           hitSlop={add || outline ? 6 : undefined}
@@ -173,7 +170,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
         </Pressable>
         <Text style={[styles.pillQty, { color: serviceText }]}>{qty}</Text>
         <Pressable
-          onPress={() => update.mutate({ itemId: item!.id, quantity: qty + 1 })}
+          onPress={withHaptic(() => update.mutate({ itemId: item!.id, quantity: qty + 1 }))}
           disabled={busy}
           accessibilityLabel="Increase quantity"
           style={styles.pillBtn}
@@ -196,7 +193,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
       </Pressable>
       <Text style={styles.stepQty}>{qty}</Text>
       <Pressable
-        onPress={() => update.mutate({ itemId: item!.id, quantity: qty + 1 })}
+        onPress={withHaptic(() => update.mutate({ itemId: item!.id, quantity: qty + 1 }))}
         accessibilityLabel="Increase"
         style={[styles.stepBtn, { backgroundColor: serviceSolid }]}
       >

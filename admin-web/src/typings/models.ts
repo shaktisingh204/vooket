@@ -277,6 +277,7 @@ export interface AdminOrderFinancial {
     subtotal: string;
     packaging_fee: string;
     handling_fee: string;
+    weather_surcharge?: string;
     platform_fee: string;
     delivery_fee: string;
     tip_amount: string;
@@ -998,8 +999,24 @@ export interface AdminZone {
   online_grocery_partners?: number;
   online_drivers?: number;
   delivery_configs_count?: number;
+  weather_mode?: ZoneWeatherMode | string;
+  weather_eta_buffer_minutes?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export type ZoneWeatherMode = 'normal' | 'rain' | 'heavy_rain' | 'extreme_heat';
+
+export interface AdminZoneWeather {
+  zone_id: number;
+  weather_mode: ZoneWeatherMode;
+  label: string;
+  weather_eta_buffer_minutes: number;
+  weather_message: string | null;
+  default_message: string | null;
+  weather_updated_at: string | null;
+  surcharge: Record<'food' | 'grocery', { amount: number; source: 'zone' | 'global' | 'none' }>;
+  modes: Array<{ value: ZoneWeatherMode; label: string; default_message: string | null }>;
 }
 
 export interface MapsServiceabilityConfig {

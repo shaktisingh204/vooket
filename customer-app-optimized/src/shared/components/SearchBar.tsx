@@ -1,9 +1,130 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { Mic, Search } from 'lucide-react-native';
 import { useAppStore } from '@/shared/stores/appStore';
 import { HERO_THEMES, activeService, serviceTheme, colors } from '@/shared/theme';
+import { useSearchHints } from '@/shared/hooks/useSearchHints';
+
+/** How long each word stays before the next one slides up. */
+export const SEARCH_HINT_INTERVAL_MS = 2500;
+const HINT_LINE_HEIGHT = 20;
+
+/**
+ * `Search "biryani"` → `Search "rasagola"` …: the quoted word slides up and the
+ * next one slides in from below, one after another. With reduce-motion on the
+ * words still change, just without the slide.
+ */
+function RotatingHint({ words, style }: { words: string[]; style: StyleProp<TextStyle> }) {
+  const [index, setIndex] = useState(0);
+  const progress = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useRef(false);
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then((enabled) => {
+        reduceMotion.current = enabled;
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (words.length < 2) return;
+    const timer = setInterval(() => {
+      if (reduceMotion.current) {
+        setIndex((i) => (i + 1) % words.length);
+        return;
+      }
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 380,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) setIndex((i) => (i + 1) % words.length);
+      });
+    }, SEARCH_HINT_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [words.length, progress]);
+
+  // Reset only after the new word is committed, so the old one never flashes back.
+  useLayoutEffect(() => {
+    progress.setValue(0);
+  }, [index, progress]);
+
+  const current = words[index % Math.max(words.length, 1)] ?? '';
+  const next = words[(index + 1) % Math.max(words.length, 1)] ?? '';
+  const outY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -HINT_LINE_HEIGHT] });
+  const inY = progress.interpolate({ inputRange: [0, 1], outputRange: [HINT_LINE_HEIGHT, 0] });
+  const outOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+
+  return (
+    <View style={hintStyles.row} pointerEvents="none">
+      <Text style={[style, hintStyles.prefix]} numberOfLines={1}>
+        Search{' '}
+      </Text>
+      <View style={hintStyles.window}>
+        <Animated.Text
+          style={[style, hintStyles.word, { opacity: outOpacity, transform: [{ translateY: outY }] }]}
+          numberOfLines={1}
+        >
+          {`"${current}"`}
+        </Animated.Text>
+        {words.length > 1 ? (
+          <Animated.Text
+            style={[style, hintStyles.word, hintStyles.incoming, { opacity: progress, transform: [{ translateY: inY }] }]}
+            numberOfLines={1}
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+          >
+            {`"${next}"`}
+          </Animated.Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const hintStyles = StyleSheet.create({
+  row: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  window: {
+    flex: 1,
+    minWidth: 0,
+    height: HINT_LINE_HEIGHT,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  prefix: {
+    flex: 0,
+    flexShrink: 0,
+    lineHeight: HINT_LINE_HEIGHT,
+  },
+  word: {
+    flex: 0,
+    lineHeight: HINT_LINE_HEIGHT,
+  },
+  incoming: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+});
 
 interface SearchBarProps {
   /**
@@ -28,6 +149,7 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
   const food = variant === 'food';
   const hero = HERO_THEMES[activeService(pathname) ?? 'neutral'];
   const accent = colors.food[600];
+  const hints = useSearchHints(service === 'food' || service === 'grocery' ? service : 'rides');
 
   const goSearch = () => router.push(`/search?type=${service}` as never);
   // The mic opens search already listening (voice search, §7.1).
@@ -43,9 +165,13 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
       ]}
     >
       <Search size={20} color={food ? accent : colors.neutral[400]} style={styles.searchIcon} />
-      <Text style={[styles.placeholder, food && styles.placeholderFood]} numberOfLines={1}>
-        {theme.searchPlaceholder}
-      </Text>
+      {hints.length > 0 ? (
+        <RotatingHint words={hints} style={[styles.placeholder, food && styles.placeholderFood]} />
+      ) : (
+        <Text style={[styles.placeholder, food && styles.placeholderFood]} numberOfLines={1}>
+          {theme.searchPlaceholder}
+        </Text>
+      )}
       {food ? <View style={styles.divider} /> : null}
       <Pressable
         onPress={(e) => {

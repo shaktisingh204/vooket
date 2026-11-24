@@ -762,6 +762,9 @@ function BillCard({ order }: { order: Order }) {
         )}
         {parseFloat(order.packaging_fee) > 0 && <BillRow label="Packaging charge" value={order.packaging_fee} />}
         {parseFloat(order.handling_fee) > 0 && <BillRow label="Handling fee" value={order.handling_fee} />}
+        {parseFloat(order.weather_surcharge ?? '0') > 0 && (
+          <BillRow label="Weather surcharge" value={order.weather_surcharge ?? '0'} />
+        )}
         {parseFloat(order.delivery_gst_amount) > 0 && (
           <BillRow label={`Delivery GST (${Number(order.delivery_gst_percent)}%)`} value={order.delivery_gst_amount} />
         )}

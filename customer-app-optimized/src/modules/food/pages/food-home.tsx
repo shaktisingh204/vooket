@@ -31,6 +31,7 @@ import {
 import { EmptyState } from '@/shared/components/ui/primitives';
 import { ServiceabilityNotice } from '@/shared/components/ServiceabilityNotice';
 import { SearchBar } from '@/shared/components/SearchBar';
+import { WeatherBanner } from '@/shared/components/home/WeatherBanner';
 import { FoodHero } from '@/modules/food/components/foodHero';
 import { repositories } from '@/shared/repositories';
 import { useDiscoveryHome } from '@/shared/hooks/useDiscoveryHome';
@@ -319,6 +320,9 @@ export default function FoodHomeScreen() {
           <ServiceabilityNotice serviceability={serviceability} />
         ) : (
           <>
+            {/* Admin weather mode for this zone ("It's raining in your area…"). */}
+            <WeatherBanner style={styles.sectionPadOuter} />
+
             <FoodFilterChips
               filters={filters}
               onChange={applyQuickFilters}
@@ -480,6 +484,9 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 12,
+  },
+  sectionPadOuter: {
+    marginHorizontal: 16,
   },
   sectionPad: {
     paddingHorizontal: 16,

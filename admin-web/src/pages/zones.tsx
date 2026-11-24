@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { CloudRain, MapPin, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
 import { ZonePolygonEditor } from '@/components/zones/ZonePolygonEditor';
+import { ZoneWeatherBadge, ZoneWeatherModal } from '@/components/zones/ZoneWeatherModal';
 import { cn } from '@/lib/utils';
 import type { AdminZone, AdminZonePolygonPoint } from '@/typings/models';
 
@@ -405,6 +406,7 @@ export function ZonesPage() {
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminZone | null>(null);
+  const [weatherZone, setWeatherZone] = useState<AdminZone | null>(null);
 
   const mapsQuery = useQuery({
     queryKey: ['maps-config'],
@@ -496,6 +498,7 @@ export function ZonesPage() {
                 <THeadCell>Drivers</THeadCell>
                 <THeadCell>Delivery config</THeadCell>
                 <THeadCell>Priority</THeadCell>
+                <THeadCell>Weather</THeadCell>
                 <THeadCell className="text-right">Actions</THeadCell>
               </THeadRow>
             </THead>
@@ -541,10 +544,16 @@ export function ZonesPage() {
                   <TCell>
                     <span className="tabular-nums text-sm text-neutral-700">{zone.priority ?? 0}</span>
                   </TCell>
+                  <TCell>
+                    <ZoneWeatherBadge mode={zone.weather_mode} />
+                  </TCell>
                   <TCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
                       <Button size="sm" variant="ghost" onClick={() => openEdit(zone)} title="Edit zone">
                         <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setWeatherZone(zone)} title="Weather mode">
+                        <CloudRain className="h-4 w-4 text-sky-600" />
                       </Button>
                       <Button
                         size="sm"
@@ -590,6 +599,13 @@ export function ZonesPage() {
         publicKey={publicKey}
         onOpenChange={(open) => {
           if (!open) setFormOpen(false);
+        }}
+      />
+
+      <ZoneWeatherModal
+        zone={weatherZone}
+        onOpenChange={(open) => {
+          if (!open) setWeatherZone(null);
         }}
       />
     </>

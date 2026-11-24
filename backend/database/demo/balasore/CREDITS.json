@@ -2320,5 +2320,105 @@
   "license_version": "2.0",
   "license_url": "https://creativecommons.org/licenses/by/2.0/",
   "source_url": "https://www.flickr.com/photos/40521988@N08/3846511223"
+ },
+ {
+  "file": "images/categories/starters.webp",
+  "title": "File:Paneer tikka 1.jpg",
+  "creator": "Srikoundinya66",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Paneer_tikka_1.jpg",
+  "query": "Paneer tikka",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/main-course.webp",
+  "title": "File:Chicken makhani.jpg",
+  "creator": "stu_spivack",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_makhani.jpg",
+  "query": "Butter chicken",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/biryani.webp",
+  "title": "File:Chicken Hyderabadi Biryani.JPG",
+  "creator": "Dheerajk88",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_Hyderabadi_Biryani.JPG",
+  "query": "Hyderabadi biryani",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/breads.webp",
+  "title": "File:Naan shiva.jpg",
+  "creator": "OpenCage",
+  "license": "CC BY-SA 2.5",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Naan_shiva.jpg",
+  "query": "Naan bread",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/desserts.webp",
+  "title": "File:Two Gulab Jamun in a plate 01.jpg",
+  "creator": "Suyash.dwivedi",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Two_Gulab_Jamun_in_a_plate_01.jpg",
+  "query": "Gulab jamun",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/beverages.webp",
+  "title": "File:Masala Chai.JPG",
+  "creator": "Miansari66",
+  "license": "Public domain",
+  "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Masala_Chai.JPG",
+  "query": "Masala chai",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/food-pizza.webp",
+  "title": "File:Margherita Originale.JPG",
+  "creator": "Mario56",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Margherita_Originale.JPG",
+  "query": "Margherita pizza",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/food-burgers-sandwiches.webp",
+  "title": "File:NCI Visuals Food Hamburger.jpg",
+  "creator": "Len Rizzi (photographer)",
+  "license": "Public domain",
+  "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "source_url": "https://commons.wikimedia.org/wiki/File:NCI_Visuals_Food_Hamburger.jpg",
+  "query": "Hamburger",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/food-south-indian.webp",
+  "title": "File:Masala dosa 01.jpg",
+  "creator": "Marajozkee",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Masala_dosa_01.jpg",
+  "query": "Masala dosa",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/food-chinese.webp",
+  "title": "File:Hot and spicy hakka noodles in West Bengal, India, photographed on December 5, 2023.jpg",
+  "creator": "Billjones94",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Hot_and_spicy_hakka_noodles_in_West_Bengal,_India,_photographed_on_December_5,_2023.jpg",
+  "query": "Hakka noodles",
+  "modifications": "Cropped to a centred square and resized to 400x400 WebP."
  }
 ]
