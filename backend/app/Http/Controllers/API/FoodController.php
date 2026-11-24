@@ -33,8 +33,8 @@ class FoodController extends BaseController
         $query = Restaurant::query()
             ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->with(['vendor:id,business_name,logo,cover_image,zone_id'])
-            ->withAvg('reviews as avg_rating', 'rating')
-            ->withCount('reviews as review_count')
+            ->withAvg(['reviews as avg_rating' => fn ($q) => $q->whereIn('status', RestaurantInsightsService::VISIBLE_REVIEW_STATUSES)], 'rating')
+            ->withCount(['reviews as review_count' => fn ($q) => $q->whereIn('status', RestaurantInsightsService::VISIBLE_REVIEW_STATUSES)])
             ->orderByDesc('is_open');
 
         // Zone-based visibility: an unresolvable or unserviceable location
@@ -93,8 +93,8 @@ class FoodController extends BaseController
     {
         $restaurant = Restaurant::with(['vendor:id,business_name,logo,cover_image,zone_id'])
             ->whereHas('vendor', OrderRulesService::approvedVendor())
-            ->withAvg('reviews as avg_rating', 'rating')
-            ->withCount('reviews as review_count')
+            ->withAvg(['reviews as avg_rating' => fn ($q) => $q->whereIn('status', RestaurantInsightsService::VISIBLE_REVIEW_STATUSES)], 'rating')
+            ->withCount(['reviews as review_count' => fn ($q) => $q->whereIn('status', RestaurantInsightsService::VISIBLE_REVIEW_STATUSES)])
             ->find($id);
 
         if (! $restaurant) {

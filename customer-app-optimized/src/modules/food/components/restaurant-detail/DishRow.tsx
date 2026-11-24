@@ -10,7 +10,7 @@ import { memo, useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View, type TextLayoutEventData, type NativeSyntheticEvent } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { Bookmark, Forward, Star } from 'lucide-react-native';
+import { Bookmark, Forward, Repeat, Star } from 'lucide-react-native';
 import { AddToCartControl } from '@/shared/components/product/AddToCart';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { hasActiveOptionGroups } from '@/shared/utils/productOptions';
@@ -134,7 +134,6 @@ function DishRowImpl({
   const off = productDiscountPercent(product);
   const original = productOriginalPrice(product);
   const customisable = product.product_type === 'variable' || hasActiveOptionGroups(product);
-  const reorderRatio = Math.min(1, Math.max(0.15, Number(product.reorder_ratio ?? 0.6)));
   const hasImage = !!product.image;
 
   const [saved, setSaved] = useState(false);
@@ -188,11 +187,9 @@ function DishRowImpl({
           <Text style={styles.name}>{product.name}</Text>
 
           {isHighlyReordered(product) && (
-            <View style={styles.reorderRow}>
-              <View style={styles.reorderTrack}>
-                <View style={[styles.reorderFill, { width: `${Math.round(reorderRatio * 100)}%` }]} />
-              </View>
-              <Text style={styles.reorderText}>Highly reordered</Text>
+            <View style={styles.reorderBadge} testID={`highly-reordered-${product.id}`}>
+              <Repeat size={12} color={colors.food[600]} strokeWidth={2.6} />
+              <Text style={styles.reorderText}>{product.reorder_label || 'Highly reordered'}</Text>
             </View>
           )}
 
@@ -287,28 +284,22 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: colors.ink[900],
   },
-  reorderRow: {
+  // "Highly reordered": the Vooket brand pink with a small repeat icon.
+  reorderBadge: {
     marginTop: 6,
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  reorderTrack: {
-    width: 44,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.ink[100],
-    overflow: 'hidden',
-  },
-  reorderFill: {
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: colors.zGreen,
+    gap: 4,
+    backgroundColor: colors.food[50],
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   reorderText: {
-    fontFamily: 'Outfit_500Medium',
-    fontSize: 13,
-    color: colors.neutral[500],
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: colors.food[600],
   },
   priceRow: {
     marginTop: 8,

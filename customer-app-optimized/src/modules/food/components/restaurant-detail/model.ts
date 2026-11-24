@@ -38,12 +38,17 @@ export type DetailRestaurant = Restaurant & {
   supports_scheduling?: boolean | null;
   schedule_slots?: unknown;
   notify_subscribed?: boolean | null;
+  /** Saved (bookmarked) by the signed-in customer. */
+  is_favourite?: boolean | null;
   fssai_number?: string | null;
 };
 
 /** Menu item with the restaurant-page contract fields. */
 export type DetailProduct = Product & {
   is_highly_reordered?: boolean | null;
+  /** "Highly reordered" when the dish qualifies (server wording), else null. */
+  reorder_label?: string | null;
+  repeat_customers?: number | null;
   reorder_ratio?: number | null;
   original_price?: string | number | null;
   discount_percent?: number | null;

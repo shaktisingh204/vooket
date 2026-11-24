@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -20,6 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
   BellRing,
+  Bookmark,
   CalendarClock,
   Check,
   ChevronDown,
@@ -29,7 +30,7 @@ import {
   Info,
   Leaf,
   MapPin,
-  RotateCw,
+  Repeat,
   Search,
   SlidersHorizontal,
   Star,
@@ -49,6 +50,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { useCart } from '@/features/cart/hooks/useCart';
 import { useCartStore } from '@/features/cart/store/cartStore';
 import { toast } from '@/shared/stores/toastStore';
+import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { imageUrl } from '@/shared/utils/images';
 import { getBranding } from '@/shared/utils/branding';
@@ -126,6 +128,11 @@ const SHEET_OVERLAP = 22;
 const TOP_ROW_H = 60;
 /** The shared BottomNav is hidden on the restaurant page (like other food apps), so nothing extra is reserved. */
 const BOTTOM_NAV_SPACE = 0;
+
+/** How long each header photo stays before the carousel moves on by itself. */
+export const HERO_AUTOPLAY_MS = 3500;
+/** How long a tapped menu tab owns the highlight while the page scrolls to it. */
+const TAB_SCROLL_GUARD_MS = 800;
 
 /** Key of the pinned "Items at X% off" section above the menu categories. */
 const DEALS_SECTION_KEY = 'deals';
@@ -205,9 +212,24 @@ export default function RestaurantScreen() {
   const [showName, setShowName] = useState(false);
   const [docked, setDocked] = useState(false);
   const [notifyOverride, setNotifyOverride] = useState<boolean | null>(null);
+  // Scroll-spy: the menu section under the sticky tabs. A tapped tab owns the
+  // highlight until its scroll settles, so the spy never flickers through the
+  // sections the page passes on the way.
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const tabScrollUntil = useRef(0);
+
+  // Bookmark: device list, mirrored to the account for a signed-in customer.
+  const saved = useIsFavouriteRestaurant(restaurantId);
+  const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
+  const setFavourite = useFavouritesStore((s) => s.setRestaurant);
+  const serverFavourite = r?.is_favourite;
+  useEffect(() => {
+    if (isAuthenticated && typeof serverFavourite === 'boolean') setFavourite(restaurantId, serverFavourite);
+  }, [isAuthenticated, serverFavourite, restaurantId, setFavourite]);
 
   /* ------------------------------ derived -------------------------------- */
   const open = r ? restaurantIsOpen(r) : true;
+  const pureVeg = !!r && isPureVeg(r);
   const photos = useMemo(() => (r ? restaurantPhotos(r) : []), [r]);
   const heroMode = !!r && open && photos.length > 0;
   const solidTop = !heroMode || scrolledPastHero || searchOpen;
@@ -363,6 +385,8 @@ export default function RestaurantScreen() {
   /* ------------------------------ actions -------------------------------- */
   const scrollToSection = (key: string) => {
     expandSection(key);
+    setActiveSection(key);
+    tabScrollUntil.current = Date.now() + TAB_SCROLL_GUARD_MS;
     const y = menuY.current + (sectionY.current[key] ?? 0) - headerBlockH - filterH.current;
     scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true });
   };
@@ -385,6 +409,17 @@ export default function RestaurantScreen() {
     setShowName((cur) => (cur === nameGone ? cur : nameGone));
     const dock = filterY.current > 0 && y >= filterY.current - headerBlockH;
     setDocked((cur) => (cur === dock ? cur : dock));
+
+    if (Date.now() < tabScrollUntil.current || menuSections.length === 0) return;
+    // The section whose heading has passed under the docked header + tabs.
+    const line = y + headerBlockH + filterH.current + 1;
+    let current: string | null = null;
+    for (const sec of menuSections) {
+      const top = sectionY.current[sec.key];
+      if (top !== undefined && menuY.current + top <= line) current = sec.key;
+    }
+    const next = current ?? menuSections[0].key;
+    setActiveSection((cur) => (cur === next ? cur : next));
   };
 
   const toggleFilter = (key: FilterKey) => setFilters((f) => ({ ...f, [key]: !f[key] }));
@@ -479,16 +514,31 @@ export default function RestaurantScreen() {
   };
 
   /* ------------------------------- pieces -------------------------------- */
+  const tabs = menuSections.map((sec) => ({ key: sec.key, title: sec.title }));
+  const currentTab = activeSection && tabs.some((t) => t.key === activeSection) ? activeSection : (tabs[0]?.key ?? null);
   const filterRow = r ? (
-    <FilterRow
-      filters={filters}
-      count={filterCount}
-      available={available}
-      maxOff={maxOff}
-      onToggle={toggleFilter}
-      onOpenSheet={() => setSheet('filters')}
-    />
+    <View style={styles.stickyBlock}>
+      <FilterRow
+        filters={filters}
+        count={filterCount}
+        available={available}
+        maxOff={maxOff}
+        pureVeg={pureVeg}
+        onToggle={toggleFilter}
+        onOpenSheet={() => setSheet('filters')}
+      />
+      {tabs.length > 0 && <SectionTabs tabs={tabs} active={currentTab} onPick={scrollToSection} />}
+    </View>
   ) : null;
+
+  const onBookmark = () => {
+    const nowSaved = toggleFavourite(restaurantId);
+    // Keep the cached detail in step, so a cached read never flips it back.
+    queryClient.setQueriesData<DetailRestaurant>({ queryKey: ['restaurant', restaurantId] }, (old) =>
+      old ? { ...old, is_favourite: nowSaved } : old
+    );
+    toast(nowSaved ? 'Saved to your restaurants' : 'Removed from saved restaurants', nowSaved ? 'success' : 'default');
+  };
 
   const topBar = (
     <View pointerEvents="box-none">
@@ -541,6 +591,19 @@ export default function RestaurantScreen() {
                     <Search size={20} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.2} />
                     <Text style={[styles.searchPillText, !solidTop && { color: '#fff' }]}>Search</Text>
                   </Pressable>
+                  <CircleButton
+                    onPress={onBookmark}
+                    label={saved ? `Remove ${r.name} from saved restaurants` : `Save ${r.name}`}
+                    dark={!solidTop}
+                    selected={saved}
+                  >
+                    <Bookmark
+                      size={19}
+                      color={solidTop ? (saved ? colors.food[600] : colors.ink[900]) : '#fff'}
+                      fill={saved ? (solidTop ? colors.food[600] : '#fff') : 'transparent'}
+                      strokeWidth={2.2}
+                    />
+                  </CircleButton>
                   <CircleButton onPress={() => setSheet('more')} label="More options" dark={!solidTop}>
                     <EllipsisVertical size={20} color={solidTop ? colors.ink[900] : '#fff'} />
                   </CircleButton>
@@ -750,7 +813,18 @@ export default function RestaurantScreen() {
                 reviewsY.current = e.nativeEvent.layout.y;
               }}
             >
-              <OutletReviews kind="restaurant" outletId={restaurantId} accent={colors.food[600]} />
+              <OutletReviews
+                kind="restaurant"
+                outletId={restaurantId}
+                accent={colors.food[600]}
+                limit={3}
+                onSeeAll={() =>
+                  router.push({
+                    pathname: '/reviews/[kind]/[id]',
+                    params: { kind: 'restaurant', id: String(restaurantId), name: r.name },
+                  } as never)
+                }
+              />
             </View>
           )}
         </ScrollView>
@@ -780,6 +854,7 @@ export default function RestaurantScreen() {
             onClose={() => setSheet(null)}
             value={filters}
             available={available}
+            pureVeg={pureVeg}
             onApply={(f) => {
               setFilters(f);
               setSheet(null);
@@ -817,9 +892,28 @@ export default function RestaurantScreen() {
 /* Top bar                                                             */
 /* ================================================================== */
 
-function CircleButton({ onPress, label, dark, children }: { onPress: () => void; label: string; dark: boolean; children: ReactNode }) {
+function CircleButton({
+  onPress,
+  label,
+  dark,
+  selected,
+  children,
+}: {
+  onPress: () => void;
+  label: string;
+  dark: boolean;
+  selected?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <Pressable onPress={onPress} style={[styles.circleBtn, dark && styles.glass]} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable
+      onPress={onPress}
+      style={[styles.circleBtn, dark && styles.glass]}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={selected === undefined ? undefined : { selected }}
+    >
       {children}
     </Pressable>
   );
@@ -829,22 +923,65 @@ function CircleButton({ onPress, label, dark, children }: { onPress: () => void;
 /* Photo header                                                        */
 /* ================================================================== */
 
+/**
+ * The photo header: pages through the cover and dish photos and, like the
+ * home banner, moves on to the next photo by itself every few seconds. A
+ * finger on the photos pauses it; it resumes a full interval after release.
+ */
 function HeroCarousel({ photos, captions }: { photos: string[]; captions: (string | null)[] }) {
   const { width } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const caption = captions[index] ?? null;
+  const railRef = useRef<ScrollView>(null);
+  const indexRef = useRef(0);
+  const touchingRef = useRef(false);
+  const lastTouchRef = useRef(0);
+
+  useEffect(() => {
+    if (photos.length < 2 || width <= 0) return;
+    const id = setInterval(() => {
+      if (touchingRef.current || Date.now() - lastTouchRef.current < HERO_AUTOPLAY_MS) return;
+      const next = (indexRef.current + 1) % photos.length;
+      indexRef.current = next;
+      setIndex(next);
+      railRef.current?.scrollTo({ x: next * width, animated: true });
+    }, HERO_AUTOPLAY_MS);
+    return () => clearInterval(id);
+  }, [photos.length, width]);
 
   const onSettle = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const i = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
-      setIndex(Math.min(Math.max(0, i), photos.length - 1));
+      const i = Math.min(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width))), photos.length - 1);
+      indexRef.current = i;
+      setIndex(i);
     },
     [width, photos.length]
   );
 
+  const pause = () => {
+    touchingRef.current = true;
+    lastTouchRef.current = Date.now();
+  };
+  const resume = () => {
+    touchingRef.current = false;
+    lastTouchRef.current = Date.now();
+  };
+
   return (
     <View style={[styles.hero, { height: HERO_HEIGHT }]} testID="restaurant-photo-header">
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onSettle}>
+      <ScrollView
+        ref={railRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={onSettle}
+        onScrollBeginDrag={pause}
+        onScrollEndDrag={resume}
+        onTouchStart={pause}
+        onTouchEnd={resume}
+        onTouchCancel={resume}
+        testID="restaurant-photo-rail"
+      >
         {photos.map((src, i) => (
           <ProductImage key={`${src}-${i}`} src={src} style={{ width, height: HERO_HEIGHT }} rounded={false} />
         ))}
@@ -861,7 +998,7 @@ function HeroCarousel({ photos, captions }: { photos: string[]; captions: (strin
           </View>
         ) : null}
         {photos.length > 1 && (
-          <View style={styles.dots}>
+          <View style={styles.dots} accessibilityLabel={`Photo ${index + 1} of ${photos.length}`} testID="restaurant-photo-dots">
             {photos.map((src, i) => (
               <View key={`${src}-dot-${i}`} style={[styles.dot, i === index && styles.dotOn]} />
             ))}
@@ -1068,6 +1205,7 @@ function FilterRow({
   count,
   available,
   maxOff,
+  pureVeg,
   onToggle,
   onOpenSheet,
 }: {
@@ -1075,6 +1213,8 @@ function FilterRow({
   count: number;
   available: { reordered: boolean; spicy: boolean; discounted: boolean };
   maxOff: number;
+  /** Pure-veg kitchen: only the Veg indicator, there is nothing non-veg to filter. */
+  pureVeg: boolean;
   onToggle: (key: FilterKey) => void;
   onOpenSheet: () => void;
 }) {
@@ -1087,12 +1227,14 @@ function FilterRow({
         <Chip active={filters.veg} onPress={() => onToggle('veg')} label="Veg" removable>
           <VegIcon size={16} />
         </Chip>
-        <Chip active={filters.nonveg} onPress={() => onToggle('nonveg')} label="Non-veg" removable>
-          <NonVegIcon size={16} />
-        </Chip>
+        {!pureVeg && (
+          <Chip active={filters.nonveg} onPress={() => onToggle('nonveg')} label="Non-veg" removable>
+            <NonVegIcon size={16} />
+          </Chip>
+        )}
         {available.reordered && (
           <Chip active={filters.reordered} onPress={() => onToggle('reordered')} label="Highly reordered" removable>
-            <RotateCw size={16} color={colors.zGreen} strokeWidth={3} />
+            <Repeat size={15} color={colors.food[600]} strokeWidth={2.6} />
           </Chip>
         )}
         {available.spicy && (
@@ -1107,6 +1249,63 @@ function FilterRow({
         )}
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * The menu's section tabs, docked with the filter chips under the top bar.
+ * The active tab follows the section in view (scroll-spy) and is scrolled into
+ * sight in this strip; tapping a tab jumps the menu to that section.
+ */
+function SectionTabs({
+  tabs,
+  active,
+  onPick,
+}: {
+  tabs: { key: string; title: string }[];
+  active: string | null;
+  onPick: (key: string) => void;
+}) {
+  const stripRef = useRef<ScrollView>(null);
+  const tabX = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!active) return;
+    const x = tabX.current[active];
+    if (x !== undefined) stripRef.current?.scrollTo({ x: Math.max(0, x - 24), animated: true });
+  }, [active]);
+
+  return (
+    <ScrollView
+      ref={stripRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="always"
+      contentContainerStyle={styles.tabs}
+      accessibilityRole="tablist"
+      testID="menu-section-tabs"
+    >
+      {tabs.map((tab) => {
+        const on = tab.key === active;
+        return (
+          <Pressable
+            key={tab.key}
+            onPress={() => onPick(tab.key)}
+            onLayout={(e) => {
+              tabX.current[tab.key] = e.nativeEvent.layout.x;
+            }}
+            style={[styles.tab, on && styles.tabOn]}
+            accessibilityRole="tab"
+            accessibilityLabel={`Jump to ${tab.title}`}
+            accessibilityState={{ selected: on }}
+          >
+            <Text style={[styles.tabText, on && styles.tabTextOn]} numberOfLines={1}>
+              {tab.title}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -1371,13 +1570,21 @@ const styles = StyleSheet.create({
   offerCardDesc: { marginTop: 2, fontFamily: 'Outfit_400Regular', fontSize: 13, color: colors.neutral[500] },
   offerCode: { marginTop: 4, fontFamily: 'Outfit_700Bold', fontSize: 12, letterSpacing: 0.3, color: colors.zInfo },
 
-  /* filters */
-  filterBar: {
+  /* filters + section tabs (docked together under the top bar) */
+  stickyBlock: {
     backgroundColor: '#fff',
-    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.ink[100],
   },
+  filterBar: {
+    backgroundColor: '#fff',
+    paddingVertical: 10,
+  },
+  tabs: { paddingHorizontal: 12, gap: 4, alignItems: 'flex-end' },
+  tab: { paddingHorizontal: 10, paddingTop: 4, paddingBottom: 9, borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
+  tabOn: { borderBottomColor: colors.food[600] },
+  tabText: { fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: colors.neutral[500] },
+  tabTextOn: { color: colors.food[600] },
   filterChips: { paddingHorizontal: 16, gap: 10, alignItems: 'center' },
   chip: {
     flexDirection: 'row',
@@ -1412,7 +1619,8 @@ const styles = StyleSheet.create({
   noMatch: { backgroundColor: '#fff', paddingVertical: 48, alignItems: 'center', gap: 10 },
   noMatchText: { fontFamily: 'Outfit_400Regular', fontSize: 14, color: colors.neutral[500] },
   noMatchReset: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: colors.food[600] },
-  reviews: { backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 8 },
+  /* A clear grey gap after the last dishes, then the reviews block. */
+  reviews: { backgroundColor: '#fff', marginTop: 16, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 24 },
 
   menuFab: {
     position: 'absolute',

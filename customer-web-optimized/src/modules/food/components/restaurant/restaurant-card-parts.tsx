@@ -41,6 +41,15 @@ export function restaurantOffer(restaurant: Restaurant): string | null {
   return null;
 }
 
+/**
+ * Pure-veg kitchen: the backend's `is_pure_veg` contract flag, else the
+ * restaurant's own `is_veg` flag. A mixed menu is never badged pure veg.
+ */
+export function isPureVegRestaurant(restaurant: Restaurant): boolean {
+  const flag = (restaurant as Restaurant & { is_pure_veg?: boolean | null }).is_pure_veg;
+  return typeof flag === 'boolean' ? flag : restaurant.is_veg === true;
+}
+
 /** Pure-veg / non-veg marker shown next to the restaurant name. */
 export function RestaurantVegMark({ isVeg, size = 14 }: { isVeg: boolean; size?: number }) {
   const color = isVeg ? 'border-success' : 'border-danger';

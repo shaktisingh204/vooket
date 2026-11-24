@@ -188,12 +188,15 @@ export function FiltersSheet({
   value,
   onApply,
   available,
+  pureVeg = false,
 }: {
   visible: boolean;
   onClose: () => void;
   value: MenuFilters;
   onApply: (f: MenuFilters) => void;
   available: { reordered: boolean; spicy: boolean; bestseller: boolean; discounted: boolean };
+  /** A pure-veg kitchen has nothing to filter out: only the Veg option shows. */
+  pureVeg?: boolean;
 }) {
   const [draft, setDraft] = useState<MenuFilters>(value);
   useEffect(() => {
@@ -241,7 +244,7 @@ export function FiltersSheet({
       })}
       <Text style={s.groupTitle}>Veg preference</Text>
       <Check label="Veg" on={draft.veg} onPress={() => toggle('veg')} icon={<VegIcon size={16} />} />
-      <Check label="Non-veg" on={draft.nonveg} onPress={() => toggle('nonveg')} icon={<NonVegIcon size={16} />} />
+      {!pureVeg && <Check label="Non-veg" on={draft.nonveg} onPress={() => toggle('nonveg')} icon={<NonVegIcon size={16} />} />}
       {(available.reordered || available.spicy || available.bestseller || available.discounted) && <Text style={s.groupTitle}>Top picks</Text>}
       {available.reordered && <Check label="Highly reordered" on={draft.reordered} onPress={() => toggle('reordered')} />}
       {available.spicy && <Check label="Spicy" on={draft.spicy} onPress={() => toggle('spicy')} icon={<ChilliIcon size={16} />} />}

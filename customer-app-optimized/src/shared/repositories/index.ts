@@ -546,12 +546,30 @@ export const reviews = {
     kind: 'restaurant' | 'store',
     id: number,
     page = 1,
+    perPage?: number,
   ): Promise<{ page: Paginated<OutletReview>; summary: ReviewSummary | null }> {
     const base = kind === 'restaurant' ? `/food/restaurants/${id}/reviews` : `/grocery/stores/${id}/reviews`;
     const { data, meta } = await apiClient.getWithMeta<Paginated<OutletReview>, { summary?: ReviewSummary }>(
-      `${base}?page=${page}`
+      `${base}?page=${page}${perPage ? `&per_page=${perPage}` : ''}`
     );
     return { page: data, summary: meta?.summary ?? null };
+  },
+};
+
+/** Saved (bookmarked) restaurants — signed-in customers only. */
+export const favourites = {
+  listRestaurants(page = 1): Promise<Paginated<Restaurant>> {
+    return apiClient.get(`/food/favourites?page=${page}`);
+  },
+  async restaurantIds(): Promise<number[]> {
+    const result = await apiClient.get<{ restaurant_ids?: number[] }>(`/food/favourites/ids`);
+    return Array.isArray(result?.restaurant_ids) ? result.restaurant_ids.filter((id) => typeof id === 'number') : [];
+  },
+  addRestaurant(id: number): Promise<unknown> {
+    return apiClient.post(`/food/restaurants/${id}/favourite`);
+  },
+  removeRestaurant(id: number): Promise<unknown> {
+    return apiClient.delete(`/food/restaurants/${id}/favourite`);
   },
 };
 
@@ -786,4 +804,4 @@ export const auth = {
   },
 };
 
-export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews };
+export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews, favourites };

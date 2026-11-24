@@ -20,6 +20,10 @@ const RestaurantPage = lazy(() =>
   import('@/modules/food/pages/restaurant-detail').then((m) => ({ default: m.RestaurantPage }))
 );
 
+const RestaurantReviewsPage = lazy(() =>
+  import('@/modules/food/pages/restaurant-reviews').then((m) => ({ default: m.RestaurantReviewsPage }))
+);
+
 const page = (element: ReactNode) => <Suspense fallback={<PageFallback />}>{element}</Suspense>;
 
 export const foodRoutes = (
@@ -27,5 +31,6 @@ export const foodRoutes = (
     <Route path="food" element={page(<FoodPage />)} />
     <Route path="restaurants" element={page(<RestaurantsPage />)} />
     <Route path="restaurant/:id" element={page(<RestaurantPage />)} />
+    <Route path="restaurant/:id/reviews" element={page(<RestaurantReviewsPage />)} />
   </>
 );

@@ -109,6 +109,71 @@ class CustomerReviewsTest extends TestCase
             ->assertJsonPath('meta.summary.count', 2);
     }
 
+    public function test_restaurant_reviews_carry_initials_photos_and_rating_breakdown(): void
+    {
+        $restaurant = $this->makeRestaurant();
+        $priya = $this->makeUser('customer', 'Priya Sharma');
+        $ravi = $this->makeUser('customer', 'Ravi');
+        Review::create(['user_id' => $priya->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 1, 'rating' => 5, 'comment' => 'Fresh rasagola', 'images' => ['https://cdn.example.com/r1.jpg', ''], 'status' => 'published']);
+        Review::create(['user_id' => $ravi->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 2, 'rating' => 1, 'comment' => 'Arrived cold', 'status' => 'approved']);
+
+        $this->getJson("/api/v1/food/restaurants/{$restaurant->id}/reviews?per_page=1")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.last_page', 2)
+            ->assertJsonPath('data.data.0.reviewer_name', 'Ravi')
+            ->assertJsonPath('data.data.0.reviewer_initials', 'R')
+            ->assertJsonPath('data.data.0.comment', 'Arrived cold')
+            ->assertJsonPath('meta.summary.count', 2)
+            ->assertJsonPath('meta.summary.distribution', ['5' => 1, '4' => 0, '3' => 0, '2' => 0, '1' => 1]);
+
+        $this->getJson("/api/v1/food/restaurants/{$restaurant->id}/reviews?per_page=1&page=2")
+            ->assertOk()
+            ->assertJsonPath('data.data.0.reviewer_initials', 'PS')
+            ->assertJsonPath('data.data.0.images', ['https://cdn.example.com/r1.jpg']);
+    }
+
+    public function test_restaurant_rating_is_computed_from_visible_customer_reviews_only(): void
+    {
+        $restaurant = $this->makeRestaurant();
+        $customer = $this->makeUser('customer');
+        Review::create(['user_id' => $customer->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 1, 'rating' => 4, 'status' => 'approved']);
+        Review::create(['user_id' => $customer->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 2, 'rating' => 2, 'status' => 'published']);
+        Review::create(['user_id' => $customer->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 3, 'rating' => 5, 'status' => 'hidden']);
+
+        $this->getJson("/api/v1/food/restaurants/{$restaurant->id}")
+            ->assertOk()
+            ->assertJsonPath('data.rating_count', 2)
+            ->assertJsonPath('data.rating', 3);
+    }
+
+    public function test_restaurant_owner_cannot_hide_or_delete_customer_reviews(): void
+    {
+        $restaurant = $this->makeRestaurant();
+        $owner = $restaurant->vendor->user;
+        $customer = $this->makeUser('customer');
+        $review = Review::create(['user_id' => $customer->id, 'reviewable_type' => Restaurant::class, 'reviewable_id' => $restaurant->id, 'order_id' => 1, 'rating' => 1, 'comment' => 'Too sweet', 'status' => 'published']);
+        $headers = $this->auth($owner);
+
+        $attempts = [
+            ['DELETE', "/api/v1/food/restaurants/{$restaurant->id}/reviews/{$review->id}"],
+            ['PUT', "/api/v1/food/restaurants/{$restaurant->id}/reviews/{$review->id}"],
+            ['DELETE', "/api/v1/vendor/reviews/{$review->id}"],
+            ['PUT', "/api/v1/vendor/reviews/{$review->id}"],
+            ['POST', "/api/v1/vendor/reviews/{$review->id}/hide"],
+        ];
+
+        foreach ($attempts as [$method, $uri]) {
+            $status = $this->json($method, $uri, ['status' => 'hidden'], $headers)->status();
+            $this->assertContains($status, [403, 404, 405], "{$method} {$uri} must not be allowed");
+        }
+
+        $this->assertDatabaseHas('reviews', ['id' => $review->id, 'status' => 'published']);
+        $this->getJson("/api/v1/food/restaurants/{$restaurant->id}/reviews")
+            ->assertOk()
+            ->assertJsonPath('data.data.0.comment', 'Too sweet');
+    }
+
     public function test_reviews_for_unknown_outlet_return_404(): void
     {
         $this->getJson('/api/v1/food/restaurants/999999/reviews')->assertNotFound();

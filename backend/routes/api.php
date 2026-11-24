@@ -52,6 +52,7 @@ use App\Http\Controllers\API\CouponController;
 use App\Http\Controllers\API\DeliveryPartnerController;
 use App\Http\Controllers\API\DiscoveryController;
 use App\Http\Controllers\API\DriverController;
+use App\Http\Controllers\API\FavouriteRestaurantController;
 use App\Http\Controllers\API\FleetReferralController;
 use App\Http\Controllers\API\FoodController;
 use App\Http\Controllers\API\GeocodeController;
@@ -251,6 +252,12 @@ Route::prefix('v1')->group(function () {
         // Food: one-time "notify me when this restaurant opens" alerts
         Route::post('/food/restaurants/{id}/notify-when-open', [FoodController::class, 'notifyWhenOpen'])->whereNumber('id');
         Route::delete('/food/restaurants/{id}/notify-when-open', [FoodController::class, 'cancelNotifyWhenOpen'])->whereNumber('id');
+
+        // Food: saved (bookmarked) restaurants
+        Route::get('/food/favourites', [FavouriteRestaurantController::class, 'index']);
+        Route::get('/food/favourites/ids', [FavouriteRestaurantController::class, 'ids']);
+        Route::post('/food/restaurants/{id}/favourite', [FavouriteRestaurantController::class, 'store'])->whereNumber('id');
+        Route::delete('/food/restaurants/{id}/favourite', [FavouriteRestaurantController::class, 'destroy'])->whereNumber('id');
 
         // Orders
         Route::prefix('orders')->group(function () {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bookmark, Share2, Star } from 'lucide-react';
+import { Bookmark, Repeat, Share2, Star } from 'lucide-react';
 import type { Product } from '@/shared/types/catalog';
 import { Image } from '@/shared/components/ui/image';
 import { Price } from '@/shared/components/ui/price';
@@ -41,11 +41,20 @@ function readSaved(): number[] {
  * its bottom edge and the `customisable` caption beneath it.
  *
  * Offer, veg and availability are read from the product itself, so the numbers
- * can never disagree with the rest of the app; the badge reflects the backend's
- * `is_featured` flag rather than a popularity figure the API does not expose.
+ * can never disagree with the rest of the app. "Bestseller" is the backend's
+ * `is_bestseller` (top sellers by order history; `is_featured` on older
+ * payloads) and "Highly reordered" — in the Vooket pink with a repeat icon —
+ * marks dishes customers keep ordering again (`is_highly_reordered`).
  */
 export function ProductListItem({ product, type = 'food' }: { product: Product; type?: 'food' | 'grocery' }) {
   const [saved, setSaved] = useState(() => readSaved().includes(product.id));
+  const insights = product as Product & {
+    is_bestseller?: boolean | null;
+    is_highly_reordered?: boolean | null;
+    reorder_label?: string | null;
+  };
+  const bestseller = insights.is_bestseller === true || (insights.is_bestseller == null && product.is_featured);
+  const highlyReordered = insights.is_highly_reordered === true;
   const off = discountPercent(product);
   const variable = product.product_type === 'variable' || hasActiveOptionGroups(product);
   const discounted =
@@ -97,11 +106,24 @@ export function ProductListItem({ product, type = 'food' }: { product: Product; 
           </h4>
         </Link>
 
-        {product.is_featured && (
-          <span className="mt-1 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
-            <Star className="h-3 w-3 fill-amber-500 text-amber-500" strokeWidth={0} />
-            Bestseller
-          </span>
+        {(bestseller || highlyReordered) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {bestseller && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">
+                <Star className="h-3 w-3 fill-amber-500 text-amber-500" strokeWidth={0} />
+                Bestseller
+              </span>
+            )}
+            {highlyReordered && (
+              <span
+                className="inline-flex items-center gap-1 rounded bg-food-50 px-1.5 py-0.5 text-[11px] font-bold text-food-600"
+                data-testid={`highly-reordered-${product.id}`}
+              >
+                <Repeat className="h-3 w-3" strokeWidth={2.6} />
+                {insights.reorder_label || 'Highly reordered'}
+              </span>
+            )}
+          </div>
         )}
 
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

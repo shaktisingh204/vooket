@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Bell,
+  Bookmark,
   ChevronRight,
   CircleUser,
   Crown,
@@ -228,6 +229,7 @@ function FoodProfile({
 
       <SectionCard title="Food Orders">
         <Row icon={CircleUser} label="Your orders" to="/orders" />
+        <Row icon={Bookmark} label="Saved restaurants" to="/profile/saved-restaurants" />
         <Row icon={WalletIcon} label="Wallet" to="/wallet" />
         <Row icon={Bell} label="Notifications" onClick={onOpenNotifications} />
       </SectionCard>
