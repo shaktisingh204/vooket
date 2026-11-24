@@ -19,6 +19,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { repositories } from '@/shared/repositories';
 import { ridesService } from '@/modules/rides/services';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import type { RideEstimate, VehicleType, NearbyDriver } from '@/shared/types/models';
 import { RideMap } from '@/modules/rides/components/RideMap';
 import type { MapPoint, PickMode } from '@/modules/rides/components/RideMap';
@@ -160,9 +161,12 @@ export function RidesPage() {
     [ridePromoQuery.data]
   );
 
+  // Saved places are signed-in only; a guest makes no request.
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const savedPlaces = useQuery({
     queryKey: ['saved-places'],
     queryFn: () => ridesService.getSavedPlaces().catch(() => [] as SavedPlace[]),
+    enabled: isAuthenticated,
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
   });

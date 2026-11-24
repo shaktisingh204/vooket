@@ -95,14 +95,14 @@ describe('Customer cart & checkout', () => {
     expect(api.calls.some((c) => c.path === '/orders')).toBe(false);
   });
 
-  it('asks a signed-out customer to sign in instead of ordering', async () => {
+  it('never calls the signed-in cart or orders APIs for a signed-out customer', async () => {
+    // The cart API is signed-in only: a guest sees an empty cart and no 401.
     useAuthStore.setState({ user: null, isAuthenticated: false });
     const api = mockApi(cartRoutes(foodCart()));
     renderScreen(<CartScreen />);
 
-    fireEvent.press(await screen.findByLabelText('Sign in to order'));
-
-    expect(router.push).toHaveBeenCalledWith('/auth/login');
+    expect(await screen.findByText('Your cart is empty')).toBeOnTheScreen();
+    expect(api.calls.some((c) => c.path === '/cart')).toBe(false);
     expect(api.calls.some((c) => c.path === '/orders')).toBe(false);
   });
 });

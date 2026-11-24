@@ -1,8 +1,8 @@
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Users } from 'lucide-react';
+import { MoreHorizontal, Package, Pencil, Plus, ReceiptText, Trash2, Users } from 'lucide-react';
 import { darkStoresApi } from '@/repositories/management';
 import type { DarkStore, DarkStorePayload } from '@/repositories/management';
 import { EMPTY_GEOGRAPHY, GeographySelects, type GeographyValue } from '@/components/stores/GeographySelects';
@@ -19,6 +19,8 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/pagination';
 import { StatusBadge } from '@/components/ui/status';
+import { Badge } from '@/components/ui/badge';
+import { Dropdown } from '@/components/ui/dropdown';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api';
 import { hasPermission } from '@/lib/permissions';
@@ -312,6 +314,7 @@ function StaffModal({ store, onOpenChange }: { store: DarkStore | null; onOpenCh
 
 export function DarkStoresPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const profile = useAuthStore((s) => s.profile);
   const canEdit = hasPermission(profile, 'stores.update') || hasPermission(profile, 'stores.create');
   const canDelete = hasPermission(profile, 'stores.delete');
@@ -335,6 +338,49 @@ export function DarkStoresPage() {
     },
     onError: (err) => toast(errorText(err, 'Delete failed'), 'error'),
   });
+
+  const rowActions = (s: DarkStore) => [
+    {
+      label: 'View orders',
+      icon: <ReceiptText className="h-4 w-4" />,
+      onSelect: () => navigate(`/orders?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`),
+    },
+    {
+      label: 'Products & stock',
+      icon: <Package className="h-4 w-4" />,
+      onSelect: () => navigate(`/dark-stores/${s.id}/products`),
+    },
+    {
+      label: 'Manage staff',
+      icon: <Users className="h-4 w-4" />,
+      onSelect: () => setStaffFor(s),
+    },
+    ...(canEdit
+      ? [
+          {
+            label: 'Edit details & location',
+            icon: <Pencil className="h-4 w-4" />,
+            onSelect: () => {
+              setEditing(s);
+              setFormOpen(true);
+            },
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            label: 'Delete dark store',
+            icon: <Trash2 className="h-4 w-4" />,
+            tone: 'danger' as const,
+            disabled: remove.isPending,
+            onSelect: () => {
+              if (window.confirm(`Remove dark store "${s.name}"?`)) remove.mutate(s.id);
+            },
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
@@ -381,26 +427,29 @@ export function DarkStoresPage() {
           </p>
         ) : (
           <>
-            <Table>
+            {/* Fits a 1366px laptop: fixed layout, wrapping cells, merged columns, one actions menu per row. */}
+            <Table className="table-fixed">
               <THead>
                 <THeadRow>
-                  <THeadCell>Store</THeadCell>
-                  <THeadCell>Location</THeadCell>
-                  <THeadCell>Status</THeadCell>
-                  <THeadCell>Open</THeadCell>
-                  <THeadCell className="text-right">Staff</THeadCell>
-                  <THeadCell className="text-right">Active orders</THeadCell>
-                  <THeadCell className="text-right">Actions</THeadCell>
+                  <THeadCell compact className="w-[34%]">Store</THeadCell>
+                  <THeadCell compact className="w-[24%]">Location</THeadCell>
+                  <THeadCell compact className="w-[16%]">Status</THeadCell>
+                  <THeadCell compact className="w-[16%]">Staff &amp; orders</THeadCell>
+                  <THeadCell compact className="w-14 text-right">
+                    <span className="sr-only">Actions</span>
+                  </THeadCell>
                 </THeadRow>
               </THead>
               <TBody>
                 {data.data.map((s) => (
                   <TRow key={s.id}>
-                    <TCell>
-                      <p className="font-semibold text-neutral-900">{s.name}</p>
-                      <p className="max-w-[18rem] truncate text-xs text-neutral-400">{s.address ?? '—'}</p>
+                    <TCell compact>
+                      <p className="font-semibold leading-snug text-neutral-900">{s.name}</p>
+                      <p className="line-clamp-2 text-xs text-neutral-400" title={s.address ?? undefined}>
+                        {s.address ?? '—'}
+                      </p>
                     </TCell>
-                    <TCell className="text-sm">
+                    <TCell compact className="text-sm">
                       {s.zone || s.district || s.state ? (
                         <>
                           <p className="font-medium text-neutral-800">{s.zone?.name ?? 'No zone'}</p>
@@ -410,51 +459,25 @@ export function DarkStoresPage() {
                         <span className="text-xs text-amber-600">Location not set</span>
                       )}
                     </TCell>
-                    <TCell>
-                      <StatusBadge status={s.is_active === false ? 'inactive' : (s.status ?? 'active')} />
-                    </TCell>
-                    <TCell>
-                      <StatusBadge status={s.store?.is_open ? 'active' : 'inactive'} />
-                    </TCell>
-                    <TCell className="text-right">{s.staff_count ?? 0}</TCell>
-                    <TCell className="text-right">{s.active_orders_count ?? 0}</TCell>
-                    <TCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="ghost" asChild>
-                          <Link to={`/orders?vendor_id=${s.id}&vendor_name=${encodeURIComponent(s.name)}`}>Orders</Link>
-                        </Button>
-                        <Button size="sm" variant="ghost" asChild>
-                          <Link to={`/dark-stores/${s.id}/products`}>Products &amp; stock</Link>
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setStaffFor(s)}>
-                          <Users className="h-3.5 w-3.5" /> Staff
-                        </Button>
-                        {canEdit && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditing(s);
-                              setFormOpen(true);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                        )}
-                        {canDelete && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={remove.isPending}
-                            onClick={() => {
-                              if (window.confirm(`Remove dark store "${s.name}"?`)) remove.mutate(s.id);
-                            }}
-                            aria-label={`Delete ${s.name}`}
-                          >
-                            <Trash2 className="h-4 w-4 text-red-500" />
-                          </Button>
-                        )}
+                    <TCell compact>
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge status={s.is_active === false ? 'inactive' : (s.status ?? 'active')} />
+                        <Badge tone={s.store?.is_open ? 'success' : 'neutral'}>{s.store?.is_open ? 'Open' : 'Closed'}</Badge>
                       </div>
+                    </TCell>
+                    <TCell compact className="text-sm">
+                      <p className="font-medium text-neutral-800">{s.staff_count ?? 0} staff</p>
+                      <p className="text-xs text-neutral-400">{s.active_orders_count ?? 0} active orders</p>
+                    </TCell>
+                    <TCell compact className="text-right">
+                      <Dropdown
+                        trigger={
+                          <Button size="sm" variant="outline" aria-label={`Actions for ${s.name}`} className="px-2">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        }
+                        items={rowActions(s)}
+                      />
                     </TCell>
                   </TRow>
                 ))}

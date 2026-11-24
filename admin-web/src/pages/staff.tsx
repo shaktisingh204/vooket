@@ -127,55 +127,66 @@ export function StaffPage() {
         <ErrorState onRetry={() => void refetch()} />
       ) : (
         <Card className={`px-0 py-0 ${isFetching ? 'opacity-70 transition-opacity' : 'transition-opacity'}`}>
-          <Table>
+          {/* Fits a 1366px laptop: fixed layout, wrapping cells and merged columns. */}
+          <Table className="table-fixed">
             <THead>
               <THeadRow>
-                <THeadCell>Staff</THeadCell>
-                <THeadCell>Staff ID</THeadCell>
-                <THeadCell>Contact</THeadCell>
-                <THeadCell>Role</THeadCell>
-                <THeadCell>Department</THeadCell>
-                <THeadCell>Now working in</THeadCell>
-                <THeadCell>Last active</THeadCell>
-                <THeadCell>Today</THeadCell>
-                <THeadCell>Tasks</THeadCell>
+                <THeadCell compact className="w-[22%]">Staff</THeadCell>
+                <THeadCell compact className="w-[20%]">Contact</THeadCell>
+                <THeadCell compact className="w-[18%]">Role &amp; department</THeadCell>
+                <THeadCell compact className="w-[18%]">Now working in</THeadCell>
+                <THeadCell compact className="w-[22%]">Today &amp; tasks</THeadCell>
               </THeadRow>
             </THead>
             <TBody>
               {data.data.map((s) => (
                 <TRow key={s.id} clickable onClick={() => navigate(`/staff/${s.id}`)}>
-                  <TCell>
-                    <div className="flex items-center gap-2">
-                      <OnlineDot online={s.is_online} />
-                      <div>
+                  <TCell compact>
+                    <div className="flex items-start gap-2">
+                      <span className="mt-1.5 flex">
+                        <OnlineDot online={s.is_online} />
+                      </span>
+                      <div className="min-w-0">
                         <Link to={`/staff/${s.id}`} className="font-medium text-neutral-900 hover:text-brand-700" onClick={(e) => e.stopPropagation()}>
                           {s.name}
                         </Link>
                         <p className="text-xs text-neutral-400">{s.designation ?? 'No designation'}</p>
+                        <p className="font-mono text-xs text-neutral-500">{s.staff_code}</p>
                       </div>
                     </div>
                   </TCell>
-                  <TCell className="whitespace-nowrap font-mono text-xs">{s.staff_code}</TCell>
-                  <TCell className="text-xs">
+                  <TCell compact className="text-xs">
                     <p className="text-neutral-800">{s.phone ?? '—'}</p>
-                    <p className="text-neutral-400">{s.email ?? ''}</p>
+                    <p className="break-all text-neutral-400">{s.email ?? ''}</p>
                   </TCell>
-                  <TCell className="text-xs">{s.roles.map((r) => r.name).join(', ') || '—'}</TCell>
-                  <TCell>{s.department?.name ?? <span className="text-neutral-400">Not assigned</span>}</TCell>
-                  <TCell>{s.is_online && s.current_section_label ? s.current_section_label : <span className="text-neutral-400">{s.current_section_label ? `Last: ${s.current_section_label}` : '—'}</span>}</TCell>
-                  <TCell>{s.last_active_at ? timeFromNow(s.last_active_at) : 'Never'}</TCell>
-                  <TCell className="text-xs">
-                    {s.today?.actions ?? 0} actions · {s.today?.tasks_completed ?? 0} done · {formatDuration(s.today?.active_seconds)}
+                  <TCell compact className="text-xs">
+                    <p className="text-neutral-800">{s.roles.map((r) => r.name).join(', ') || '—'}</p>
+                    <p className="text-neutral-400">{s.department?.name ?? 'No department'}</p>
                   </TCell>
-                  <TCell className="text-xs">
-                    {s.open_tasks ?? 0} open
-                    {(s.overdue_tasks ?? 0) > 0 && <span className="ml-1 font-semibold text-red-600">· {s.overdue_tasks} overdue</span>}
+                  <TCell compact className="text-sm">
+                    <p>
+                      {s.is_online && s.current_section_label ? (
+                        s.current_section_label
+                      ) : (
+                        <span className="text-neutral-400">{s.current_section_label ? `Last: ${s.current_section_label}` : '—'}</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-neutral-400">Last active {s.last_active_at ? timeFromNow(s.last_active_at) : 'never'}</p>
+                  </TCell>
+                  <TCell compact className="text-xs">
+                    <p>
+                      {s.today?.actions ?? 0} actions · {s.today?.tasks_completed ?? 0} done · {formatDuration(s.today?.active_seconds)}
+                    </p>
+                    <p className="text-neutral-500">
+                      {s.open_tasks ?? 0} open tasks
+                      {(s.overdue_tasks ?? 0) > 0 && <span className="ml-1 font-semibold text-red-600">· {s.overdue_tasks} overdue</span>}
+                    </p>
                   </TCell>
                 </TRow>
               ))}
               {data.data.length === 0 && (
                 <TRow>
-                  <TCell colSpan={9} className="py-8 text-center text-neutral-500">
+                  <TCell compact colSpan={5} className="py-8 text-center text-neutral-500">
                     No staff found.
                   </TCell>
                 </TRow>

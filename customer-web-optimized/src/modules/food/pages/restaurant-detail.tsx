@@ -179,7 +179,8 @@ export function RestaurantPage() {
         return null;
       }
     },
-    enabled: Number.isFinite(restaurantId) && !!r && !menu.isLoading,
+    // Order history is signed-in only; a guest has none to show.
+    enabled: isAuthenticated && Number.isFinite(restaurantId) && !!r && !menu.isLoading,
     staleTime: 60_000,
   });
 

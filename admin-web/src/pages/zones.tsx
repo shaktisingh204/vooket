@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CloudRain, ListChecks, MapPin, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { CloudRain, ListChecks, MapPin, MoreHorizontal, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Dropdown } from '@/components/ui/dropdown';
 import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton, ErrorState } from '@/components/ui/state';
@@ -164,10 +165,6 @@ function ServiceBadges({ zone }: { zone: AdminZone }) {
       ))}
     </div>
   );
-}
-
-function CountCell({ value }: { value?: number }) {
-  return <span className="tabular-nums text-sm text-neutral-700">{value ?? 0}</span>;
 }
 
 function ToggleRow({
@@ -507,7 +504,7 @@ export function ZonesPage() {
         </div>
       </div>
 
-      <Card className="overflow-x-auto px-0 py-0">
+      <Card className="px-0 py-0">
         {isLoading ? (
           <Skeleton className="p-6" />
         ) : isError || !data ? (
@@ -515,103 +512,107 @@ export function ZonesPage() {
         ) : zones.length === 0 ? (
           <div className="p-6 text-center text-sm text-neutral-500">No zones match your search.</div>
         ) : (
-          <Table>
+          /* Fits a 1366px laptop: fixed layout, wrapping cells, merged columns, one actions menu per row. */
+          <Table className="table-fixed">
             <THead>
               <THeadRow>
-                <THeadCell>Zone</THeadCell>
-                <THeadCell>Status</THeadCell>
-                <THeadCell>Services</THeadCell>
-                <THeadCell>Restaurants</THeadCell>
-                <THeadCell>Stores</THeadCell>
-                <THeadCell>Food partners</THeadCell>
-                <THeadCell>Grocery partners</THeadCell>
-                <THeadCell>Drivers</THeadCell>
-                <THeadCell>Delivery config</THeadCell>
-                <THeadCell>Priority</THeadCell>
-                <THeadCell>Weather</THeadCell>
-                <THeadCell className="text-right">Actions</THeadCell>
+                <THeadCell compact className="w-[20%]">Zone</THeadCell>
+                <THeadCell compact className="w-[27%]">Status</THeadCell>
+                <THeadCell compact className="w-[17%]">Services</THeadCell>
+                <THeadCell compact className="w-[13%]">Outlets</THeadCell>
+                <THeadCell compact className="w-[16%]">Online now</THeadCell>
+                <THeadCell compact className="w-14 text-right">
+                  <span className="sr-only">Actions</span>
+                </THeadCell>
               </THeadRow>
             </THead>
             <TBody>
               {zones.map((zone) => (
                 <TRow key={zone.id}>
-                  <TCell>
-                    <p className="font-medium text-neutral-900">{zone.name}</p>
+                  <TCell compact>
+                    <p className="font-semibold leading-snug text-neutral-900">{zone.name}</p>
                     <p className="text-xs text-neutral-400">
                       {[zone.code, zone.city].filter(Boolean).join(' · ') || '—'}
                     </p>
+                    <p className="text-xs text-neutral-400">
+                      Priority <span className="tabular-nums">{zone.priority ?? 0}</span>
+                    </p>
                   </TCell>
-                  <TCell>
-                    <Badge tone={zone.is_active ? 'success' : 'neutral'}>{zone.is_active ? 'Active' : 'Inactive'}</Badge>
+                  <TCell compact>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge tone={zone.is_active ? 'success' : 'neutral'}>{zone.is_active ? 'Active' : 'Inactive'}</Badge>
+                      {zone.weather_mode && zone.weather_mode !== 'normal' ? (
+                        <ZoneWeatherBadge mode={zone.weather_mode} />
+                      ) : (
+                        <span className="text-xs text-neutral-400">Normal weather</span>
+                      )}
+                    </div>
                     <ZoneClosureChips closures={zone.active_closures} />
                   </TCell>
-                  <TCell>
+                  <TCell compact>
                     <ServiceBadges zone={zone} />
-                  </TCell>
-                  <TCell>
-                    <CountCell value={zone.restaurant_count} />
-                  </TCell>
-                  <TCell>
-                    <CountCell value={zone.store_count} />
-                  </TCell>
-                  <TCell>
-                    <CountCell value={zone.online_food_partners} />
-                  </TCell>
-                  <TCell>
-                    <CountCell value={zone.online_grocery_partners} />
-                  </TCell>
-                  <TCell>
-                    <CountCell value={zone.online_drivers} />
-                  </TCell>
-                  <TCell>
-                    {(zone.delivery_configs_count ?? 0) === 0 ? (
-                      <Badge tone="danger">Setup required</Badge>
-                    ) : (
-                      <Badge tone={(zone.delivery_configs_count ?? 0) >= 3 ? 'success' : 'warning'}>
-                        {zone.delivery_configs_count}/3 configured
-                      </Badge>
-                    )}
-                  </TCell>
-                  <TCell>
-                    <span className="tabular-nums text-sm text-neutral-700">{zone.priority ?? 0}</span>
-                  </TCell>
-                  <TCell>
-                    <ZoneWeatherBadge mode={zone.weather_mode} />
-                  </TCell>
-                  <TCell className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(zone)} title="Edit zone">
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPausingZoneId(zone.id)} title="Pause service">
-                        <PauseCircle
-                          className={cn('h-4 w-4', (zone.active_closures?.length ?? 0) > 0 ? 'text-amber-600' : 'text-neutral-500')}
-                        />
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setWeatherZone(zone)} title="Weather mode">
-                        <CloudRain className="h-4 w-4 text-sky-600" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={toggleMutation.isPending}
-                        onClick={() => toggleMutation.mutate(zone.id)}
-                        title={zone.is_active ? 'Disable' : 'Enable'}
-                      >
-                        <Power className={cn('h-4 w-4', zone.is_active ? 'text-emerald-600' : 'text-neutral-400')} />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={deleteMutation.isPending}
-                        title="Delete zone"
-                        onClick={() => {
-                          if (window.confirm(`Delete zone ${zone.name}?`)) deleteMutation.mutate(zone.id);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4 text-red-500" />
-                      </Button>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-neutral-400">
+                      Delivery
+                      {(zone.delivery_configs_count ?? 0) === 0 ? (
+                        <Badge tone="danger">Setup required</Badge>
+                      ) : (
+                        <Badge tone={(zone.delivery_configs_count ?? 0) >= 3 ? 'success' : 'warning'} className="normal-case">
+                          {zone.delivery_configs_count}/3 configured
+                        </Badge>
+                      )}
                     </div>
+                  </TCell>
+                  <TCell compact className="text-sm">
+                    <p className="text-neutral-800">
+                      <span className="tabular-nums font-medium">{zone.restaurant_count ?? 0}</span> restaurants
+                    </p>
+                    <p className="text-neutral-800">
+                      <span className="tabular-nums font-medium">{zone.store_count ?? 0}</span> stores
+                    </p>
+                  </TCell>
+                  <TCell compact className="text-xs text-neutral-500">
+                    <p>
+                      <span className="tabular-nums font-medium text-neutral-800">{zone.online_food_partners ?? 0}</span> food partners
+                    </p>
+                    <p>
+                      <span className="tabular-nums font-medium text-neutral-800">{zone.online_grocery_partners ?? 0}</span> grocery partners
+                    </p>
+                    <p>
+                      <span className="tabular-nums font-medium text-neutral-800">{zone.online_drivers ?? 0}</span> drivers
+                    </p>
+                  </TCell>
+                  <TCell compact className="text-right">
+                    <Dropdown
+                      trigger={
+                        <Button size="sm" variant="outline" aria-label={`Actions for ${zone.name}`} className="px-2">
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      }
+                      items={[
+                        { label: 'Edit zone', icon: <Pencil className="h-4 w-4" />, onSelect: () => openEdit(zone) },
+                        {
+                          label: 'Pause service',
+                          icon: <PauseCircle className="h-4 w-4" />,
+                          onSelect: () => setPausingZoneId(zone.id),
+                        },
+                        { label: 'Weather mode', icon: <CloudRain className="h-4 w-4" />, onSelect: () => setWeatherZone(zone) },
+                        {
+                          label: zone.is_active ? 'Disable zone' : 'Enable zone',
+                          icon: <Power className="h-4 w-4" />,
+                          disabled: toggleMutation.isPending,
+                          onSelect: () => toggleMutation.mutate(zone.id),
+                        },
+                        {
+                          label: 'Delete zone',
+                          icon: <Trash2 className="h-4 w-4" />,
+                          tone: 'danger',
+                          disabled: deleteMutation.isPending,
+                          onSelect: () => {
+                            if (window.confirm(`Delete zone ${zone.name}?`)) deleteMutation.mutate(zone.id);
+                          },
+                        },
+                      ]}
+                    />
                   </TCell>
                 </TRow>
               ))}

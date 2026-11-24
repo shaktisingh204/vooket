@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { repositories } from '@/shared/repositories';
 import { useCartStore } from '@/features/cart/store/cartStore';
 import { useAppStore } from '@/shared/stores/appStore';
+import { useAuthStore } from '@/features/auth/store/authStore';
 import { useCartConflictStore } from '@/features/cart/store/cartConflictStore';
 import { isCrossStoreError, type CartAddInput } from '@/shared/utils/cartConflict';
 import type { Cart, CartItem, OrderType } from '@/shared/types/models';
@@ -45,7 +46,13 @@ function syncCount(type: OrderType, items?: { quantity: number }[] | null) {
   useCartStore.getState().setCount(type, total);
 }
 
+/**
+ * The customer's cart of one type. The cart API is signed-in only, so a guest
+ * (home screens, restaurant and store pages, the cart pill) makes no request
+ * and reads as an empty cart instead of drawing a 401.
+ */
 export function useCart(type: OrderType) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: cartKeys.type(type),
     queryFn: async () => {
@@ -53,6 +60,7 @@ export function useCart(type: OrderType) {
       syncCount(type, cart?.items);
       return cart;
     },
+    enabled: isAuthenticated,
   });
 }
 

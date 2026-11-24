@@ -11,6 +11,12 @@ const base = {
   'GET /config/maps': { public_key: null },
 };
 
+/** Row actions live in the row's actions menu. */
+async function clickRowAction(row: HTMLElement, name: string) {
+  await userEvent.click(within(row).getByRole('button', { name: /^Actions for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name }));
+}
+
 describe('Admin service zones', () => {
   beforeEach(() => signInAs());
 
@@ -75,10 +81,10 @@ describe('Admin service zones', () => {
     renderApp('/zones');
     const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
 
-    await userEvent.click(within(row).getByTitle('Disable'));
+    await clickRowAction(row, 'Disable zone');
     await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({ method: 'POST', path: '/admin/zones/1/toggle' })));
 
-    await userEvent.click(within(row).getByTitle('Delete zone'));
+    await clickRowAction(row, 'Delete zone');
     expect(confirm).toHaveBeenCalledWith('Delete zone Jaipur Central?');
     expect(await screen.findByText('Zone still has active restaurants.')).toBeInTheDocument();
     expect(screen.getByText('Jaipur Central')).toBeInTheDocument();
@@ -101,7 +107,7 @@ describe('Admin service zones', () => {
     renderApp('/zones');
     const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
 
-    await userEvent.click(within(row).getByTitle('Pause service'));
+    await clickRowAction(row, 'Pause service');
     const dialog = await screen.findByRole('dialog');
     const pause = within(dialog).getByRole('button', { name: /Pause service/ });
     expect(pause).toBeDisabled();
@@ -140,7 +146,7 @@ describe('Admin service zones', () => {
     const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
     expect(within(row).getByText(/Grocery paused/)).toBeInTheDocument();
 
-    await userEvent.click(within(row).getByTitle('Pause service'));
+    await clickRowAction(row, 'Pause service');
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(await within(dialog).findByRole('button', { name: /Reopen now/ }));
 
@@ -177,7 +183,7 @@ describe('Admin service zones', () => {
     const row = (await screen.findByText('Jaipur Central')).closest('tr')!;
     expect(within(row).getByText('Rain')).toBeInTheDocument();
 
-    await userEvent.click(within(row).getByTitle('Weather mode'));
+    await clickRowAction(row, 'Weather mode');
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(await within(dialog).findByRole('radio', { name: /Heavy rain/ }));
     expect(within(dialog).getByLabelText('Extra delivery time (min)')).toHaveValue(20);

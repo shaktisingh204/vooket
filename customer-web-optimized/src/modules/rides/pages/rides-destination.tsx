@@ -44,6 +44,7 @@ export function RidesDestinationPage() {
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const pickup = useRidesDraftStore((s) => s.pickup);
   const drop = useRidesDraftStore((s) => s.drop);
   const setPickup = useRidesDraftStore((s) => s.setPickup);
@@ -73,11 +74,14 @@ export function RidesDestinationPage() {
   const savedPlaces = useQuery({
     queryKey: ['saved-places'],
     queryFn: () => ridesService.getSavedPlaces().catch(() => [] as SavedPlace[]),
+    // Saved places and ride history are signed-in only.
+    enabled: isAuthenticated,
   });
 
   const rideHistory = useQuery({
     queryKey: ['ride-history'],
     queryFn: () => ridesService.getRideHistory().catch(() => []),
+    enabled: isAuthenticated,
   });
 
   const recentDestinations = useMemo(() => {

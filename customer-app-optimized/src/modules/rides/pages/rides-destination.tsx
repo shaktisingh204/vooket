@@ -77,6 +77,8 @@ export default function RidesDestinationScreen() {
   const rideHistory = useQuery({
     queryKey: ['ride-history'],
     queryFn: () => repositories.rides.getRideHistory().catch(() => [] as any[]),
+    // Ride history is signed-in only; a guest makes no request.
+    enabled: !!user,
   });
 
   const recentDestinations = useMemo<RecentItem[]>(() => {
