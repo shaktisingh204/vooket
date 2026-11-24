@@ -75,4 +75,34 @@ return [
         'max_photos' => 8,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Vendor order bills
+    |--------------------------------------------------------------------------
+    |
+    | Printable bills for the vendor panel and vendor app (A4 and 58mm / 80mm
+    | thermal receipts). Times on the bill are shown in `display_timezone`.
+    | The vendor app opens a bill in the system browser through a signed link
+    | that stays valid for `signed_link_minutes`.
+    |
+    */
+
+    'bills' => [
+        'display_timezone' => env('ORDER_BILL_TIMEZONE', 'Asia/Kolkata'),
+        'signed_link_minutes' => (int) env('ORDER_BILL_LINK_MINUTES', 10),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | New-order ring
+    |--------------------------------------------------------------------------
+    |
+    | How long the vendor panel and vendor app keep ringing for a new order
+    | that has not been accepted, rejected or acknowledged. The admin setting
+    | `vendor_new_order_ring_minutes` overrides this default.
+    |
+    */
+
+    'new_order_ring_minutes' => (int) env('VENDOR_NEW_ORDER_RING_MINUTES', 5),
+
 ];

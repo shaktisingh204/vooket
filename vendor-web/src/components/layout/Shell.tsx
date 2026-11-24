@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
-import { OrderSoundWatcher } from '@/components/live/OrderSoundWatcher';
+import { OrderRingWatcher } from '@/components/live/OrderRingWatcher';
 import { OrderCancellationWatcher } from '@/components/live/OrderCancellationWatcher';
 import { cn } from '@/lib/utils';
 import type { ImpersonationContext } from '@/repositories/vendor';
@@ -202,8 +202,8 @@ export function Shell() {
 
   return (
     <div className={cn('flex min-h-dvh flex-col bg-ink-50', flow.brandClass, impersonation && 'pt-12')}>
-      {/* Plays /sounds/new_order.mp3 when a new order arrives for this vendor. */}
-      <OrderSoundWatcher identity={profile?.id ? `v:${profile.id}` : ''} />
+      {/* Rings (looping /sounds/new_order.mp3) and shows a blinking banner while a new order waits. */}
+      <OrderRingWatcher identity={profile?.id ? `v:${profile.id}` : ''} />
       {/* Alerts when a customer or support cancels one of this vendor's orders. */}
       <OrderCancellationWatcher identity={profile?.id ? `v:${profile.id}` : ''} />
       {impersonation && (

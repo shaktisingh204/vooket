@@ -11,6 +11,7 @@ import { groupedCustomizations, itemCustomizations, itemLineTotal, itemTitle } f
 import { cancellationPayload, penaltyWarning, REJECT_REASONS, type PenaltyReason } from '@/lib/penalties';
 import { ordersApi, penaltiesApi } from '@/repositories/vendor';
 import { useAlertStore } from '@/store/alertStore';
+import { PrintBillButtons } from '@/components/PrintBillButtons';
 import { isDarkStoreStaff, useAuthStore, usesPickPackFlow } from '@/store/authStore';
 
 export default function OrderDetailScreen() {
@@ -201,6 +202,8 @@ export default function OrderDetailScreen() {
             ))}
           </View>
         ) : null}
+
+        <PrintBillButtons orderId={o.id} />
 
         {history.length ? (
           <Card>

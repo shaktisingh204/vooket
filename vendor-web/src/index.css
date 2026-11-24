@@ -105,6 +105,7 @@
   --animate-slide-down: slide-down 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-up: slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
+  --animate-ring-blink: ring-blink 1.1s ease-in-out infinite;
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -129,5 +130,10 @@
   @keyframes pulse-soft {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.55; }
+  }
+  /* New-order banner: alternates between two reds so it catches the eye. */
+  @keyframes ring-blink {
+    0%, 100% { background-color: #dc2626; }
+    50% { background-color: #7f1d1d; }
   }
 }

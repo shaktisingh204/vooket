@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Badge, Card, Screen, colors, styles } from '@/components/ui';
 import { NotificationBell } from '@/components/NotificationBell';
+import { OrderAlertsInfoCard } from '@/components/OrderAlertsInfoCard';
 import { errorMessage } from '@/lib/api';
 import { money, shortDate, statusColor, statusLabel } from '@/lib/orderStatus';
 import type { VendorDashboard } from '@/lib/types';
@@ -110,6 +111,8 @@ export default function DashboardScreen() {
         </Card>
 
         {q.isError ? <Text style={styles.error}>{errorMessage(q.error)}</Text> : null}
+
+        <OrderAlertsInfoCard />
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
           <Stat label="Today's orders" value={c?.today_orders ?? '—'} onPress={() => router.push('/orders')} />

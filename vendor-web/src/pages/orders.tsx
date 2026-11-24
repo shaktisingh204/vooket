@@ -17,6 +17,8 @@ import {
 import { GROCERY_FULFILMENT_STEPS, ordersApi, penaltiesApi } from '@/repositories/vendor';
 import { cancellationPayload, penaltyWarning, REJECT_REASONS, type PenaltyReason } from '@/lib/penalties';
 import { useAuthStore } from '@/store/authStore';
+import { useOrderRingStore } from '@/store/orderRingStore';
+import { PrintBillButtons } from '@/components/orders/PrintBillButtons';
 import type { GroceryFulfilmentStep } from '@/repositories/vendor';
 import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
@@ -794,6 +796,9 @@ function useOrderStatusMutation(order: VendorOrder, onUpdated?: (updated: Vendor
     },
     onSuccess: (updated, { status }) => {
       toast(status === 'cancelled' ? 'Order cancelled. The customer will be refunded.' : 'Order updated');
+      // Accepting or rejecting the order stops its new-order ring right away.
+      useOrderRingStore.getState().resolve(order.id);
+      void qc.invalidateQueries({ queryKey: ['vendor-order-sound-feed'] });
       if (status === 'cancelled') void qc.invalidateQueries({ queryKey: ['vendor-penalties'] });
       if (updated) {
         patchOrderInListCaches(qc, order.id, updated);
@@ -1009,6 +1014,11 @@ function OrderDrawer({
           </div>
 
           <ScheduledSlotNotice order={order} />
+
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Print</p>
+            <PrintBillButtons orderId={order.id} showWidthPicker />
+          </div>
 
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Customer</p>
@@ -1474,6 +1484,9 @@ export function OrdersPage() {
                           {pendingOffer(o) ? 'Change partner' : 'Assign partner'}
                         </Button>
                       )}
+                      <div className="mt-2 flex justify-end">
+                        <PrintBillButtons orderId={o.id} compact />
+                      </div>
                     </TCell>
                   </TRow>
                 ))}
