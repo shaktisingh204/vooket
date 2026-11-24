@@ -52,6 +52,7 @@ import { colors, withAlpha } from '@/shared/theme';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
+import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
 
 /** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
 const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
@@ -658,7 +659,7 @@ function BillCard({ order }: { order: Order }) {
           <BillRow label="Weather surcharge" value={order.weather_surcharge as string} />
         )}
         {parseFloat(order.delivery_gst_amount) > 0 && (
-          <BillRow label={`Delivery GST (${Number(order.delivery_gst_percent)}%)`} value={order.delivery_gst_amount} />
+          <BillRow label={deliveryGstLabel(order.delivery_gst_percent, orderGstCoversWeather(order.meta))} value={order.delivery_gst_amount} />
         )}
         {parseFloat(order.tip_amount) > 0 && <BillRow label="Delivery partner tip" value={order.tip_amount} />}
         <View style={styles.billTotalRow}>

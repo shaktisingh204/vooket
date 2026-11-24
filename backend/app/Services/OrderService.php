@@ -27,6 +27,7 @@ use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Services\Pricing\PricingOptionsService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Support\Money;
 use Illuminate\Database\QueryException;
@@ -52,6 +53,7 @@ class OrderService
         private ScheduledFoodOrderService $scheduledFoodOrders,
         private DeliveryDistanceRuleService $distanceRules,
         private GoldMembershipService $goldMembership,
+        private PricingOptionsService $pricingOptions,
     ) {}
 
     public function createOrder(User $user, array $data): Order
@@ -330,7 +332,6 @@ class OrderService
                 ? 0.0
                 : $this->distanceRules->extraDistanceFee($distanceRules, $distanceKm);
 
-            $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
             $packagingFee = PlatformMarkupService::roundCustomerAmount($pricing['packaging_fee']);
             $handlingFee = PlatformMarkupService::roundCustomerAmount($pricing['handling_fee']);
             $platformFee = 0;
@@ -341,6 +342,11 @@ class OrderService
             $weatherSurcharge = PlatformMarkupService::roundCustomerAmount(
                 $weather->surcharge($orderType === 'grocery' ? 'grocery' : 'food', $dropZone)
             );
+
+            // Delivery GST on the delivery charges, plus the weather surcharge
+            // when an admin turned that on, computed exactly as the cart quote.
+            $deliveryGst = $this->pricingOptions->deliveryGst($deliveryFee + $extraDistanceFee, $weatherSurcharge, $deliveryGstPercent);
+            $deliveryGstAmount = $deliveryGst['amount'];
 
             // The order is authoritative, but never silently reprices a cart the
             // customer already saw. If a zone configuration changed since the
@@ -375,6 +381,8 @@ class OrderService
                     ],
                     'weather_surcharge' => $weatherSurcharge,
                     'weather_mode' => $weatherSurcharge > 0 && $dropZone !== null ? $weather->modeOf($dropZone) : null,
+                    'weather_surcharge_gst_included' => $deliveryGst['weather_surcharge_included'],
+                    'weather_surcharge_gst_amount' => $deliveryGst['on_weather_surcharge'],
                 ]
             );
             $couponDiscount = Money::zero();
@@ -403,18 +411,19 @@ class OrderService
             $discountAmount = $couponDiscount->major();
 
             // Vooket Gold: a separate, platform-funded "Gold discount" line
-            // priced on the markup-priced items before the coupon, exactly as
-            // the cart quote prices it. Gold free delivery waives the base fee,
-            // the extra distance charge and their GST, never the weather
-            // surcharge. It is kept out of discount_amount so the vendor's
-            // share and the partner's earning are unchanged.
+            // priced on the markup-priced items before or after the coupon
+            // (admin option), exactly as the cart quote prices it. Gold free
+            // delivery waives the base fee, the extra distance charge and
+            // their GST, never the weather surcharge nor the GST on it. It is
+            // kept out of discount_amount so the vendor's share and the
+            // partner's earning are unchanged.
             $gold = $this->goldMembership->quote(
                 $user,
                 $dropZone?->id,
                 (float) $subtotal,
                 (float) $discountAmount,
                 $deliveryFee + $extraDistanceFee,
-                $deliveryGstAmount,
+                $deliveryGst['on_delivery_charges'],
             );
             $goldDiscount = (float) ($gold['amount'] ?? 0);
             $this->assertGoldQuoteHonoured($cart, $goldDiscount);

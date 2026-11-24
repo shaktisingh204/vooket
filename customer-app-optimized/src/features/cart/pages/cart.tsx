@@ -71,6 +71,7 @@ import { ServiceClosureNotice } from '@/shared/components/ServiceClosureNotice';
 import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { colors, withAlpha } from '@/shared/theme';
 import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from '@/features/ai/components/AiCartSurfaces';
+import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
 
 /** Identifies the cart contents and total so AI cart surfaces refresh on change. */
 function aiCartKey(cart: Cart): string {
@@ -1997,7 +1998,7 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
       )}
       {hasGst && (
         <View style={styles.billRow}>
-          <Text style={styles.billLabel}>Delivery GST ({Number(cart.delivery_gst_percent)}%)</Text>
+          <Text style={styles.billLabel}>{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</Text>
           <Text style={styles.billValue}>{formatCurrency(Number(cart.delivery_gst_amount))}</Text>
         </View>
       )}

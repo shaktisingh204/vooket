@@ -9,6 +9,7 @@ use App\Models\MembershipPlan;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Services\Pricing\PricingOptionsService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -26,8 +27,11 @@ use RuntimeException;
  *
  * Benefits are applied by the cart and order pricing as one separate
  * "Gold discount" bill line, after the platform markup has set the customer
- * item prices and after any coupon:
- *  - extra % off the item total (plus the rank's extra %), capped per order;
+ * item prices:
+ *  - extra % off the item total (plus the rank's extra %), capped per order.
+ *    An admin chooses (Settings > Pricing options) whether the % is taken on
+ *    the full item total before the coupon (default) or on the item total
+ *    left after the coupon;
  *  - free delivery (delivery fee and its GST) at or above the plan threshold.
  * The discount is platform-funded: it never reduces the vendor's share or
  * the delivery partner's earning.
@@ -50,6 +54,7 @@ class GoldMembershipService
         private WalletService $wallets,
         private CustomerAccountHistoryService $history,
         private AuditService $audit,
+        private PricingOptionsService $pricingOptions,
     ) {}
 
     /**
@@ -153,9 +158,10 @@ class GoldMembershipService
      * The "Gold discount" bill line for a cart or order.
      *
      * @param  float  $subtotal  item total at customer (post-markup) prices
-     * @param  float  $couponDiscount  the coupon discount on the same items (only caps the Gold line)
+     * @param  float  $couponDiscount  the coupon discount on the same items
      * @param  float  $deliveryFee  every delivery charge Gold free delivery waives (base fee + extra distance charge)
-     * @return array{amount: float, items_discount: float, delivery_waiver: float, free_delivery: bool, discount_percent: float, membership_id: int|null, plan_id: int|null, plan_name: string, source: string}|null
+     * @param  float  $deliveryGstAmount  the delivery GST on those charges only (never the GST on the weather surcharge)
+     * @return array{amount: float, items_discount: float, delivery_waiver: float, free_delivery: bool, discount_percent: float, applies: string, discount_base: float, membership_id: int|null, plan_id: int|null, plan_name: string, source: string}|null
      */
     public function quote(
         ?User $customer,
@@ -176,19 +182,25 @@ class GoldMembershipService
         }
         $percent = min(100.0, max(0.0, $percent));
 
-        // Bill order: Gold is priced on the markup-priced item total BEFORE
-        // the coupon (the coupon keeps its own base). The coupon line is the
-        // customer's own redemption and is never shrunk, so when both would
-        // take the items below zero the Gold line gives way.
+        // Bill order is an admin choice. Before the coupon (default): Gold is
+        // priced on the full markup-priced item total. After the coupon: on
+        // the item total left once the coupon is taken off. Either way the
+        // coupon line is the customer's own redemption and is never shrunk,
+        // the plan cap applies to the Gold line, and the Gold line never
+        // takes the items below zero.
+        $applies = $this->pricingOptions->goldDiscountApplies();
+        $afterCoupon = max(0.0, $subtotal - max(0.0, $couponDiscount));
+        $discountBase = $applies === PricingOptionsService::GOLD_AFTER_COUPON ? $afterCoupon : $subtotal;
+
         $itemsDiscount = 0.0;
         if ($percent > 0 && $subtotal + 0.005 >= $source['min_order_value']) {
-            $itemsDiscount = $subtotal * $percent / 100;
+            $itemsDiscount = $discountBase * $percent / 100;
             if ($source['max_discount_per_order'] !== null) {
                 $itemsDiscount = min($itemsDiscount, $source['max_discount_per_order']);
             }
             $itemsDiscount = min(
                 PlatformMarkupService::roundCustomerAmount($itemsDiscount),
-                max(0.0, $subtotal - $couponDiscount)
+                $afterCoupon
             );
         }
 
@@ -208,6 +220,8 @@ class GoldMembershipService
             'delivery_waiver' => $deliveryWaiver,
             'free_delivery' => $freeDelivery,
             'discount_percent' => round($percent, 2),
+            'applies' => $applies,
+            'discount_base' => round($discountBase, 2),
             'membership_id' => $source['membership_id'],
             'plan_id' => $source['plan_id'],
             'plan_name' => $source['plan_name'],

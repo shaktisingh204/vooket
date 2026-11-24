@@ -256,7 +256,20 @@ class Order extends Model
         'extra_distance_fee',
         'weather_surcharge',
         'weather_mode',
+        'weather_surcharge_gst_included',
+        'weather_surcharge_gst_amount',
     ];
+
+    /**
+     * Whether the order's delivery GST also covers its weather surcharge
+     * (admin option Settings > Pricing options, frozen at checkout).
+     */
+    public function deliveryGstCoversWeatherSurcharge(): bool
+    {
+        $snapshot = $this->meta['delivery_pricing'] ?? null;
+
+        return is_array($snapshot) && ($snapshot['weather_surcharge_gst_included'] ?? false) === true;
+    }
 
     /**
      * Replace the in-memory pricing snapshot with its customer-safe subset.

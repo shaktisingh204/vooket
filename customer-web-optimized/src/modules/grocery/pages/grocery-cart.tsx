@@ -61,6 +61,7 @@ import { getBranding } from '@/shared/utils/branding';
 import { cn, formatCurrency } from '@/shared/utils/utils';
 import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
+import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
 
 type GroceryCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
 type CartLine = GroceryCart['items'][number];
@@ -1152,7 +1153,7 @@ function BillDetails({ cart, feePending }: { cart: GroceryCart; feePending: bool
 
         {!feePending && deliveryGst > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Delivery GST ({Number(cart.delivery_gst_percent)}%)</span>
+            <span className="text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
             <span className="font-semibold text-neutral-800">
               <Price value={cart.delivery_gst_amount} size="sm" />
             </span>

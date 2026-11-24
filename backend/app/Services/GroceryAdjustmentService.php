@@ -230,7 +230,9 @@ class GroceryAdjustmentService
         // The coupon (discount_amount) and the item part of the Vooket Gold
         // discount both reduce what the customer paid for merchandise, so both
         // are shared across the lines. Gold's delivery waiver is not an item
-        // discount and stays out.
+        // discount and stays out. This holds whichever way an admin set the
+        // Gold order (Settings > Pricing options): items_discount is the Gold
+        // amount actually taken off the items, before or after the coupon.
         $discountPaise = Money::fromMajor($order->discount_amount)->paise()
             + $this->goldItemsDiscountPaise($order);
         if ($discountPaise <= 0) {

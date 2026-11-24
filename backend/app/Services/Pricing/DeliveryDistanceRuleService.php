@@ -13,9 +13,13 @@ use App\Support\Money;
  * beyond a base distance, and the cash on delivery radius.
  *
  * Each rule is resolved per zone from the existing `zone_delivery_configs`
- * row for the module/mode. A NULL column on that row (or no row at all)
- * inherits the global default from `app_settings` (group
- * `delivery_distance_rules`). A blank global value disables that rule.
+ * row for the module/mode:
+ *  - a rule listed in the row's `distance_rules_off` is OFF in that zone,
+ *    whatever the global default says;
+ *  - otherwise a value on the row overrides the global default;
+ *  - a NULL column (or no row at all) inherits the global default from
+ *    `app_settings` (group `delivery_distance_rules`).
+ * A blank global value disables that rule everywhere it is inherited.
  */
 class DeliveryDistanceRuleService
 {
@@ -26,6 +30,23 @@ class DeliveryDistanceRuleService
     public const EXTRA_FEE_KEY = 'delivery_extra_distance_fee_per_km';
 
     public const COD_MAX_DISTANCE_KEY = 'delivery_cod_max_distance_km';
+
+    public const RULE_MAX_DISTANCE = 'max_delivery_distance';
+
+    public const RULE_EXTRA_CHARGE = 'extra_distance_charge';
+
+    public const RULE_COD_RADIUS = 'cod_radius';
+
+    /**
+     * Rule => the fields it switches off when turned off for a zone.
+     *
+     * @var array<string, list<string>>
+     */
+    public const RULE_FIELDS = [
+        self::RULE_MAX_DISTANCE => ['max_delivery_distance_km'],
+        self::RULE_EXTRA_CHARGE => ['extra_distance_after_km', 'extra_distance_fee_per_km'],
+        self::RULE_COD_RADIUS => ['cod_max_distance_km'],
+    ];
 
     /**
      * Rule field => global setting key.
@@ -75,10 +96,18 @@ class DeliveryDistanceRuleService
                 ->first();
 
         $defaults = $this->globalDefaults();
+        $offFields = $this->offFields($config?->distance_rules_off);
         $rules = [];
         $sources = [];
 
         foreach (array_keys(self::GLOBAL_KEYS) as $field) {
+            if (in_array($field, $offFields, true)) {
+                $rules[$field] = null;
+                $sources[$field] = ZoneDeliveryConfigService::SOURCE_ZONE;
+
+                continue;
+            }
+
             $override = $config === null ? null : $this->number($config->{$field});
             $rules[$field] = $override ?? $defaults[$field];
             $sources[$field] = $override === null ? ZoneDeliveryConfigService::SOURCE_GLOBAL : ZoneDeliveryConfigService::SOURCE_ZONE;
@@ -199,6 +228,36 @@ class DeliveryDistanceRuleService
     public static function formatKm(float $km): string
     {
         return rtrim(rtrim(number_format($km, 2, '.', ''), '0'), '.');
+    }
+
+    /**
+     * Known rule names from a stored `distance_rules_off` value, in a stable
+     * order. Anything unknown is dropped.
+     *
+     * @return list<string>
+     */
+    public static function normalizeOffRules(mixed $rules): array
+    {
+        $rules = is_array($rules) ? array_map('strval', $rules) : [];
+
+        return array_values(array_filter(
+            array_keys(self::RULE_FIELDS),
+            fn (string $rule): bool => in_array($rule, $rules, true)
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function offFields(mixed $rules): array
+    {
+        $fields = [];
+
+        foreach (self::normalizeOffRules($rules) as $rule) {
+            array_push($fields, ...self::RULE_FIELDS[$rule]);
+        }
+
+        return $fields;
     }
 
     private function number(mixed $value): ?float

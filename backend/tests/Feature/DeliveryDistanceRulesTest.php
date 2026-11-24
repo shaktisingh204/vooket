@@ -349,6 +349,92 @@ class DeliveryDistanceRulesTest extends TestCase
         $this->assertSame('zone', $rules['sources']['cod_max_distance_km']);
     }
 
+    /**
+     * Each rule has three states per zone: follow the global default, a zone
+     * value (overrides global), or switched OFF for the zone even though the
+     * global rule is on.
+     */
+    public function test_admin_can_switch_a_distance_rule_off_for_one_zone_while_it_stays_on_globally(): void
+    {
+        $this->setSetting(DeliveryDistanceRuleService::EXTRA_FEE_KEY, '10');
+        $this->actingAsSuperAdmin();
+
+        $this->putJson("/api/v1/admin/zones/{$this->zone->id}/delivery-configs", [
+            'module' => 'food',
+            'delivery_mode' => 'standard',
+            'max_delivery_distance_km' => 12,
+            'cod_max_distance_km' => 3,
+            'distance_rules_off' => ['max_delivery_distance', 'cod_radius', 'extra_distance_charge'],
+        ])->assertOk()
+            ->assertJsonPath('data.values.distance_rules_off', ['max_delivery_distance', 'extra_distance_charge', 'cod_radius'])
+            // A rule switched off keeps no stale value behind it.
+            ->assertJsonPath('data.values.max_delivery_distance_km', null)
+            ->assertJsonPath('data.values.cod_max_distance_km', null);
+
+        $this->getJson("/api/v1/admin/zones/{$this->zone->id}/delivery-configs")
+            ->assertOk()
+            ->assertJsonPath('data.configs.food.values.distance_rules_off', ['max_delivery_distance', 'extra_distance_charge', 'cod_radius']);
+
+        $rules = app(DeliveryDistanceRuleService::class)->resolve($this->zone, 'food', 'standard');
+        $this->assertNull($rules['max_delivery_distance_km']);
+        $this->assertNull($rules['cod_max_distance_km']);
+        $this->assertNull($rules['extra_distance_fee_per_km']);
+        $this->assertSame('zone', $rules['sources']['max_delivery_distance_km']);
+
+        // 12 km is beyond the global 10 km max and 5 km COD radius, and past
+        // the 7 km base distance, yet the zone delivers, takes cash and adds
+        // no extra distance charge.
+        [$vendor, $product] = $this->makeVendor();
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddressAtKm($customer, 12);
+        $this->makeCart($customer, $vendor, $product);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'cash_on_delivery',
+            'address_id' => $address->id,
+        ])->fresh();
+        $this->assertSame(0.0, (float) $order->extra_distance_fee);
+
+        // Switching the rules back on for the zone follows the global
+        // defaults again.
+        $this->putJson("/api/v1/admin/zones/{$this->zone->id}/delivery-configs", [
+            'module' => 'food',
+            'delivery_mode' => 'standard',
+            'distance_rules_off' => [],
+        ])->assertOk()->assertJsonPath('data.values.distance_rules_off', []);
+
+        $rules = app(DeliveryDistanceRuleService::class)->resolve($this->zone, 'food', 'standard');
+        $this->assertSame(10.0, $rules['max_delivery_distance_km']);
+        $this->assertSame(5.0, $rules['cod_max_distance_km']);
+        $this->assertSame(10.0, $rules['extra_distance_fee_per_km']);
+        $this->assertSame('global', $rules['sources']['max_delivery_distance_km']);
+
+        $this->putJson("/api/v1/admin/zones/{$this->zone->id}/delivery-configs", [
+            'module' => 'food',
+            'delivery_mode' => 'standard',
+            'distance_rules_off' => ['sometimes'],
+        ])->assertStatus(422)->assertJsonValidationErrors(['distance_rules_off.0'], 'errors');
+    }
+
+    public function test_a_blank_global_value_turns_the_rule_off_everywhere_it_is_inherited(): void
+    {
+        $this->setSetting(DeliveryDistanceRuleService::MAX_DISTANCE_KEY, '');
+        $this->setSetting(DeliveryDistanceRuleService::COD_MAX_DISTANCE_KEY, '');
+        $this->setSetting(DeliveryDistanceRuleService::EXTRA_AFTER_KEY, '');
+        $this->setSetting(DeliveryDistanceRuleService::EXTRA_FEE_KEY, '');
+
+        $service = app(DeliveryDistanceRuleService::class);
+        $rules = $service->resolve($this->zone, 'food', 'standard');
+        $this->assertTrue($service->isDeliverable($rules, 150));
+        $this->assertTrue($service->codAllowed($rules, 150));
+        $this->assertSame(0.0, $service->extraDistanceFee($rules, 150));
+
+        // A zone value still turns a rule on for that zone only.
+        $this->overrideZone(['max_delivery_distance_km' => 8]);
+        $this->assertFalse($service->isDeliverable($service->resolve($this->zone, 'food', 'standard'), 9));
+    }
+
     public function test_admin_distance_overrides_are_validated(): void
     {
         $this->actingAsSuperAdmin();

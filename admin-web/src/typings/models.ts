@@ -334,6 +334,8 @@ export interface AdminOrderFinancial {
     delivery_fee: string;
     extra_distance_fee?: string;
     delivery_gst_amount?: string;
+    /** True when the admin option put the weather surcharge in the delivery GST base at checkout. */
+    delivery_gst_covers_weather_surcharge?: boolean;
     gold_discount?: string;
     tip_amount: string;
     wallet_used: string;

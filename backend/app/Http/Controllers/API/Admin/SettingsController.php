@@ -23,6 +23,7 @@ use App\Services\PartnerPersonalDetailsService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Services\Pricing\PricingOptionsService;
 use App\Services\RideService;
 use App\Support\MealTimes;
 use Illuminate\Http\Request;
@@ -118,6 +119,9 @@ class SettingsController extends BaseController
                 // Vendor pricing markup (PlatformMarkupService): a rate the
                 // resolver could not use must never be stored.
                 'markup_percent' => 'required|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',
+                // Pricing options (PricingOptionsService).
+                PricingOptionsService::WEATHER_GST_KEY => 'required|boolean',
+                PricingOptionsService::GOLD_ORDER_KEY => 'required|string|in:'.implode(',', PricingOptionsService::GOLD_ORDER_OPTIONS),
                 'food_markup_percent',
                 'grocery_markup_percent' => 'present|nullable|numeric|min:0|max:'.PlatformMarkupService::MAX_RATE.'|decimal:0,2',
                 default => 'present|nullable',
@@ -157,6 +161,20 @@ class SettingsController extends BaseController
                 ['value' => $previousValue],
                 ['value' => $setting->value],
                 'Automatic COD cancellation threshold changed',
+                'warning',
+            );
+        }
+
+        // Pricing options change how bills are totalled, so every change is
+        // on the audit trail.
+        if ($setting->group === PricingOptionsService::GROUP && (string) $previousValue !== (string) $setting->value) {
+            app(AuditService::class)->log(
+                'pricing.options_updated',
+                AppSetting::class,
+                $setting->id,
+                [$setting->key => $previousValue],
+                [$setting->key => $setting->value],
+                'Pricing option changed: '.($setting->label ?: $setting->key),
                 'warning',
             );
         }

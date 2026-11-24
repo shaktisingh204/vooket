@@ -58,6 +58,7 @@ class ZoneDeliveryConfig extends Model
         'extra_distance_after_km',
         'extra_distance_fee_per_km',
         'cod_max_distance_km',
+        'distance_rules_off',
     ];
 
     protected function casts(): array
@@ -76,6 +77,7 @@ class ZoneDeliveryConfig extends Model
             'extra_distance_after_km' => 'decimal:2',
             'extra_distance_fee_per_km' => 'decimal:2',
             'cod_max_distance_km' => 'decimal:2',
+            'distance_rules_off' => 'array',
         ];
     }
 

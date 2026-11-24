@@ -29,6 +29,7 @@ import { cn, isOrderPaid, isOrderPastVendorAcceptance, formatCurrency } from '@/
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/tracking/live-location-sharing';
+import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -775,7 +776,7 @@ function BillCard({ order }: { order: Order }) {
           <BillRow label="Weather surcharge" value={order.weather_surcharge ?? '0'} />
         )}
         {parseFloat(order.delivery_gst_amount) > 0 && (
-          <BillRow label={`Delivery GST (${Number(order.delivery_gst_percent)}%)`} value={order.delivery_gst_amount} />
+          <BillRow label={deliveryGstLabel(order.delivery_gst_percent, orderGstCoversWeather(order.meta))} value={order.delivery_gst_amount} />
         )}
         {parseFloat(order.tip_amount) > 0 && <BillRow label="Delivery partner tip" value={order.tip_amount} />}
         <div className="flex items-center justify-between pt-1">

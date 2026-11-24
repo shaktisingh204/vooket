@@ -24,6 +24,7 @@ use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
 use App\Services\Pricing\PlatformMarkupService;
+use App\Services\Pricing\PricingOptionsService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Services\ProductOptionService;
 use App\Support\Money;
@@ -844,20 +845,24 @@ class CartController extends BaseController
             );
 
         // Every customer-facing bill line is whole rupees (client rule). The
-        // extra distance charge is a delivery charge, so delivery GST covers it.
-        $deliveryGstAmount = PlatformMarkupService::roundCustomerAmount(($deliveryFee + $extraDistanceFee) * $deliveryGstPercent / 100);
+        // extra distance charge is a delivery charge, so delivery GST covers
+        // it; the weather surcharge joins the GST base only when an admin
+        // turned that on (Settings > Pricing options).
+        $deliveryGst = app(PricingOptionsService::class)->deliveryGst($deliveryFee + $extraDistanceFee, $weatherSurcharge, $deliveryGstPercent);
+        $deliveryGstAmount = $deliveryGst['amount'];
 
         // Vooket Gold: one separate "Gold discount" line (platform-funded),
-        // priced on the markup-priced item total before the coupon. Gold free
-        // delivery waives every delivery charge (base fee, extra distance
-        // charge and their GST) but never the weather surcharge.
+        // priced on the item total before or after the coupon (admin
+        // option). Gold free delivery waives every delivery charge (base
+        // fee, extra distance charge and their GST) but never the weather
+        // surcharge or the GST on it.
         $gold = app(GoldMembershipService::class)->quote(
             $cart->user,
             $deliveryZone?->id,
             $subtotal,
             $discount,
             $deliveryFee + $extraDistanceFee,
-            $deliveryGstAmount,
+            $deliveryGst['on_delivery_charges'],
         );
         $goldDiscount = (float) ($gold['amount'] ?? 0);
 
@@ -943,6 +948,8 @@ class CartController extends BaseController
                 : DeliveryConfigurationException::codNotAllowed((float) $distanceRules['cod_max_distance_km'])->getMessage(),
             'weather_surcharge' => $weatherSurcharge,
             'weather_mode' => $weatherSurcharge > 0 && $deliveryZone !== null ? app(ZoneWeatherService::class)->modeOf($deliveryZone) : null,
+            'weather_surcharge_gst_included' => $deliveryGst['weather_surcharge_included'],
+            'weather_surcharge_gst_amount' => $deliveryGst['on_weather_surcharge'],
             'gold_discount' => $goldDiscount,
             'gold' => $gold,
             'total' => max(0, $total),

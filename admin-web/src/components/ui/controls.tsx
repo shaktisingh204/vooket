@@ -31,15 +31,18 @@ interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Accessible name when the switch has no visible `label`. */
+  ariaLabel?: string;
 }
 
-export function Switch({ className, label, checked, onChange, disabled }: SwitchProps) {
+export function Switch({ className, label, checked, onChange, disabled, ariaLabel }: SwitchProps) {
   return (
     <span className={cn('flex items-center gap-2.5', label && 'cursor-pointer')}>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(

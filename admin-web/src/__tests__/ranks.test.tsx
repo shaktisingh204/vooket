@@ -111,6 +111,48 @@ describe('Ranks page', () => {
     expect(body.tiers[1]).toEqual(expect.objectContaining({ slug: 'pro', incentive_percent: 3, min_rating: 4.2 }));
   });
 
+  it('lets an admin set a partner rank incentive to 0 and change its dispatch priority', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'PUT /admin/ranks/delivery-partner': (c: ApiCall) => c.body,
+    });
+    renderApp('/ranks');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Delivery partner ranks' }));
+
+    const pro = screen.getByRole('group', { name: 'Partner rank 2' });
+    const incentive = within(pro).getByLabelText('Incentive % on earnings');
+    await userEvent.clear(incentive);
+    await userEvent.type(incentive, '0');
+    const priority = within(pro).getByLabelText(/Dispatch priority/);
+    await userEvent.clear(priority);
+    await userEvent.type(priority, '3');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save partner ranks' }));
+
+    const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/delivery-partner');
+    const body = put.body as { tiers: Array<{ slug: string; incentive_percent: number; dispatch_priority: number }> };
+    expect(body.tiers[1]).toEqual(expect.objectContaining({ slug: 'pro', incentive_percent: 0, dispatch_priority: 3 }));
+  });
+
+  it('shows where the Gold discount applies on the Gold plans tab', async () => {
+    mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'GET /admin/membership-plans': [plan],
+      'GET /admin/memberships': { data: [], current_page: 1, last_page: 1, per_page: 20, total: 0 },
+      'GET /admin/app-settings': [
+        { id: 22, group: 'pricing_options', key: 'gold_discount_applies', label: 'Gold discount applies', value: 'after_coupon', type: 'select' },
+      ],
+    });
+    renderApp('/ranks');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Vooket Gold plans' }));
+
+    const note = await screen.findByRole('note', { name: 'Gold discount order' });
+    expect(await within(note).findByText(/After coupon \(on total after coupon\)/)).toBeInTheDocument();
+    expect(within(note).getByRole('link', { name: /Change in Settings → Pricing options/ })).toHaveAttribute('href', '/settings');
+  });
+
   it('lists Gold plans and creates a new one', async () => {
     const api = mockApi({
       'GET /admin/orders': page([]),

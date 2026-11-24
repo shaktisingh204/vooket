@@ -202,6 +202,34 @@ class GroceryAdjustmentTest extends TestCase
         $this->assertSame('90.00', $result['refund_amount']);
     }
 
+    /**
+     * Gold priced after the coupon (admin option): the coupon and the Gold
+     * item discount are both shared across the lines, so refunding every
+     * line gives back exactly what the customer paid for the items.
+     */
+    public function test_line_refunds_spread_the_coupon_and_a_gold_discount_taken_after_the_coupon(): void
+    {
+        [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2, breadQty: 1);
+        [$milkItem, $breadItem] = $items;
+
+        // ₹250 of items, ₹50 coupon, then Gold 10% of the ₹200 left = ₹20.
+        $order->update([
+            'discount_amount' => 50.00,
+            'coupon_discount' => 50.00,
+            'gold_discount' => 20.00,
+            'total_amount' => (float) $order->total_amount - 70.00,
+            'meta' => ['gold' => ['amount' => 20.00, 'items_discount' => 20.00, 'delivery_waiver' => 0, 'applies' => 'after_coupon', 'discount_base' => 200.00]],
+        ]);
+
+        $service = app(GroceryAdjustmentService::class);
+        $milk = $service->adjustItems($this->makeAdmin(), $order->fresh(), [['order_item_id' => $milkItem->id, 'quantity' => 2]], 'Milk missing', null, RefundService::DESTINATION_WALLET);
+        $bread = $service->adjustItems($this->makeAdmin(), $order->fresh(), [['order_item_id' => $breadItem->id, 'quantity' => 1]], 'Bread missing', null, RefundService::DESTINATION_WALLET);
+
+        // 200 * (180/250) = 144.00 and 50 * (180/250) = 36.00.
+        $this->assertSame('144.00', $milk['refund_amount']);
+        $this->assertSame('36.00', $bread['refund_amount']);
+    }
+
     public function test_refunds_multiple_lines_in_one_adjustment(): void
     {
         [$order, $items] = $this->makeDeliveredGroceryOrder(milkQty: 2, breadQty: 1);

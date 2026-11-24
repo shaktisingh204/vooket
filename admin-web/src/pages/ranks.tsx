@@ -14,9 +14,10 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
 import { ApiError } from '@/lib/api';
-import { hasPermission } from '@/lib/permissions';
+import { canOpenRoute, hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
-import { zonesApi } from '@/repositories/admin';
+import { settingsApi, zonesApi } from '@/repositories/admin';
+import { GOLD_ORDER_KEY, PRICING_OPTIONS_GROUP, goldOrderLabel } from '@/components/settings/pricing-options-card';
 import {
   describePlan,
   membershipPlansApi,
@@ -267,6 +268,41 @@ function PartnerRanksForm({ tiers, onTimeMinutes, canEdit }: { tiers: PartnerRan
 
 /* ------------------------------- Gold plans ------------------------------- */
 
+/**
+ * Where the Gold % is taken (before or after the coupon) is one platform-wide
+ * pricing option, edited in Settings → Pricing options next to the other bill
+ * rules. Shown here so whoever sets up Gold plans sees it.
+ */
+function GoldDiscountOrderNote() {
+  const profile = useAuthStore((s) => s.profile);
+  const canSeeSettings = canOpenRoute(profile, '/settings');
+  const options = useQuery({
+    queryKey: ['admin-pricing-options'],
+    queryFn: () => settingsApi.list(PRICING_OPTIONS_GROUP),
+    enabled: canSeeSettings,
+    retry: false,
+  });
+  const value = options.data?.data.find((s) => s.key === GOLD_ORDER_KEY)?.value;
+
+  return (
+    <Card role="note" aria-label="Gold discount order" className="border-amber-100 bg-amber-50/40">
+      <p className="text-sm text-neutral-700">
+        <span className="font-medium">Gold discount applies: </span>
+        {options.isSuccess ? goldOrderLabel(value) : 'see Settings'}.
+        {' '}The plan's maximum discount per order applies either way.
+        {canSeeSettings && (
+          <>
+            {' '}
+            <Link className="font-medium text-brand-700 underline" to="/settings">
+              Change in Settings → Pricing options
+            </Link>
+          </>
+        )}
+      </p>
+    </Card>
+  );
+}
+
 function GoldPlans({ customerTiers }: { customerTiers: CustomerRankTier[] }) {
   const profile = useAuthStore((s) => s.profile);
   const canCreate = hasPermission(profile, 'loyalty.create');
@@ -301,6 +337,8 @@ function GoldPlans({ customerTiers }: { customerTiers: CustomerRankTier[] }) {
           </Button>
         )}
       </div>
+
+      <GoldDiscountOrderNote />
 
       {plans.isLoading ? (
         <Skeleton className="p-6" />

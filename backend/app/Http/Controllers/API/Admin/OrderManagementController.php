@@ -351,6 +351,7 @@ class OrderManagementController extends BaseController
                 'platform_fee' => (string) $order->platform_fee,
                 'delivery_fee' => (string) $order->delivery_fee,
                 'delivery_gst_amount' => (string) $order->delivery_gst_amount,
+                'delivery_gst_covers_weather_surcharge' => $order->deliveryGstCoversWeatherSurcharge(),
                 'gold_discount' => (string) $order->gold_discount,
                 'tip_amount' => (string) $order->tip_amount,
                 'wallet_used' => (string) $order->wallet_used,

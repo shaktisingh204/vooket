@@ -22,9 +22,11 @@ use App\Models\Vendor;
 use App\Models\Zone;
 use App\Services\Delivery\ZoneWeatherService;
 use App\Services\DeliveryPartnerRankService;
+use App\Services\GoldMembershipService;
 use App\Services\OrderBillService;
 use App\Services\OrderService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
+use App\Services\Pricing\PricingOptionsService;
 use App\Services\Pricing\ZoneDeliveryConfigService;
 use App\Services\WalletService;
 use Database\Seeders\ConfigurationSeeder;
@@ -396,6 +398,8 @@ class RanksAndGoldMembershipTest extends TestCase
         $this->assertGreaterThan(0, $extra);
         $this->assertEqualsWithDelta(25.0, $weather, 0.001);
         $this->assertEqualsWithDelta(round(($delivery + $extra) * 0.05), $gst, 0.001);
+        $this->assertFalse($cart['pricing_quote']['weather_surcharge_gst_included']);
+        $this->assertSame(PricingOptionsService::GOLD_BEFORE_COUPON, $cart['pricing_quote']['gold']['applies']);
 
         // Gold: 10% of the full ₹400 items (not of ₹380 after the coupon),
         // plus free delivery on the base fee, extra distance and their GST.
@@ -432,6 +436,236 @@ class RanksAndGoldMembershipTest extends TestCase
             $this->assertEqualsWithDelta($bill['grand_total'], array_sum(array_column($bill['charges'], 'amount')), 0.001);
             $this->assertEqualsWithDelta($expectedTotal, $bill['grand_total'], 0.001);
         }
+    }
+
+    /**
+     * Admin option ON: the weather surcharge joins the delivery GST base in
+     * the cart quote and the order alike, the bills label the line, and Gold
+     * free delivery still leaves the weather surcharge and its GST to pay.
+     */
+    public function test_delivery_gst_on_the_weather_surcharge_when_the_admin_turns_it_on(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        $this->setPricingOption(PricingOptionsService::WEATHER_GST_KEY, '1');
+        foreach ([
+            DeliveryDistanceRuleService::EXTRA_AFTER_KEY => '0.5',
+            DeliveryDistanceRuleService::EXTRA_FEE_KEY => '10',
+        ] as $key => $value) {
+            AppSetting::updateOrCreate(['key' => $key], ['value' => $value, 'label' => $key, 'group' => 'delivery', 'type' => 'number']);
+        }
+        app(ZoneWeatherService::class)->setZoneSurcharge($zone, 'food', 30);
+        $zone->update(['weather_mode' => 'rain']);
+
+        $plan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => null, 'free_delivery_min_order' => 49]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->grant($customer, $plan);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+
+        $delivery = (float) $cart['delivery_fee'];
+        $extra = (float) $cart['extra_distance_fee'];
+        $this->assertEqualsWithDelta(30.0, (float) $cart['weather_surcharge'], 0.001);
+        $gstOnDelivery = round(($delivery + $extra) * 0.05);
+        $gst = round(($delivery + $extra + 30) * 0.05);
+        $this->assertGreaterThan($gstOnDelivery, $gst);
+        $this->assertEqualsWithDelta($gst, (float) $cart['delivery_gst_amount'], 0.001);
+        $this->assertTrue($cart['pricing_quote']['weather_surcharge_gst_included']);
+        $this->assertEqualsWithDelta($gst - $gstOnDelivery, $cart['pricing_quote']['weather_surcharge_gst_amount'], 0.001);
+
+        // Gold free delivery waives the delivery charges and their GST only.
+        $this->assertEqualsWithDelta($delivery + $extra + $gstOnDelivery, $cart['pricing_quote']['gold']['delivery_waiver'], 0.001);
+        $expectedTotal = 400 + 30 + ($gst - $gstOnDelivery) - 40;
+        $this->assertEqualsWithDelta($expectedTotal, (float) $cart['total'], 0.001);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'online',
+            'address_id' => $address->id,
+        ])->fresh();
+
+        $this->assertEqualsWithDelta($gst, (float) $order->delivery_gst_amount, 0.001);
+        $this->assertEqualsWithDelta(40 + $delivery + $extra + $gstOnDelivery, (float) $order->gold_discount, 0.001);
+        $this->assertEqualsWithDelta($expectedTotal, (float) $order->total_amount, 0.001);
+        $this->assertTrue($order->deliveryGstCoversWeatherSurcharge());
+
+        $this->getJson("/api/v1/orders/{$order->id}/invoice")
+            ->assertOk()
+            ->assertJsonPath('data.delivery_gst_covers_weather_surcharge', true);
+
+        foreach (['a4', 'thermal'] as $layout) {
+            $bill = app(OrderBillService::class)->build($order, ['layout' => $layout, 'paper' => 80, 'kot' => false]);
+            $lines = collect($bill['charges'])->pluck('amount', 'label');
+            $this->assertEqualsWithDelta($gst, $lines['GST on delivery & weather surcharge (5%)'], 0.001);
+            $this->assertEqualsWithDelta(30.0, $lines['Weather surcharge'], 0.001);
+            $this->assertEqualsWithDelta($bill['grand_total'], array_sum(array_column($bill['charges'], 'amount')), 0.001);
+            $this->assertEqualsWithDelta($expectedTotal, $bill['grand_total'], 0.001);
+        }
+    }
+
+    public function test_weather_gst_stays_off_by_default_and_a_change_after_the_quote_asks_to_refresh(): void
+    {
+        [$zone, $vendor, $product] = $this->foodSetup();
+        app(ZoneWeatherService::class)->setZoneSurcharge($zone, 'food', 30);
+        $zone->update(['weather_mode' => 'rain']);
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+
+        $this->assertFalse($cart['pricing_quote']['weather_surcharge_gst_included']);
+        $this->assertEqualsWithDelta(round((float) $cart['delivery_fee'] * 0.05), (float) $cart['delivery_gst_amount'], 0.001);
+
+        // The admin turns the option on after the customer saw the bill.
+        $this->setPricingOption(PricingOptionsService::WEATHER_GST_KEY, '1');
+        $this->expectException(DeliveryConfigurationException::class);
+        app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'online', 'address_id' => $address->id]);
+    }
+
+    /**
+     * Admin option "after coupon": the Gold % is taken on the item total left
+     * after the coupon, in the cart quote and the order alike.
+     */
+    public function test_gold_discount_after_the_coupon_when_the_admin_chooses_it(): void
+    {
+        [, $vendor, $product] = $this->foodSetup();
+        $this->setPricingOption(PricingOptionsService::GOLD_ORDER_KEY, PricingOptionsService::GOLD_AFTER_COUPON);
+        $this->makeCoupon('FLAT20', 20);
+
+        $plan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => null, 'free_delivery_min_order' => null]));
+        $customer = $this->makeCustomer();
+        $address = $this->makeAddress($customer);
+        $this->grant($customer, $plan);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'FLAT20', 'cart_type' => 'food'])->assertOk();
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+
+        // 10% of ₹380 (₹400 items less the ₹20 coupon), not of ₹400.
+        $this->assertEqualsWithDelta(38.0, (float) $cart['gold_discount'], 0.001);
+        $this->assertSame(PricingOptionsService::GOLD_AFTER_COUPON, $cart['pricing_quote']['gold']['applies']);
+        $this->assertEqualsWithDelta(380.0, $cart['pricing_quote']['gold']['discount_base'], 0.001);
+        $delivery = (float) $cart['delivery_fee'] + (float) $cart['delivery_gst_amount'];
+        $this->assertEqualsWithDelta(400 - 20 - 38 + $delivery, (float) $cart['total'], 0.001);
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'online',
+            'address_id' => $address->id,
+        ])->fresh();
+
+        $this->assertEqualsWithDelta(38.0, (float) $order->gold_discount, 0.001);
+        $this->assertEqualsWithDelta(20.0, (float) $order->coupon_discount, 0.001);
+        $this->assertEqualsWithDelta((float) $cart['total'], (float) $order->total_amount, 0.001);
+        $this->assertSame(PricingOptionsService::GOLD_AFTER_COUPON, $order->meta['gold']['applies']);
+        $this->assertEqualsWithDelta(38.0, $order->meta['gold']['items_discount'], 0.001);
+    }
+
+    /**
+     * The plan's maximum discount per order caps the Gold line in both
+     * modes, and a coupon that eats almost the whole item total never lets
+     * the items go below zero.
+     */
+    public function test_gold_cap_and_zero_floor_hold_before_and_after_the_coupon(): void
+    {
+        [, $vendor, $product] = $this->foodSetup();
+        $this->makeCoupon('FLAT20', 20);
+        $this->makeCoupon('BIG395', 395);
+        $plan = MembershipPlan::create($this->planAttributes(['discount_percent' => 10, 'max_discount_per_order' => 30, 'free_delivery_min_order' => null]));
+        $gold = app(GoldMembershipService::class);
+        $customer = $this->makeCustomer();
+        $this->grant($customer, $plan);
+        $zoneId = Zone::query()->value('id');
+
+        foreach ([PricingOptionsService::GOLD_BEFORE_COUPON, PricingOptionsService::GOLD_AFTER_COUPON] as $mode) {
+            $this->setPricingOption(PricingOptionsService::GOLD_ORDER_KEY, $mode);
+
+            // ₹40 or ₹38 before the cap; the ₹30 plan cap wins either way.
+            $capped = $gold->quote($customer, $zoneId, 400, 20, 0, 0);
+            $this->assertEqualsWithDelta(30.0, $capped['items_discount'], 0.001, $mode);
+            $this->assertSame($mode, $capped['applies']);
+
+            // Only ₹5 of items is left after the coupon (a Gold line that
+            // rounds to nothing is left off the bill).
+            $floor = (float) ($gold->quote($customer, $zoneId, 400, 395, 0, 0)['items_discount'] ?? 0);
+            $this->assertLessThanOrEqual(5.0, $floor, $mode);
+            if ($mode === PricingOptionsService::GOLD_BEFORE_COUPON) {
+                // ₹30 (capped) on the full total, cut back to the ₹5 left.
+                $this->assertEqualsWithDelta(5.0, $floor, 0.001);
+            }
+            $this->assertGreaterThanOrEqual(0.0, 400 - 395 - $floor);
+        }
+
+        // End to end with the big coupon: the order total stays the delivery
+        // charges, never negative.
+        $address = $this->makeAddress($customer);
+        $this->makeFoodCart($customer, $vendor, $product);
+        Sanctum::actingAs($customer, ['*']);
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'BIG395', 'cart_type' => 'food'])->assertOk();
+        $cart = $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart');
+        $items = 400 - (float) $cart['discount'] - (float) $cart['gold_discount'];
+        $this->assertGreaterThanOrEqual(0.0, $items);
+        $this->assertGreaterThanOrEqual(0.0, (float) $cart['total']);
+
+        $order = app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'online', 'address_id' => $address->id])->fresh();
+        $this->assertEqualsWithDelta((float) $cart['total'], (float) $order->total_amount, 0.001);
+        $this->assertEqualsWithDelta((float) $cart['gold_discount'], (float) $order->gold_discount, 0.001);
+    }
+
+    public function test_admin_sets_pricing_options_from_settings_with_validation_and_audit(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+
+        $rows = collect($this->getJson('/api/v1/admin/app-settings?group=pricing_options')->assertOk()->json('data'))->keyBy('key');
+        $this->assertSame('0', $rows[PricingOptionsService::WEATHER_GST_KEY]['value']);
+        $this->assertSame('boolean', $rows[PricingOptionsService::WEATHER_GST_KEY]['type']);
+        $this->assertSame(PricingOptionsService::GOLD_BEFORE_COUPON, $rows[PricingOptionsService::GOLD_ORDER_KEY]['value']);
+        $this->assertSame(PricingOptionsService::GOLD_ORDER_OPTIONS, $rows[PricingOptionsService::GOLD_ORDER_KEY]['options']);
+
+        $goldId = $rows[PricingOptionsService::GOLD_ORDER_KEY]['id'];
+        $this->putJson("/api/v1/admin/app-settings/{$goldId}", ['value' => 'sometimes'])->assertStatus(422);
+        $this->putJson("/api/v1/admin/app-settings/{$goldId}", ['value' => 'after_coupon'])->assertOk();
+        $this->putJson('/api/v1/admin/app-settings/'.$rows[PricingOptionsService::WEATHER_GST_KEY]['id'], ['value' => true])->assertOk();
+
+        $options = app(PricingOptionsService::class);
+        $this->assertSame(PricingOptionsService::GOLD_AFTER_COUPON, $options->goldDiscountApplies());
+        $this->assertTrue($options->weatherSurchargeHasDeliveryGst());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pricing.options_updated', 'entity_id' => $goldId]);
+    }
+
+    /**
+     * An admin can set a partner rank's incentive % to 0 (and change its
+     * dispatch priority); 0 means no bonus is added to the earning.
+     */
+    public function test_admin_sets_a_partner_rank_incentive_to_zero_and_no_bonus_is_paid(): void
+    {
+        Sanctum::actingAs($this->makeSuperAdmin(), ['*']);
+        $tiers = fn (float $incentive, int $priority) => [
+            ['slug' => 'starter', 'name' => 'Starter', 'min_deliveries' => 0, 'min_rating' => 0, 'min_on_time_percent' => 0, 'incentive_percent' => 0, 'dispatch_priority' => 0],
+            ['slug' => 'pro', 'name' => 'Pro', 'min_deliveries' => 3, 'min_rating' => 4, 'min_on_time_percent' => 60, 'incentive_percent' => $incentive, 'dispatch_priority' => $priority],
+        ];
+
+        $this->putJson('/api/v1/admin/ranks/delivery-partner', ['tiers' => $tiers(4, 1)])->assertOk();
+        $partner = $this->makePartner(rating: 0);
+        $partner->forceFill(['rank_override' => 'pro'])->save();
+        $this->assertEqualsWithDelta(52.0, app(DeliveryPartnerRankService::class)->applyIncentive($partner->fresh(), ['amount' => 50.0, 'breakdown' => []])['amount'], 0.001);
+
+        $this->putJson('/api/v1/admin/ranks/delivery-partner', ['tiers' => $tiers(0, 3)])->assertOk();
+        $this->getJson('/api/v1/admin/ranks')
+            ->assertOk()
+            ->assertJsonPath('data.delivery_partner.tiers.1.incentive_percent', '0.00')
+            ->assertJsonPath('data.delivery_partner.tiers.1.dispatch_priority', 3);
+
+        $service = app(DeliveryPartnerRankService::class);
+        $earning = $service->applyIncentive($partner->fresh(), ['amount' => 50.0, 'breakdown' => []]);
+        $this->assertSame(50.0, $earning['amount']);
+        $this->assertArrayNotHasKey('rank_incentive', $earning['breakdown']);
+        $this->assertSame([$partner->id => 3], $service->dispatchPriorities([$partner->fresh()]));
     }
 
     public function test_gold_respects_the_order_limit_and_the_plan_zones(): void
@@ -493,6 +727,26 @@ class RanksAndGoldMembershipTest extends TestCase
         $plan->update(['is_active' => false]);
         $this->expectException(DeliveryConfigurationException::class);
         app(OrderService::class)->createOrder($customer, ['order_type' => 'food', 'payment_method' => 'cash_on_delivery', 'address_id' => $address->id]);
+    }
+
+    private function setPricingOption(string $key, string $value): void
+    {
+        $this->assertSame(1, AppSetting::query()->where('key', $key)->update(['value' => $value]));
+    }
+
+    private function makeCoupon(string $code, float $value): Coupon
+    {
+        return Coupon::create([
+            'code' => $code,
+            'name' => $code,
+            'type' => 'fixed',
+            'value' => (string) $value,
+            'min_order_amount' => '0',
+            'service' => 'food',
+            'per_user_limit' => 5,
+            'is_active' => true,
+            'status' => 'active',
+        ]);
     }
 
     /**

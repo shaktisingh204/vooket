@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton, ErrorState } from '@/components/ui/state';
 import { toast } from '@/components/ui/toast';
 import { RING_MINUTES_KEY, VendorRingDurationCard } from '@/components/settings/vendor-ring-duration-card';
+import { PRICING_OPTIONS_GROUP, PricingOptionsCard } from '@/components/settings/pricing-options-card';
+import { DISTANCE_RULES_GROUP, DeliveryDistanceRulesCard } from '@/components/settings/delivery-distance-rules-card';
 import type { AdminSetting } from '@/typings/models';
 import { MEAL_TIME_OPTIONS, mealWindowsError, parseMealWindows, type MealTime } from '@/lib/mealTimes';
 
@@ -27,6 +29,9 @@ const DELIVERY_CONFIG_GROUPS = new Set([
   'grocery_scheduled_delivery',
   'partner_delivery',
 ]);
+
+/** Groups with their own dedicated card (plain-English controls) instead of a generic one. */
+const DEDICATED_GROUPS = new Set([PRICING_OPTIONS_GROUP, DISTANCE_RULES_GROUP]);
 
 function rowValue(setting: AdminSetting): string | boolean {
   if (setting.type === 'boolean') return setting.value === '1' || setting.value === 'true';
@@ -59,10 +64,12 @@ function SettingField({ setting, value, onDraft }: {
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-neutral-800">{label}</p>
+          {setting.help_text && <p className="mt-0.5 text-xs text-neutral-500">{setting.help_text}</p>}
           {setting.key !== label && <p className="font-mono text-[10px] text-neutral-400">{setting.key}</p>}
         </div>
         <button
           role="switch"
+          aria-label={label}
           aria-checked={Boolean(value)}
           onClick={() => onDraft(setting.id, !value)}
           className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${value ? 'bg-emerald-500' : 'bg-neutral-300'}`}
@@ -407,9 +414,11 @@ export function SettingsPage() {
   }, [rows]);
 
   const otherGroups = useMemo(
-    () => Array.from(grouped.entries()).filter(([group]) => !DELIVERY_CONFIG_GROUPS.has(group)),
+    () => Array.from(grouped.entries()).filter(([group]) => !DELIVERY_CONFIG_GROUPS.has(group) && !DEDICATED_GROUPS.has(group)),
     [grouped]
   );
+  const pricingOptions = grouped.get(PRICING_OPTIONS_GROUP) ?? [];
+  const distanceRules = grouped.get(DISTANCE_RULES_GROUP) ?? [];
 
   if (isLoading) return <Skeleton className="py-10" />;
   if (isError) return <ErrorState onRetry={() => void refetch()} />;
@@ -439,6 +448,10 @@ export function SettingsPage() {
               </div>
             </CardHeader>
           </Card>
+
+          {pricingOptions.length > 0 && <PricingOptionsCard settings={pricingOptions} />}
+
+          {distanceRules.length > 0 && <DeliveryDistanceRulesCard settings={distanceRules} />}
 
           {ringSetting && <VendorRingDurationCard setting={ringSetting} />}
 

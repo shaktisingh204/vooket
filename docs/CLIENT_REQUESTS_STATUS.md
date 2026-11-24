@@ -183,13 +183,13 @@ Every request in the four client PDFs, audited against the code at commit 49e8e3
 | X5 | Admin control for the vendor new-order ring duration (Settings → Vendor alerts) | Done |
 | X6 | No horizontal scrolling on admin tables at 1366px (stores, dark stores, zones, staff, reports, penalties, payouts) | Done |
 | X7 | Demo "Vooket Gold" plan (₹99 / 30 days) so the Gold strip and Membership screen show | Done (demo values, editable) |
+| X8 | Owner answer "let admin choose": GST on the weather surcharge and Gold before/after coupon are switches in Admin → Settings → Pricing options (defaults: no GST, Gold before coupon) | Done |
+| X9 | Delivery distance rules have on/off switches in Admin → Settings → Delivery distance rules, and each zone can follow the global rule, set its own value, or switch a rule off | Done |
+| X10 | Delivery-partner rank incentive % and dispatch priority editable per rank in Admin → Ranks (0 = no bonus) | Done (verified) |
 
 ## Client decisions still open
 
 - Support email address (currently the placeholder support@superapp.com; set in Admin → Settings → General).
-- GST on the weather surcharge (currently not taxed).
-- Gold discount before or after coupons (currently before).
-- Delivery-partner rank bonuses (+2% Pro, +5% Elite; set to 0 in Admin → Ranks if not wanted yet).
-- Distance limits: max delivery distance, extra per-km charge, COD radius (currently off / 0; set per zone).
+- GST on the weather surcharge, Gold before/after coupon, rank bonuses and distance limits: owner said "let admin choose"; the controls are in place (X8 to X10), values are the admin's to set.
 - Grocery MRP cap on the 20% markup (on by default for Legal Metrology).
 - Real-device testing of vibration, vendor-app printing and the 5-minute ring.

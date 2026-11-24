@@ -19,6 +19,7 @@ import { getBranding } from '@/shared/utils/branding';
 import { useCartStore } from '@/features/cart/store/cartStore';
 import { cn } from '@/shared/utils/utils';
 import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
+import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
 
 type PayMethod = 'wallet' | 'cash_on_delivery' | 'online';
 
@@ -471,7 +472,7 @@ function BillSummary({
         )}
         {!feePending && parseFloat(cart.delivery_gst_amount) > 0 && (
           <div className="flex items-center justify-between">
-            <span className="text-neutral-500">Delivery GST ({Number(cart.delivery_gst_percent)}%)</span>
+            <span className="text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
             <span className="font-medium text-neutral-800">
               <Price value={cart.delivery_gst_amount} size="sm" />
             </span>

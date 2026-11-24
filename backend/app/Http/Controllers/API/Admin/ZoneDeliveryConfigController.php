@@ -150,6 +150,9 @@ class ZoneDeliveryConfigController extends BaseController
             'extra_distance_after_km' => ['nullable', 'numeric', 'min:0', 'max:200'],
             'extra_distance_fee_per_km' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'cod_max_distance_km' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            // Rules switched OFF for this zone, overriding the global default.
+            'distance_rules_off' => ['sometimes', 'nullable', 'array'],
+            'distance_rules_off.*' => ['string', Rule::in(array_keys(DeliveryDistanceRuleService::RULE_FIELDS))],
         ]);
 
         $module = $validated['module'];

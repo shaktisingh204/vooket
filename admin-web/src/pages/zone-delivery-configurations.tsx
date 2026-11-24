@@ -34,11 +34,14 @@ type Drafts = Record<string, string>;
  */
 type EditableConfigValues = Partial<Record<NumericField | DistanceField, number | string | null>> & {
   delivery_type?: ScheduledType | null;
+  distance_rules_off?: DistanceRule[] | null;
 };
 
 /**
- * Delivery distance rules. Blank inherits the global default (admin
- * Settings > Delivery distance rules); a value overrides it for this zone.
+ * Delivery distance rules. Each rule is in one of three states for a zone:
+ * follow the global default (admin Settings > Delivery distance rules), a
+ * value set for this zone (overrides the global one), or switched off for
+ * this zone even while the global rule is on.
  */
 const DISTANCE_FIELDS = [
   'max_delivery_distance_km',
@@ -51,6 +54,33 @@ type DistanceField = (typeof DISTANCE_FIELDS)[number];
 
 type DistanceDefaults = Partial<Record<DistanceField, number | null>>;
 
+export type DistanceRule = 'max_delivery_distance' | 'extra_distance_charge' | 'cod_radius';
+
+export type DistanceRuleMode = 'global' | 'zone' | 'off';
+
+const DISTANCE_RULES: DistanceRule[] = ['max_delivery_distance', 'extra_distance_charge', 'cod_radius'];
+
+export const DISTANCE_RULE_FIELDS: Record<DistanceRule, DistanceField[]> = {
+  max_delivery_distance: ['max_delivery_distance_km'],
+  extra_distance_charge: ['extra_distance_after_km', 'extra_distance_fee_per_km'],
+  cod_radius: ['cod_max_distance_km'],
+};
+
+const DISTANCE_RULE_TITLES: Record<DistanceRule, string> = {
+  max_delivery_distance: 'Maximum delivery distance',
+  extra_distance_charge: 'Extra charge per km after a distance',
+  cod_radius: 'Cash on delivery radius',
+};
+
+const DISTANCE_RULE_OFF_HELP: Record<DistanceRule, string> = {
+  max_delivery_distance: 'Off in this zone: no distance limit, whatever the global setting says.',
+  extra_distance_charge: 'Off in this zone: no extra distance charge, whatever the global setting says.',
+  cod_radius: 'Off in this zone: cash on delivery at any distance, whatever the global setting says.',
+};
+
+/** Draft key holding a rule's mode (the rest of the draft is field values). */
+export const ruleModeKey = (rule: DistanceRule) => `rule_mode:${rule}`;
+
 const DISTANCE_LABELS: Record<DistanceField, string> = {
   max_delivery_distance_km: 'Maximum delivery distance (km)',
   extra_distance_after_km: 'Base delivery distance (km)',
@@ -61,20 +91,27 @@ const DISTANCE_LABELS: Record<DistanceField, string> = {
 const DISTANCE_HINTS: Record<DistanceField, string> = {
   max_delivery_distance_km: 'Restaurants and stores farther than this cannot deliver to the customer.',
   extra_distance_after_km: 'Beyond this distance the extra charge per km is added to the bill.',
-  extra_distance_fee_per_km: 'Shown to the customer as "Extra distance charge". 0 means no extra charge.',
+  extra_distance_fee_per_km: 'Shown to the customer as "Extra distance charge".',
   cod_max_distance_km: 'Beyond this distance the customer can only pay online.',
 };
 
-function distanceFieldsFor(scheduledFree: boolean): DistanceField[] {
+function distanceRulesFor(scheduledFree: boolean): DistanceRule[] {
   // Free scheduled delivery never charges the customer for distance.
-  return scheduledFree
-    ? ['max_delivery_distance_km', 'cod_max_distance_km']
-    : [...DISTANCE_FIELDS];
+  return scheduledFree ? ['max_delivery_distance', 'cod_radius'] : [...DISTANCE_RULES];
 }
 
-function formatDefault(field: DistanceField, value: number | null | undefined): string {
-  if (value === null || value === undefined) return 'Global default: no limit';
-  return field === 'extra_distance_fee_per_km' ? `Global default: ${value} per km` : `Global default: ${value} km`;
+/** Plain-English summary of the global default for a rule. */
+export function describeGlobalRule(rule: DistanceRule, defaults: DistanceDefaults | undefined): string {
+  const d = defaults ?? {};
+  if (rule === 'max_delivery_distance') {
+    return d.max_delivery_distance_km == null ? 'off (no limit)' : `on, ${d.max_delivery_distance_km} km`;
+  }
+  if (rule === 'cod_radius') {
+    return d.cod_max_distance_km == null ? 'off (cash at any distance)' : `on, within ${d.cod_max_distance_km} km`;
+  }
+  const after = d.extra_distance_after_km;
+  const fee = d.extra_distance_fee_per_km;
+  return after == null || fee == null || fee <= 0 ? 'off (no extra charge)' : `on, ₹${fee}/km after ${after} km`;
 }
 
 type ConfigBlock = {
@@ -134,6 +171,14 @@ function mapValues(source: EditableConfigValues | undefined): Drafts {
   for (const field of DISTANCE_FIELDS) {
     const value = source?.[field];
     mapped[field] = value === null || value === undefined ? '' : String(value);
+  }
+  const off = source?.distance_rules_off ?? [];
+  for (const rule of DISTANCE_RULES) {
+    mapped[ruleModeKey(rule)] = off.includes(rule)
+      ? 'off'
+      : DISTANCE_RULE_FIELDS[rule].some((field) => mapped[field] !== '')
+        ? 'zone'
+        : 'global';
   }
   const type = source?.delivery_type;
   if (type === 'free' || type === 'chargeable') mapped.delivery_type = type;
@@ -236,18 +281,25 @@ function validateDrafts(
     }
   }
 
-  for (const field of DISTANCE_FIELDS) {
-    const raw = (drafts[field] ?? '').trim();
-    if (raw === '') continue;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) {
-      errors[field] = 'Enter a valid number, or leave blank to use the global default.';
-    } else if (value < 0) {
-      errors[field] = 'Must be 0 or greater.';
-    } else if (field === 'max_delivery_distance_km' && value <= 0) {
-      errors[field] = 'Maximum distance must be more than 0 km.';
-    } else if (field !== 'extra_distance_fee_per_km' && value > 200) {
-      errors[field] = 'Distance cannot exceed 200 km.';
+  // Only a rule set "for this zone" needs values; global and off send none.
+  for (const rule of distanceRulesFor(scheduledFree)) {
+    if (drafts[ruleModeKey(rule)] !== 'zone') continue;
+    for (const field of DISTANCE_RULE_FIELDS[rule]) {
+      const raw = (drafts[field] ?? '').trim();
+      const value = Number(raw);
+      if (raw === '') {
+        errors[field] = 'Enter a value, or choose "Follow global setting" or "Off in this zone".';
+      } else if (!Number.isFinite(value)) {
+        errors[field] = 'Enter a valid number.';
+      } else if (value < 0) {
+        errors[field] = 'Must be 0 or greater.';
+      } else if ((field === 'max_delivery_distance_km' || field === 'cod_max_distance_km') && value <= 0) {
+        errors[field] = 'Must be more than 0 km.';
+      } else if (field === 'extra_distance_fee_per_km' && value <= 0) {
+        errors[field] = 'Enter a charge above 0, or choose "Off in this zone".';
+      } else if (field !== 'extra_distance_fee_per_km' && value > 200) {
+        errors[field] = 'Distance cannot exceed 200 km.';
+      }
     }
   }
 
@@ -434,11 +486,21 @@ export function ZoneDeliveryConfigurationsPage() {
         payload[field] = raw === '' ? null : Number(raw);
       }
 
-      // Blank distance rules are sent as null, which means "use the global default".
-      for (const field of DISTANCE_FIELDS) {
-        const raw = (drafts[field] ?? '').trim();
-        payload[field] = raw === '' ? null : Number(raw);
+      // Distance rules: "zone" sends its values; "global" sends null (use the
+      // global default); "off" sends null and lists the rule as switched off.
+      // Rules hidden for this tab (Free Scheduled) keep their saved state.
+      const visibleRules = distanceRulesFor(scheduledFree);
+      const rulesOff: DistanceRule[] = [];
+      for (const rule of DISTANCE_RULES) {
+        const mode = drafts[ruleModeKey(rule)] ?? 'global';
+        if (mode === 'off') rulesOff.push(rule);
+        if (!visibleRules.includes(rule)) continue;
+        for (const field of DISTANCE_RULE_FIELDS[rule]) {
+          const raw = (drafts[field] ?? '').trim();
+          payload[field] = mode === 'zone' && raw !== '' ? Number(raw) : null;
+        }
       }
+      payload.distance_rules_off = rulesOff;
 
       payload.delivery_type = deliveryMode === 'scheduled' ? scheduledType : null;
 
@@ -859,26 +921,60 @@ export function ZoneDeliveryConfigurationsPage() {
                 <div className="mt-6 border-t border-ink-100 pt-5">
                   <p className="text-sm font-semibold text-neutral-900">Delivery distance rules</p>
                   <p className="mt-0.5 text-xs text-neutral-500">
-                    Leave a field blank to use the global default from Settings. Enter a value to override it for
-                    this zone.
+                    For each rule choose: follow the global setting (Settings → Delivery distance rules), set a value
+                    for this zone only, or switch the rule off in this zone. A zone value always wins over the global one.
                   </p>
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    {distanceFieldsFor(scheduledFree).map((field) => (
-                      <div key={field}>
-                        <Field label={DISTANCE_LABELS[field]} hint={DISTANCE_HINTS[field]}>
-                          <Input
-                            inputMode="decimal"
-                            value={drafts[field] ?? ''}
-                            disabled={saveMutation.isPending}
-                            aria-invalid={!!errors[field]}
-                            className={cn(errors[field] && 'border-red-300 focus:border-red-500 focus:ring-red-100')}
-                            onChange={(event) => setField(field, event.target.value)}
-                            placeholder={formatDefault(field, configData?.distance_defaults?.[field])}
-                          />
-                        </Field>
-                        {errors[field] ? <p className="mt-1 text-xs text-red-600">{errors[field]}</p> : null}
-                      </div>
-                    ))}
+                  <div className="mt-4 space-y-3">
+                    {distanceRulesFor(scheduledFree).map((rule) => {
+                      const mode = (drafts[ruleModeKey(rule)] ?? 'global') as DistanceRuleMode;
+                      const title = DISTANCE_RULE_TITLES[rule];
+                      return (
+                        <div key={rule} role="group" aria-label={title} className="rounded-xl border border-ink-200 p-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-neutral-800">{title}</p>
+                              <p className="mt-0.5 text-xs text-neutral-500">
+                                {mode === 'off'
+                                  ? DISTANCE_RULE_OFF_HELP[rule]
+                                  : mode === 'global'
+                                    ? `Uses the global setting: ${describeGlobalRule(rule, configData?.distance_defaults)}.`
+                                    : 'This zone uses its own value below instead of the global setting.'}
+                              </p>
+                            </div>
+                            <Select
+                              aria-label={`${title} in this zone`}
+                              className="w-full sm:w-56"
+                              value={mode}
+                              disabled={saveMutation.isPending}
+                              onChange={(event) => setField(ruleModeKey(rule), event.target.value)}
+                            >
+                              <option value="global">Follow global setting</option>
+                              <option value="zone">On — set for this zone</option>
+                              <option value="off">Off in this zone</option>
+                            </Select>
+                          </div>
+                          {mode === 'zone' && (
+                            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                              {DISTANCE_RULE_FIELDS[rule].map((field) => (
+                                <div key={field}>
+                                  <Field label={DISTANCE_LABELS[field]} hint={DISTANCE_HINTS[field]}>
+                                    <Input
+                                      inputMode="decimal"
+                                      value={drafts[field] ?? ''}
+                                      disabled={saveMutation.isPending}
+                                      aria-invalid={!!errors[field]}
+                                      className={cn(errors[field] && 'border-red-300 focus:border-red-500 focus:ring-red-100')}
+                                      onChange={(event) => setField(field, event.target.value)}
+                                    />
+                                  </Field>
+                                  {errors[field] ? <p className="mt-1 text-xs text-red-600">{errors[field]}</p> : null}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 

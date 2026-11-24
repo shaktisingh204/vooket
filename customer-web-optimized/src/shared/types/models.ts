@@ -95,6 +95,8 @@ export interface CartPricingQuote {
   /** False when cash on delivery is not allowed at this distance. */
   cod_available?: boolean;
   cod_unavailable_message?: string | null;
+  /** True when the admin option puts the weather surcharge in the delivery GST base. */
+  weather_surcharge_gst_included?: boolean;
 }
 
 export type OrderType = 'food' | 'grocery';

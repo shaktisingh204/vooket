@@ -186,7 +186,10 @@ class OrderBillService
             ['label' => 'Extra distance charge', 'amount' => (float) $order->extra_distance_fee],
             ['label' => 'Weather surcharge', 'amount' => (float) $order->weather_surcharge],
             [
-                'label' => 'GST on delivery'.($deliveryGstPercent > 0 ? ' ('.rtrim(rtrim(number_format($deliveryGstPercent, 2), '0'), '.').'%)' : ''),
+                // When the admin option was on at checkout the weather
+                // surcharge is part of the GST base, and the label says so.
+                'label' => ($order->deliveryGstCoversWeatherSurcharge() ? 'GST on delivery & weather surcharge' : 'GST on delivery')
+                    .($deliveryGstPercent > 0 ? ' ('.rtrim(rtrim(number_format($deliveryGstPercent, 2), '0'), '.').'%)' : ''),
                 'amount' => (float) $order->delivery_gst_amount,
             ],
             ['label' => 'Handling fee', 'amount' => (float) $order->handling_fee],

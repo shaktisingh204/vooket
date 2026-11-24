@@ -576,6 +576,7 @@ class OrderController extends BaseController
             'delivery_fee' => $order->delivery_fee,
             'delivery_gst_percent' => $order->delivery_gst_percent,
             'delivery_gst_amount' => $order->delivery_gst_amount,
+            'delivery_gst_covers_weather_surcharge' => $order->deliveryGstCoversWeatherSurcharge(),
             'packaging_fee' => $order->packaging_fee,
             'handling_fee' => $order->handling_fee,
             'extra_distance_fee' => $order->extra_distance_fee,

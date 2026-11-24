@@ -341,6 +341,7 @@ class ZoneDeliveryConfigService
             'extra_distance_after_km' => null,
             'extra_distance_fee_per_km' => null,
             'cod_max_distance_km' => null,
+            'distance_rules_off' => [],
             'keys' => $keys,
             'source' => self::SOURCE_GLOBAL,
             'config_source' => self::SOURCE_GLOBAL,
@@ -378,6 +379,7 @@ class ZoneDeliveryConfigService
             'extra_distance_after_km' => 'extra_distance_after_km',
             'extra_distance_fee_per_km' => 'extra_distance_fee_per_km',
             'cod_max_distance_km' => 'cod_max_distance_km',
+            'distance_rules_off' => 'distance_rules_off',
         ];
 
         $attributes = $existing === null
@@ -396,6 +398,7 @@ class ZoneDeliveryConfigService
                 'extra_distance_after_km' => null,
                 'extra_distance_fee_per_km' => null,
                 'cod_max_distance_km' => null,
+                'distance_rules_off' => null,
             ]
             : $existing->only(array_values($columnMap));
 
@@ -405,6 +408,15 @@ class ZoneDeliveryConfigService
             }
 
             $attributes[$column] = $values[$field] === '' ? null : $values[$field];
+        }
+
+        // A rule switched off for the zone keeps no stale value behind it.
+        $off = DeliveryDistanceRuleService::normalizeOffRules($attributes['distance_rules_off'] ?? null);
+        $attributes['distance_rules_off'] = $off === [] ? null : $off;
+        foreach ($off as $rule) {
+            foreach (DeliveryDistanceRuleService::RULE_FIELDS[$rule] as $field) {
+                $attributes[$field] = null;
+            }
         }
 
         return ZoneDeliveryConfig::updateOrCreate(
@@ -466,6 +478,7 @@ class ZoneDeliveryConfigService
             'extra_distance_after_km' => ($values['extra_distance_after_km'] ?? null) === null ? null : (float) $values['extra_distance_after_km'],
             'extra_distance_fee_per_km' => ($values['extra_distance_fee_per_km'] ?? null) === null ? null : (float) $values['extra_distance_fee_per_km'],
             'cod_max_distance_km' => ($values['cod_max_distance_km'] ?? null) === null ? null : (float) $values['cod_max_distance_km'],
+            'distance_rules_off' => DeliveryDistanceRuleService::normalizeOffRules($values['distance_rules_off'] ?? null),
         ];
     }
 
@@ -567,6 +580,7 @@ class ZoneDeliveryConfigService
             'extra_distance_after_km' => $config->extra_distance_after_km === null ? null : (float) $config->extra_distance_after_km,
             'extra_distance_fee_per_km' => $config->extra_distance_fee_per_km === null ? null : (float) $config->extra_distance_fee_per_km,
             'cod_max_distance_km' => $config->cod_max_distance_km === null ? null : (float) $config->cod_max_distance_km,
+            'distance_rules_off' => DeliveryDistanceRuleService::normalizeOffRules($config->distance_rules_off),
             'keys' => $keys,
             'source' => self::SOURCE_ZONE,
             'config_source' => self::SOURCE_ZONE,
