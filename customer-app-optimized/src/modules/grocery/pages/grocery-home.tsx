@@ -21,6 +21,7 @@ import {
 import { GroceryCategoryView } from '@/modules/grocery/components/groceryCategory';
 import { GroceryStoreSwitcher } from '@/modules/grocery/components/GroceryStoreSwitcher';
 import { WeatherBanner } from '@/shared/components/home/WeatherBanner';
+import { GoldStrip } from '@/features/membership/components/GoldStrip';
 import { EmptyState, Loader } from '@/shared/components/ui/primitives';
 import { LocationSelector } from '@/shared/components/LocationSelector';
 import { GroceryServiceabilityNotice } from '@/shared/components/GroceryServiceabilityNotice';
@@ -418,6 +419,8 @@ export default function GroceryHomeScreen() {
             <View style={styles.pageBody}>
               {/* Admin weather mode for this zone. */}
               <WeatherBanner style={{ marginHorizontal: 16 }} />
+              {/* Gold free delivery also covers grocery orders. */}
+              <GoldStrip latitude={origin.latitude} longitude={origin.longitude} />
 
               {/* 0. The store being shopped, with "Switch store" into the full
                   store list (every store that delivers to this address). */}

@@ -28,6 +28,7 @@ import { Rating } from '@/shared/components/ui/rating';
 import { cn, formatCurrency } from '@/shared/utils/utils';
 import type { Category, Store } from '@/shared/types/catalog';
 import { WeatherBanner } from '@/shared/components/home/weather-banner';
+import { GoldStrip } from '@/features/membership/components/gold-strip';
 
 /**
  * Nearest-store grocery experience.
@@ -390,6 +391,9 @@ export function GroceryPage() {
       <div className={isHome ? 'mx-auto w-full max-w-5xl space-y-6 px-[var(--page-gutter)] pt-4' : undefined}>
         {/* Admin weather mode for this zone. */}
         {isHome && <WeatherBanner />}
+        {/* "FREE delivery with Gold above ₹49 at your location": Gold also
+            waives delivery on grocery orders, so the strip runs here too. */}
+        {isHome && <GoldStrip latitude={origin.latitude} longitude={origin.longitude} />}
         {/* Loading the nearest store: never show another store's products. */}
         {storeLoading && !activeStore && (
           <div className="space-y-4">

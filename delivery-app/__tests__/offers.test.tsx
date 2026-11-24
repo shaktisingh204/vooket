@@ -66,7 +66,9 @@ describe('Partner delivery offers', () => {
 
     fireEvent.press(await screen.findByRole('button', { name: 'Reject' }));
 
-    await waitFor(() => expect(screen.queryByText('New delivery')).toBeNull());
+    // Closing the offer takes ~0.9 s even on an idle machine, so the default
+    // 1 s waitFor flakes when the suite runs alongside other work.
+    await waitFor(() => expect(screen.queryByText('New delivery')).toBeNull(), { timeout: 4000 });
     expect(api.calls).toContainEqual(expect.objectContaining({ method: 'POST', path: '/delivery-partner/orders/55/reject' }));
     expect(api.calls.some((c) => c.path.endsWith('/accept'))).toBe(false);
   });

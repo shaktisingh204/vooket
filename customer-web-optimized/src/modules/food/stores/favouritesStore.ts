@@ -127,3 +127,10 @@ useAuthStore.subscribe((state, previous) => {
   const signedIn = state.isAuthenticated && (!previous.isAuthenticated || switched);
   if (signedIn) useFavouritesStore.getState().syncFromServer().catch(() => undefined);
 });
+
+// This store lives in the lazily loaded food screens, so the session is often
+// restored before this module runs and the subscription above never sees the
+// sign-in. Sync once here for a session that is already signed in.
+if (useAuthStore.getState().isAuthenticated) {
+  useFavouritesStore.getState().syncFromServer().catch(() => undefined);
+}

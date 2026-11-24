@@ -129,3 +129,14 @@ useAuthStore.subscribe((state, previous) => {
   const signedIn = state.isAuthenticated && (!previous.isAuthenticated || switched);
   if (signedIn) useFavouritesStore.getState().syncFromServer().catch(() => undefined);
 });
+
+// If the session was restored before this module loaded, the subscription
+// above never sees the sign-in: sync once for an already signed-in session,
+// after the saved list is read back from storage so it cannot overwrite it.
+function syncRestoredSession() {
+  if (useAuthStore.getState().isAuthenticated) {
+    useFavouritesStore.getState().syncFromServer().catch(() => undefined);
+  }
+}
+if (useFavouritesStore.persist.hasHydrated()) syncRestoredSession();
+else useFavouritesStore.persist.onFinishHydration(syncRestoredSession);
