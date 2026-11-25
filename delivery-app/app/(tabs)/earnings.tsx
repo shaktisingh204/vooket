@@ -1,20 +1,39 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { ApiError, errorMessage } from '@/api/client';
 import { driverApi } from '@/api/driver';
 import { partnerApi } from '@/api/partner';
 import type { EarningPeriod } from '@/api/types';
 import { Badge, Button, Card, Empty, ErrorText, KV, Label, Loading, Muted, Row, Screen, Segmented, Title } from '@/components/ui';
+import { Penalties } from '@/components/Penalties';
 import { formatDate, money, titleCase } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 
 export default function Earnings() {
   const role = useAuthStore((s) => s.role);
+  // A penalty notification opens this screen on the Penalties view.
+  const params = useLocalSearchParams<{ view?: string }>();
+  const [view, setView] = useState<'earnings' | 'penalties'>(params.view === 'penalties' ? 'penalties' : 'earnings');
   return (
     <Screen>
-      <Title sub="Daily summary and every job">Earnings</Title>
-      {role === 'driver' ? <DriverEarnings /> : <PartnerEarnings />}
+      <Title sub="Daily summary, every job and any penalties">Earnings</Title>
+      <Segmented
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'earnings', label: 'Earnings' },
+          { value: 'penalties', label: 'Penalties' },
+        ]}
+      />
+      {view === 'penalties' ? (
+        <Penalties role={role === 'driver' ? 'driver' : 'delivery_partner'} />
+      ) : role === 'driver' ? (
+        <DriverEarnings />
+      ) : (
+        <PartnerEarnings />
+      )}
     </Screen>
   );
 }
