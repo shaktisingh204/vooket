@@ -269,7 +269,7 @@
               "price": 120,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/odia-veg-thali.webp",
+              "image": "images/dishes/odia-veg-thali-photo.webp",
               "image_query": "odia vegetarian thali rice dal curry",
               "addons": [
                 {
@@ -319,7 +319,7 @@
               "price": 220,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/odia-chingudi-thali.webp",
+              "image": "images/dishes/odia-chingudi-thali-photo.webp",
               "image_query": "prawn curry thali rice",
               "addons": [],
               "meal_times": [
@@ -334,7 +334,7 @@
               "price": 260,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/odia-mutton-thali.webp",
+              "image": "images/dishes/odia-mutton-thali-photo.webp",
               "image_query": "mutton curry thali indian",
               "addons": [],
               "meal_times": [
@@ -349,7 +349,7 @@
               "price": 90,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/odia-mini-thali.webp",
+              "image": "images/dishes/odia-mini-thali-photo.webp",
               "image_query": "small indian thali plate dal rice",
               "addons": [],
               "meal_times": [
@@ -369,7 +369,7 @@
               "price": 130,
               "is_veg": false,
               "is_bestseller": true,
-              "image": "images/dishes/pakhala-bhata-combo.webp",
+              "image": "images/dishes/pakhala-bhata-combo-photo.webp",
               "image_query": "pakhala bhata odia water rice",
               "addons": [],
               "meal_times": [
@@ -430,7 +430,7 @@
               "price": 70,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/dalma.webp",
+              "image": "images/dishes/dalma-photo.webp",
               "image_query": "odia dalma lentil curry bowl",
               "addons": [
                 {
@@ -461,7 +461,7 @@
               "price": 65,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/santula.webp",
+              "image": "images/dishes/santula-photo.webp",
               "image_query": "mixed vegetable stew bowl",
               "addons": [],
               "meal_times": [
@@ -536,7 +536,7 @@
               "price": 80,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/ghanta-tarkari.webp",
+              "image": "images/dishes/ghanta-tarkari-photo.webp",
               "image_query": "mixed vegetable chickpea curry",
               "addons": [],
               "meal_times": [
@@ -591,7 +591,7 @@
               "price": 220,
               "is_veg": false,
               "is_bestseller": true,
-              "image": "images/dishes/chingudi-malai-curry.webp",
+              "image": "images/dishes/chingudi-malai-curry-photo.webp",
               "image_query": "prawn malai curry coconut",
               "addons": [],
               "meal_times": [
@@ -606,7 +606,7 @@
               "price": 160,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/machha-besara.webp",
+              "image": "images/dishes/machha-besara-photo.webp",
               "image_query": "fish in mustard gravy",
               "addons": [],
               "meal_times": [
@@ -711,7 +711,7 @@
               "price": 40,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/plain-rice.webp",
+              "image": "images/dishes/plain-rice-photo.webp",
               "image_query": "steamed white rice bowl",
               "addons": [],
               "meal_times": [
@@ -805,8 +805,8 @@
       "is_pure_veg": false,
       "cost_for_two": 600,
       "rating": 4.6,
-      "logo": "images/restaurants/tide-and-tawa-chandipur-logo.webp",
-      "cover": "images/restaurants/tide-and-tawa-chandipur-cover.webp",
+      "logo": "images/restaurants/tide-and-tawa-chandipur-logo-photo.webp",
+      "cover": "images/restaurants/tide-and-tawa-chandipur-cover-photo.webp",
       "categories": [
         {
           "name": "Coastal Starters",
@@ -848,7 +848,7 @@
               "price": 260,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/crab-lollipop.webp",
+              "image": "images/dishes/crab-lollipop-photo.webp",
               "image_query": "crab claw cutlet fried",
               "addons": [],
               "meal_times": [
@@ -863,7 +863,7 @@
               "price": 240,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/squid-rings.webp",
+              "image": "images/dishes/squid-rings-photo.webp",
               "image_query": "fried calamari rings",
               "addons": [],
               "meal_times": [
@@ -878,7 +878,7 @@
               "price": 230,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/fish-tikka.webp",
+              "image": "images/dishes/fish-tikka-photo.webp",
               "image_query": "fish tikka grilled",
               "addons": [],
               "meal_times": [
@@ -983,7 +983,7 @@
               "price": 260,
               "is_veg": false,
               "is_bestseller": true,
-              "image": "images/dishes/chingudi-malai-curry.webp",
+              "image": "images/dishes/chingudi-malai-curry-photo.webp",
               "image_query": "prawn malai curry coconut",
               "addons": [],
               "meal_times": [
@@ -1248,7 +1248,7 @@
               "price": 260,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/fish-biryani.webp",
+              "image": "images/dishes/fish-biryani-photo.webp",
               "image_query": "fish biryani",
               "addons": [],
               "meal_times": [
@@ -1347,8 +1347,8 @@
       "is_pure_veg": false,
       "cost_for_two": 500,
       "rating": 4.3,
-      "logo": "images/restaurants/angithi-tandoor-house-logo.webp",
-      "cover": "images/restaurants/angithi-tandoor-house-cover.webp",
+      "logo": "images/restaurants/angithi-tandoor-house-logo-photo.webp",
+      "cover": "images/restaurants/angithi-tandoor-house-cover-photo.webp",
       "categories": [
         {
           "name": "Tandoor Starters",
@@ -1360,7 +1360,7 @@
               "price": 220,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/paneer-tikka.webp",
+              "image": "images/dishes/paneer-tikka-photo.webp",
               "image_query": "paneer tikka skewers",
               "addons": [],
               "meal_times": [
@@ -1471,7 +1471,7 @@
               "price": 220,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/kadai-paneer.webp",
+              "image": "images/dishes/kadai-paneer-photo.webp",
               "image_query": "kadai paneer",
               "addons": [
                 {
@@ -1506,7 +1506,7 @@
               "price": 170,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/dal-makhani.webp",
+              "image": "images/dishes/dal-makhani-photo.webp",
               "image_query": "dal makhani bowl",
               "addons": [
                 {
@@ -1778,7 +1778,7 @@
               "price": 70,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/stuffed-kulcha.webp",
+              "image": "images/dishes/stuffed-kulcha-photo.webp",
               "image_query": "amritsari kulcha",
               "addons": [],
               "meal_times": [
@@ -1813,7 +1813,7 @@
               "price": 140,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/veg-pulao.webp",
+              "image": "images/dishes/veg-pulao-photo.webp",
               "image_query": "vegetable pulao",
               "addons": [
                 {
@@ -1913,8 +1913,8 @@
       "is_pure_veg": false,
       "cost_for_two": 450,
       "rating": 4.4,
-      "logo": "images/restaurants/nawabi-dum-handi-logo.webp",
-      "cover": "images/restaurants/nawabi-dum-handi-cover.webp",
+      "logo": "images/restaurants/nawabi-dum-handi-logo-photo.webp",
+      "cover": "images/restaurants/nawabi-dum-handi-cover-photo.webp",
       "categories": [
         {
           "name": "Dum Biryani",
@@ -2330,7 +2330,7 @@
               "price": 220,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/paneer-tikka.webp",
+              "image": "images/dishes/paneer-tikka-photo.webp",
               "image_query": "paneer tikka skewers",
               "addons": [],
               "meal_times": [
@@ -2953,7 +2953,7 @@
               "price": 130,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/egg-fried-rice.webp",
+              "image": "images/dishes/egg-fried-rice-photo.webp",
               "image_query": "egg fried rice",
               "addons": [],
               "meal_times": [
@@ -2999,7 +2999,7 @@
               "price": 140,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/schezwan-fried-rice.webp",
+              "image": "images/dishes/schezwan-fried-rice-photo.webp",
               "image_query": "schezwan fried rice",
               "addons": [],
               "meal_times": [
@@ -3319,7 +3319,7 @@
               "price": 80,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/set-dosa.webp",
+              "image": "images/dishes/set-dosa-photo.webp",
               "image_query": "set dosa",
               "addons": [],
               "meal_times": [
@@ -3334,7 +3334,7 @@
               "price": 120,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/cheese-dosa.webp",
+              "image": "images/dishes/cheese-dosa-photo.webp",
               "image_query": "cheese dosa",
               "addons": [],
               "meal_times": [
@@ -3570,8 +3570,8 @@
       "is_pure_veg": false,
       "cost_for_two": 200,
       "rating": 4.1,
-      "logo": "images/restaurants/arjunpur-roll-adda-logo.webp",
-      "cover": "images/restaurants/arjunpur-roll-adda-cover.webp",
+      "logo": "images/restaurants/arjunpur-roll-adda-logo-photo.webp",
+      "cover": "images/restaurants/arjunpur-roll-adda-cover-photo.webp",
       "categories": [
         {
           "name": "Rolls",
@@ -4784,7 +4784,7 @@
               "mrp": 260,
               "price": 227,
               "stock": 71,
-              "image": "images/products/wheat-atta.webp",
+              "image": "images/products/wheat-atta-photo.webp",
               "image_query": "wheat flour"
             },
             {
@@ -5038,7 +5038,7 @@
               "mrp": 55,
               "price": 48,
               "stock": 22,
-              "image": "images/products/aloo-bhujia.webp",
+              "image": "images/products/aloo-bhujia-photo.webp",
               "image_query": "aloo bhujia namkeen"
             },
             {
@@ -5058,7 +5058,7 @@
               "mrp": 50,
               "price": 47,
               "stock": 172,
-              "image": "images/products/rusk.webp",
+              "image": "images/products/rusk-photo.webp",
               "image_query": "rusk toast"
             },
             {
@@ -5162,7 +5162,7 @@
               "mrp": 45,
               "price": 40,
               "stock": 105,
-              "image": "images/products/dishwash-bar.webp",
+              "image": "images/products/dishwash-bar-photo.webp",
               "image_query": "dish soap bar"
             },
             {
@@ -5552,7 +5552,7 @@
               "mrp": 260,
               "price": 239,
               "stock": 107,
-              "image": "images/products/wheat-atta.webp",
+              "image": "images/products/wheat-atta-photo.webp",
               "image_query": "wheat flour"
             },
             {
@@ -5806,7 +5806,7 @@
               "mrp": 55,
               "price": 53,
               "stock": 68,
-              "image": "images/products/aloo-bhujia.webp",
+              "image": "images/products/aloo-bhujia-photo.webp",
               "image_query": "aloo bhujia namkeen"
             },
             {
@@ -5826,7 +5826,7 @@
               "mrp": 50,
               "price": 48,
               "stock": 174,
-              "image": "images/products/rusk.webp",
+              "image": "images/products/rusk-photo.webp",
               "image_query": "rusk toast"
             },
             {
@@ -5930,7 +5930,7 @@
               "mrp": 45,
               "price": 44,
               "stock": 77,
-              "image": "images/products/dishwash-bar.webp",
+              "image": "images/products/dishwash-bar-photo.webp",
               "image_query": "dish soap bar"
             },
             {
@@ -6330,7 +6330,7 @@
               "mrp": 260,
               "price": 247,
               "stock": 162,
-              "image": "images/products/wheat-atta.webp",
+              "image": "images/products/wheat-atta-photo.webp",
               "image_query": "wheat flour"
             },
             {
@@ -6584,7 +6584,7 @@
               "mrp": 55,
               "price": 53,
               "stock": 32,
-              "image": "images/products/aloo-bhujia.webp",
+              "image": "images/products/aloo-bhujia-photo.webp",
               "image_query": "aloo bhujia namkeen"
             },
             {
@@ -6604,7 +6604,7 @@
               "mrp": 50,
               "price": 50,
               "stock": 90,
-              "image": "images/products/rusk.webp",
+              "image": "images/products/rusk-photo.webp",
               "image_query": "rusk toast"
             },
             {
@@ -6728,7 +6728,7 @@
               "mrp": 45,
               "price": 41,
               "stock": 152,
-              "image": "images/products/dishwash-bar.webp",
+              "image": "images/products/dishwash-bar-photo.webp",
               "image_query": "dish soap bar"
             },
             {
@@ -6850,7 +6850,7 @@
       "rating": 4.4,
       "is_dark_store": false,
       "logo": "images/stores/arjunpur-kirana-general-store-logo.webp",
-      "cover": "images/stores/arjunpur-kirana-general-store-cover.webp",
+      "cover": "images/stores/arjunpur-kirana-general-store-cover-photo.webp",
       "categories": [
         {
           "name": "Fruits & Vegetables",
@@ -7058,7 +7058,7 @@
               "mrp": 260,
               "price": 234,
               "stock": 78,
-              "image": "images/products/wheat-atta.webp",
+              "image": "images/products/wheat-atta-photo.webp",
               "image_query": "wheat flour"
             },
             {
@@ -7312,7 +7312,7 @@
               "mrp": 55,
               "price": 52,
               "stock": 126,
-              "image": "images/products/aloo-bhujia.webp",
+              "image": "images/products/aloo-bhujia-photo.webp",
               "image_query": "aloo bhujia namkeen"
             },
             {
@@ -7332,7 +7332,7 @@
               "mrp": 50,
               "price": 48,
               "stock": 177,
-              "image": "images/products/rusk.webp",
+              "image": "images/products/rusk-photo.webp",
               "image_query": "rusk toast"
             },
             {
@@ -7426,7 +7426,7 @@
               "mrp": 45,
               "price": 42,
               "stock": 21,
-              "image": "images/products/dishwash-bar.webp",
+              "image": "images/products/dishwash-bar-photo.webp",
               "image_query": "dish soap bar"
             },
             {
@@ -7691,14 +7691,14 @@
     {
       "title": "Odia Thali Week",
       "subtitle": "Dalma, pakhala and machha jhola from Soro kitchens",
-      "image": "images/banners/odia-thali-week.webp",
+      "image": "images/banners/odia-thali-week-photo.webp",
       "image_query": "indian thali meal top view",
       "target": "food"
     },
     {
       "title": "Fresh Catch from Chandipur",
       "subtitle": "Crab, prawn and pomfret straight from the coast",
-      "image": "images/banners/chandipur-fresh-catch.webp",
+      "image": "images/banners/chandipur-fresh-catch-photo.webp",
       "image_query": "grilled seafood platter prawns",
       "target": "food"
     },

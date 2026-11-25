@@ -24,10 +24,12 @@ use App\Services\ProductOptionService;
 use App\Services\WalletService;
 use App\Services\WeeklyOperatingHours;
 use App\Support\DemoCategoryImage;
+use App\Support\DemoImage;
 use App\Support\MealTimes;
 use App\Support\MediaUrl;
 use App\Support\PhoneNumber;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -285,7 +287,7 @@ class SeedDemoZoneCommand extends Command
             'delivery_fee' => 30,
             'free_delivery_above' => 499,
             'order_type' => 'both',
-        ] + $this->hours($data, "restaurant {$key}") + $this->images($logo, $cover)));
+        ] + $this->hours($data, "restaurant {$key}") + $this->images($logo, $cover, $restaurant)));
         $restaurant->meta = $this->outletMeta($restaurant->meta, $data, ['cost_for_two' => $data['cost_for_two'] ?? null]);
         $restaurant->save();
 
@@ -335,7 +337,7 @@ class SeedDemoZoneCommand extends Command
             'order_type' => 'both',
             'supports_instant_delivery' => true,
             'supports_scheduled_delivery' => true,
-        ] + $this->hours($data, "store {$key}") + $this->images($logo, $cover)));
+        ] + $this->hours($data, "store {$key}") + $this->images($logo, $cover, $store)));
         $store->meta = $this->outletMeta($store->meta, $data, []);
         $store->save();
 
@@ -387,7 +389,7 @@ class SeedDemoZoneCommand extends Command
             'commission_rate' => $commissionRate,
             'is_active' => true,
             'is_dark_store' => $isDarkStore,
-        ] + $this->images($logo, $cover));
+        ] + $this->images($logo, $cover, $vendor));
         $vendor->save();
 
         return $vendor;
@@ -417,7 +419,7 @@ class SeedDemoZoneCommand extends Command
             'tax_rate' => 5,
             'preparation_time_min' => $prepTime,
             'meta' => array_merge((array) $product->meta, ['is_bestseller' => (bool) ($item['is_bestseller'] ?? false)]),
-        ] + ($image !== null ? ['image' => $image] : []) + $this->mealTimes($item));
+        ] + $this->images($image, null, $product, 'image') + $this->mealTimes($item));
         // Catalog prices are the restaurant's own (vendor) prices: customers
         // see them with the platform markup, as for any vendor-entered price.
         $product->forceFill(app(PlatformMarkupService::class)->productAttributes($vendor, 'food', $item['price']));
@@ -467,7 +469,7 @@ class SeedDemoZoneCommand extends Command
             'is_available' => true,
             'tax_rate' => 0,
             'min_order_qty' => 1,
-        ] + $this->unitAttributes($unit) + ($image !== null ? ['image' => $image] : []));
+        ] + $this->unitAttributes($unit) + $this->images($image, null, $product, 'image'));
         // The store's own price, marked up (capped at MRP); a dark store's
         // price is the customer price, only rounded to a whole rupee.
         $product->forceFill(app(PlatformMarkupService::class)->productAttributes($vendor, 'grocery', $price, $mrp > $price ? $mrp : null));
@@ -757,7 +759,7 @@ class SeedDemoZoneCommand extends Command
             'placement' => $service.'_home_hero',
             'is_active' => true,
             'sort_order' => $index + 1,
-        ] + ($image !== null ? ['image' => $image] : []));
+        ] + $this->images($image, null, $banner, 'image'));
         $banner->save();
 
         $this->stats['banners']++;
@@ -885,11 +887,20 @@ class SeedDemoZoneCommand extends Command
     }
 
     /**
+     * The stored demo images to write onto $record: only where the catalog
+     * has one and the record still shows a demo-managed image
+     * ({@see DemoImage::isReplaceable()}), so a re-run never overwrites a
+     * logo, cover, photo or banner a vendor or an admin uploaded.
+     *
      * @return array<string, string>
      */
-    private function images(?string $logo, ?string $cover): array
+    private function images(?string $logo, ?string $cover, Model $record, string $logoColumn = 'logo'): array
     {
-        return array_filter(['logo' => $logo, 'cover_image' => $cover], fn ($value) => $value !== null);
+        return array_filter(
+            [$logoColumn => $logo, 'cover_image' => $cover],
+            fn (?string $value, string $column) => $value !== null && DemoImage::isReplaceable($record->getRawOriginal($column)),
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
     // ============ HELPERS ============
