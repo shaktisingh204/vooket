@@ -55,7 +55,7 @@ class PaymentHistoryTest extends TestCase
             'transaction_id' => 'WTX_'.Str::upper(Str::random(8)),
             'wallet_id' => $wallet->id,
             'user_id' => $user->id,
-            'type' => $direction === 'credit' ? 'TOPUP' : 'DEBIT',
+            'type' => $direction === 'credit' ? 'TOP_UP' : 'DEBIT',
             'amount' => $amount,
             'balance_before' => 0,
             'balance_after' => 0,

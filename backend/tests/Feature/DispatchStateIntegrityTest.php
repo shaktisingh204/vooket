@@ -439,7 +439,10 @@ class DispatchStateIntegrityTest extends TestCase
         $this->assertSame('PARTNER_ASSIGNED', $row->old_status);
         $this->assertSame('PARTNER_ASSIGNED', $row->new_status);
         $this->assertSame($admin->id, (int) $row->changed_by);
-        $this->assertSame(['vendor_stage' => 'READY', 'partner_held' => true, 'actor' => 'admin'], (array) $row->meta);
+        // A MySQL JSON column does not keep key order: compare by key.
+        $meta = (array) $row->meta;
+        ksort($meta);
+        $this->assertSame(['actor' => 'admin', 'partner_held' => true, 'vendor_stage' => 'READY'], $meta);
         $this->assertSame(0, OrderStatusHistory::where('order_id', $order->id)->where('new_status', 'READY')->count());
     }
 

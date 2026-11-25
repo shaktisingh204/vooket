@@ -791,7 +791,11 @@ class PlatformMarkupPricingTest extends TestCase
 
         // Not finalized (no commission record yet): recalculated. A ₹50 coupon
         // comes out of the ₹80 markup, so none of it is the vendor's.
-        DB::table('commissions')->where('source_type', 'order')->where('source_id', $order->id)->delete();
+        // Commission rows are write-once (a DB trigger refuses deletes on
+        // MySQL), so this is a second order that was never finalized.
+        [$order] = $this->deliveredOrder(vendorPrice: 100, finalize: false);
+        $this->assertDatabaseMissing('commissions', ['source_type' => 'order', 'source_id' => $order->id]);
+        Sanctum::actingAs(User::findOrFail($order->vendor->user_id));
         $order->update(['discount_amount' => 50, 'commission_fee' => null, 'net_vendor_payout' => null]);
         $this->getJson('/api/v1/vendor/earnings/orders')->assertOk()
             ->assertJsonPath('data.0.commission', 80)
@@ -854,7 +858,11 @@ class PlatformMarkupPricingTest extends TestCase
     /**
      * @return array{0: Order, 1: DeliveryPartner}
      */
-    private function deliveredOrder(float $vendorPrice, bool $legacy = false): array
+    /**
+     * A delivered order. With $finalize false the order is marked delivered
+     * without running delivery finalization, so no commission is booked.
+     */
+    private function deliveredOrder(float $vendorPrice, bool $legacy = false, bool $finalize = true): array
     {
         [, $vendor, $category] = $this->restaurantVendor(['latitude' => 12.9716, 'longitude' => 77.5946]);
         $vendor->restaurants()->update(['latitude' => 12.9716, 'longitude' => 77.5946]);
@@ -907,7 +915,11 @@ class PlatformMarkupPricingTest extends TestCase
             'delivery_payment_settled_at' => now(),
             'delivery_otp_verified_at' => now(),
         ]);
-        $delivery->markDelivered($order, $partner);
+        if ($finalize) {
+            $delivery->markDelivered($order, $partner);
+        } else {
+            DB::table('orders')->where('id', $order->id)->update(['status' => 'DELIVERED', 'delivered_at' => now()]);
+        }
 
         return [$order->fresh(), $partner];
     }

@@ -350,7 +350,7 @@ class RestaurantScheduleTest extends TestCase
 
     public function test_vendor_cannot_change_another_vendors_schedule(): void
     {
-        [, $target] = $this->createRestaurantVendor(['email' => 'target@example.com'], [
+        [, $targetRestaurant] = $this->createRestaurantVendor(['email' => 'target@example.com'], [
             'avg_prep_time_min' => 30,
             'opens_at' => '10:00:00',
             'closes_at' => '22:00:00',
@@ -371,8 +371,7 @@ class RestaurantScheduleTest extends TestCase
             'closes_at' => '23:00',
         ])->assertStatus(200);
 
-        $target->refresh();
-        $targetRestaurant = Restaurant::where('vendor_id', $target->id)->first();
+        $targetRestaurant->refresh();
         $this->assertSame(30.0, (float) $targetRestaurant->avg_prep_time_min);
         $this->assertSame('10:00', RestaurantOperatingHoursService::normalize($targetRestaurant->opens_at));
         $this->assertSame('22:00', RestaurantOperatingHoursService::normalize($targetRestaurant->closes_at));
