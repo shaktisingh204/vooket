@@ -815,6 +815,8 @@ export const auth = {
     password_confirmation: string; country_code?: string;
     /** OTP + token from sendOtp(phone, 'verify'); required by the backend. */
     otp?: string; otp_token?: string;
+    /** Refer & Earn: the friend's code and this install's id (fraud checks). */
+    referral_code?: string; device_id?: string;
   }): Promise<{ token: string; user: User }> {
     return apiClient.post(`/auth/register`, payload);
   },

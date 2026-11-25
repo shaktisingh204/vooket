@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Ride;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Observers\CustomerReferralProgressObserver;
 use App\Observers\FleetReferralProgressObserver;
 use App\Observers\OrderCouponReleaseObserver;
 use App\Observers\RideCouponReleaseObserver;
@@ -49,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
         Driver::observe(FleetReferralProgressObserver::class);
         Order::observe(FleetReferralProgressObserver::class);
         Ride::observe(FleetReferralProgressObserver::class);
+        // Customer Refer & Earn: the referee's delivered orders.
+        Order::observe(CustomerReferralProgressObserver::class);
 
         $this->configureHttpClient();
 

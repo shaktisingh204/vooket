@@ -9,6 +9,7 @@ import {
   CircleUser,
   Crown,
   FileText,
+  Gift,
   Languages,
   Leaf,
   LifeBuoy,
@@ -36,6 +37,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { toast } from '@/shared/components/ui/toast';
 import { useBranding } from '@/shared/hooks/useBranding';
 import { formatCurrency } from '@/shared/utils/utils';
+import { ReferEarnBanner } from '@/features/referral/components/refer-earn-banner';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -169,6 +171,9 @@ function FoodProfile({
         <ChevronRight className="h-5 w-5 shrink-0 text-amber-300" />
       </Link>
 
+      {/* Refer & earn: share the customer's code with friends. */}
+      <ReferEarnBanner />
+
       {/* Money + coupons mini-cards. */}
       <div className="grid grid-cols-2 gap-3">
         <Link to="/wallet" className="rounded-2xl border border-neutral-100 bg-white p-3.5 transition-colors hover:border-neutral-200">
@@ -231,6 +236,7 @@ function FoodProfile({
         <Row icon={CircleUser} label="Your orders" to="/orders" />
         <Row icon={Bookmark} label="Saved restaurants" to="/profile/saved-restaurants" />
         <Row icon={WalletIcon} label="Wallet" to="/wallet" />
+        <Row icon={Gift} label="Refer & earn" to="/refer" />
         <Row icon={Bell} label="Notifications" onClick={onOpenNotifications} />
       </SectionCard>
 

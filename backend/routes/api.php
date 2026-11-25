@@ -9,6 +9,7 @@ use App\Http\Controllers\API\Admin\CatalogController;
 use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\API\Admin\CommissionRuleController;
 use App\Http\Controllers\API\Admin\CustomerManagementController;
+use App\Http\Controllers\API\Admin\CustomerReferralController as AdminCustomerReferralController;
 use App\Http\Controllers\API\Admin\DarkStoreController;
 use App\Http\Controllers\API\Admin\DarkStoreProductController;
 use App\Http\Controllers\API\Admin\DashboardController;
@@ -233,6 +234,8 @@ Route::prefix('v1')->group(function () {
 
     // Public Vooket Gold home strip for a location
     Route::get('/membership/strip', [MembershipController::class, 'strip'])->middleware('throttle:60,1');
+    // Refer & Earn: what a referral code is worth (sign-up screen prefill).
+    Route::get('/referral/code/{code}', [ReferralController::class, 'lookup'])->where('code', '[A-Za-z0-9]{1,20}')->middleware('throttle:30,1');
 
     // Inbound payment provider webhooks (signature-verified, not auth'd)
     Route::post('/webhooks/razorpay', [PaymentWebhookController::class, 'razorpay'])
@@ -404,6 +407,7 @@ Route::prefix('v1')->group(function () {
 
         // Referral
         Route::get('/referral', [ReferralController::class, 'show']);
+        Route::post('/referral/apply', [ReferralController::class, 'apply'])->middleware('throttle:10,1');
         // Restaurant referrals: the signed-in vendor / delivery partner / rider's code, referrals and earnings
         Route::get('/restaurant-referrals', [VendorReferralController::class, 'show']);
         // Partner / rider referrals: an approved partner or rider refers new partners and riders
@@ -693,6 +697,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/referrals/fleet/rules', [AdminFleetReferralController::class, 'rules']);
         Route::put('/referrals/fleet/rules', [AdminFleetReferralController::class, 'updateRules']);
         Route::post('/referrals/fleet/{id}/review', [AdminFleetReferralController::class, 'review'])->whereNumber('id');
+        // Customer Refer & Earn: register, rules (rewards, caps, window), manual review
+        Route::get('/referrals/customers', [AdminCustomerReferralController::class, 'index']);
+        Route::get('/referrals/customers/rules', [AdminCustomerReferralController::class, 'rules']);
+        Route::put('/referrals/customers/rules', [AdminCustomerReferralController::class, 'updateRules']);
+        Route::post('/referrals/customers/{id}/review', [AdminCustomerReferralController::class, 'review'])->whereNumber('id');
         // Trailing `review` maps to vendors.approve, the same right that approves the vendor itself.
         Route::put('/vendors/{id}/documents/{document}/review', [PartnerOnboardingController::class, 'reviewVendorDocument'])->whereNumber(['id', 'document']);
 

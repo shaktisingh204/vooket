@@ -44,6 +44,7 @@ import { colors } from '@/modules/food/styles/theme';
 import { partitionByDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
 import { GoldStrip } from '@/features/membership/components/GoldStrip';
+import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
 
 // The first-order "New Customer" coupon card is a standalone promotional
 // block on the Food home; it is hidden here so the promo rail shows everyday
@@ -338,6 +339,9 @@ export default function FoodHomeScreen() {
             <AiSuggestionCards context="food" />
             <AiRecommendedRail vertical="food" title="Picked for you" />
             <AiAssistantEntry context="food" />
+
+            {/* Refer & earn invite (signed-in customers). */}
+            <ReferEarnBanner hideForGuests style={styles.sectionPadOuter} />
 
             <View style={styles.section}>
               <View style={styles.sectionPad}>

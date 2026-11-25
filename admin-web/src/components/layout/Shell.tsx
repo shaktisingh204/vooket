@@ -120,6 +120,7 @@ const navSections = [
       { to: '/coupons', label: 'Coupons', icon: Ticket },
       { to: '/referrals', label: 'Restaurant referrals', icon: Share2 },
       { to: '/partner-referrals', label: 'Partner referrals', icon: Share2 },
+      { to: '/customer-referrals', label: 'Customer Refer & Earn', icon: Share2 },
       { to: '/banners', label: 'Banners', icon: Megaphone },
       { to: '/feature-flags', label: 'Feature flags', icon: ToggleLeft },
     ],

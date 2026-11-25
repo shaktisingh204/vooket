@@ -38,6 +38,7 @@ import { cn } from '@/shared/utils/utils';
 import type { Offer, Restaurant } from '@/shared/types/catalog';
 import { WeatherBanner } from '@/shared/components/home/weather-banner';
 import { GoldStrip } from '@/features/membership/components/gold-strip';
+import { ReferEarnBanner } from '@/features/referral/components/refer-earn-banner';
 
 // The first-order "New Customer" coupon card is a standalone promotional
 // block on the Food home; it is hidden here so the promo rail shows everyday
@@ -323,6 +324,9 @@ export function FoodPage() {
               onOpenFilters={() => setSheetOpen(true)}
             />
           )}
+
+          {/* Refer & earn invite (signed-in customers). */}
+          {!notServiceable && <ReferEarnBanner hideForGuests className="mx-[var(--page-gutter)] w-auto" />}
 
           {/* Time-of-day dish picks: breakfast, lunch, evening snacks, dinner. */}
           {!notServiceable && <FoodMealPicks veg={vegMode} location={origin} />}

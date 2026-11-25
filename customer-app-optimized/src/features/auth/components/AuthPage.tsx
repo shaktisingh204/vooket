@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Smartphone } from 'lucide-react-native';
+import { Gift, Smartphone } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
@@ -10,6 +10,17 @@ import { BrandLogo } from '@/shared/components/BrandLogo';
 import { useAppConfig } from '@/shared/hooks/useBranding';
 import { GoogleSignInButton, GoogleSignInDivider } from '@/features/auth/components/GoogleSignInButton';
 import { colors } from '@/shared/theme';
+import {
+  applyPendingReferralCode,
+  clearPendingReferralCode,
+  getDeviceId,
+  normalizeCode,
+  pendingReferralCode,
+  referralApi,
+  rememberReferralCode,
+  rupees,
+  type ReferralCodeLookup,
+} from '@/features/referral/services/referralApi';
 
 export type AuthMode = 'login' | 'register' | 'otp';
 
@@ -43,7 +54,7 @@ const serverMessage = (error: unknown, fallback: string) => {
 
 export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ redirect?: string }>();
+  const params = useLocalSearchParams<{ redirect?: string; ref?: string }>();
   const loginWithEmail = useAuthStore((s) => s.loginWithEmail);
   const loginWithPhone = useAuthStore((s) => s.loginWithPhone);
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
@@ -61,6 +72,48 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [pending, setPending] = useState(false);
+  // Refer & Earn: a code from the link (?ref=CODE) or one parked earlier.
+  const linkCode = normalizeCode(typeof params.ref === 'string' ? params.ref : '');
+  const [referralCode, setReferralCode] = useState(linkCode);
+  const [referralInfo, setReferralInfo] = useState<ReferralCodeLookup | null>(null);
+
+  useEffect(() => {
+    if (linkCode) {
+      void rememberReferralCode(linkCode);
+      return;
+    }
+    let cancelled = false;
+    void pendingReferralCode().then((code) => {
+      if (!cancelled && code) setReferralCode((current) => current || code);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkCode]);
+
+  // Tell the friend whose code it is and what they get, while they type.
+  const cleanReferral = normalizeCode(referralCode);
+  useEffect(() => {
+    if (IS_MOCK || mode !== 'register' || cleanReferral.length < 4) {
+      setReferralInfo(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      referralApi
+        .lookup(cleanReferral)
+        .then((info) => {
+          if (!cancelled) setReferralInfo(info);
+        })
+        .catch(() => {
+          if (!cancelled) setReferralInfo(null);
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [cleanReferral, mode]);
 
   // Field setters that mirror what is typed into the draft, so it survives the
   // remount a mode switch causes.
@@ -114,6 +167,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
     setPending(true);
     try {
       await loginWithGoogle(credential);
+      if (!IS_MOCK) void applyPendingReferralCode();
       finish();
     } catch (error) {
       toast(serverMessage(error, 'Google sign-in failed. Please try again.'), 'error');
@@ -197,9 +251,13 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
           password_confirmation: passwordConfirm,
           otp: registrationOtpRequired ? otp : undefined,
           otpRequired: registrationOtpRequired,
+          ...(cleanReferral ? { referral_code: cleanReferral, device_id: await getDeviceId() } : {}),
         });
+        void clearPendingReferralCode();
       } else {
         await loginWithOtp(phone, otp);
+        // A phone-OTP sign-up from a referral link still earns the reward.
+        if (!IS_MOCK) void applyPendingReferralCode();
       }
       finish();
     } catch (error) {
@@ -318,6 +376,29 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
               )}
               <Text style={styles.label}>Email</Text>
               <TextInput value={email} onChangeText={updateEmail} placeholder="you@example.com (optional)" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+              <Text style={styles.label}>Referral code</Text>
+              <TextInput
+                value={referralCode}
+                onChangeText={(v) => setReferralCode(v.toUpperCase())}
+                placeholder="Friend's code (optional)"
+                placeholderTextColor={colors.neutral[400]}
+                style={styles.input}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={20}
+              />
+              {referralInfo && (
+                <View style={styles.referralNote}>
+                  <Gift size={14} color={referralInfo.valid ? colors.success : colors.danger} />
+                  <Text style={[styles.referralNoteText, !referralInfo.valid && { color: colors.danger }]}>
+                    {!referralInfo.valid
+                      ? 'This referral code is not valid.'
+                      : referralInfo.referee_reward > 0
+                        ? `${referralInfo.referrer_name ?? 'Your friend'} invited you. Get ${rupees(referralInfo.referee_reward)} after your first order.`
+                        : `${referralInfo.referrer_name ?? 'Your friend'} invited you.`}
+                  </Text>
+                </View>
+              )}
               <Text style={styles.label}>Password</Text>
               <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={colors.neutral[400]} style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="new-password" textContentType="newPassword" />
               <Text style={styles.label}>Confirm password</Text>
@@ -472,6 +553,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 14,
     color: colors.ink[900],
+  },
+  referralNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  referralNoteText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: colors.success,
+    fontWeight: '600',
   },
   forgotRow: {
     alignItems: 'flex-end',
