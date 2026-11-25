@@ -177,6 +177,11 @@ export default function ProfileScreen() {
     if (!form.business_name.trim()) next.business_name = 'Enter the business name.';
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
     if (form.phone && (form.phone.length < 7 || form.phone.length > 15)) next.phone = 'Enter 7 to 15 digits.';
+    // A changed FSSAI number is printed on the customer restaurant page.
+    const fssai = form.fssai_number.replace(/\s+/g, '');
+    if (fssai && form.fssai_number.trim() !== (vendor.fssai_number ?? '').trim() && !/^\d{14}$/.test(fssai)) {
+      next.fssai_number = 'Enter the 14-digit FSSAI licence number.';
+    }
     // Only checked once the owner touches the location: an older store with
     // no zone yet can still save its other details.
     const locationChanged = !geographyLocked && !sameGeography(geography, geographyFrom(vendor));
@@ -301,8 +306,9 @@ export default function ProfileScreen() {
             {fieldError('pan_number')}
             {isRestaurant ? (
               <>
-                <Field label="FSSAI licence" value={form.fssai_number} onChangeText={set('fssai_number')} keyboardType="number-pad" />
+                <Field label="FSSAI licence number" value={form.fssai_number} onChangeText={set('fssai_number')} keyboardType="number-pad" maxLength={20} placeholder="14 digits" />
                 {fieldError('fssai_number')}
+                <Text style={{ marginTop: -6, marginBottom: 10, fontSize: 12, color: colors.muted }}>Shown to customers on your restaurant page as “FSSAI Lic. No.”.</Text>
               </>
             ) : null}
           </Card>

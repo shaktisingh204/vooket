@@ -138,6 +138,15 @@ export interface FeaturedItem {
   price: number | string;
 }
 
+/** The restaurant's most-ordered (else bestseller / featured) live dish. */
+export interface SignatureDish {
+  product_id?: number | null;
+  name: string;
+  price: number | string;
+  /** "Chicken noodles · ₹240". */
+  label?: string | null;
+}
+
 /**
  * Browsing delivery estimate computed by the backend for the requesting
  * customer location. `status` is `estimated` when a range is present, `closed`
@@ -201,6 +210,8 @@ export interface Restaurant {
   menu?: ProductCategory[] | null;
   products?: Product[];
   featured_item?: FeaturedItem | null;
+  /** Listing card chip over the photo: the signature dish and its price. */
+  signature_dish?: SignatureDish | null;
   vendor?: { id: number; business_name: string } | null;
 }
 

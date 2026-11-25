@@ -107,6 +107,8 @@ class OutletManagementController extends BaseController
                 'cuisine_type' => 'sometimes|nullable|string|max:255',
                 'avg_prep_time_min' => 'sometimes|nullable|integer|min:1|max:240',
                 'is_veg' => 'sometimes|boolean',
+                // Printed on the customer restaurant page; spaces are stripped first.
+                'fssai_license_number' => ['sometimes', 'nullable', 'regex:/^\d{14}$/'],
             ];
         } else {
             $rules += [
@@ -117,9 +119,34 @@ class OutletManagementController extends BaseController
         return $rules;
     }
 
+    /**
+     * The request body with the FSSAI licence number's spaces removed, so
+     * "2202 5010 0024 29" validates as the 14 digits it is.
+     *
+     * @return array<string, mixed>
+     */
+    private function outletInput(Request $request): array
+    {
+        $input = $request->all();
+
+        if (isset($input['fssai_license_number']) && is_string($input['fssai_license_number'])) {
+            $input['fssai_license_number'] = preg_replace('/\s+/', '', $input['fssai_license_number']) ?: null;
+        }
+
+        return $input;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function outletMessages(): array
+    {
+        return ['fssai_license_number.regex' => 'The FSSAI licence number must be exactly 14 digits.'];
+    }
+
     private function storeOutlet(Request $request, string $vendorType): JsonResponse
     {
-        $validator = Validator::make($request->all(), $this->outletRules($vendorType, true) + [
+        $validator = Validator::make($this->outletInput($request), $this->outletRules($vendorType, true) + [
             'vendor_id' => 'required_without:vendor|nullable|integer|exists:vendors,id',
             'vendor' => 'required_without:vendor_id|array',
             'vendor.business_name' => 'required_with:vendor|string|max:255',
@@ -130,7 +157,7 @@ class OutletManagementController extends BaseController
             'vendor.commission_rate' => 'sometimes|nullable|numeric|min:0|max:100',
             // Who referred this new vendor (vendor / delivery partner / rider code).
             'vendor.referral_code' => 'sometimes|nullable|string|max:20',
-        ]);
+        ], $this->outletMessages());
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -208,6 +235,11 @@ class OutletManagementController extends BaseController
             $attributes['order_type'] = $attributes['order_type'] ?? 'both';
 
             if ($vendorType === 'restaurant') {
+                // A new outlet of a vendor with a KYC licence starts with it.
+                if (! array_key_exists('fssai_license_number', $attributes)) {
+                    $attributes['fssai_license_number'] = Restaurant::normaliseFssai($vendor->fssai_number);
+                }
+
                 return $vendor->restaurants()->create($attributes);
             }
 
@@ -219,7 +251,7 @@ class OutletManagementController extends BaseController
 
     private function updateOutlet(Request $request, Restaurant|Store $outlet, string $vendorType): JsonResponse
     {
-        $validator = Validator::make($request->all(), $this->outletRules($vendorType, false));
+        $validator = Validator::make($this->outletInput($request), $this->outletRules($vendorType, false), $this->outletMessages());
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);

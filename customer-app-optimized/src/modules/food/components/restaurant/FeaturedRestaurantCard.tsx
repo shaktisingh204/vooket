@@ -33,6 +33,7 @@ import {
 } from '@/modules/food/components/restaurant/restaurantStatus';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
 import { toast } from '@/shared/stores/toastStore';
+import { roundRupees } from '@/shared/utils/utils';
 
 /** How many photos the header carousel shows at most. */
 const MAX_SLIDES = 8;
@@ -42,6 +43,18 @@ const AUTOPLAY_MS = 3000;
 
 /** Grey used for the rating pill of a restaurant that is not delivering. */
 const PILL_GREY = colors.neutral[400];
+
+/**
+ * "Chicken noodles · ₹240": the restaurant's signature dish (server pick:
+ * most ordered, else bestseller / featured), shown over the photo's top-left.
+ */
+export function signatureDishLabel(restaurant: Restaurant): string | null {
+  const dish = restaurant.signature_dish;
+  if (!dish || !dish.name?.trim()) return null;
+  if (dish.label?.trim()) return dish.label.trim();
+  const price = typeof dish.price === 'string' ? parseFloat(dish.price) : dish.price;
+  return Number.isFinite(price) ? `${dish.name.trim()} · ₹${roundRupees(price).toLocaleString('en-IN')}` : dish.name.trim();
+}
 
 /**
  * The large, full-width restaurant card of the Food home feed and the
@@ -77,6 +90,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
   const rating = restaurantRating(restaurant);
   const ribbon = restaurantRibbonLabel(restaurant);
   const pureVeg = isPureVegRestaurant(restaurant);
+  const dishChip = signatureDishLabel(restaurant);
 
   const saved = useIsFavouriteRestaurant(restaurant.id);
   const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
@@ -228,6 +242,14 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
             </View>
           ) : null}
 
+          {dishChip ? (
+            <View style={styles.dishChip} pointerEvents="none" testID={`signature-dish-${restaurant.id}`}>
+              <Text style={styles.dishChipText} numberOfLines={1}>
+                {dishChip}
+              </Text>
+            </View>
+          ) : null}
+
           {ribbon ? (
             <View style={styles.ribbon} pointerEvents="none">
               <LinearGradient
@@ -360,6 +382,22 @@ const styles = StyleSheet.create({
   dotActive: {
     width: 14,
     backgroundColor: '#fff',
+  },
+  dishChip: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    maxWidth: '70%',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: 'rgba(12,10,9,0.72)',
+  },
+  dishChipText: {
+    fontFamily: 'Outfit_600SemiBold',
+    color: '#fff',
+    fontSize: 12.5,
+    lineHeight: 16,
   },
   ribbon: {
     position: 'absolute',

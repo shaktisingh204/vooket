@@ -12,6 +12,7 @@ import {
   MapPin,
   Search,
   Star,
+  UserPlus,
   UtensilsCrossed,
   X,
   Zap,
@@ -26,6 +27,13 @@ import { ProductListItem } from '@/modules/food/components/restaurant/product-li
 import { RestaurantReviewsPreview } from '@/modules/food/components/restaurant/restaurant-reviews';
 import { RestaurantPhotoHeader, restaurantHeaderPhotos } from '@/modules/food/components/restaurant/restaurant-photo-header';
 import { isPureVegRestaurant } from '@/modules/food/components/restaurant/restaurant-card-parts';
+import {
+  InviteSheet,
+  MenuFooter,
+  OffersSheet,
+  restaurantFssai,
+  restaurantOffers,
+} from '@/modules/food/components/restaurant/restaurant-page-sheets';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/modules/food/stores/favouritesStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/components/ui/toast';
@@ -126,6 +134,8 @@ export function RestaurantPage() {
   // The two promo sections collapse like the reference's section chevrons.
   const [pastOrdersOpen, setPastOrdersOpen] = useState(true);
   const [mostOrderedOpen, setMostOrderedOpen] = useState(true);
+  // The "Offers (n)" and "Invite friends" bottom sheets.
+  const [sheet, setSheet] = useState<null | 'offers' | 'invite'>(null);
 
   // The location row on this screen opens the same shared selector the header
   // uses — the header itself is dropped on this route, so the page mounts it.
@@ -355,6 +365,15 @@ export function RestaurantPage() {
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
+                  onClick={() => setSheet('invite')}
+                  aria-label={`Invite friends to ${r.name}`}
+                  title="Invite friends"
+                  className="tap flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 transition-colors hover:bg-neutral-100"
+                >
+                  <UserPlus className="h-5 w-5" strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
                   onClick={onBookmark}
                   aria-pressed={saved}
                   aria-label={saved ? `Remove ${r.name} from saved restaurants` : `Save ${r.name}`}
@@ -413,6 +432,10 @@ export function RestaurantPage() {
                 </div>
               </div>
 
+              {restaurantFssai(r) && (
+                <p className="mt-1 text-[13px] font-medium text-neutral-500">FSSAI Lic. No. {restaurantFssai(r)}</p>
+              )}
+
               {/* Distance · area, opening the shared location selector. */}
               <button
                 type="button"
@@ -468,6 +491,29 @@ export function RestaurantPage() {
                   </span>
                 )}
               </div>
+
+              {/* Coupon offers: the best one, with the count opening the Offers sheet. */}
+              {(() => {
+                const offers = restaurantOffers(r);
+                if (!offers.best) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => offers.list.length > 0 && setSheet('offers')}
+                    disabled={offers.list.length === 0}
+                    className="-mx-[var(--page-gutter)] mt-3.5 flex w-[calc(100%_+_2*var(--page-gutter))] items-center gap-2.5 border-t border-neutral-100 bg-white px-[var(--page-gutter)] py-3 text-left"
+                  >
+                    <BadgePercent className="h-4.5 w-4.5 shrink-0 text-z-info" />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-neutral-900">{offers.best}</span>
+                    {offers.list.length > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-semibold text-food-600">
+                        {offers.count} offer{offers.count === 1 ? '' : 's'}
+                        <ChevronDown className="h-4 w-4" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
 
               {/* Offer strip — the reference's offer row with the count on the right. */}
               {r.free_delivery_above && parseFloat(String(r.free_delivery_above)) > 0 && (
@@ -665,6 +711,8 @@ export function RestaurantPage() {
                 )}
               </div>
 
+              {!menu.isLoading && <MenuFooter fssai={restaurantFssai(r)} />}
+
               {/* A clear gap after the last dishes, then the customers' own
                   reviews — every one is shown; the restaurant cannot hide them. */}
               <div aria-hidden className="-mx-[var(--page-gutter)] mt-6 border-b-8 border-neutral-100" />
@@ -678,6 +726,12 @@ export function RestaurantPage() {
             open={locOpen}
             onOpenChange={(open) => (open ? openLocationSelector() : closeLocationSelector())}
           />
+          <OffersSheet
+            open={sheet === 'offers'}
+            onOpenChange={(open) => setSheet(open ? 'offers' : null)}
+            offers={restaurantOffers(r).list}
+          />
+          <InviteSheet restaurant={r} open={sheet === 'invite'} onOpenChange={(open) => setSheet(open ? 'invite' : null)} />
         </>
       )}
 

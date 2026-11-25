@@ -150,6 +150,20 @@ class VendorController extends BaseController
 
         $data = $validator->validated();
 
+        // A changed FSSAI number must be a real 14-digit licence: it is
+        // printed on the customer restaurant page. An unchanged legacy value
+        // is still accepted so the rest of the profile can be saved.
+        if (array_key_exists('fssai_number', $data)) {
+            $fssai = trim((string) $data['fssai_number']);
+            if ($fssai !== trim((string) $vendor->fssai_number)) {
+                $licence = Restaurant::normaliseFssai($fssai);
+                if ($licence === null) {
+                    return $this->error('Validation failed', ['fssai_number' => ['The FSSAI licence number must be exactly 14 digits.']], 422);
+                }
+                $data['fssai_number'] = $licence;
+            }
+        }
+
         $reviewed = $this->changesNeedReview($vendor);
 
         if ($reviewed) {

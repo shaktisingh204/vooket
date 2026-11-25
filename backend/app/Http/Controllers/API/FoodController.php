@@ -129,6 +129,30 @@ class FoodController extends BaseController
     }
 
     /**
+     * Every coupon usable at this restaurant right now (the restaurant's own
+     * and the platform's food coupons), best first: the "Offers" sheet of the
+     * restaurant page. Codes are applied in the cart.
+     */
+    public function restaurantOffers($id)
+    {
+        $restaurant = Restaurant::with(['vendor:id,zone_id'])
+            ->whereHas('vendor', OrderRulesService::approvedVendor())
+            ->find($id);
+
+        if (! $restaurant) {
+            return $this->error('Restaurant not found', null, 404);
+        }
+
+        $offers = $this->insights->restaurantOffers($restaurant);
+
+        return $this->success([
+            'restaurant_id' => (int) $restaurant->id,
+            'count' => count($offers),
+            'offers' => $offers,
+        ]);
+    }
+
+    /**
      * Bookable delivery slots for a scheduled order (next two days, 30-minute
      * slots inside opening hours, at least the minimum lead time ahead).
      */

@@ -66,7 +66,10 @@ export function FeaturedRestaurantCard({
 }: FeaturedRestaurantCardProps) {
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
-  const featuredItem = restaurant.featured_item ?? null;
+  // The listing chip names the kitchen's signature dish (server pick: most
+  // ordered, else bestseller / featured); older payloads carry featured_item.
+  const featuredItem = restaurant.signature_dish ?? restaurant.featured_item ?? null;
+  const signatureId = restaurant.signature_dish?.product_id ?? null;
   const pureVeg = isPureVegRestaurant(restaurant);
   const saved = useIsFavouriteRestaurant(restaurant.id);
   const toggleFavourite = useFavouritesStore((s) => s.toggleRestaurant);
@@ -126,10 +129,11 @@ export function FeaturedRestaurantCard({
   // slide is the kitchen's signature plate.
   const slides = useMemo(() => {
     const withPhoto = (menu.data ?? []).flatMap((c) => c.products ?? []).filter((p): p is Product => !!p.image);
+    // The signature dish opens the rail, then featured dishes.
     return withPhoto
-      .sort((a, b) => Number(b.is_featured) - Number(a.is_featured))
+      .sort((a, b) => Number(b.id === signatureId) - Number(a.id === signatureId) || Number(b.is_featured) - Number(a.is_featured))
       .slice(0, MAX_DISH_SLIDES);
-  }, [menu.data]);
+  }, [menu.data, signatureId]);
 
   const activeSlide = slides.length > 0 ? Math.min(slideIndex, slides.length - 1) : 0;
 
@@ -179,7 +183,7 @@ export function FeaturedRestaurantCard({
   // in the reference; kitchens without one fall back to their offer text. It is
   // only used when the dish slider has nothing to show.
   const badgeText = featuredItem
-    ? `${featuredItem.name} · ${dishPrice(featuredItem.price)}`
+    ? restaurant.signature_dish?.label?.trim() || `${featuredItem.name} · ${dishPrice(featuredItem.price)}`
     : offer;
 
   return (
@@ -232,6 +236,8 @@ export function FeaturedRestaurantCard({
                       {typeof dish.is_veg === 'boolean' && (
                         <RestaurantVegMark isVeg={dish.is_veg} size={13} />
                       )}
+                      <span className="max-w-[14rem] truncate">{dish.name}</span>
+                      <span aria-hidden>·</span>
                       {dishPrice(dish.price)}
                     </span>
                   </div>

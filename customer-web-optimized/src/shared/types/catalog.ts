@@ -151,6 +151,29 @@ export interface FeaturedItem {
   price: number | string;
 }
 
+/** The restaurant's most-ordered (else bestseller / featured) live dish. */
+export interface SignatureDish {
+  product_id?: number | null;
+  name: string;
+  price: number | string;
+  /** "Chicken noodles · ₹240". */
+  label?: string | null;
+}
+
+/** One coupon usable at a restaurant (restaurant page "Offers" sheet). */
+export interface RestaurantOffer {
+  title: string;
+  description?: string | null;
+  code?: string | null;
+  /** "50% OFF up to ₹100". */
+  headline?: string | null;
+  subtitle?: string | null;
+  /** "On orders above ₹100 · valid till 28 Dec 2028". */
+  terms?: string | null;
+  min_order_amount?: number | null;
+  valid_till_label?: string | null;
+}
+
 /**
  * Browsing delivery estimate computed by the backend for the requesting
  * customer location. `status` is `estimated` when a range is present,
@@ -212,6 +235,14 @@ export interface Restaurant {
   menu?: ProductCategory[] | null;
   products?: Product[];
   featured_item?: FeaturedItem | null;
+  /** Listing card chip over the photo: the signature dish and its price. */
+  signature_dish?: SignatureDish | null;
+  /** Restaurant page offers: best label, count and every usable coupon. */
+  best_offer_label?: string | null;
+  offers_count?: number | null;
+  offers?: RestaurantOffer[] | null;
+  /** The outlet's 14-digit FSSAI licence number (null when not on file). */
+  fssai_license_number?: string | null;
   vendor?: { id: number; business_name: string } | null;
   /** Earned badges from real order history, e.g. "Frequently reordered", "On-time preparation". */
   feature_chips?: string[] | null;

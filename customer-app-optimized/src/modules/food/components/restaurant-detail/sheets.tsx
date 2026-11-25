@@ -5,12 +5,23 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CalendarClock, Clock, FileText, Info, MapPin, Phone, Share2, Star } from 'lucide-react-native';
+import { CalendarClock, Clock, Copy, FileText, Info, Link, MapPin, MessageCircle, Phone, Share2, Star, Tag } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { formatWallClock } from '@/shared/utils/deliveryEta';
+import { copyToClipboard, restaurantShareUrl, shareOnWhatsApp, shareViaSystem } from '@/shared/utils/shareLinks';
+import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/modules/food/styles/theme';
 import { ChilliIcon, NonVegIcon, VegIcon } from './glyphs';
-import { EMPTY_FILTERS, type DetailRestaurant, type MenuFilters, type MenuSort, type ScheduleSlot } from './model';
+import {
+  EMPTY_FILTERS,
+  offerCardText,
+  restaurantFssai,
+  type DetailRestaurant,
+  type MenuFilters,
+  type MenuSort,
+  type RestaurantOfferInfo,
+  type ScheduleSlot,
+} from './model';
 
 /* ------------------------------------------------------------------ */
 /* Restaurant info                                                     */
@@ -20,7 +31,7 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
   const opens = formatWallClock(r.opens_at);
   const closes = formatWallClock(r.closes_at);
   const hours = opens && closes ? `${opens} - ${closes}` : null;
-  const fssai = r.fssai_number?.trim() || null;
+  const fssai = restaurantFssai(r);
   return (
     <BottomSheet visible={visible} onClose={onClose} title={r.name} subtitle={r.cuisine_type ?? undefined} scrollable>
       {r.description ? <Text style={s.infoBody}>{r.description}</Text> : null}
@@ -64,6 +75,123 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
           </View>
         </View>
       ) : null}
+    </BottomSheet>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Offers                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * "Offers (n)": every coupon usable at this restaurant, each with its code
+ * and a Copy code button. Codes are applied in the cart.
+ */
+export function OffersSheet({ visible, onClose, offers }: { visible: boolean; onClose: () => void; offers: RestaurantOfferInfo[] }) {
+  const copy = (code: string) => {
+    if (copyToClipboard(code)) toast(`Code ${code} copied`, 'success');
+    else toast('Could not copy the code', 'error');
+  };
+  return (
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={`Offers (${offers.length})`}
+      scrollable
+      footer={<Text style={s.offerFoot}>{'Apply a code in your cart under "Apply a coupon".'}</Text>}
+    >
+      {offers.map((o, i) => {
+        const text = offerCardText(o);
+        return (
+          <View key={`${o.code ?? o.title}-${i}`} style={s.offerCard} testID="offer-card">
+            <View style={s.offerTop}>
+              <View style={s.offerIcon}>
+                <Tag size={18} color={colors.food[600]} />
+              </View>
+              <View style={s.infoText}>
+                <Text style={s.offerHeadline}>{text.headline}</Text>
+                {text.subtitle ? <Text style={s.offerSubtitle}>{text.subtitle}</Text> : null}
+                {text.terms ? <Text style={s.offerTerms}>{text.terms}</Text> : null}
+              </View>
+            </View>
+            {o.code ? (
+              <View style={s.offerBottom}>
+                <View style={s.codeChip}>
+                  <Text style={s.codeChipText} selectable>
+                    {o.code}
+                  </Text>
+                </View>
+                <Pressable onPress={() => copy(o.code as string)} style={s.copyBtn} accessibilityRole="button" accessibilityLabel={`Copy code ${o.code}`}>
+                  <Copy size={15} color="#fff" />
+                  <Text style={s.copyBtnText}>Copy code</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </BottomSheet>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Invite friends (share)                                              */
+/* ------------------------------------------------------------------ */
+
+export function InviteSheet({ restaurant: r, visible, onClose }: { restaurant: DetailRestaurant; visible: boolean; onClose: () => void }) {
+  const url = restaurantShareUrl(r.id);
+  const message = `Check out ${r.name} on Vooket: ${url}`;
+
+  const whatsapp = async () => {
+    onClose();
+    if (!(await shareOnWhatsApp(message))) toast('WhatsApp is not available on this device', 'error');
+  };
+  const copyLink = () => {
+    if (copyToClipboard(url)) toast('Link copied', 'success');
+    else toast('Could not copy the link', 'error');
+  };
+  const more = () => {
+    onClose();
+    void shareViaSystem(message, url);
+  };
+
+  return (
+    <BottomSheet visible={visible} onClose={onClose} title="Invite friends">
+      <View style={s.linkBox}>
+        <Text style={s.linkName} numberOfLines={1}>
+          {r.name}
+        </Text>
+        <Text style={s.linkUrl} numberOfLines={1} selectable>
+          {url}
+        </Text>
+      </View>
+      <Pressable onPress={() => void whatsapp()} style={s.shareRow} accessibilityRole="button" accessibilityLabel="Share on WhatsApp">
+        <View style={s.shareIcon}>
+          <MessageCircle size={20} color="#25a244" />
+        </View>
+        <View style={s.infoText}>
+          <Text style={s.shareTitle}>WhatsApp</Text>
+          <Text style={s.shareHint}>Send to a friend or a group</Text>
+        </View>
+      </Pressable>
+      <Pressable onPress={copyLink} style={s.shareRow} accessibilityRole="button" accessibilityLabel="Copy link">
+        <View style={s.shareIcon}>
+          <Link size={19} color={colors.ink[800]} />
+        </View>
+        <View style={s.infoText}>
+          <Text style={s.shareTitle}>Copy link</Text>
+          <Text style={s.shareHint}>Paste it anywhere</Text>
+        </View>
+      </Pressable>
+      <Pressable onPress={more} style={s.shareRow} accessibilityRole="button" accessibilityLabel="More sharing options">
+        <View style={s.shareIcon}>
+          <Share2 size={19} color={colors.ink[800]} />
+        </View>
+        <View style={s.infoText}>
+          <Text style={s.shareTitle}>More options</Text>
+          <Text style={s.shareHint}>Share with any other app</Text>
+        </View>
+      </Pressable>
     </BottomSheet>
   );
 }
@@ -357,6 +485,43 @@ const s = StyleSheet.create({
   indexRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13, gap: 12 },
   indexTitle: { flex: 1, fontFamily: 'Outfit_600SemiBold', fontSize: 16, color: colors.ink[900] },
   indexCount: { fontFamily: 'Outfit_600SemiBold', fontSize: 15, color: colors.neutral[500] },
+
+  offerCard: {
+    marginBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.food[200],
+    backgroundColor: colors.food[50],
+    overflow: 'hidden',
+  },
+  offerTop: { flexDirection: 'row', gap: 12, padding: 14 },
+  offerIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  offerHeadline: { fontFamily: 'Outfit_700Bold', fontSize: 16, color: colors.ink[900] },
+  offerSubtitle: { marginTop: 2, fontFamily: 'Outfit_500Medium', fontSize: 13, color: colors.neutral[700] },
+  offerTerms: { marginTop: 4, fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: colors.neutral[500] },
+  offerBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.food[100],
+  },
+  codeChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.ink[100], backgroundColor: '#fff' },
+  codeChipText: { fontFamily: 'Outfit_700Bold', fontSize: 14, letterSpacing: 0.4, color: colors.ink[900] },
+  copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 40, borderRadius: 10, backgroundColor: colors.food[600] },
+  copyBtnText: { fontFamily: 'Outfit_700Bold', fontSize: 14, color: '#fff' },
+  offerFoot: { textAlign: 'center', fontFamily: 'Outfit_500Medium', fontSize: 13, color: colors.neutral[500] },
+
+  linkBox: { padding: 14, borderRadius: 14, backgroundColor: colors.ink[50], marginBottom: 6 },
+  linkName: { fontFamily: 'Outfit_700Bold', fontSize: 15, color: colors.ink[900] },
+  linkUrl: { marginTop: 2, fontFamily: 'Outfit_400Regular', fontSize: 13, color: colors.neutral[500] },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
+  shareIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.ink[50], alignItems: 'center', justifyContent: 'center' },
+  shareTitle: { fontFamily: 'Outfit_600SemiBold', fontSize: 16, color: colors.ink[900] },
+  shareHint: { marginTop: 1, fontFamily: 'Outfit_400Regular', fontSize: 13, color: colors.neutral[500] },
 
   moreRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15 },
   moreText: { fontFamily: 'Outfit_600SemiBold', fontSize: 16, color: colors.ink[900] },

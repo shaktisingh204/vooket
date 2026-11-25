@@ -99,6 +99,10 @@ class Vendor extends Model
     protected static function booted(): void
     {
         static::updated(function (Vendor $vendor): void {
+            if ($vendor->wasChanged('fssai_number')) {
+                $vendor->syncOutletFssai($vendor->getOriginal('fssai_number'));
+            }
+
             if (! $vendor->wasChanged(['zone_id', 'state_id', 'district_id'])) {
                 return;
             }
@@ -161,6 +165,32 @@ class Vendor extends Model
             ->withTimestamps();
     }
 
+    /**
+     * Copy a changed KYC FSSAI number onto the restaurants that still show
+     * the previous one (or none): a single-outlet vendor stays in step, while
+     * an outlet given its own licence by an admin keeps it. A number that is
+     * not a valid 14-digit licence is never copied.
+     */
+    public function syncOutletFssai(?string $previous): void
+    {
+        $licence = Restaurant::normaliseFssai($this->fssai_number);
+
+        if ($licence === null) {
+            return;
+        }
+
+        $previousLicence = Restaurant::normaliseFssai($previous);
+
+        $this->restaurants()
+            ->where(function ($query) use ($previousLicence) {
+                $query->whereNull('fssai_license_number')->orWhere('fssai_license_number', '');
+                if ($previousLicence !== null) {
+                    $query->orWhere('fssai_license_number', $previousLicence);
+                }
+            })
+            ->update(['fssai_license_number' => $licence]);
+    }
+
     public function ensureOutlet(): Restaurant|Store|null
     {
         if ($this->vendor_type === 'restaurant') {
@@ -173,6 +203,7 @@ class Vendor extends Model
                 'slug' => $this->uniqueSlug($this->business_name, 'outlet', Restaurant::class),
                 'address' => $this->address,
                 'phone' => $this->phone,
+                'fssai_license_number' => Restaurant::normaliseFssai($this->fssai_number),
                 'logo' => $this->getRawOriginal('logo'),
                 'cover_image' => $this->getRawOriginal('cover_image'),
                 'latitude' => $this->latitude,

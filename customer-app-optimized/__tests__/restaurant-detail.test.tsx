@@ -273,9 +273,12 @@ describe('Restaurant page', () => {
     expect(screen.getByText('Flat ₹150 OFF above ₹349')).toBeOnTheScreen();
     expect(screen.queryByText('Notify me')).toBeNull();
 
-    // Offers expand to the full list.
+    // Offers open the "Offers (n)" sheet with each code.
     fireEvent.press(screen.getByText('2 offers'));
-    expect(await screen.findByText('Use code FLAT150')).toBeOnTheScreen();
+    expect(await screen.findByText('Offers (2)')).toBeOnTheScreen();
+    expect(screen.getByText('FLAT150')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Close sheet'));
+    await waitFor(() => expect(screen.queryByText('Offers (2)')).toBeNull());
 
     // Dish row details (sections start expanded while open). The discounted
     // sundae is listed twice: in the pinned deals section and in Desserts.
@@ -301,10 +304,12 @@ describe('Restaurant page', () => {
     expect(await screen.findByLabelText('Items at 50% off')).toBeOnTheScreen();
     // Only discounted dishes are pinned: the full-price chicken is listed once.
     expect(screen.getAllByText('Chilli Chicken')).toHaveLength(1);
-    expect(screen.queryByText('Use code FLAT150')).toBeNull();
+    expect(screen.queryByText('Offers (2)')).toBeNull();
 
     fireEvent.press(screen.getByLabelText('View coupon details'));
-    expect(await screen.findByText('Use code FLAT150')).toBeOnTheScreen();
+    expect(await screen.findByText('Offers (2)')).toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('Close sheet'));
+    await waitFor(() => expect(screen.queryByText('Offers (2)')).toBeNull());
 
     // The menu index lists the deals section too.
     fireEvent.press(screen.getByLabelText('Browse menu sections'));
