@@ -1308,6 +1308,16 @@ class RideService
             [$commissionRate, $commissionSource] = $this->rideCommission($ride);
             $commission = $commissionRate > 0 ? $paid->percent((string) $commissionRate) : Money::zero();
             $earning = $paid->sub($commission);
+            $baseEarning = $earning;
+
+            // Rank benefit: the driver's rank incentive % on top of the
+            // earning (platform-funded; commission and fare are unchanged).
+            $rankIncentive = $ride->driver
+                ? app(DriverRankService::class)->incentiveFor($ride->driver, (float) $earning->major())
+                : null;
+            if ($rankIncentive !== null) {
+                $earning = $earning->add(Money::fromMajor($rankIncentive['amount']));
+            }
 
             // Earnings are write-once: a replayed completion reuses the row
             // already booked for this ride instead of rewriting its amounts.
@@ -1327,6 +1337,7 @@ class RideService
                         'payment_status' => $ride->payment_status,
                         ...$commissionSource,
                         'carried_cancellation_fee' => (float) $carriedFee->major(),
+                        ...($rankIncentive !== null ? ['rank_incentive' => $rankIncentive] : []),
                     ],
                 ]
             );
@@ -1367,7 +1378,7 @@ class RideService
                         'commission_amount' => $commission->major(),
                         'commission_rate' => round($commissionRate, 2),
                         'commission_type' => 'percentage',
-                        'net_amount' => $earning->major(),
+                        'net_amount' => $baseEarning->major(),
                         'status' => 'calculated',
                         'breakdown' => [
                             'ride_number' => $ride->ride_number,

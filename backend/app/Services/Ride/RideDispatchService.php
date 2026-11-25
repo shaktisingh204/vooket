@@ -7,6 +7,7 @@ use App\Models\Driver;
 use App\Models\Ride;
 use App\Models\RideRequest;
 use App\Models\RideStatusHistory;
+use App\Services\DriverRankService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -350,7 +351,7 @@ class RideDispatchService
         $maxRadius = (float) config('ride.max_radius_km', 10);
         $maxCandidates = (int) config('ride.max_candidates', 8);
 
-        return $this->eligibility->eligibleCandidates($ride)
+        $candidates = $this->eligibility->eligibleCandidates($ride)
             ->map(fn (Driver $driver) => [
                 'driver' => $driver,
                 'distance_km' => $this->haversineKm(
@@ -361,8 +362,18 @@ class RideDispatchService
                 ),
             ])
             ->reject(fn (array $candidate) => $candidate['distance_km'] > $maxRadius)
-            ->reject(fn (array $candidate) => in_array($candidate['driver']->id, $alreadyOffered, true))
-            ->sortBy('distance_km')
+            ->reject(fn (array $candidate) => in_array($candidate['driver']->id, $alreadyOffered, true));
+
+        // Rank benefit: within the same half-kilometre band a higher-ranked
+        // driver is offered first; otherwise nearest first as before.
+        $priorities = app(DriverRankService::class)->dispatchPriorities($candidates->pluck('driver'));
+
+        return $candidates
+            ->sortBy([
+                fn (array $a, array $b) => floor($a['distance_km'] * 2) <=> floor($b['distance_km'] * 2),
+                fn (array $a, array $b) => ($priorities[$b['driver']->id] ?? 0) <=> ($priorities[$a['driver']->id] ?? 0),
+                fn (array $a, array $b) => $a['distance_km'] <=> $b['distance_km'],
+            ])
             ->take($maxCandidates);
     }
 

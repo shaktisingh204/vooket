@@ -201,6 +201,7 @@ class CustomerLevelService
                         // Older clients send only thresholds: keep what is saved.
                         ...(array_key_exists('benefits', $tier) ? ['benefits' => self::cleanBenefits($tier['benefits'])] : []),
                         ...(array_key_exists('color', $tier) ? ['color' => blank($tier['color']) ? null : (string) $tier['color']] : []),
+                        ...self::benefitValues($tier),
                         'updated_by' => $admin->id,
                     ]
                 );
@@ -269,6 +270,32 @@ class CustomerLevelService
     }
 
     /**
+     * The rank benefit values a tier payload carries (member discount %, its
+     * per-order cap, free delivery threshold, priority support). A field
+     * left out keeps what is saved.
+     *
+     * @param  array<string, mixed>  $tier
+     * @return array<string, mixed>
+     */
+    private static function benefitValues(array $tier): array
+    {
+        $values = [];
+        if (array_key_exists('discount_percent', $tier)) {
+            $values['discount_percent'] = round((float) ($tier['discount_percent'] ?? 0), 2);
+        }
+        foreach (['max_discount', 'free_delivery_min_order'] as $field) {
+            if (array_key_exists($field, $tier)) {
+                $values[$field] = $tier[$field] === null || $tier[$field] === '' ? null : round((float) $tier[$field], 2);
+            }
+        }
+        if (array_key_exists('priority_support', $tier)) {
+            $values['priority_support'] = (bool) $tier['priority_support'];
+        }
+
+        return $values;
+    }
+
+    /**
      * Trimmed, non-empty benefit lines (null when there are none).
      *
      * @return list<string>|null
@@ -295,6 +322,10 @@ class CustomerLevelService
                 'min_completed' => (int) $tier->min_completed,
                 'min_spend' => (float) $tier->min_spend,
                 'benefits' => $tier->benefits,
+                'discount_percent' => (float) $tier->discount_percent,
+                'max_discount' => $tier->max_discount === null ? null : (float) $tier->max_discount,
+                'free_delivery_min_order' => $tier->free_delivery_min_order === null ? null : (float) $tier->free_delivery_min_order,
+                'priority_support' => (bool) $tier->priority_support,
             ])->values()->all();
     }
 }

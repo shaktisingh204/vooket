@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, type ApiCall } from '@/test/mockApi';
 import { renderApp, signInAs, superAdmin } from '@/test/render';
 import { page } from '@/test/fixtures';
-import { describePlan, validatePartnerTiers, type PartnerRankTier } from '@/repositories/memberships';
+import { describeCustomerPerks, describePlan, validateDriverTiers, validatePartnerTiers, type DriverRankTier, type PartnerRankTier } from '@/repositories/memberships';
 import { validateCustomerTiers } from '@/pages/ranks';
 import { canOpenRoute } from '@/lib/permissions';
 import type { AdminUser } from '@/typings/models';
@@ -13,7 +13,13 @@ const ranks = {
   customer: {
     tiers: [
       { id: 1, slug: 'bronze', name: 'Bronze', min_completed: 0, min_spend: '0.00', benefits: null, color: null },
-      { id: 2, slug: 'silver', name: 'Silver', min_completed: 5, min_spend: '1000.00', benefits: ['Priority support'], color: '#c0c0c0' },
+      { id: 2, slug: 'silver', name: 'Silver', min_completed: 5, min_spend: '1000.00', benefits: ['Priority support'], color: '#c0c0c0', discount_percent: '2.00', max_discount: '20.00', free_delivery_min_order: null, priority_support: false },
+    ],
+  },
+  driver: {
+    tiers: [
+      { id: 1, slug: 'starter', name: 'Starter', min_rides: 0, min_rating: '0.00', min_acceptance_percent: '0.00', max_cancellation_percent: '100.00', incentive_percent: '0.00', dispatch_priority: 0, benefits: ['Standard ride earnings'], color: null },
+      { id: 2, slug: 'pro', name: 'Pro', min_rides: 100, min_rating: '4.30', min_acceptance_percent: '70.00', max_cancellation_percent: '10.00', incentive_percent: '2.00', dispatch_priority: 1, benefits: null, color: null },
     ],
   },
   delivery_partner: {
@@ -58,6 +64,27 @@ describe('rank helpers', () => {
     expect(validatePartnerTiers([tiers[1], tiers[0]])).toMatch(/Starter must need at least as many deliveries/);
     expect(validateCustomerTiers([{ slug: 'a', name: 'A', min_completed: 5, min_spend: 0 }, { slug: 'b', name: 'B', min_completed: 1, min_spend: 0 }])).toMatch(/B must need/);
     expect(validateCustomerTiers([{ slug: 'Bad Key', name: 'A', min_completed: 0, min_spend: 0 }])).toMatch(/lowercase/);
+    expect(validateCustomerTiers([{ slug: 'a', name: 'A', min_completed: 0, min_spend: 0, discount_percent: '60' }])).toMatch(/member discount must be between 0 and 50/);
+    expect(validateCustomerTiers([{ slug: 'a', name: 'A', min_completed: 0, min_spend: 0, max_discount: '-1' }])).toMatch(/maximum discount must be 0 or more/);
+  });
+
+  it('checks rider ranks: minimums may not drop and the cancellation limit may not rise', () => {
+    const tiers = ranks.driver.tiers as unknown as DriverRankTier[];
+    expect(validateDriverTiers(tiers)).toBeNull();
+    expect(validateDriverTiers([tiers[1], tiers[0]])).toMatch(/Starter must need at least as many rides/);
+    expect(validateDriverTiers([tiers[0], { ...tiers[1], max_cancellation_percent: 100.5 }])).toMatch(/cancellation % must be between 0 and 100/);
+    expect(validateDriverTiers([{ ...tiers[0], max_cancellation_percent: 10 }, { ...tiers[1], max_cancellation_percent: 20 }])).toMatch(
+      /Pro may not allow more cancellations than Starter/,
+    );
+  });
+
+  it('describes customer rank perks in plain words', () => {
+    expect(describeCustomerPerks({ discount_percent: '3', max_discount: '40', free_delivery_min_order: '499', priority_support: true })).toEqual([
+      '3% member discount (up to ₹40 per order)',
+      'Free delivery above ₹499',
+      'Priority support',
+    ]);
+    expect(describeCustomerPerks({ discount_percent: 0, max_discount: null, free_delivery_min_order: '', priority_support: false })).toEqual([]);
   });
 
   it('hides the Ranks screen from admins without loyalty access', () => {
@@ -79,13 +106,65 @@ describe('Ranks page', () => {
     renderApp('/ranks');
 
     const bronze = await screen.findByRole('group', { name: 'Customer rank 1' });
-    await userEvent.type(within(bronze).getByLabelText('Benefits (one per line)'), 'Member prices');
+    await userEvent.type(within(bronze).getByLabelText('Benefits shown to customers (one per line)'), 'Member prices');
     await userEvent.click(screen.getByRole('button', { name: 'Save customer ranks' }));
 
     const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/customer');
     const tiers = (put.body as { tiers: Array<{ slug: string; benefits: string[] }> }).tiers;
     expect(tiers[0]).toEqual(expect.objectContaining({ slug: 'bronze', benefits: ['Member prices'] }));
     expect(tiers[1]).toEqual(expect.objectContaining({ slug: 'silver', benefits: ['Priority support'], color: '#c0c0c0' }));
+  });
+
+  it('saves the member discount, its cap, free delivery and priority support per customer rank', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'PUT /admin/ranks/customer': (c: ApiCall) => (c.body as { tiers: unknown[] }).tiers,
+    });
+    renderApp('/ranks');
+
+    const silver = await screen.findByRole('group', { name: 'Customer rank 2' });
+    expect(within(silver).getByLabelText('Silver applied benefits')).toHaveTextContent('2% member discount (up to ₹20 per order)');
+    const pct = within(silver).getByLabelText(/Member discount \(%\)/);
+    await userEvent.clear(pct);
+    await userEvent.type(pct, '4');
+    await userEvent.type(within(silver).getByLabelText(/Free delivery above/), '399');
+    await userEvent.click(within(silver).getByLabelText('Priority support'));
+    const bronze = screen.getByRole('group', { name: 'Customer rank 1' });
+    await userEvent.clear(within(bronze).getByLabelText(/Max discount per order/));
+    await userEvent.click(screen.getByRole('button', { name: 'Save customer ranks' }));
+
+    const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/customer');
+    const tiers = (put.body as { tiers: Array<Record<string, unknown>> }).tiers;
+    expect(tiers[0]).toEqual(expect.objectContaining({ slug: 'bronze', discount_percent: 0, max_discount: null, free_delivery_min_order: null, priority_support: false }));
+    expect(tiers[1]).toEqual(expect.objectContaining({ slug: 'silver', discount_percent: 4, max_discount: 20, free_delivery_min_order: 399, priority_support: true }));
+  });
+
+  it('shows and saves rider ranks', async () => {
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/ranks': ranks,
+      'PUT /admin/ranks/driver': (c: ApiCall) => c.body,
+    });
+    renderApp('/ranks');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Rider ranks' }));
+
+    const pro = screen.getByRole('group', { name: 'Rider rank 2' });
+    expect(within(pro).getByLabelText('Min. completed rides')).toHaveValue(100);
+    const incentive = within(pro).getByLabelText('Incentive % on ride earnings');
+    await userEvent.clear(incentive);
+    await userEvent.type(incentive, '3');
+    const cancel = within(pro).getByLabelText(/Max. cancellation %/);
+    await userEvent.clear(cancel);
+    await userEvent.type(cancel, '8');
+    await userEvent.click(screen.getByRole('button', { name: 'Save rider ranks' }));
+
+    const put = await waitForCall(api.calls, 'PUT', '/admin/ranks/driver');
+    const body = put.body as { tiers: Array<Record<string, unknown>> };
+    expect(body.tiers[0]).toEqual(expect.objectContaining({ slug: 'starter', benefits: ['Standard ride earnings'], max_cancellation_percent: 100 }));
+    expect(body.tiers[1]).toEqual(
+      expect.objectContaining({ slug: 'pro', min_rides: 100, min_rating: 4.3, min_acceptance_percent: 70, max_cancellation_percent: 8, incentive_percent: 3, dispatch_priority: 1 }),
+    );
   });
 
   it('saves delivery partner ranks with the on-time window', async () => {

@@ -44,6 +44,8 @@ export interface Cart {
   discount: string;
   /** Vooket Gold: the separate "Gold discount" bill line (items % off + free delivery). */
   gold_discount?: string;
+  /** Customer rank member discount line (items % off + free delivery). */
+  rank_discount?: string;
   tax: string;
   delivery_fee: string;
   delivery_gst_percent: string;
@@ -97,6 +99,8 @@ export interface CartPricingQuote {
   cod_unavailable_message?: string | null;
   /** True when the admin option puts the weather surcharge in the delivery GST base. */
   weather_surcharge_gst_included?: boolean;
+  /** Customer rank member discount line ("Silver member discount"). */
+  rank_benefit?: { label?: string; rank_name?: string; free_delivery?: boolean } | null;
 }
 
 export type OrderType = 'food' | 'grocery';
@@ -182,6 +186,8 @@ export interface Order {
   discount_amount: string;
   /** Vooket Gold discount line (separate from the coupon discount). */
   gold_discount?: string;
+  /** Customer rank member discount line; label in meta.rank_benefit. */
+  rank_discount?: string;
   tax_amount: string;
   delivery_fee: string;
   delivery_gst_percent: string;

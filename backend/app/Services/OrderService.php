@@ -53,6 +53,7 @@ class OrderService
         private ScheduledFoodOrderService $scheduledFoodOrders,
         private DeliveryDistanceRuleService $distanceRules,
         private GoldMembershipService $goldMembership,
+        private CustomerRankBenefitService $rankBenefits,
         private PricingOptionsService $pricingOptions,
     ) {}
 
@@ -431,8 +432,25 @@ class OrderService
                 $meta['gold'] = $gold;
             }
 
+            // Customer rank: the "<Rank> member discount" line, priced
+            // exactly as the cart quote prices it (after Gold, before the
+            // coupon line) and kept out of discount_amount like Gold.
+            $rankBenefit = $this->rankBenefits->quote(
+                $user,
+                (float) $subtotal,
+                (float) $discountAmount,
+                $gold,
+                $deliveryFee + $extraDistanceFee,
+                $deliveryGst['on_delivery_charges'],
+            );
+            $rankDiscount = (float) ($rankBenefit['amount'] ?? 0);
+            $this->assertRankQuoteHonoured($cart, $rankDiscount);
+            if ($rankBenefit !== null) {
+                $meta['rank_benefit'] = $rankBenefit;
+            }
+
             $tipAmount = (float) ($data['tip_amount'] ?? 0);
-            $totalAmount = round($subtotal + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - $goldDiscount - (float) $discountAmount + $tipAmount, 2);
+            $totalAmount = round($subtotal + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee + $platformFee - $goldDiscount - $rankDiscount - (float) $discountAmount + $tipAmount, 2);
             $totalAmount = max(0, $totalAmount);
 
             $walletUsed = 0;
@@ -485,6 +503,7 @@ class OrderService
                 'coupon_discount' => $couponDiscount->major(),
                 'coupon_code' => $couponCode,
                 'gold_discount' => $goldDiscount,
+                'rank_discount' => $rankDiscount,
                 'customer_membership_id' => $gold['membership_id'] ?? null,
                 'tip_amount' => $tipAmount,
                 'customer_note' => $data['customer_note'] ?? null,
@@ -969,6 +988,23 @@ class OrderService
         }
 
         if ((float) $quote['gold_discount'] - $goldDiscount > 0.009) {
+            throw DeliveryConfigurationException::quoteChanged();
+        }
+    }
+
+    /**
+     * A rank member discount the customer saw on the cart must not silently
+     * shrink at checkout (rank changed, admin edited the rank benefits).
+     */
+    private function assertRankQuoteHonoured(Cart $cart, float $rankDiscount): void
+    {
+        $quote = $cart->pricing_quote;
+
+        if (! is_array($quote) || (int) ($quote['version'] ?? 0) !== 1 || ! array_key_exists('rank_discount', $quote)) {
+            return;
+        }
+
+        if ((float) $quote['rank_discount'] - $rankDiscount > 0.009) {
             throw DeliveryConfigurationException::quoteChanged();
         }
     }

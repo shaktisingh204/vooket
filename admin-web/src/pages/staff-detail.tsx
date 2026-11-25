@@ -77,7 +77,7 @@ export function StaffDetailPage() {
             <Row label="Working in" value={s.current_section_label ?? '—'} />
             <Row label="Last active" value={s.last_active_at ? `${timeFromNow(s.last_active_at)} (${formatDateTime(s.last_active_at)})` : 'Never'} />
             <Row label="Staff ID" value={s.staff_code} />
-            <Row label="Designation" value={s.designation ?? '—'} />
+            <Row label="Designation" value={s.designation?.trim() || '—'} />
             <Row label="Mobile" value={s.phone ?? '—'} />
             <Row label="Email" value={s.email ?? '—'} />
             <Row label="Role" value={s.roles.map((r) => r.name).join(', ') || '—'} />

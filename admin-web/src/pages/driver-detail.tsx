@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/toast';
 import { BackLink, InfoGrid, RideHistory } from '@/components/people/history';
 import { DriverVehicleModal } from '@/components/people/driver-vehicle-modal';
 import { PersonalDetailsCard } from '@/components/people/personal-details-card';
+import { DriverRankCard, driverRankOf } from '@/components/ranks/driver-rank';
 import { approvalStatus } from '@/components/people/status';
 import { PartnerPenaltyPanel } from '@/components/partner-penalties/partner-penalty-panel';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
@@ -102,6 +103,15 @@ export function DriverDetailPage() {
         fallbackName={driver.user?.name}
         canManagePassword={hasPermission(profile, 'drivers.update')}
       />
+
+      <div className="mb-4">
+        <DriverRankCard
+          driverId={driver.id}
+          rank={driverRankOf(driver)}
+          options={(driver as { rank_options?: { slug: string; name: string }[] }).rank_options ?? []}
+          canEdit={hasPermission(profile, 'drivers.update')}
+        />
+      </div>
 
       <Card className="mb-4">
         {canEditVehicle && (

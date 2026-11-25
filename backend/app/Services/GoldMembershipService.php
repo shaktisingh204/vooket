@@ -278,6 +278,8 @@ class GoldMembershipService
                 'min_completed' => (int) $tier->min_completed,
                 'min_spend' => (float) $tier->min_spend,
                 'benefits' => $tier->benefits ?? [],
+                // What the rank gives on every order, applied in pricing.
+                'perks' => CustomerRankBenefitService::perks($tier),
                 'is_current' => $index === $currentIndex,
                 'is_reached' => $currentIndex !== false && $index <= $currentIndex,
                 'gold' => $plans->map(fn (MembershipPlan $plan) => [

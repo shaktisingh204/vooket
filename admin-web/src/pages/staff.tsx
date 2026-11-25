@@ -150,7 +150,7 @@ export function StaffPage() {
                         <Link to={`/staff/${s.id}`} className="font-medium text-neutral-900 hover:text-brand-700" onClick={(e) => e.stopPropagation()}>
                           {s.name}
                         </Link>
-                        <p className="text-xs text-neutral-400">{s.designation ?? 'No designation'}</p>
+                        <p className="text-xs text-neutral-400">{s.designation?.trim() || 'No designation'}</p>
                         <p className="font-mono text-xs text-neutral-500">{s.staff_code}</p>
                       </div>
                     </div>

@@ -361,7 +361,10 @@ export const featureFlagsApi = {
 export const rolesApi = {
   list: () => api<AdminRole[]>('/admin/roles'),
   get: (id: number) => api<AdminRoleDetail>(`/admin/roles/${id}`),
-  create: (name: string) => apiClient.post<AdminRole>('/admin/roles', { name }),
+  create: (name: string, description?: string | null) =>
+    apiClient.post<AdminRole>('/admin/roles', description ? { name, description } : { name }),
+  /** Rename a role (display name / designation) and edit its description; the slug never changes. */
+  update: (id: number, body: { name: string; description?: string | null }) => apiClient.put<AdminRole>(`/admin/roles/${id}`, body),
   updatePermissions: (id: number, permissions: number[]) =>
     apiClient.put<AdminRole>(`/admin/roles/${id}/permissions`, { permissions }),
   modules: () => api<string[]>('/admin/roles/modules'),

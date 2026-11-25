@@ -11,6 +11,19 @@ export function cartSavings(cart: { discount?: string | null; gold_discount?: st
 }
 
 /**
+ * Everything the "You saved" banner counts: coupon + Gold + the customer rank
+ * member discount. The confetti still keys off cartSavings (coupon / Gold) so a
+ * rank discount growing with the basket does not celebrate on every item add.
+ */
+export function cartBannerSavings(
+  cart: { discount?: string | null; gold_discount?: string | null; rank_discount?: string | null } | null | undefined,
+): number {
+  if (!cart) return 0;
+  const rank = parseFloat(cart.rank_discount ?? '0') || 0;
+  return Math.max(0, cartSavings(cart) + rank);
+}
+
+/**
  * Returns a counter that increases every time the saving goes up while the
  * cart is open (a coupon was applied, or Gold kicked in). The first value seen
  * once the cart has loaded never celebrates, so re-opening a cart with an old

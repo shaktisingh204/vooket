@@ -18,6 +18,7 @@ use App\Models\Refund;
 use App\Models\Ride;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\CustomerRankBenefitService;
 use App\Services\DeliveryService;
 use App\Services\Dispatch\ManualVendorDispatchService;
 use App\Services\Integration\WebhookNotifier;
@@ -353,6 +354,8 @@ class OrderManagementController extends BaseController
                 'delivery_gst_amount' => (string) $order->delivery_gst_amount,
                 'delivery_gst_covers_weather_surcharge' => $order->deliveryGstCoversWeatherSurcharge(),
                 'gold_discount' => (string) $order->gold_discount,
+                'rank_discount' => (string) $order->rank_discount,
+                'rank_discount_label' => CustomerRankBenefitService::label($order->meta['rank_benefit']['rank_name'] ?? null),
                 'tip_amount' => (string) $order->tip_amount,
                 'wallet_used' => (string) $order->wallet_used,
                 'discount_amount' => (string) $order->discount_amount,

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { errorMessage } from '@/api/client';
 import type { DeliveryPartner, Driver } from '@/api/types';
 import { RankCard } from '@/components/RankCard';
+import { DriverRankCard } from '@/components/DriverRankCard';
 import { Badge, Button, Card, KV, Label, Row, Screen, Title } from '@/components/ui';
 import { titleCase, toNum } from '@/lib/format';
 import { rolesOf, useAuthStore } from '@/store/auth';
@@ -43,6 +44,7 @@ export default function Profile() {
         <KV k={role === 'driver' ? 'Trips' : 'Deliveries'} v={String((driver?.total_trips ?? partner?.total_deliveries) ?? 0)} />
       </Card>
       {partner ? <RankCard /> : null}
+      {driver ? <DriverRankCard /> : null}
       <Card>
         <Label>Bank</Label>
         <KV k="Account" v={profile?.bank_account_number ? `••••${String(profile.bank_account_number).slice(-4)}` : 'Not added'} />

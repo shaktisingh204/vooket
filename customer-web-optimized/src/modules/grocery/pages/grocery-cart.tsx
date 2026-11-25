@@ -56,13 +56,14 @@ import { DeliveryInstructions } from '@/features/orders/components/delivery-inst
 import { LocationSelector } from '@/shared/components/location-selector';
 import { DeliverySlotPicker, type DeliveryMode } from '@/features/orders/components/delivery-slot-picker';
 import { useCartStore } from '@/features/cart/store/cartStore';
-import { ConfettiBurst, SavingsBanner, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
+import { ConfettiBurst, SavingsBanner, cartBannerSavings, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
 import { estimateDeliveryMinutes, haversineKm } from '@/shared/utils/geo';
 import { getBranding } from '@/shared/utils/branding';
 import { cn, formatCurrency } from '@/shared/utils/utils';
 import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
+import { rankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 type GroceryCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
 type CartLine = GroceryCart['items'][number];
@@ -375,7 +376,7 @@ export function GroceryCartPage() {
           )}
         >
           <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
-          <SavingsBanner savings={savings} burstKey={celebrationKey} />
+          <SavingsBanner savings={cartBannerSavings(cart)} burstKey={celebrationKey} />
           <DeliveryGroup
             storeName={storeData?.name ?? null}
             storeLoading={store.isLoading}
@@ -1112,6 +1113,13 @@ function BillDetails({ cart, feePending }: { cart: GroceryCart; feePending: bool
           <div className="flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0 flex-1 text-neutral-500">Vooket Gold discount</span>
             <span className="shrink-0 font-semibold text-success">-{formatCurrency(cart.gold_discount ?? '0')}</span>
+          </div>
+        )}
+
+        {parseFloat(cart.rank_discount ?? '0') > 0 && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-neutral-500">{rankDiscountLabel(cart.pricing_quote?.rank_benefit)}</span>
+            <span className="font-semibold text-success">-{formatCurrency(cart.rank_discount ?? '0')}</span>
           </div>
         )}
 

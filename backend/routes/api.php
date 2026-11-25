@@ -469,6 +469,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/earnings', [DriverController::class, 'earnings']);
             Route::get('/penalties', [PartnerPenaltyController::class, 'driver']);
             Route::get('/zone-closure', [PartnerStatusController::class, 'driverZoneClosure']);
+            Route::get('/rank', [PartnerStatusController::class, 'driverRank']);
             Route::get('/earnings/rides', [PartnerOperationsController::class, 'driverRideEarnings']);
             Route::get('/support-tickets', [PartnerOperationsController::class, 'supportIndex']);
             Route::post('/support-tickets', [PartnerOperationsController::class, 'supportStore'])->middleware('throttle:20,1');
@@ -613,6 +614,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/ranks', [RankController::class, 'index']);
         Route::put('/ranks/customer', [RankController::class, 'updateCustomer']);
         Route::put('/ranks/delivery-partner', [RankController::class, 'updateDeliveryPartner']);
+        Route::put('/ranks/driver', [RankController::class, 'updateDriver']);
         // Vooket Gold plans and customer memberships (loyalty.*)
         Route::get('/membership-plans', [MembershipPlanController::class, 'index']);
         Route::post('/membership-plans', [MembershipPlanController::class, 'store']);
@@ -877,6 +879,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/delivery-partners/{id}', [SettingsController::class, 'deliveryPartnerDetail']);
         Route::put('/delivery-partners/{id}', [SettingsController::class, 'updateDeliveryPartner']);
         Route::put('/delivery-partners/{id}/rank', [RankController::class, 'overrideDeliveryPartner'])->whereNumber('id');
+        Route::put('/drivers/{id}/rank', [RankController::class, 'overrideDriver'])->whereNumber('id');
         Route::post('/delivery-partners', [PartnerOnboardingController::class, 'storeDeliveryPartner']);
         Route::post('/delivery-partners/{id}/documents', [PartnerOnboardingController::class, 'uploadDeliveryPartnerDocuments'])->whereNumber('id');
         Route::put('/delivery-partners/{id}/documents/{document}', [PartnerOnboardingController::class, 'reviewDeliveryPartnerDocument'])->whereNumber(['id', 'document']);
@@ -902,6 +905,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/roles/{id}', [RoleController::class, 'show']);
         Route::post('/roles', [RoleController::class, 'store']);
         Route::put('/roles/{id}/permissions', [RoleController::class, 'updatePermissions']);
+        Route::put('/roles/{id}', [RoleController::class, 'update'])->whereNumber('id');
     });
 
     // ================= Vendor panel (vendor role) =================

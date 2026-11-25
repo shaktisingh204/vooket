@@ -20,6 +20,7 @@ import { useCartStore } from '@/features/cart/store/cartStore';
 import { cn } from '@/shared/utils/utils';
 import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
+import { rankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 type PayMethod = 'wallet' | 'cash_on_delivery' | 'online';
 
@@ -449,6 +450,9 @@ function BillSummary({
         <Row label="Item subtotal" value={cart.subtotal} />
         {parseFloat(cart.discount) > 0 && <Row label="Coupon discount" value={`-${cart.discount}`} tone="text-success" />}
         {parseFloat(cart.gold_discount ?? '0') > 0 && <Row label="Vooket Gold discount" value={`-${cart.gold_discount}`} tone="text-success" />}
+        {parseFloat(cart.rank_discount ?? '0') > 0 && (
+          <Row label={rankDiscountLabel(cart.pricing_quote?.rank_benefit)} value={`-${cart.rank_discount}`} tone="text-success" />
+        )}
         {parseFloat(cart.tax) > 0 && <Row label="Taxes" value={cart.tax} />}
         <div className="flex items-center justify-between gap-3">
           <span className="min-w-0 flex-1 text-neutral-500">Delivery fee</span>

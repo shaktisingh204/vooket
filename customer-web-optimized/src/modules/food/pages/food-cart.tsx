@@ -30,7 +30,7 @@ import type { Product, Restaurant } from '@/shared/types/catalog';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useAppStore } from '@/shared/stores/appStore';
 import { useCartStore } from '@/features/cart/store/cartStore';
-import { ConfettiBurst, SavingsBanner, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
+import { ConfettiBurst, SavingsBanner, cartBannerSavings, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
 import {
   useApplyCoupon,
   useCart,
@@ -64,6 +64,7 @@ import { cn, formatCurrency } from '@/shared/utils/utils';
 import { useCodAvailability, withDistanceCodRule } from '@/shared/hooks/useCodAvailability';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
+import { rankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 type FoodCart = NonNullable<Awaited<ReturnType<typeof repositories.cart.getByType>>>;
 
@@ -166,7 +167,7 @@ export function FoodCartPage() {
         <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
       )}
 
-      {hasItems && cart && <SavingsBanner savings={savings} burstKey={celebrationKey} />}
+      {hasItems && cart && <SavingsBanner savings={cartBannerSavings(cart)} burstKey={celebrationKey} />}
 
       {hasItems && cart && restaurant && restaurant.free_delivery_above && (
         <FreeDeliveryOffer threshold={restaurant.free_delivery_above} subtotal={cart.subtotal} />
@@ -875,6 +876,10 @@ function BillCard({ cart }: { cart: FoodCart }) {
   if (goldSaved > 0) {
     rows.push({ label: 'Vooket Gold discount', value: `-${cart.gold_discount}`, tone: 'text-success' });
   }
+  const rankSaved = parseFloat(cart.rank_discount ?? '0') || 0;
+  if (rankSaved > 0) {
+    rows.push({ label: rankDiscountLabel(cart.pricing_quote?.rank_benefit), value: `-${cart.rank_discount}`, tone: 'text-success' });
+  }
   if (parseFloat(cart.tax) > 0) {
     rows.push({ label: 'Taxes', value: cart.tax });
   }
@@ -884,7 +889,7 @@ function BillCard({ cart }: { cart: FoodCart }) {
   const packagingFee = parseFloat(cart.packaging_fee ?? '0');
   const handlingFee = parseFloat(cart.handling_fee ?? '0');
   const extraDistanceFee = parseFloat(cart.extra_distance_fee ?? '0');
-  const originalTotal = parseFloat(cart.total) + saved + goldSaved;
+  const originalTotal = parseFloat(cart.total) + saved + goldSaved + rankSaved;
 
   return (
     <section className="overflow-hidden rounded-2xl border border-neutral-100 bg-white">
@@ -898,7 +903,7 @@ function BillCard({ cart }: { cart: FoodCart }) {
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-[15px] font-bold text-neutral-900">Total Bill</span>
-            {saved + goldSaved > 0 && (
+            {saved + goldSaved + rankSaved > 0 && (
               <span className="text-[13px] text-neutral-400 line-through">
                 {formatCurrency(originalTotal)}
               </span>
@@ -906,9 +911,9 @@ function BillCard({ cart }: { cart: FoodCart }) {
             <span className="text-[15px] font-extrabold text-neutral-900">
               {formatCurrency(parseFloat(cart.total))}
             </span>
-            {saved + goldSaved > 0 && (
+            {saved + goldSaved + rankSaved > 0 && (
               <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-700">
-                You saved {formatCurrency(saved + goldSaved)}
+                You saved {formatCurrency(saved + goldSaved + rankSaved)}
               </span>
             )}
           </span>

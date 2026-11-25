@@ -2,8 +2,9 @@ import { screen } from '@testing-library/react-native';
 import Home from '../app/(tabs)/home';
 import Profile from '../app/(tabs)/profile';
 import { nextRankNeeds } from '@/components/RankCard';
+import { nextDriverRankNeeds } from '@/components/DriverRankCard';
 import { useAuthStore } from '@/store/auth';
-import type { PartnerRank } from '@/api/types';
+import type { DriverRank, PartnerRank } from '@/api/types';
 import { mockApi } from './support/mockApi';
 import { renderScreen } from './support/render';
 import { earningsToday, partnerProfile, partnerUser } from './support/fixtures';
@@ -96,5 +97,53 @@ describe('Partner rank', () => {
   it('lists only the thresholds still missing', () => {
     expect(nextRankNeeds({ ...rank.rank, stats: { ...rank.rank.stats, rating: 4.6, on_time_percent: 90 } })).toEqual(['38 more deliveries']);
     expect(nextRankNeeds({ ...rank.rank, next: null })).toEqual([]);
+  });
+});
+
+const driverRank: DriverRank = {
+  rank: {
+    slug: 'starter',
+    name: 'Starter',
+    color: null,
+    incentive_percent: 0,
+    dispatch_priority: 0,
+    benefits: ['Standard ride earnings'],
+    stats: {
+      rides: 40,
+      rating: 4.4,
+      rating_count: 25,
+      answered_requests: 50,
+      accepted_requests: 40,
+      released_rides: 6,
+      acceptance_percent: 80,
+      cancellation_percent: 15,
+    },
+    next: { slug: 'pro', name: 'Pro', min_rides: 100, min_rating: 4.3, min_acceptance_percent: 70, max_cancellation_percent: 10, remaining_rides: 60 },
+  },
+  tiers: [],
+};
+
+describe('Rider rank', () => {
+  it('shows a ride driver their rank, stats and what the next rank needs', async () => {
+    signIn('driver');
+    mockApi({ 'GET /driver/rank': driverRank });
+    renderScreen(<Profile />);
+
+    expect(await screen.findByText('Your rider rank')).toBeOnTheScreen();
+    expect(screen.getByText('Starter')).toBeOnTheScreen();
+    expect(screen.getByText('80%')).toBeOnTheScreen();
+    expect(screen.getByText('15%')).toBeOnTheScreen();
+    expect(screen.getByText('• Standard ride earnings')).toBeOnTheScreen();
+    expect(screen.getByText('Next: Pro')).toBeOnTheScreen();
+    expect(screen.getByText('Needs 60 more rides, cancellations at most 10%')).toBeOnTheScreen();
+    expect(screen.queryByText('Your rank')).toBeNull();
+  });
+
+  it('lists only the rider thresholds still missing', () => {
+    expect(nextDriverRankNeeds({ ...driverRank.rank, stats: { ...driverRank.rank.stats, cancellation_percent: 5, acceptance_percent: 50 } })).toEqual([
+      '60 more rides',
+      '70% acceptance',
+    ]);
+    expect(nextDriverRankNeeds({ ...driverRank.rank, next: null })).toEqual([]);
   });
 });

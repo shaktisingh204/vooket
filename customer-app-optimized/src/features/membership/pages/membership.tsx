@@ -11,6 +11,7 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { colors, shadows } from '@/shared/theme';
+import { describeRankPerks } from '@/shared/utils/rankDiscount';
 import {
   GOLD_BRAND,
   membershipApi,
@@ -167,6 +168,9 @@ function RankRow({ row, plans }: { row: RankChartRow; plans: GoldPlan[] }) {
             ? 'Everyone starts here'
             : `${row.min_completed} completed orders · ${rupees(row.min_spend)} spent`}
         </Text>
+        {describeRankPerks(row.perks).map((perk) => (
+          <Text key={perk} style={styles.perk}>✓ {perk}</Text>
+        ))}
         {row.benefits.map((b) => (
           <Text key={b} style={styles.benefit}>• {b}</Text>
         ))}
@@ -295,6 +299,7 @@ const styles = StyleSheet.create({
   rankRowName: { fontSize: 15, fontWeight: '700', color: colors.zDark },
   youBadge: { fontSize: 10, fontWeight: '800', color: '#fff', backgroundColor: DARK, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
   benefit: { fontSize: 12.5, color: colors.neutral[700] },
+  perk: { fontSize: 12.5, color: colors.success, fontWeight: '600' },
   goldNote: { fontSize: 12.5, color: '#9a6b1f', fontWeight: '600' },
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   planName: { flex: 1, fontSize: 17, fontWeight: '800', color: colors.zDark },

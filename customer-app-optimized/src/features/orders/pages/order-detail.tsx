@@ -56,6 +56,7 @@ import type { Order, PreparationInstructionsPayload } from '@/shared/types/model
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
 import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
+import { orderRankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 /** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
 const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
@@ -719,6 +720,7 @@ function BillCard({ order }: { order: Order }) {
           <BillRow label={`Coupon discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`} value={order.discount_amount} discount />
         )}
         {amount(order.gold_discount) > 0 && <BillRow label="Vooket Gold discount" value={order.gold_discount ?? '0'} discount />}
+        {amount(order.rank_discount) > 0 && <BillRow label={orderRankDiscountLabel(order.meta)} value={order.rank_discount ?? '0'} discount />}
         {amount(order.tax_amount) > 0 && <BillRow label="Taxes (included)" value={order.tax_amount} />}
         {amount(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (
           <View style={styles.billRow}>

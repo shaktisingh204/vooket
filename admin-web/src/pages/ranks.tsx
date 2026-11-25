@@ -19,23 +19,27 @@ import { useAuthStore } from '@/store/authStore';
 import { settingsApi, zonesApi } from '@/repositories/admin';
 import { GOLD_ORDER_KEY, PRICING_OPTIONS_GROUP, goldOrderLabel } from '@/components/settings/pricing-options-card';
 import {
+  describeCustomerPerks,
   describePlan,
   membershipPlansApi,
   membershipsApi,
   ranksApi,
   rupees,
+  validateDriverTiers,
   validatePartnerTiers,
   type CustomerRankTier,
+  type DriverRankTier,
   type MembershipPlan,
   type MembershipPlanInput,
   type PartnerRankTier,
 } from '@/repositories/memberships';
 
-type Tab = 'customer' | 'partner' | 'gold';
+type Tab = 'customer' | 'partner' | 'rider' | 'gold';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'customer', label: 'Customer ranks' },
   { key: 'partner', label: 'Delivery partner ranks' },
+  { key: 'rider', label: 'Rider ranks' },
   { key: 'gold', label: 'Vooket Gold plans' },
 ];
 
@@ -57,7 +61,7 @@ export function RanksPage() {
     <>
       <PageHeader
         title="Ranks"
-        description="Customer and delivery partner ranks, their requirements and benefits, and the Vooket Gold membership plans."
+        description="Customer, delivery partner and rider ranks, their requirements and benefits, and the Vooket Gold membership plans."
       />
       <div role="tablist" aria-label="Ranks sections" className="mb-4 flex flex-wrap gap-2">
         {TABS.map((t) => (
@@ -74,6 +78,8 @@ export function RanksPage() {
         <CustomerRanksForm key={`c-${dataUpdatedAt}`} tiers={data.customer.tiers} canEdit={canEdit} />
       ) : tab === 'partner' ? (
         <PartnerRanksForm key={`p-${dataUpdatedAt}`} tiers={data.delivery_partner.tiers} onTimeMinutes={data.delivery_partner.on_time_minutes} canEdit={canEdit} />
+      ) : tab === 'rider' ? (
+        <RiderRanksForm key={`r-${dataUpdatedAt}`} tiers={data.driver?.tiers ?? []} canEdit={canEdit} />
       ) : (
         <GoldPlans customerTiers={data.customer.tiers} />
       )}
@@ -97,13 +103,36 @@ export function validateCustomerTiers(tiers: CustomerRankTier[]): string | null 
     if (i > 0 && (Number(t.min_completed) < Number(tiers[i - 1].min_completed) || Number(t.min_spend) < Number(tiers[i - 1].min_spend))) {
       return `${t.name} must need at least as many orders and as much spend as ${tiers[i - 1].name}.`;
     }
+    const pct = Number(t.discount_percent ?? 0);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 50) return `${t.name}: member discount must be between 0 and 50%.`;
+    const optional: [number | string | null | undefined, string][] = [
+      [t.max_discount, 'maximum discount'],
+      [t.free_delivery_min_order, 'free delivery amount'],
+    ];
+    for (const [value, label] of optional) {
+      if (value !== null && value !== undefined && String(value).trim() !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+        return `${t.name}: ${label} must be 0 or more, or blank.`;
+      }
+    }
   }
   return null;
 }
 
+const blankOr = (v: number | string | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(Number(v)));
+
 function CustomerRanksForm({ tiers, canEdit }: { tiers: CustomerRankTier[]; canEdit: boolean }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<CustomerDraft[]>(() => tiers.map((t) => ({ ...t, min_spend: Number(t.min_spend), benefitsText: linesToText(t.benefits) })));
+  const [draft, setDraft] = useState<CustomerDraft[]>(() =>
+    tiers.map((t) => ({
+      ...t,
+      min_spend: Number(t.min_spend),
+      discount_percent: String(Number(t.discount_percent ?? 0)),
+      max_discount: blankOr(t.max_discount),
+      free_delivery_min_order: blankOr(t.free_delivery_min_order),
+      priority_support: Boolean(t.priority_support),
+      benefitsText: linesToText(t.benefits),
+    })),
+  );
   const rows: CustomerRankTier[] = draft.map(({ benefitsText, ...t }) => ({ ...t, benefits: textToLines(benefitsText) }));
   const error = validateCustomerTiers(rows);
   const update = (index: number, patch: Partial<CustomerDraft>) => setDraft((list) => list.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -128,7 +157,9 @@ function CustomerRanksForm({ tiers, canEdit }: { tiers: CustomerRankTier[]; canE
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-neutral-500">
         A customer reaches a rank when both their completed orders + rides and their total spend meet its thresholds. List ranks from lowest to highest.
-        Benefits are shown to customers on the rank chart in the app. Change a single customer's rank from their page under Customers.
+        The member discount and free delivery are applied automatically at checkout as one &ldquo;Rank member discount&rdquo; line (paid by the
+        platform, after the Gold line and before the coupon); priority support opens the customer&rsquo;s support tickets at high priority. Everything
+        here is shown to customers on the rank chart in the app. Change a single customer&rsquo;s rank from their page under Customers.
       </p>
       {draft.map((tier, index) => (
         <Card key={index} role="group" aria-label={`Customer rank ${index + 1}`}>
@@ -139,9 +170,34 @@ function CustomerRanksForm({ tiers, canEdit }: { tiers: CustomerRankTier[]; canE
             <Field label="Min. spend (₹)"><Input type="number" min="0" step="1" value={tier.min_spend} disabled={!canEdit} onChange={(e) => update(index, { min_spend: e.target.value })} /></Field>
             <Field label="Badge colour"><Input type="color" value={tier.color || '#a3a3a3'} disabled={!canEdit} onChange={(e) => update(index, { color: e.target.value })} /></Field>
           </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Member discount (%)" hint="Off the item total on every order. 0 = none.">
+              <Input type="number" min="0" max="50" step="0.5" value={tier.discount_percent ?? ''} disabled={!canEdit} onChange={(e) => update(index, { discount_percent: e.target.value })} />
+            </Field>
+            <Field label="Max discount per order (₹)" hint="Leave blank for no cap.">
+              <Input type="number" min="0" step="1" value={tier.max_discount ?? ''} disabled={!canEdit} onChange={(e) => update(index, { max_discount: e.target.value })} />
+            </Field>
+            <Field label="Free delivery above (₹)" hint="Leave blank for no free delivery.">
+              <Input type="number" min="0" step="1" value={tier.free_delivery_min_order ?? ''} disabled={!canEdit} onChange={(e) => update(index, { free_delivery_min_order: e.target.value })} />
+            </Field>
+            <div className="flex items-end pb-2">
+              <Checkbox
+                id={`priority-support-${index}`}
+                label="Priority support"
+                checked={Boolean(tier.priority_support)}
+                disabled={!canEdit}
+                onChange={() => update(index, { priority_support: !tier.priority_support })}
+              />
+            </div>
+          </div>
+          {describeCustomerPerks(tier).length > 0 && (
+            <p className="mt-2 text-xs text-neutral-500" aria-label={`${tier.name || 'Rank'} applied benefits`}>
+              Applied at checkout: {describeCustomerPerks(tier).join(' · ')}
+            </p>
+          )}
           <div className="mt-3 flex items-end gap-3">
-            <Field label="Benefits (one per line)" className="flex-1">
-              <Textarea rows={2} value={tier.benefitsText} disabled={!canEdit} onChange={(e) => update(index, { benefitsText: e.target.value })} placeholder="e.g. Priority support" />
+            <Field label="Benefits shown to customers (one per line)" className="flex-1">
+              <Textarea rows={2} value={tier.benefitsText} disabled={!canEdit} onChange={(e) => update(index, { benefitsText: e.target.value })} placeholder="e.g. 2% member discount on every order (up to ₹20)" />
             </Field>
             {canEdit && (
               <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${tier.name || 'rank'}`} onClick={() => setDraft((list) => list.filter((_, i) => i !== index))}>
@@ -157,7 +213,21 @@ function CustomerRanksForm({ tiers, canEdit }: { tiers: CustomerRankTier[]; canE
           variant="outline"
           size="sm"
           onClick={() =>
-            setDraft((list) => [...list, { slug: '', name: '', min_completed: Number(list[list.length - 1]?.min_completed ?? 0), min_spend: Number(list[list.length - 1]?.min_spend ?? 0), color: null, benefitsText: '' }])
+            setDraft((list) => [
+              ...list,
+              {
+                slug: '',
+                name: '',
+                min_completed: Number(list[list.length - 1]?.min_completed ?? 0),
+                min_spend: Number(list[list.length - 1]?.min_spend ?? 0),
+                color: null,
+                discount_percent: '0',
+                max_discount: '',
+                free_delivery_min_order: '',
+                priority_support: false,
+                benefitsText: '',
+              },
+            ])
           }
         >
           <Plus className="h-3.5 w-3.5" /> Add rank
@@ -260,6 +330,101 @@ function PartnerRanksForm({ tiers, onTimeMinutes, canEdit }: { tiers: PartnerRan
       {canEdit && (
         <div className="flex justify-end">
           <Button type="submit" loading={save.isPending} disabled={Boolean(error) || save.isPending}>Save partner ranks</Button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+/* ------------------------------- Rider ranks ------------------------------- */
+
+type RiderDraft = DriverRankTier & { benefitsText: string };
+
+function RiderRanksForm({ tiers, canEdit }: { tiers: DriverRankTier[]; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<RiderDraft[]>(() => tiers.map((t) => ({ ...t, benefitsText: linesToText(t.benefits) })));
+  const rows: DriverRankTier[] = draft.map(({ benefitsText, ...t }) => ({ ...t, benefits: textToLines(benefitsText) }));
+  const error = validateDriverTiers(rows);
+  const update = (index: number, patch: Partial<RiderDraft>) => setDraft((list) => list.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  const save = useMutation({
+    mutationFn: () => ranksApi.saveDriver(rows),
+    onSuccess: () => {
+      toast('Rider ranks saved');
+      void qc.invalidateQueries({ queryKey: ['admin-ranks'] });
+    },
+    onError: (err) => toast(errorMessage(err), 'error'),
+  });
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!error && canEdit) save.mutate(); }} className="space-y-3">
+      <p className="text-sm text-neutral-500">
+        A ride driver reaches a rank when their completed rides, rating and acceptance % meet its minimums and their cancellation % is at or below
+        its maximum. Acceptance counts the ride requests they accepted out of those they answered; cancellation counts accepted rides they later
+        released. The incentive % is added on top of every ride earning, and a higher dispatch priority gets ride requests first among equally near
+        drivers. List ranks from lowest to highest.
+      </p>
+      {draft.map((tier, index) => (
+        <Card key={index} role="group" aria-label={`Rider rank ${index + 1}`}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Name"><Input value={tier.name} disabled={!canEdit} onChange={(e) => update(index, { name: e.target.value })} /></Field>
+            <Field label="Key"><Input value={tier.slug} disabled={!canEdit} onChange={(e) => update(index, { slug: e.target.value.toLowerCase() })} /></Field>
+            <Field label="Min. completed rides"><Input type="number" min="0" step="1" value={tier.min_rides} disabled={!canEdit} onChange={(e) => update(index, { min_rides: Number(e.target.value) })} /></Field>
+            <Field label="Min. rating (0 to 5)"><Input type="number" min="0" max="5" step="0.1" value={tier.min_rating} disabled={!canEdit} onChange={(e) => update(index, { min_rating: e.target.value })} /></Field>
+            <Field label="Min. acceptance %"><Input type="number" min="0" max="100" step="1" value={tier.min_acceptance_percent} disabled={!canEdit} onChange={(e) => update(index, { min_acceptance_percent: e.target.value })} /></Field>
+            <Field label="Max. cancellation %" hint="100 = no limit."><Input type="number" min="0" max="100" step="1" value={tier.max_cancellation_percent} disabled={!canEdit} onChange={(e) => update(index, { max_cancellation_percent: e.target.value })} /></Field>
+            <Field label="Incentive % on ride earnings"><Input type="number" min="0" max="50" step="0.5" value={tier.incentive_percent} disabled={!canEdit} onChange={(e) => update(index, { incentive_percent: e.target.value })} /></Field>
+            <Field label="Dispatch priority" hint="0 = normal; higher goes first."><Input type="number" min="0" max="100" step="1" value={tier.dispatch_priority} disabled={!canEdit} onChange={(e) => update(index, { dispatch_priority: Number(e.target.value) })} /></Field>
+            <Field label="Badge colour"><Input type="color" value={tier.color || '#a3a3a3'} disabled={!canEdit} onChange={(e) => update(index, { color: e.target.value })} /></Field>
+          </div>
+          <div className="mt-3 flex items-end gap-3">
+            <Field label="Benefits shown to drivers (one per line)" className="flex-1">
+              <Textarea rows={2} value={tier.benefitsText} disabled={!canEdit} onChange={(e) => update(index, { benefitsText: e.target.value })} placeholder="e.g. +2% bonus on every ride earning" />
+            </Field>
+            {canEdit && (
+              <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${tier.name || 'rank'}`} onClick={() => setDraft((list) => list.filter((_, i) => i !== index))}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+        </Card>
+      ))}
+      {draft.length === 0 && (
+        <Card>
+          <p className="text-sm text-neutral-500">No rider ranks yet. Add one to start.</p>
+        </Card>
+      )}
+      {canEdit && draft.length < 10 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            const last = draft[draft.length - 1];
+            setDraft((list) => [
+              ...list,
+              {
+                slug: '',
+                name: '',
+                min_rides: Number(last?.min_rides ?? 0),
+                min_rating: Number(last?.min_rating ?? 0),
+                min_acceptance_percent: Number(last?.min_acceptance_percent ?? 0),
+                max_cancellation_percent: Number(last?.max_cancellation_percent ?? 100),
+                incentive_percent: 0,
+                dispatch_priority: Number(last?.dispatch_priority ?? 0),
+                color: null,
+                benefitsText: '',
+              },
+            ]);
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" /> Add rank
+        </Button>
+      )}
+      {error && canEdit && <p className="text-sm text-red-600" role="alert">{error}</p>}
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button type="submit" loading={save.isPending} disabled={Boolean(error) || save.isPending}>Save rider ranks</Button>
         </div>
       )}
     </form>
