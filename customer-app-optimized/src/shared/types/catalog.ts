@@ -169,6 +169,12 @@ export interface Restaurant {
   slug: string;
   description: string | null;
   cuisine_type: string | null;
+  /**
+   * "Recommended for you" only: why the backend suggested this restaurant
+   * (e.g. "You ordered here before") and the signal behind it.
+   */
+  suggestion_reason?: string | null;
+  suggestion_type?: 'ordered' | 'favourite' | 'cuisine' | 'taste' | 'meal' | 'popular' | 'nearby' | 'top_rated' | 'featured' | null;
   address: string | null;
   latitude: string;
   longitude: string;
