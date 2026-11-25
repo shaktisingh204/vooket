@@ -17,6 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends BaseController
 {
@@ -94,6 +95,7 @@ class AuthController extends BaseController
             'referral_code' => 'sometimes|string|max:20',
             'device_token' => 'sometimes|string',
             'device_type' => 'sometimes|string|in:android,ios,web',
+            'device_id' => 'sometimes|nullable|string|max:100',
             'otp' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|digits:6',
             'otp_token' => (AuthService::registrationRequiresPhoneOtp() ? 'required' : 'sometimes|nullable').'|string|max:128',
         ]);
@@ -104,8 +106,8 @@ class AuthController extends BaseController
 
         try {
             $result = $this->authService->register($request->only([
-                'name', 'phone', 'email', 'password', 'country_code', 'referral_code', 'otp', 'otp_token',
-            ]));
+                'name', 'phone', 'email', 'password', 'country_code', 'referral_code', 'otp', 'otp_token', 'device_id',
+            ]) + ['ip' => $request->ip()]);
 
             if ($request->device_token) {
                 $this->authService->registerDevice($result['user'], $request->only([
@@ -114,6 +116,8 @@ class AuthController extends BaseController
             }
 
             return $this->success($result, 'Registration successful', 201);
+        } catch (ValidationException $e) {
+            return $this->error($e->validator->errors()->first() ?: 'Validation failed', $e->errors(), 422);
         } catch (PhoneVerificationException $e) {
             return $this->error($this->safeMessage($e), ['otp' => [$this->safeMessage($e)]], 422);
         } catch (QueryException $e) {

@@ -73,6 +73,11 @@ class NotificationTemplateCatalog
         'referral.fleet_completed' => ['name' => 'Partner referral: incentive credited', 'type' => 'wallet', 'title' => 'Referral reward ₹{amount} credited', 'body' => '₹{amount} has been credited to your wallet for referring {partner_name}.'],
         'referral.fleet_rejected' => ['name' => 'Partner referral: rejected', 'type' => 'wallet', 'title' => 'Referral not approved', 'body' => 'Your referral of {partner_name} was not approved. {reason}'],
 
+        // Customer Refer & Earn
+        'referral.customer_joined' => ['name' => 'Refer & Earn: friend joined', 'type' => 'wallet', 'title' => '{friend_name} joined with your code', 'body' => 'You earn ₹{amount} in your Vooket wallet when {friend_name} completes their first order.'],
+        'referral.customer_reward_referrer' => ['name' => 'Refer & Earn: reward credited (referrer)', 'type' => 'wallet', 'title' => 'You earned ₹{amount}', 'body' => '{friend_name} completed their first order. ₹{amount} has been added to your Vooket wallet.'],
+        'referral.customer_reward_referee' => ['name' => 'Refer & Earn: welcome reward credited', 'type' => 'wallet', 'title' => 'Welcome reward ₹{amount} credited', 'body' => '₹{amount} has been added to your Vooket wallet for joining with a referral code.'],
+
         // Delivery partner
         'partner.offer_new' => ['name' => 'Partner: new delivery request', 'type' => 'order', 'title' => 'New delivery request', 'body' => 'New delivery request for order #{order_number}{distance_suffix}. Accept before it expires.'],
         'partner.delivery_assigned' => ['name' => 'Partner: delivery assigned', 'type' => 'order', 'title' => 'Delivery assigned', 'body' => 'Order #{order_number} is assigned to you. Pick it up from {vendor_name}.'],

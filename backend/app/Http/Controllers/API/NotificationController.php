@@ -21,7 +21,7 @@ class NotificationController extends BaseController
         'delivery_partner' => ['partner.', 'referral.', 'account.'],
         'driver' => ['driver.', 'referral.', 'account.'],
         'vendor' => ['vendor.', 'referral.', 'account.'],
-        'customer' => ['order.', 'ride.'],
+        'customer' => ['order.', 'ride.', 'referral.customer_'],
     ];
 
     /**

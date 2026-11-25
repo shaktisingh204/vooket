@@ -31,6 +31,7 @@ class AuthService
     public function __construct(
         private SmsProviderInterface $smsProvider,
         private WalletService $walletService,
+        private CustomerReferralService $customerReferrals,
     ) {}
 
     public function sendOtp(string $phone, string $countryCode = '+91', string $purpose = 'login'): array
@@ -307,6 +308,9 @@ class AuthService
 
         $this->assertCredentialsAvailable($data['phone'], $data['email'] ?? null);
 
+        // An unknown referral code is reported before the OTP is used up.
+        $this->customerReferrals->assertCodeUsableAtSignup($data['referral_code'] ?? null);
+
         // Verified outside the account transaction so failed attempts persist.
         $this->assertPhoneVerified($data['phone'], $data['otp'] ?? null, $data['otp_token'] ?? null, $data['country_code']);
 
@@ -327,11 +331,15 @@ class AuthService
                 'is_verified' => self::registrationRequiresPhoneOtp(),
             ]);
 
+            if (! empty($data['device_id'])) {
+                $user->forceFill(['signup_device_id' => substr((string) $data['device_id'], 0, 100)])->save();
+            }
+
             $this->walletService->ensureWallet($user, 'customer');
             $this->walletService->ensureWallet($user, 'platform');
 
             if (! empty($data['referral_code'])) {
-                $this->processReferral($user, $data['referral_code']);
+                $this->customerReferrals->recordAtSignup($user, $data['referral_code'], $data['device_id'] ?? null, $data['ip'] ?? null);
             }
 
             return $this->createSession($user);
@@ -691,14 +699,5 @@ class AuthService
         } while (User::where('referral_code', $code)->exists());
 
         return $code;
-    }
-
-    private function processReferral(User $user, string $referralCode): void
-    {
-        $referrer = User::where('referral_code', $referralCode)->first();
-
-        if ($referrer && $referrer->id !== $user->id) {
-            $user->update(['referred_by' => $referrer->id]);
-        }
     }
 }
