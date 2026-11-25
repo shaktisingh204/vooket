@@ -318,7 +318,7 @@ export default function FoodHomeScreen() {
 
       <View style={styles.stack}>
         {notServiceable ? (
-          <ServiceabilityNotice serviceability={serviceability} />
+          <ServiceabilityNotice serviceability={serviceability} showVote />
         ) : (
           <>
             {/* Admin weather mode for this zone ("It's raining in your area…"). */}

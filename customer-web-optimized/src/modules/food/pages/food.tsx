@@ -304,7 +304,7 @@ export function FoodPage() {
 
         <div className="space-y-6 pt-2">
           {notServiceable && (
-            <ServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} />
+            <ServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} showVote />
           )}
 
           {/* Admin weather mode for this zone ("It's raining in your area…"). */}

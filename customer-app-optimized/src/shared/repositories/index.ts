@@ -18,6 +18,7 @@ import type { SupportFormOptions } from '@/shared/utils/support';
 import { fetchDiscoveryHome, mapFoodDiscovery, mapGroceryDiscovery } from './discovery';
 import { trackAiEvent } from '@/features/ai/tracker';
 import { aiApi, type AiItem } from '@/features/ai/api';
+import { serviceAreas } from './serviceAreas';
 
 const unwrapCart = (result: unknown): Cart | { cart: null; items: [] } => {
   if (Array.isArray(result)) return { cart: null, items: [] };
@@ -834,4 +835,4 @@ export const weather = {
   },
 };
 
-export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews, weather, favourites };
+export const repositories = { food, grocery, rides, orders, cart, wallet, payments, user, search, banners, auth, support, reviews, weather, favourites, serviceAreas };

@@ -2,6 +2,8 @@ import { EmptyState } from '@/shared/components/ui/primitives';
 import { useAppStore } from '@/shared/stores/appStore';
 import { ServiceClosureNotice } from '@/shared/components/ServiceClosureNotice';
 import { SERVICE_TEMPORARILY_CLOSED, type Serviceability } from '@/shared/types/api';
+import { UnservedAreaScreen } from '@/shared/components/unserved/UnservedAreaScreen';
+import { isOutsideEveryZone } from '@/shared/repositories/serviceAreas';
 
 interface ServiceabilityNoticeProps {
   /**
@@ -10,6 +12,12 @@ interface ServiceabilityNoticeProps {
    * serviceable, the notice renders nothing.
    */
   serviceability?: Serviceability | null;
+  /**
+   * Home screens: when the location is outside every service zone, show the
+   * Vooket-branded "vote to bring Vooket to your area" screen instead of the
+   * plain empty state.
+   */
+  showVote?: boolean;
 }
 
 /**
@@ -24,8 +32,9 @@ interface ServiceabilityNoticeProps {
  * "Change location" opens the single delivery-location sheet that `AppHeader`
  * renders, so there is exactly one selector in the app.
  */
-export function ServiceabilityNotice({ serviceability }: ServiceabilityNoticeProps) {
+export function ServiceabilityNotice({ serviceability, showVote = false }: ServiceabilityNoticeProps) {
   const openLocationSelector = useAppStore((s) => s.openLocationSelector);
+  const location = useAppStore((s) => s.location);
 
   if (!serviceability || serviceability.is_serviceable) return null;
 
@@ -33,6 +42,16 @@ export function ServiceabilityNotice({ serviceability }: ServiceabilityNoticePro
   // expected back instead of the "not serving your location" copy.
   if (serviceability.reason === SERVICE_TEMPORARILY_CLOSED && serviceability.closure) {
     return <ServiceClosureNotice closure={serviceability.closure} onChangeLocation={openLocationSelector} />;
+  }
+
+  if (showVote && isOutsideEveryZone(serviceability.reason)) {
+    return (
+      <UnservedAreaScreen
+        service="food"
+        location={location ? { latitude: location.latitude, longitude: location.longitude } : null}
+        onChangeLocation={() => openLocationSelector()}
+      />
+    );
   }
 
   const foodDisabled = serviceability.reason === 'SERVICE_NOT_AVAILABLE_IN_ZONE';

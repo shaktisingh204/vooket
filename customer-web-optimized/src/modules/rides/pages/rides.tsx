@@ -35,6 +35,8 @@ import { cn, formatCurrency } from '@/shared/utils/utils';
 import { toast } from '@/shared/components/ui/toast';
 import { WeatherBanner } from '@/shared/components/home/weather-banner';
 import { RidesActiveOrderCard } from '@/shared/components/home/home-dock';
+import { UnservedAreaScreen } from '@/shared/components/unserved/unserved-area-screen';
+import { checkServiceability, isOutsideEveryZone } from '@/shared/services/serviceAreas';
 
 const VEHICLE_META: Record<string, { icon: LucideIcon; tile: string }> = {
   bike: { icon: Bike, tile: 'bg-success/10 text-success' },
@@ -376,6 +378,37 @@ export function RidesPage() {
       />
     );
   };
+
+  // A pickup outside every service zone gets the Vooket "vote to bring us to
+  // your area" screen; "Change location" hides it and starts pickup picking.
+  const pickupKey = pickup ? `${pickup.latitude.toFixed(4)},${pickup.longitude.toFixed(4)}` : null;
+  const rideServiceability = useQuery({
+    queryKey: ['ride-serviceability', pickupKey],
+    queryFn: () => checkServiceability(pickup!, 'ride'),
+    enabled: !!pickup,
+    staleTime: 60 * 1000,
+  });
+  const [unservedDismissedFor, setUnservedDismissedFor] = useState<string | null>(null);
+  const showUnserved =
+    !!pickup &&
+    rideServiceability.data?.serviceable === false &&
+    isOutsideEveryZone(rideServiceability.data.reason) &&
+    unservedDismissedFor !== pickupKey;
+
+  if (showUnserved && pickup) {
+    return (
+      <div className="mx-auto w-full max-w-6xl px-[var(--page-gutter)] pt-4">
+        <UnservedAreaScreen
+          service="ride"
+          location={{ latitude: pickup.latitude, longitude: pickup.longitude }}
+          onChangeLocation={() => {
+            setUnservedDismissedFor(pickupKey);
+            setMode('pickup');
+          }}
+        />
+      </div>
+    );
+  }
 
   const showMapChrome = mapFlow !== 'boot' && mapFlow !== 'initializing' && mapFlow !== 'error' && mapFlow !== 'disabled';
 

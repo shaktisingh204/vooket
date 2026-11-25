@@ -3,6 +3,7 @@
 use App\Http\Controllers\API\ActiveOrderController;
 use App\Http\Controllers\API\AddressController;
 use App\Http\Controllers\API\Admin\AdminController;
+use App\Http\Controllers\API\Admin\AreaRequestController;
 use App\Http\Controllers\API\Admin\AuditLogController;
 use App\Http\Controllers\API\Admin\CatalogController;
 use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController;
@@ -88,6 +89,7 @@ use App\Http\Controllers\API\RideController;
 use App\Http\Controllers\API\RideReceiptController;
 use App\Http\Controllers\API\SavedCardController;
 use App\Http\Controllers\API\ServiceabilityController;
+use App\Http\Controllers\API\ServiceAreaVoteController;
 use App\Http\Controllers\API\SettlementHistoryController;
 use App\Http\Controllers\API\SupportTicketController;
 use App\Http\Controllers\API\UserController;
@@ -217,6 +219,12 @@ Route::prefix('v1')->group(function () {
     // Public zone serviceability (drives the address map picker gating)
     Route::get('/serviceability', [ServiceabilityController::class, 'check']);
     Route::get('/serviceability/services', [ServiceabilityController::class, 'services']);
+
+    // Unserved-area screen: served-zone geometry for the map and the
+    // "Vote to bring Vooket to your area" count + vote (one per voter per area).
+    Route::get('/service-areas/zones', [ServiceAreaVoteController::class, 'zones'])->middleware('throttle:area-vote-read');
+    Route::get('/service-area-votes', [ServiceAreaVoteController::class, 'show'])->middleware('throttle:area-vote-read');
+    Route::post('/service-area-votes', [ServiceAreaVoteController::class, 'store'])->middleware('throttle:area-vote');
 
     // Public weather mode of the zone at a location (home weather banner)
     Route::get('/zone-weather', [ZoneWeatherController::class, 'show']);
@@ -642,6 +650,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/vendors/{id}/penalties', [VendorPenaltyController::class, 'store'])->whereNumber('id');
         Route::get('/vendor-penalty-rules', [VendorPenaltyController::class, 'rules']);
         Route::put('/vendor-penalty-rules', [VendorPenaltyController::class, 'updateRules']);
+        // Area requests: unserved areas ranked by customer votes (area_requests.*)
+        Route::get('/area-requests', [AreaRequestController::class, 'index']);
+        Route::get('/area-requests/filters', [AreaRequestController::class, 'filterOptions']);
+        Route::get('/area-requests/export', [AreaRequestController::class, 'export'])->middleware('throttle:20,1');
+
         Route::get('/vendor-penalties', [VendorPenaltyController::class, 'index']);
         Route::get('/vendor-penalties/{id}', [VendorPenaltyController::class, 'show'])->whereNumber('id');
         Route::post('/vendor-penalties/{id}/waive', [VendorPenaltyController::class, 'waive'])->whereNumber('id');

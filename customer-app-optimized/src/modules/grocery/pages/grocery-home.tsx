@@ -331,7 +331,7 @@ export default function GroceryHomeScreen() {
   // The location is outside Grocery's coverage (or Grocery is switched off in
   // its zone): render the shared unavailable state with a working way out.
   if (!storeLoading && notServiceable) {
-    return stateScreen(<GroceryServiceabilityNotice serviceability={serviceability} />);
+    return stateScreen(<GroceryServiceabilityNotice serviceability={serviceability} showVote />);
   }
 
   // No eligible store near the customer: never fall back to a distant store.

@@ -40,6 +40,9 @@ import { PromoCard } from '@/shared/components/cards';
 import { currentLocation } from '@/shared/utils/location';
 import { formatCurrency } from '@/shared/utils/utils';
 import { toast } from '@/shared/stores/toastStore';
+import { UnservedAreaScreen } from '@/shared/components/unserved/UnservedAreaScreen';
+import { isOutsideEveryZone } from '@/shared/repositories/serviceAreas';
+import { coordsKey as locationKey } from '@/shared/utils/geo';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 
 function vehicleIcon(vt: VehicleType) {
@@ -315,6 +318,22 @@ export default function RidesScreen() {
   );
 
   const estimates = useMemo<RideEstimate[]>(() => estimateQuery.data ?? [], [estimateQuery.data]);
+
+  // A pickup outside every service zone gets the Vooket "vote to bring us to
+  // your area" screen. Changing the pickup (or "Change location") hides it.
+  const pickupKey = locationKey(pickup ?? null);
+  const rideServiceability = useQuery({
+    queryKey: ['ride-serviceability', pickupKey],
+    queryFn: () => repositories.serviceAreas.checkServiceability(pickup!, 'ride'),
+    enabled: !!pickup,
+    staleTime: 60 * 1000,
+  });
+  const [unservedDismissedFor, setUnservedDismissedFor] = useState<string | null>(null);
+  const showUnserved =
+    !!pickup &&
+    rideServiceability.data?.serviceable === false &&
+    isOutsideEveryZone(rideServiceability.data.reason) &&
+    unservedDismissedFor !== pickupKey;
 
   const cheapestId = useMemo(() => {
     const data = estimateQuery.data;
@@ -701,6 +720,19 @@ export default function RidesScreen() {
             )}
           </ScrollView>
         </Animated.View>
+
+        {showUnserved && pickup ? (
+          <ScrollView style={styles.unservedOverlay} contentContainerStyle={styles.unservedContent}>
+            <UnservedAreaScreen
+              service="ride"
+              location={{ latitude: pickup.latitude, longitude: pickup.longitude }}
+              onChangeLocation={() => {
+                setUnservedDismissedFor(pickupKey);
+                setMode('pickup');
+              }}
+            />
+          </ScrollView>
+        ) : null}
       </View>
     </Screen>
   );
@@ -779,6 +811,13 @@ function VehicleRow({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  unservedOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#ffffff',
+  },
+  unservedContent: {
+    padding: 16,
   },
   mapArea: {
     flex: 1,

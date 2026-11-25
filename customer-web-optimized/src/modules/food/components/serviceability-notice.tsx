@@ -3,6 +3,9 @@ import { Button } from '@/shared/components/ui/button';
 import { cn } from '@/shared/utils/utils';
 import { ServiceClosureNotice } from '@/shared/components/service/service-closure-notice';
 import { SERVICE_TEMPORARILY_CLOSED, type Serviceability } from '@/shared/types/api';
+import { useAppStore } from '@/shared/stores/appStore';
+import { UnservedAreaScreen } from '@/shared/components/unserved/unserved-area-screen';
+import { isOutsideEveryZone } from '@/shared/services/serviceAreas';
 
 interface ServiceabilityNoticeProps {
   /**
@@ -14,6 +17,11 @@ interface ServiceabilityNoticeProps {
   /** Opens the shared delivery-location selector. */
   onChangeLocation: () => void;
   className?: string;
+  /**
+   * Home pages: when the location is outside every service zone, show the
+   * Vooket-branded "vote to bring Vooket to your area" screen instead.
+   */
+  showVote?: boolean;
 }
 
 /**
@@ -24,7 +32,8 @@ interface ServiceabilityNoticeProps {
  * switched off — the listing surfaces render this instead of restaurants. They
  * must never fall back to an unfiltered list.
  */
-export function ServiceabilityNotice({ serviceability, onChangeLocation, className }: ServiceabilityNoticeProps) {
+export function ServiceabilityNotice({ serviceability, onChangeLocation, className, showVote = false }: ServiceabilityNoticeProps) {
+  const location = useAppStore((s) => s.location);
   if (!serviceability || serviceability.is_serviceable) return null;
 
   // An admin has paused this service in the zone: say why and when it is
@@ -32,6 +41,17 @@ export function ServiceabilityNotice({ serviceability, onChangeLocation, classNa
   if (serviceability.reason === SERVICE_TEMPORARILY_CLOSED && serviceability.closure) {
     return (
       <ServiceClosureNotice closure={serviceability.closure} onChangeLocation={onChangeLocation} className={className} />
+    );
+  }
+
+  if (showVote && isOutsideEveryZone(serviceability.reason)) {
+    return (
+      <UnservedAreaScreen
+        service="food"
+        location={location ? { latitude: location.latitude, longitude: location.longitude } : null}
+        onChangeLocation={onChangeLocation}
+        className={className}
+      />
     );
   }
 

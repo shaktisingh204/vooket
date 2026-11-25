@@ -55,6 +55,8 @@ class EnsureAdminAccess
         'cms-pages' => 'settings',
         'feature-flags' => 'feature_flags',
         'zones' => 'zones',
+        // Unserved areas ranked by "bring Vooket here" votes.
+        'area-requests' => 'area_requests',
         // Creating or renaming a district is zone management.
         'geo' => 'zones',
         'vehicle-types' => 'vehicles',
