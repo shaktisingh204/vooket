@@ -134,6 +134,37 @@ class CustomerRankBenefitsTest extends TestCase
             ->assertJsonPath('data.rank_discount_label', 'Silver member discount');
     }
 
+    public function test_tip_after_a_rank_discounted_order_moves_only_the_total_and_the_bill_still_adds_up(): void
+    {
+        [, $vendor, $product] = $this->foodSetup();
+        CustomerLevelTier::where('slug', 'silver')->update(['discount_percent' => 10, 'max_discount' => 25, 'free_delivery_min_order' => null]);
+        $customer = $this->rankedCustomer('silver');
+        $address = $this->makeAddress($customer);
+        $this->makeFoodCart($customer, $vendor, $product);
+
+        Sanctum::actingAs($customer, ['*']);
+        $quoteTotal = (float) $this->getJson('/api/v1/cart?type=food')->assertOk()->json('data.cart.total');
+
+        $order = app(OrderService::class)->createOrder($customer, [
+            'order_type' => 'food',
+            'payment_method' => 'cash_on_delivery',
+            'address_id' => $address->id,
+        ])->fresh();
+        $this->assertEqualsWithDelta($quoteTotal, (float) $order->total_amount, 0.001);
+
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])->assertOk();
+        $order = $order->fresh();
+
+        $this->assertEqualsWithDelta($quoteTotal + 20, (float) $order->total_amount, 0.001);
+        $this->assertEqualsWithDelta(25.0, (float) $order->rank_discount, 0.001);
+
+        $bill = app(OrderBillService::class)->build($order, ['layout' => 'a4', 'paper' => 80, 'kot' => false]);
+        $labels = array_column($bill['charges'], 'label');
+        $this->assertContains('Silver member discount', $labels);
+        $this->assertContains('Delivery tip', $labels);
+        $this->assertEqualsWithDelta((float) $order->total_amount, array_sum(array_column($bill['charges'], 'amount')), 0.001);
+    }
+
     /**
      * Gold before/after the coupon x Gold free delivery or not x rank free
      * delivery or not: the rank line follows the Gold base, never takes the
