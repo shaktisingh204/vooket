@@ -4,10 +4,11 @@
  * listening and uses what was heard so far.
  */
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mic } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 export function VoiceListeningSheet({
   visible,
@@ -55,15 +56,15 @@ export function VoiceListeningSheet({
 
         <View style={styles.micWrap}>
           <Animated.View
-            style={[styles.ring, { backgroundColor: accent, opacity: ringOpacity, transform: [{ scale: ringScale }] }]}
+            style={[styles.ring, { backgroundColor: bg(accent), opacity: ringOpacity, transform: [{ scale: ringScale }] }]}
           />
           <Pressable
             onPress={onDone}
-            style={[styles.mic, { backgroundColor: accent }]}
+            style={[styles.mic, { backgroundColor: bg(accent) }]}
             accessibilityRole="button"
             accessibilityLabel="Stop listening"
           >
-            <Mic size={30} color="#fff" />
+            <Mic size={30} color={fg('#fff')} />
           </Pressable>
         </View>
 
@@ -71,7 +72,7 @@ export function VoiceListeningSheet({
           <Pressable onPress={onCancel} style={styles.secondary} accessibilityRole="button">
             <Text style={styles.secondaryText}>Cancel</Text>
           </Pressable>
-          <Pressable onPress={onDone} style={[styles.primary, { backgroundColor: accent }]} accessibilityRole="button">
+          <Pressable onPress={onDone} style={[styles.primary, { backgroundColor: bg(accent) }]} accessibilityRole="button">
             <Text style={styles.primaryText}>Done</Text>
           </Pressable>
         </View>
@@ -80,7 +81,7 @@ export function VoiceListeningSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)' },
   sheet: {
     position: 'absolute',

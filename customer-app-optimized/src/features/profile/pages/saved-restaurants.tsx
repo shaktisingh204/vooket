@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { Bookmark } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
@@ -13,6 +13,7 @@ import { useFavouritesStore } from '@/shared/stores/favouritesStore';
 import { colors } from '@/shared/theme';
 import type { Paginated } from '@/shared/types/api';
 import type { Restaurant } from '@/shared/types/catalog';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const GUEST_PAGE = 10;
 
@@ -86,7 +87,7 @@ export default function SavedRestaurantsScreen() {
           ListFooterComponent={query.isFetchingNextPage ? <Loader label="Loading…" /> : null}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Bookmark size={36} color={colors.neutral[300]} />
+              <Bookmark size={36} color={fg(colors.neutral[300])} />
               <Text style={styles.emptyTitle}>No saved restaurants yet</Text>
               <Text style={styles.emptyDesc}>
                 Tap the bookmark on a restaurant to save it. Your saved restaurants will show up here.
@@ -102,7 +103,7 @@ export default function SavedRestaurantsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   list: { padding: 16, paddingBottom: 40, gap: 16, flexGrow: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.ink[900], textAlign: 'center' },

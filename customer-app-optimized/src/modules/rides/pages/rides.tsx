@@ -44,6 +44,7 @@ import { UnservedAreaScreen } from '@/shared/components/unserved/UnservedAreaScr
 import { isOutsideEveryZone } from '@/shared/repositories/serviceAreas';
 import { coordsKey as locationKey } from '@/shared/utils/geo';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 function vehicleIcon(vt: VehicleType) {
   switch (vt.code) {
@@ -448,9 +449,9 @@ export default function RidesScreen() {
           {mode === 'none' && (
             <Pressable style={styles.locateBtn} onPress={locate} disabled={locating}>
               {locating ? (
-                <ActivityIndicator size="small" color={colors.neutral[500]} />
+                <ActivityIndicator size="small" color={fg(colors.neutral[500])} />
               ) : (
-                <LocateFixed size={16} color={colors.neutral[700]} />
+                <LocateFixed size={16} color={fg(colors.neutral[700])} />
               )}
             </Pressable>
           )}
@@ -459,13 +460,13 @@ export default function RidesScreen() {
             <Animated.View style={[styles.pickupPill, { bottom: pillBottom }]}>
               <Pressable style={styles.pickupPillPress} onPress={() => setMode('pickup')}>
                 <View style={styles.pickupPillIcon}>
-                  <MapPin size={16} color={colors.success} />
+                  <MapPin size={16} color={fg(colors.success)} />
                 </View>
                 <View style={styles.pickupPillText}>
                   <Text style={styles.pickupPillLabel}>Pickup</Text>
                   {resolvingAddress ? (
                     <View style={styles.pickupPillResolving}>
-                      <ActivityIndicator size="small" color={colors.neutral[400]} />
+                      <ActivityIndicator size="small" color={fg(colors.neutral[400])} />
                       <Text style={styles.pickupPillValue} numberOfLines={1}>
                         {pickup?.label ?? 'Current location'}
                       </Text>
@@ -506,7 +507,7 @@ export default function RidesScreen() {
                   style={styles.destSearch}
                   onPress={() => router.push('/rides/destination?field=drop' as never)}
                 >
-                  <Search size={16} color={colors.neutral[500]} />
+                  <Search size={16} color={fg(colors.neutral[500])} />
                   <Text style={styles.destSearchText} numberOfLines={1}>
                     Where do you want to go?
                   </Text>
@@ -533,7 +534,7 @@ export default function RidesScreen() {
                           onPress={() => pickSaved(p)}
                           style={styles.shortcutChip}
                         >
-                          <Icon size={14} color={colors.brand[700]} />
+                          <Icon size={14} color={fg(colors.brand[700])} />
                           <Text style={styles.shortcutText} numberOfLines={1}>
                             {p.kind === 'home' ? 'Home' : 'Work'}
                           </Text>
@@ -555,11 +556,11 @@ export default function RidesScreen() {
                         >
                           <View style={styles.savedIcon}>
                             {p.kind === 'home' ? (
-                              <Home size={16} color={colors.neutral[500]} />
+                              <Home size={16} color={fg(colors.neutral[500])} />
                             ) : p.kind === 'work' ? (
-                              <Briefcase size={16} color={colors.neutral[500]} />
+                              <Briefcase size={16} color={fg(colors.neutral[500])} />
                             ) : (
-                              <MapPin size={16} color={colors.neutral[500]} />
+                              <MapPin size={16} color={fg(colors.neutral[500])} />
                             )}
                           </View>
                           <View style={styles.savedText}>
@@ -572,7 +573,7 @@ export default function RidesScreen() {
                               </Text>
                             )}
                           </View>
-                          {p.source === 'saved' && <Heart size={16} color="#fb7185" fill="#fb7185" />}
+                          {p.source === 'saved' && <Heart size={16} color={fg('#fb7185')} fill="#fb7185" />}
                         </Pressable>
                       ))}
                     </View>
@@ -587,7 +588,7 @@ export default function RidesScreen() {
                 {promoList.length > 0 && (
                   <View style={styles.promoBlock}>
                     <View style={styles.blockLabelRow}>
-                      <TicketPercent size={13} color={colors.neutral[400]} />
+                      <TicketPercent size={13} color={fg(colors.neutral[400])} />
                       <Text style={styles.blockLabelFlat}>Offers for you</Text>
                     </View>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.promoRow}>
@@ -641,7 +642,7 @@ export default function RidesScreen() {
                     </Pressable>
                   </View>
                   <Pressable style={styles.swapBtn} onPress={swap} disabled={!pickup}>
-                    <ArrowUpDown size={14} color="#fff" />
+                    <ArrowUpDown size={14} color={fg('#fff')} />
                   </Pressable>
                 </View>
 
@@ -685,11 +686,11 @@ export default function RidesScreen() {
                 {promoList.length > 0 && (
                   <View style={styles.payRow}>
                     <View style={styles.payLeft}>
-                      <Wallet size={16} color={colors.neutral[400]} />
+                      <Wallet size={16} color={fg(colors.neutral[400])} />
                       <Text style={styles.payText}>Pay online</Text>
                     </View>
                     <Pressable onPress={() => setShowOffers((v) => !v)} style={styles.offersBtn}>
-                      <TicketPercent size={14} color={colors.brand[600]} />
+                      <TicketPercent size={14} color={fg(colors.brand[600])} />
                       <Text style={styles.offersBtnText}>
                         {showOffers ? 'Hide offers' : `${promoList.length} offer${promoList.length > 1 ? 's' : ''}`}
                       </Text>
@@ -767,13 +768,13 @@ function VehicleRow({
     <Pressable
       onPress={onSelect}
       accessibilityState={{ selected: active }}
-      style={[styles.row, active ? { borderColor: colors.brand[600], backgroundColor: withAlpha(colors.brand[600], 0.05) } : null]}
+      style={[styles.row, active ? { borderColor: bd(colors.brand[600]), backgroundColor: bg(withAlpha(colors.brand[600], 0.05)) } : null]}
     >
-      <View style={[styles.rowIcon, { backgroundColor: withAlpha(color, 0.1) }, !available && styles.rowDimmed]}>
-        <Icon size={20} color={color} strokeWidth={1.9} />
+      <View style={[styles.rowIcon, { backgroundColor: bg(withAlpha(color, 0.1)) }, !available && styles.rowDimmed]}>
+        <Icon size={20} color={fg(color)} strokeWidth={1.9} />
         {active && (
           <View style={styles.rowCheck}>
-            <Check size={10} color="#fff" strokeWidth={4} />
+            <Check size={10} color={fg('#fff')} strokeWidth={4} />
           </View>
         )}
       </View>
@@ -792,7 +793,7 @@ function VehicleRow({
         <Text
           style={[
             styles.rowMeta,
-            availability.loading ? null : availability.eta != null ? { color: colors.success } : { color: '#d97706' },
+            availability.loading ? null : availability.eta != null ? { color: fg(colors.success) } : { color: fg('#d97706') },
           ]}
           numberOfLines={1}
         >
@@ -808,7 +809,7 @@ function VehicleRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
   },
@@ -1277,7 +1278,7 @@ function rideClosureMessage(error: unknown): string | null {
   return message.startsWith('Temporarily unavailable in your area') ? message : null;
 }
 
-const closureStyles = StyleSheet.create({
+const closureStyles = themedStyles({
   banner: {
     backgroundColor: '#fffbeb',
     borderColor: '#fcd34d',

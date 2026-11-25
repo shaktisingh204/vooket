@@ -34,6 +34,7 @@ import {
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
 import { toast } from '@/shared/stores/toastStore';
 import { roundRupees } from '@/shared/utils/utils';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** How many photos the header carousel shows at most. */
 const MAX_SLIDES = 8;
@@ -253,7 +254,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
           {ribbon ? (
             <View style={styles.ribbon} pointerEvents="none">
               <LinearGradient
-                colors={[colors.zInfo, colors.zInfo, 'rgba(41,108,216,0)']}
+                colors={bgStops([colors.zInfo, colors.zInfo, 'rgba(41,108,216,0)'])}
                 locations={[0, 0.6, 1]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
@@ -274,7 +275,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
             accessibilityLabel={saved ? `Remove ${restaurant.name} from favourites` : `Add ${restaurant.name} to favourites`}
             testID={`favourite-${restaurant.id}`}
           >
-            <Bookmark size={26} color="#fff" fill={saved ? '#fff' : 'transparent'} strokeWidth={2} />
+            <Bookmark size={26} color={fg('#fff')} fill={saved ? '#fff' : 'transparent'} strokeWidth={2} />
           </Pressable>
         </View>
 
@@ -284,9 +285,9 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
               {restaurant.name}
             </Text>
             {rating !== null ? (
-              <View style={[styles.rating, { backgroundColor: inactive ? PILL_GREY : colors.zGreen }]}>
+              <View style={[styles.rating, { backgroundColor: bg(inactive ? PILL_GREY : colors.zGreen) }]}>
                 <View style={styles.ratingStar}>
-                  <Star size={9} color={inactive ? PILL_GREY : colors.zGreen} fill={inactive ? PILL_GREY : colors.zGreen} strokeWidth={0} />
+                  <Star size={9} color={fg(inactive ? PILL_GREY : colors.zGreen)} fill={inactive ? PILL_GREY : colors.zGreen} strokeWidth={0} />
                 </View>
                 <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
               </View>
@@ -296,7 +297,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
           {status.delivering ? (
             deliveringLine || status.closingSoonLabel ? (
               <View style={styles.metaRow}>
-                <Zap size={14} color={colors.zGreen} fill={colors.zGreen} strokeWidth={0} />
+                <Zap size={14} color={fg(colors.zGreen)} fill={colors.zGreen} strokeWidth={0} />
                 <Text style={styles.meta} numberOfLines={1}>
                   {deliveringLine}
                   {status.closingSoonLabel ? (
@@ -326,7 +327,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
               </View>
               <View style={styles.vegChip}>
                 <View style={styles.vegIcon}>
-                  <Leaf size={10} color="#fff" strokeWidth={2.5} />
+                  <Leaf size={10} color={fg('#fff')} strokeWidth={2.5} />
                 </View>
                 <Text style={styles.vegText}>Pure Veg restaurant</Text>
               </View>
@@ -340,7 +341,7 @@ export function FeaturedRestaurantCard({ restaurant, distanceKm, children, style
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     width: '100%',
     overflow: 'hidden',

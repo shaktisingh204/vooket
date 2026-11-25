@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { useBranding } from '@/shared/hooks/useBranding';
 import { GROCERY_ORDER_HEADER_BG, HERO_THEMES, ORDER_HEADER_BG, colors, routeTheme, serviceTheme } from '@/shared/theme';
+import { bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 const TOP_ROUTES = ['/food', '/grocery', '/rides'];
 
@@ -100,10 +101,10 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
     const darkRow = (
       <View style={styles.darkRow}>
         <Pressable onPress={() => router.back()} hitSlop={10} style={styles.iconBtn} accessibilityLabel="Go back">
-          <ArrowLeft size={22} color={orderTone ? orderFg : '#fff'} />
+          <ArrowLeft size={22} color={fg(orderTone ? orderFg : '#fff')} />
         </Pressable>
         <View style={styles.darkMiddle}>
-          <Text style={[styles.darkTitle, orderTone && { color: orderFg }]} numberOfLines={1}>
+          <Text style={[styles.darkTitle, orderTone && { color: fg(orderFg) }]} numberOfLines={1}>
             {resolvedTitle}
           </Text>
         </View>
@@ -117,7 +118,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
     if (orderTone) {
       return (
         <LinearGradient
-          colors={tone === 'grocery' ? GROCERY_ORDER_HEADER_BG : ORDER_HEADER_BG}
+          colors={bgStops(tone === 'grocery' ? GROCERY_ORDER_HEADER_BG : ORDER_HEADER_BG)}
           style={{ paddingTop: insets.top }}
         >
           {darkRow}
@@ -140,10 +141,10 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
         >
           {isGrocery ? (
             <View style={styles.groceryPin}>
-              <MapPin size={16} color={colors.grocery[700]} strokeWidth={0} fill={colors.grocery[700]} />
+              <MapPin size={16} color={fg(colors.grocery[700])} strokeWidth={0} fill={colors.grocery[700]} />
             </View>
           ) : (
-            <MapPin size={20} color={isTop ? colors.white : theme.strong} strokeWidth={0} fill={isTop ? colors.white : theme.strong} />
+            <MapPin size={20} color={fg(isTop ? colors.white : theme.strong)} strokeWidth={0} fill={isTop ? colors.white : theme.strong} />
           )}
           <View style={styles.locText}>
             {isGrocery ? (
@@ -152,20 +153,20 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
                 <GroceryEtaRow tone={groceryOnLight ? 'onLight' : 'onDark'} />
                 <View style={styles.groceryAddrRow}>
                   <Text
-                    style={[styles.groceryAddrLabel, !groceryOnLight && { color: colors.white }]}
+                    style={[styles.groceryAddrLabel, !groceryOnLight && { color: fg(colors.white) }]}
                     numberOfLines={1}
                   >
                     {activeLoc.label}
                   </Text>
                   <Text
-                    style={[styles.groceryAddrText, !groceryOnLight && { color: 'rgba(255,255,255,0.8)' }]}
+                    style={[styles.groceryAddrText, !groceryOnLight && { color: fg('rgba(255,255,255,0.8)') }]}
                     numberOfLines={1}
                   >
                     · {activeLoc.address}
                   </Text>
                   <ChevronDown
                     size={13}
-                    color={groceryOnLight ? 'rgba(23,20,15,0.55)' : 'rgba(255,255,255,0.6)'}
+                    color={fg(groceryOnLight ? 'rgba(23,20,15,0.55)' : 'rgba(255,255,255,0.6)')}
                   />
                 </View>
               </>
@@ -175,9 +176,9 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
                   <Text style={styles.locLabel} numberOfLines={1}>
                     {activeLoc.label}
                   </Text>
-                  <ChevronDown size={14} color="rgba(255,255,255,0.5)" />
+                  <ChevronDown size={14} color={fg('rgba(255,255,255,0.5)')} />
                 </View>
-                <Text style={[styles.locAddr, { color: isTop ? hero.muted : 'rgba(255,255,255,0.55)' }]} numberOfLines={1}>
+                <Text style={[styles.locAddr, { color: fg(isTop ? hero.muted : 'rgba(255,255,255,0.55)') }]} numberOfLines={1}>
                   {activeLoc.address}
                 </Text>
               </>
@@ -195,14 +196,14 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
             accessibilityRole="button"
             accessibilityLabel="Help"
           >
-            <Headset size={20} color={groceryOnLight ? colors.ink[900] : '#fff'} />
+            <Headset size={20} color={fg(groceryOnLight ? colors.ink[900] : '#fff')} />
           </Pressable>
           <Pressable
             onPress={() => router.push('/wallet' as never)}
             style={styles.iconBtn}
             accessibilityLabel="Wallet"
           >
-            <Wallet size={20} color={groceryOnLight ? colors.ink[900] : '#fff'} />
+            <Wallet size={20} color={fg(groceryOnLight ? colors.ink[900] : '#fff')} />
           </Pressable>
           <Pressable
             onPress={() => {
@@ -241,7 +242,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
         <View style={[styles.overlay, { paddingTop: insets.top + 6 }]}>{content}</View>
       ) : (
         <LinearGradient
-          colors={hero.headerBg}
+          colors={bgStops(hero.headerBg)}
           style={[
             styles.band,
             { paddingTop: insets.top + 6 },
@@ -264,7 +265,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   band: {
     paddingHorizontal: 16,
     shadowColor: '#000',

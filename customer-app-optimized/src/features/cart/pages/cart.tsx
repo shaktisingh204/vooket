@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
@@ -74,6 +74,7 @@ import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from 
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
 import { ConfettiBurst, SavingsBanner, cartBannerSavings, cartSavings, useSavingsCelebration } from '@/features/cart/components/CouponCelebration';
 import { rankDiscountLabel } from '@/shared/utils/rankDiscount';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** Identifies the cart contents and total so AI cart surfaces refresh on change. */
 function aiCartKey(cart: Cart): string {
@@ -191,7 +192,7 @@ function FoodCartPage() {
 
         {restaurantId && (
           <Pressable style={styles.addMore} onPress={() => router.push(`/restaurant/${restaurantId}` as never)}>
-            <Plus size={16} color={colors.food[600]} />
+            <Plus size={16} color={fg(colors.food[600])} />
             <Text style={styles.addMoreText}>Add more items</Text>
           </Pressable>
         )}
@@ -261,7 +262,7 @@ function FoodScheduleStrip({
   if (!label) return null;
   return (
     <View style={styles.scheduleStrip} accessibilityLabel={`Scheduled for ${label}`}>
-      <CalendarClock size={18} color={colors.food[600]} />
+      <CalendarClock size={18} color={fg(colors.food[600])} />
       <View style={{ flex: 1 }}>
         <Text style={styles.scheduleStripTitle}>Scheduled for {label}</Text>
         <Text style={styles.scheduleStripSub}>Free cancellation until the restaurant starts preparing it</Text>
@@ -321,17 +322,17 @@ function FoodCartHeader({
   return (
     <View style={[styles.foodHeader, { paddingTop: insets.top + 6 }]}>
       <Pressable onPress={() => router.back()} hitSlop={8} style={styles.foodHeaderBack} accessibilityLabel="Go back">
-        <ArrowLeft size={22} color={colors.ink[900]} />
+        <ArrowLeft size={22} color={fg(colors.ink[900])} />
       </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.foodHeaderName} numberOfLines={1}>{restaurant.name}</Text>
         <Pressable onPress={onChooseAddress} style={styles.foodHeaderAddrBtn} accessibilityLabel="Change delivery address">
           <Text style={styles.foodHeaderEta} numberOfLines={1}>
-            {etaText ? <Text style={{ color: colors.zGreen }}>{etaText} </Text> : null}
+            {etaText ? <Text style={{ color: fg(colors.zGreen) }}>{etaText} </Text> : null}
             to {label}
           </Text>
           <Text style={styles.foodHeaderAddr} numberOfLines={1}>{' '}| {addressText}</Text>
-          <ChevronDown size={16} color={colors.neutral[400]} />
+          <ChevronDown size={16} color={fg(colors.neutral[400])} />
         </Pressable>
       </View>
     </View>
@@ -378,19 +379,19 @@ function DeliveryBlock({
   return (
     <View style={styles.deliveryBlock}>
       <View style={styles.deliveryBlockRow}>
-        <Zap size={20} color={colors.zGreen} fill={colors.zGreen} />
+        <Zap size={20} color={fg(colors.zGreen)} fill={colors.zGreen} />
         <Text style={styles.deliveryBlockTitle}>
-          Delivery in <Text style={{ color: colors.zGreen }}>{etaText ?? 'as soon as possible'}</Text>
-          {distanceKm !== null ? <Text style={{ color: colors.neutral[500] }}>{` · ${distanceKm.toFixed(1)} km`}</Text> : null}
+          Delivery in <Text style={{ color: fg(colors.zGreen) }}>{etaText ?? 'as soon as possible'}</Text>
+          {distanceKm !== null ? <Text style={{ color: fg(colors.neutral[500]) }}>{` · ${distanceKm.toFixed(1)} km`}</Text> : null}
         </Text>
       </View>
       <View style={styles.deliveryBlockDivider} />
       <Pressable onPress={onChooseAddress} style={styles.deliveryBlockAddr}>
-        <MapPin size={20} color={colors.neutral[500]} />
+        <MapPin size={20} color={fg(colors.neutral[500])} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={styles.deliveryBlockAddrRow}>
             <Text style={styles.deliveryBlockAddrTitle}>Delivery at {label}</Text>
-            <ChevronRight size={16} color={colors.neutral[400]} />
+            <ChevronRight size={16} color={fg(colors.neutral[400])} />
           </View>
           <Text style={styles.deliveryBlockAddrText} numberOfLines={1}>
             {selected ? addressText : 'Choose a delivery address'}
@@ -625,7 +626,7 @@ function FoodPaymentBar({
       <View style={[styles.payBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {isAuthenticated && (
           <Pressable style={styles.payBarWallet} onPress={() => router.push('/wallet' as never)}>
-            <WalletIcon size={14} color={colors.neutral[400]} />
+            <WalletIcon size={14} color={fg(colors.neutral[400])} />
             <Text style={styles.payBarWalletText} numberOfLines={1}>
               {brand} Money Balance: <Text style={styles.payBarWalletBalance}>{wallet.data ? formatCurrency(Number(wallet.data.balance)) : '—'}</Text>
             </Text>
@@ -640,7 +641,7 @@ function FoodPaymentBar({
               paddingBottom: 6,
               fontFamily: 'Outfit_500Medium',
               fontSize: 12,
-              color: colors.neutral[500],
+              color: fg(colors.neutral[500]),
               textAlign: 'center',
             }}
           >
@@ -656,9 +657,9 @@ function FoodPaymentBar({
 
         <View style={styles.payBarRow}>
           <Pressable style={styles.payUsing} onPress={() => setSheetOpen(true)} accessibilityLabel="Choose payment method">
-            <Text style={styles.payUsingLabel}>PAY USING <ChevronUp size={12} color={colors.neutral[500]} /></Text>
+            <Text style={styles.payUsingLabel}>PAY USING <ChevronUp size={12} color={fg(colors.neutral[500])} /></Text>
             <View style={styles.payUsingMethod}>
-              <MethodIcon size={14} color={colors.neutral[500]} />
+              <MethodIcon size={14} color={fg(colors.neutral[500])} />
               <Text style={styles.payUsingMethodText} numberOfLines={1}>{methodLabel}</Text>
             </View>
           </Pressable>
@@ -675,7 +676,7 @@ function FoodPaymentBar({
             </View>
             <View style={styles.placeOrderDivider} />
             <View style={styles.placeOrderRow}>
-              {pending && <ActivityIndicator size="small" color="#fff" />}
+              {pending && <ActivityIndicator size="small" color={fg('#fff')} />}
               <Text style={styles.placeOrderText}>{cta}</Text>
             </View>
           </Pressable>
@@ -702,14 +703,14 @@ function FoodPaymentBar({
                 accessibilityState={{ disabled: !!o.disabled, selected: active }}
                 style={[styles.payOption, active ? styles.payOptionActive : styles.payOptionIdle, o.disabled && { opacity: 0.5 }]}
               >
-                <View style={[styles.payOptionIcon, active && { backgroundColor: colors.food[600] }]}>
-                  <Icon size={20} color={active ? '#fff' : colors.neutral[500]} />
+                <View style={[styles.payOptionIcon, active && { backgroundColor: bg(colors.food[600]) }]}>
+                  <Icon size={20} color={fg(active ? '#fff' : colors.neutral[500])} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.payOptionLabel}>{o.label}</Text>
                   <Text style={styles.payOptionDesc} numberOfLines={o.disabled ? 2 : 1}>{o.desc}</Text>
                 </View>
-                <View style={[styles.payOptionRadio, active && { borderColor: colors.food[600] }]}>
+                <View style={[styles.payOptionRadio, active && { borderColor: bd(colors.food[600]) }]}>
                   {active && <View style={styles.payOptionRadioDot} />}
                 </View>
               </Pressable>
@@ -729,17 +730,17 @@ function FreeDeliveryOffer({ threshold, subtotal }: { threshold: string; subtota
   const progress = Math.min(100, (subtotalValue / thresholdValue) * 100);
 
   return (
-    <View style={[styles.freeDelivery, { backgroundColor: withAlpha(colors.food[50], 0.6), borderColor: colors.food[100] }]}>
+    <View style={[styles.freeDelivery, { backgroundColor: bg(withAlpha(colors.food[50], 0.6)), borderColor: bd(colors.food[100]) }]}>
       <View style={styles.freeDeliveryRow}>
-        <View style={[styles.freeDeliveryIcon, { backgroundColor: colors.food[100] }]}>
-          <Gift size={18} color={colors.food[600]} />
+        <View style={[styles.freeDeliveryIcon, { backgroundColor: bg(colors.food[100]) }]}>
+          <Gift size={18} color={fg(colors.food[600])} />
         </View>
         <View style={styles.freeDeliveryBody}>
           <View style={styles.freeDeliveryTitleRow}>
             <Text style={styles.freeDeliveryTitle}>Special offer for you</Text>
             {unlocked && (
               <View style={styles.unlockedPill}>
-                <CheckCircle2 size={11} color={colors.success} />
+                <CheckCircle2 size={11} color={fg(colors.success)} />
                 <Text style={styles.unlockedPillText}>Unlocked</Text>
               </View>
             )}
@@ -750,7 +751,7 @@ function FreeDeliveryOffer({ threshold, subtotal }: { threshold: string; subtota
         </View>
       </View>
       <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: unlocked ? colors.success : colors.food[500] }]} />
+        <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: bg(unlocked ? colors.success : colors.food[500]) }]} />
       </View>
       {!unlocked && <Text style={styles.progressHint}>Add {formatCurrency(remaining)} more to unlock</Text>}
     </View>
@@ -862,7 +863,7 @@ function CartLine({
             {item.product?.unit_label && <Text style={styles.cartLineUnit}>{item.product.unit_label}</Text>}
           </View>
           <Pressable onPress={onRemove} hitSlop={8} disabled={busy} accessibilityLabel={`Remove ${name}`}>
-            {busy ? <ActivityIndicator size={14} color={colors.neutral[400]} /> : <Trash2 size={16} color={colors.neutral[300]} />}
+            {busy ? <ActivityIndicator size={14} color={fg(colors.neutral[400])} /> : <Trash2 size={16} color={fg(colors.neutral[300])} />}
           </Pressable>
         </View>
 
@@ -871,18 +872,18 @@ function CartLine({
         <Text style={styles.cartLinePrice}>
           {formatCurrency(Number(item.unit_price))}
           <Text style={styles.cartLineTimes}> × {item.quantity}</Text>
-          {unitOff !== null && <Text style={[styles.offText, { color: colors.success }]}>  {unitOff}% off</Text>}
+          {unitOff !== null && <Text style={[styles.offText, { color: fg(colors.success) }]}>  {unitOff}% off</Text>}
         </Text>
 
         <View style={styles.cartLineBottom}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {showEdit && editable && onEdit && (
-              <Pressable onPress={onEdit} disabled={busy} style={[styles.editPill, { borderColor: colors.neutral[200] }]}>
-                <Pencil size={11} color={tone === 'food' ? colors.food[600] : colors.grocery[700]} />
-                <Text style={[styles.editPillText, { color: tone === 'food' ? colors.food[600] : colors.grocery[700] }]}>Edit</Text>
+              <Pressable onPress={onEdit} disabled={busy} style={[styles.editPill, { borderColor: bd(colors.neutral[200]) }]}>
+                <Pencil size={11} color={fg(tone === 'food' ? colors.food[600] : colors.grocery[700])} />
+                <Text style={[styles.editPillText, { color: fg(tone === 'food' ? colors.food[600] : colors.grocery[700]) }]}>Edit</Text>
               </Pressable>
             )}
-            <Stepper size="sm" color={accent} quantity={item.quantity} onChange={onQuantity} />
+            <Stepper size="sm" color={fg(accent)} quantity={item.quantity} onChange={onQuantity} />
           </View>
           <View style={styles.cartLineTotalWrap}>
             <Text style={styles.cartLineTotal}>{formatCurrency(Number(item.line_total))}</Text>
@@ -929,8 +930,8 @@ function DeliveryInstructions({ type }: { type: OrderType }) {
   return (
     <View style={noteStyles.card}>
       <View style={noteStyles.head}>
-        <View style={[noteStyles.iconWrap, { backgroundColor: type === 'grocery' ? colors.grocery[100] : colors.neutral[100] }]}>
-          <MessageSquare size={16} color={accent} />
+        <View style={[noteStyles.iconWrap, { backgroundColor: bg(type === 'grocery' ? colors.grocery[100] : colors.neutral[100]) }]}>
+          <MessageSquare size={16} color={fg(accent)} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={noteStyles.title}>Delivery instructions</Text>
@@ -945,7 +946,7 @@ function DeliveryInstructions({ type }: { type: OrderType }) {
         multiline
         numberOfLines={3}
         placeholder="e.g. Ring the bell, leave at the gate, avoid calling"
-        placeholderTextColor={colors.neutral[400]}
+        placeholderTextColor={fg(colors.neutral[400])}
         style={noteStyles.input}
         textAlignVertical="top"
         autoCorrect={false}
@@ -958,7 +959,7 @@ function DeliveryInstructions({ type }: { type: OrderType }) {
   );
 }
 
-const noteStyles = StyleSheet.create({
+const noteStyles = themedStyles({
   card: {
     borderRadius: 16,
     borderWidth: 1,
@@ -1296,7 +1297,7 @@ function GroceryCartPage() {
         <View style={[styles.groceryHeader, { paddingTop: insets.top }]}>
           <View style={styles.groceryHeaderRow}>
             <Pressable onPress={() => router.back()} hitSlop={8} style={styles.groceryHeaderBtn} accessibilityLabel="Go back">
-              <ArrowLeft size={20} color={colors.ink[900]} />
+              <ArrowLeft size={20} color={fg(colors.ink[900])} />
             </Pressable>
             <View style={styles.groceryHeaderText}>
               <Text style={styles.groceryHeaderTitle} numberOfLines={1}>Checkout</Text>
@@ -1305,7 +1306,7 @@ function GroceryCartPage() {
               )}
             </View>
             <Pressable onPress={shareCart} hitSlop={8} style={styles.groceryHeaderBtn} accessibilityLabel="Share cart">
-              <Share2 size={18} color={colors.ink[900]} />
+              <Share2 size={18} color={fg(colors.ink[900])} />
             </Pressable>
           </View>
         </View>
@@ -1314,7 +1315,7 @@ function GroceryCartPage() {
         <View style={styles.groceryBar}>
           <View style={styles.groceryBarTop}>
             <View style={styles.groceryBarLabelWrap}>
-              <Clock size={12} color={colors.neutral[500]} />
+              <Clock size={12} color={fg(colors.neutral[500])} />
               <Text style={styles.groceryBarLabel}>Total payable</Text>
             </View>
             {feePending ? (
@@ -1336,10 +1337,10 @@ function GroceryCartPage() {
                 accessibilityLabel="Choose payment method"
               >
                 <Text style={styles.groceryPayUsingLabel}>
-                  PAY USING <ChevronUp size={12} color={colors.neutral[500]} />
+                  PAY USING <ChevronUp size={12} color={fg(colors.neutral[500])} />
                 </Text>
                 <View style={styles.groceryPayUsingMethod}>
-                  <MethodIcon size={14} color={colors.grocery[700]} />
+                  <MethodIcon size={14} color={fg(colors.grocery[700])} />
                   <Text style={styles.groceryPayUsingText} numberOfLines={1}>
                     {methodLabel}
                   </Text>
@@ -1359,7 +1360,7 @@ function GroceryCartPage() {
                 </View>
                 <View style={styles.groceryPlaceDivider} />
                 <View style={styles.placeOrderRow}>
-                  {placeOrder.isPending && <ActivityIndicator size="small" color={colors.ink[900]} />}
+                  {placeOrder.isPending && <ActivityIndicator size="small" color={fg(colors.ink[900])} />}
                   <Text style={styles.groceryBarBtnText}>Place Order</Text>
                 </View>
               </Pressable>
@@ -1375,13 +1376,13 @@ function GroceryCartPage() {
               style={styles.groceryBarBtn}
             >
               <Text style={styles.groceryBarBtnText}>Choose address at next step</Text>
-              <ChevronRight size={16} color={colors.ink[900]} />
+              <ChevronRight size={16} color={fg(colors.ink[900])} />
             </Pressable>
           )}
         </View>
       }
     >
-      <ScrollView contentContainerStyle={[styles.content, { backgroundColor: colors.grocery[50] }]} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.content, { backgroundColor: bg(colors.grocery[50]) }]} showsVerticalScrollIndicator={false}>
         <ServiceClosureNotice closure={cart?.pricing_quote?.service_closure} variant="banner" />
         <SavingsBanner savings={cartBannerSavings(cart)} burstKey={groceryCelebrationKey} />
         {cartQuery.isError && (
@@ -1498,11 +1499,11 @@ function GroceryCartPage() {
             <Loader label="Loading address…" />
           ) : selectedAddress ? (
             <Pressable onPress={() => setAddressOpen(true)} style={styles.deliverToRow}>
-              <MapPin size={16} color={colors.grocery[600]} />
+              <MapPin size={16} color={fg(colors.grocery[600])} />
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={styles.deliverToName}>{selectedAddress.label}</Text>
-                  {selectedAddress.is_default && <View style={[styles.defaultPill, { backgroundColor: colors.grocery[100] }]}><Text style={[styles.defaultPillText, { color: colors.grocery[800] }]}>Default</Text></View>}
+                  {selectedAddress.is_default && <View style={[styles.defaultPill, { backgroundColor: bg(colors.grocery[100]) }]}><Text style={[styles.defaultPillText, { color: fg(colors.grocery[800]) }]}>Default</Text></View>}
                 </View>
                 <Text style={styles.deliverToAddr} numberOfLines={1}>
                   {selectedAddress.address_line_1}
@@ -1513,8 +1514,8 @@ function GroceryCartPage() {
             </Pressable>
           ) : (
             <Pressable onPress={() => setAddressOpen(true)} style={styles.deliverToRow}>
-              <MapPin size={16} color={colors.neutral[400]} />
-              <Text style={{ fontFamily: 'Outfit_700Bold', flex: 1, fontSize: 13, color: colors.neutral[700] }}>Select delivery address</Text>
+              <MapPin size={16} color={fg(colors.neutral[400])} />
+              <Text style={{ fontFamily: 'Outfit_700Bold', flex: 1, fontSize: 13, color: fg(colors.neutral[700]) }}>Select delivery address</Text>
               <Text style={styles.deliverToChange}>Choose</Text>
             </Pressable>
           )}
@@ -1596,19 +1597,19 @@ function GroceryCartPage() {
                   disabled && { opacity: 0.5 },
                   styles.payOption,
                   active
-                    ? [styles.payOptionActive, { borderColor: colors.grocery[500], backgroundColor: withAlpha(colors.grocery[500], 0.06) }]
+                    ? [styles.payOptionActive, { borderColor: bd(colors.grocery[500]), backgroundColor: bg(withAlpha(colors.grocery[500], 0.06)) }]
                     : styles.payOptionIdle,
                 ]}
               >
-                <View style={[styles.payOptionIcon, active && { backgroundColor: colors.grocery[600] }]}>
-                  <Icon size={20} color={active ? '#fff' : colors.neutral[500]} />
+                <View style={[styles.payOptionIcon, active && { backgroundColor: bg(colors.grocery[600]) }]}>
+                  <Icon size={20} color={fg(active ? '#fff' : colors.neutral[500])} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.payOptionLabel}>{o.label}</Text>
                   <Text style={styles.payOptionDesc} numberOfLines={disabled ? 2 : 1}>{o.desc}</Text>
                 </View>
-                <View style={[styles.payOptionRadio, active && { borderColor: colors.grocery[600] }]}>
-                  {active && <View style={[styles.payOptionRadioDot, { backgroundColor: colors.grocery[600] }]} />}
+                <View style={[styles.payOptionRadio, active && { borderColor: bd(colors.grocery[600]) }]}>
+                  {active && <View style={[styles.payOptionRadioDot, { backgroundColor: bg(colors.grocery[600]) }]} />}
                 </View>
               </Pressable>
             );
@@ -1638,8 +1639,8 @@ function DeliveryGroup({
 }) {
   return (
     <View style={[styles.card, styles.deliveryGroupCard]}>
-      <View style={[styles.deliveryInfoIcon, { width: 40, height: 40, backgroundColor: colors.grocery[100] }]}>
-        {scheduled ? <CalendarClock size={20} color={colors.grocery[700]} /> : <Zap size={20} color={colors.grocery[700]} />}
+      <View style={[styles.deliveryInfoIcon, { width: 40, height: 40, backgroundColor: bg(colors.grocery[100]) }]}>
+        {scheduled ? <CalendarClock size={20} color={fg(colors.grocery[700])} /> : <Zap size={20} color={fg(colors.grocery[700])} />}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.deliveryInfoTitle}>
@@ -1649,15 +1650,15 @@ function DeliveryGroup({
           {scheduled ? 'Delivery slot booked' : `Shipment of ${itemsCount} item${itemsCount === 1 ? '' : 's'}`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <StoreIcon size={11} color={colors.grocery[700]} />
+          <StoreIcon size={11} color={fg(colors.grocery[700])} />
           <Text style={styles.storeLine} numberOfLines={1}>
             {storeLoading ? 'Loading store…' : (storeName ?? 'Your grocery store')}
             {distanceKm !== null ? ` · ${distanceKm.toFixed(1)} km` : ''}
           </Text>
         </View>
       </View>
-      <View style={[styles.deliveryBadge, { backgroundColor: colors.grocery[100] }]}>
-        <Text style={[styles.deliveryBadgeText, { color: colors.grocery[800] }]}>{scheduled ? 'Slot' : 'ASAP'}</Text>
+      <View style={[styles.deliveryBadge, { backgroundColor: bg(colors.grocery[100]) }]}>
+        <Text style={[styles.deliveryBadgeText, { color: fg(colors.grocery[800]) }]}>{scheduled ? 'Slot' : 'ASAP'}</Text>
       </View>
     </View>
   );
@@ -1769,15 +1770,15 @@ function CouponsSection({
           <Text style={styles.cardTitle}>Apply a coupon</Text>
           <Text style={styles.cardSub}>Login to apply coupons and save on this order.</Text>
           <Pressable onPress={() => router.push('/auth/login' as never)}>
-            <Text style={[styles.loginLink, { color: accent }]}>Login now {''}<ChevronRight size={12} color={accent} /></Text>
+            <Text style={[styles.loginLink, { color: fg(accent) }]}>Login now {''}<ChevronRight size={12} color={fg(accent)} /></Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.card}>
           {couponCode ? (
             <View style={styles.couponAppliedRow}>
-              <View style={[styles.taggedIcon, { backgroundColor: withAlpha(colors.success, 0.1) }]}>
-                <Check size={16} color={colors.success} />
+              <View style={[styles.taggedIcon, { backgroundColor: bg(withAlpha(colors.success, 0.1)) }]}>
+                <Check size={16} color={fg(colors.success)} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>Coupon applied</Text>
@@ -1804,11 +1805,11 @@ function CouponsSection({
             <>
               {freeDelivery && (
                 <View style={styles.couponRow}>
-                  <View style={[styles.taggedIcon, { backgroundColor: colors.grocery[100] }]}>
-                    <Tag size={16} color={colors.grocery[700]} />
+                  <View style={[styles.taggedIcon, { backgroundColor: bg(colors.grocery[100]) }]}>
+                    <Tag size={16} color={fg(colors.grocery[700])} />
                   </View>
-                  <Text style={{ fontFamily: 'Outfit_600SemiBold', flex: 1, fontSize: 13, color: colors.neutral[700] }}>
-                    Yay! You got <Text style={{ fontWeight: '800', color: colors.grocery[800] }}>FREE delivery</Text>
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', flex: 1, fontSize: 13, color: fg(colors.neutral[700]) }}>
+                    Yay! You got <Text style={{ fontWeight: '800', color: fg(colors.grocery[800]) }}>FREE delivery</Text>
                   </Text>
                 </View>
               )}
@@ -1818,21 +1819,21 @@ function CouponsSection({
                     <Text style={styles.couponName}>{coupon.name}</Text>
                     <Text style={styles.couponDesc} numberOfLines={1}>{coupon.description ?? `Use code ${coupon.code}`}</Text>
                   </View>
-                  <Pressable onPress={() => applyCode(coupon.code)} disabled={applyCoupon.isPending} style={[styles.applyBtn, { backgroundColor: applyColor }]}>
-                    <Text style={[styles.applyBtnText, { color: applyTextColor }]}>{applyCoupon.isPending ? '…' : 'Apply'}</Text>
+                  <Pressable onPress={() => applyCode(coupon.code)} disabled={applyCoupon.isPending} style={[styles.applyBtn, { backgroundColor: bg(applyColor) }]}>
+                    <Text style={[styles.applyBtnText, { color: fg(applyTextColor) }]}>{applyCoupon.isPending ? '…' : 'Apply'}</Text>
                   </Pressable>
                 </View>
               ))}
             </>
           )}
           <Pressable onPress={() => setOpen(true)} style={styles.couponFooter}>
-            <View style={[styles.taggedIcon, { backgroundColor: colors.neutral[100] }]}>
-              <Tag size={16} color={colors.neutral[500]} />
+            <View style={[styles.taggedIcon, { backgroundColor: bg(colors.neutral[100]) }]}>
+              <Tag size={16} color={fg(colors.neutral[500])} />
             </View>
-            <Text style={{ fontFamily: 'Outfit_700Bold', flex: 1, fontSize: 13, color: colors.neutral[700] }}>
+            <Text style={{ fontFamily: 'Outfit_700Bold', flex: 1, fontSize: 13, color: fg(colors.neutral[700]) }}>
               {couponCode ? 'Change coupon' : isGrocery ? 'Apply coupon' : 'Have a coupon code?'}
             </Text>
-            <ChevronRight size={16} color={colors.neutral[300]} />
+            <ChevronRight size={16} color={fg(colors.neutral[300])} />
           </Pressable>
         </View>
       )}
@@ -1842,7 +1843,7 @@ function CouponsSection({
           value={code}
           onChangeText={setCode}
           placeholder="Enter coupon code"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={styles.codeInput}
           autoCapitalize="characters"
           onSubmitEditing={() => applyCode(code)}
@@ -1852,7 +1853,7 @@ function CouponsSection({
           <Pressable onPress={() => setOpen(false)} style={[styles.cancelBtn, { flex: 1 }]}>
             <Text style={styles.cancelBtnText}>Cancel</Text>
           </Pressable>
-          <Pressable onPress={() => applyCode(code)} disabled={!code.trim() || applyCoupon.isPending} style={[styles.applyBtnBig, { flex: 1, backgroundColor: accent, opacity: !code.trim() || applyCoupon.isPending ? 0.5 : 1 }]}>
+          <Pressable onPress={() => applyCode(code)} disabled={!code.trim() || applyCoupon.isPending} style={[styles.applyBtnBig, { flex: 1, backgroundColor: bg(accent), opacity: !code.trim() || applyCoupon.isPending ? 0.5 : 1 }]}>
             <Text style={styles.applyBtnText}>{applyCoupon.isPending ? 'Applying…' : 'Apply'}</Text>
           </Pressable>
         </View>
@@ -1893,15 +1894,15 @@ function AddressSheet({
               onSelect(a.id);
               onClose();
             }}
-            style={[styles.addressRow, active ? { borderColor: cartType === 'grocery' ? colors.grocery[500] : colors.food[600], backgroundColor: withAlpha(cartType === 'grocery' ? colors.grocery[500] : colors.food[600], 0.06) } : undefined]}
+            style={[styles.addressRow, active ? { borderColor: bd(cartType === 'grocery' ? colors.grocery[500] : colors.food[600]), backgroundColor: bg(withAlpha(cartType === 'grocery' ? colors.grocery[500] : colors.food[600], 0.06)) } : undefined]}
           >
-            <View style={[styles.radioOuter, { borderColor: active ? (cartType === 'grocery' ? colors.grocery[600] : colors.food[600]) : colors.neutral[300] }]}>
-              {active && <View style={[styles.radioInner, { backgroundColor: cartType === 'grocery' ? colors.grocery[600] : colors.food[600] }]} />}
+            <View style={[styles.radioOuter, { borderColor: bd(active ? (cartType === 'grocery' ? colors.grocery[600] : colors.food[600]) : colors.neutral[300]) }]}>
+              {active && <View style={[styles.radioInner, { backgroundColor: bg(cartType === 'grocery' ? colors.grocery[600] : colors.food[600]) }]} />}
             </View>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={styles.deliverToName}>{a.label}</Text>
-                {a.is_default && <View style={[styles.defaultPill, { backgroundColor: cartType === 'grocery' ? colors.brand[50] : colors.food[50] }]}><Text style={[styles.defaultPillText, { color: cartType === 'grocery' ? colors.brand[700] : colors.food[700] }]}>Default</Text></View>}
+                {a.is_default && <View style={[styles.defaultPill, { backgroundColor: bg(cartType === 'grocery' ? colors.brand[50] : colors.food[50]) }]}><Text style={[styles.defaultPillText, { color: fg(cartType === 'grocery' ? colors.brand[700] : colors.food[700]) }]}>Default</Text></View>}
               </View>
               <Text style={styles.deliverToAddr} numberOfLines={1}>
                 {a.address_line_1}
@@ -1912,8 +1913,8 @@ function AddressSheet({
         );
       })}
       <Pressable onPress={onAddNew} style={styles.addAddressBtn}>
-        <Plus size={16} color={cartType === 'grocery' ? colors.grocery[700] : colors.food[600]} />
-        <Text style={[styles.addAddressText, { color: cartType === 'grocery' ? colors.grocery[700] : colors.food[600] }]}>Add new address</Text>
+        <Plus size={16} color={fg(cartType === 'grocery' ? colors.grocery[700] : colors.food[600])} />
+        <Text style={[styles.addAddressText, { color: fg(cartType === 'grocery' ? colors.grocery[700] : colors.food[600]) }]}>Add new address</Text>
       </Pressable>
     </BottomSheet>
   );
@@ -1929,10 +1930,10 @@ function ContactCard() {
         <Text style={styles.deliverToName}>{user.name}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, marginTop: 4 }}>
           {user.phone ? (
-            <Text style={styles.contactLine}><Phone size={11} color={colors.neutral[500]} /> {user.country_code ? `${user.country_code} ` : ''}{user.phone}</Text>
+            <Text style={styles.contactLine}><Phone size={11} color={fg(colors.neutral[500])} /> {user.country_code ? `${user.country_code} ` : ''}{user.phone}</Text>
           ) : null}
           {user.email ? (
-            <Text style={styles.contactLine}><Mail size={11} color={colors.neutral[500]} /> {user.email}</Text>
+            <Text style={styles.contactLine}><Mail size={11} color={fg(colors.neutral[500])} /> {user.email}</Text>
           ) : null}
         </View>
       </View>
@@ -1968,14 +1969,14 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
       {rows.map((r) => (
         <View key={r.label} style={styles.billRow}>
           <Text style={styles.billLabel}>{r.label}</Text>
-          <Text style={[styles.billValue, r.tone === 'success' && { color: colors.success }]}>
+          <Text style={[styles.billValue, r.tone === 'success' && { color: fg(colors.success) }]}>
             {r.tone === 'success' ? '-' : ''}{formatCurrency(Math.abs(r.value))}
           </Text>
         </View>
       ))}
       <View style={styles.billRow}>
         <Text style={styles.billLabel}>{isGrocery ? 'Delivery charge' : 'Delivery fee'}</Text>
-        <Text style={[styles.billValue, deliveryFee === 0 && { color: colors.success }, deliveryFee === 0 && isGrocery && { fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 }]}>
+        <Text style={[styles.billValue, deliveryFee === 0 && { color: fg(colors.success) }, deliveryFee === 0 && isGrocery && { fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 }]}>
           {deliveryFee === 0 ? (isGrocery ? 'FREE' : 'Free') : formatCurrency(deliveryFee)}
         </Text>
       </View>
@@ -2031,7 +2032,7 @@ function SectionRow({ title, meta, action }: { title: string; meta?: string; act
 /* Styles                                                             */
 /* ================================================================== */
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     gap: 16,

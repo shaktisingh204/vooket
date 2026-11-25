@@ -67,30 +67,30 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
 
   return (
     <div className={cn('mx-auto flex w-full max-w-xl flex-col gap-4 py-4 animate-fade-in', className)} data-testid="unserved-area-screen">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#fde7f1] via-[#fff5f9] to-white px-5 pb-5 pt-6">
-        <OdishaSkyline className="pointer-events-none absolute -right-2 top-2 w-64 text-[#e1157c]" opacity={0.4} />
-        <h2 className="text-4xl font-black italic tracking-tight text-[#e1157c]">{brand}</h2>
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[var(--vk-pink-soft)] via-[var(--vk-pink-wash)] to-white px-5 pb-5 pt-6">
+        <OdishaSkyline className="pointer-events-none absolute -right-2 top-2 w-64 text-[var(--vk-pink-text)]" opacity={0.4} />
+        <h2 className="text-4xl font-black italic tracking-tight text-[var(--vk-pink-text)]">{brand}</h2>
         <p className="mt-2 flex items-center gap-2 text-[15px] font-bold text-neutral-900">
           <span aria-hidden="true">🇮🇳</span> Made in India
         </p>
         <p className="mt-1 flex items-center gap-2 text-[15px] font-bold text-neutral-900">
-          <span className="flex h-[18px] w-[18px] items-center justify-center rounded bg-[#fde7f1]">
-            <Landmark className="h-3 w-3 text-[#e1157c]" />
+          <span className="flex h-[18px] w-[18px] items-center justify-center rounded bg-[var(--vk-pink-soft)]">
+            <Landmark className="h-3 w-3 text-[var(--vk-pink-text)]" />
           </span>
           Crafted in Odisha
         </p>
       </section>
 
-      <section className="rounded-3xl border border-[#f3d3e3] bg-white p-3">
+      <section className="rounded-3xl border border-[var(--vk-pink-line)] bg-white p-3">
         <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-xs font-semibold text-neutral-800">
           <span className="flex items-center gap-1.5">
             <span className="h-3 w-3 rounded-full border border-black/10 bg-[#22c55e]" /> Service available
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full border border-black/10 bg-[#d4d4d8]" /> Service not available
+            <span className="h-3 w-3 rounded-full border border-black/10 bg-[var(--vk-unserved)]" /> Service not available
           </span>
           <span className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-[#e1157c]" /> Your area
+            <MapPin className="h-3.5 w-3.5 text-[var(--vk-pink-text)]" /> Your area
           </span>
         </div>
         <ServedZonesMap apiKey={apiKey} zones={zones.data ?? []} pin={location} />
@@ -100,32 +100,32 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
         <button
           type="button"
           onClick={() => setLater(false)}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-[#f8cfe2] bg-[#fff5f9] py-3 text-sm font-bold text-[#b80f63]"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-[var(--vk-pink-line)] bg-[var(--vk-pink-wash)] py-3 text-sm font-bold text-[var(--vk-pink-deep)]"
         >
-          <Vote className="h-4 w-4 text-[#e1157c]" />
+          <Vote className="h-4 w-4 text-[var(--vk-pink-text)]" />
           {hasVoted ? `You voted for ${areaLabel}` : `Vote to bring ${brand} to your area`}
         </button>
       ) : (
         <section className="relative overflow-hidden rounded-3xl bg-white px-4 pt-2 shadow-[0_-4px_24px_rgba(0,0,0,0.08)]">
           <div className="mx-auto mb-3 h-1 w-11 rounded-full bg-neutral-200" />
           <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#fde7f1]">
-              <Megaphone className="h-5 w-5 text-[#e1157c]" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--vk-pink-soft)]">
+              <Megaphone className="h-5 w-5 text-[var(--vk-pink-text)]" />
             </span>
             <h3 className="text-lg font-extrabold leading-snug text-neutral-900">
-              {brand} is currently <span className="text-[#e1157c]">not available</span> in your area
+              {brand} is currently <span className="text-[var(--vk-pink-text)]">not available</span> in your area
             </h3>
           </div>
 
-          <div className="mt-3 flex flex-col items-center gap-2.5 rounded-2xl border border-[#f8cfe2] bg-[#fff5f9] p-3">
-            <p className="flex items-center gap-1.5 text-center text-sm font-bold text-[#b80f63]">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#e1157c]" /> Vote now to bring Vooket to your area quickly!
+          <div className="mt-3 flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--vk-pink-line)] bg-[var(--vk-pink-wash)] p-3">
+            <p className="flex items-center gap-1.5 text-center text-sm font-bold text-[var(--vk-pink-deep)]">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vk-pink-text)]" /> Vote now to bring Vooket to your area quickly!
             </p>
             <div className="flex gap-2" aria-label={`${count} votes so far`} role="img">
               {voteDigits(count).map((d, i) => (
                 <span
                   key={`${i}-${d}`}
-                  className="flex h-14 w-12 items-center justify-center rounded-xl border border-[#f1c4da] bg-white text-3xl font-black tabular-nums text-neutral-900"
+                  className="flex h-14 w-12 items-center justify-center rounded-xl border border-[var(--vk-pink-line)] bg-white text-3xl font-black tabular-nums text-neutral-900"
                 >
                   {d}
                 </span>
@@ -146,7 +146,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
             disabled={disabled}
             className={cn(
               'mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-base font-extrabold text-white transition',
-              disabled ? 'cursor-not-allowed bg-[#f0a6c9]' : 'bg-[#e1157c] hover:bg-[#c9106d]',
+              disabled ? 'cursor-not-allowed bg-[var(--vk-pink-disabled)]' : 'bg-[var(--vk-pink)] hover:bg-[var(--vk-pink-hover)]',
             )}
           >
             {vote.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Vote className="h-5 w-5" />}
@@ -159,12 +159,12 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
               Maybe later
             </button>
             <span className="text-neutral-300">·</span>
-            <button type="button" className="text-[#e1157c] hover:underline" onClick={onChangeLocation}>
+            <button type="button" className="text-[var(--vk-pink-text)] hover:underline" onClick={onChangeLocation}>
               Change location
             </button>
           </div>
 
-          <OdishaSkyline className="-mx-4 mt-2 block w-[calc(100%+2rem)] text-[#e1157c]" opacity={0.3} />
+          <OdishaSkyline className="-mx-4 mt-2 block w-[calc(100%+2rem)] text-[var(--vk-pink-text)]" opacity={0.3} />
         </section>
       )}
     </div>

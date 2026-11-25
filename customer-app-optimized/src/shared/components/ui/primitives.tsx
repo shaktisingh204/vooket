@@ -1,17 +1,8 @@
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type TextStyle,
-  type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Pressable, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Minus, Plus, Star } from 'lucide-react-native';
 import { colors, withAlpha } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /* ------------------------------------------------------------------ */
 /* Section header                                                      */
@@ -59,18 +50,18 @@ export function PrimaryButton({
       android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
       style={({ pressed }) => [
         styles.primaryBtn,
-        { backgroundColor: disabled || loading ? withAlpha(color, 0.6) : color },
+        { backgroundColor: bg(disabled || loading ? withAlpha(color, 0.6) : color) },
         pressed && !disabled ? { opacity: 0.92 } : null,
         style,
       ]}
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator color={textColor} />
+        <ActivityIndicator color={fg(textColor)} />
       ) : (
         <>
           {icon}
-          <Text style={[styles.primaryLabel, { color: textColor }]}>{label}</Text>
+          <Text style={[styles.primaryLabel, { color: fg(textColor) }]}>{label}</Text>
         </>
       )}
     </Pressable>
@@ -99,7 +90,7 @@ export function Stepper({ quantity, onChange, color = colors.ink[900], size = 'm
         hitSlop={6}
         accessibilityLabel="Decrease quantity"
       >
-        <Minus size={icon} color={color} strokeWidth={2.6} />
+        <Minus size={icon} color={fg(color)} strokeWidth={2.6} />
       </Pressable>
       <Text style={[styles.stepCount, { color }]}>{quantity}</Text>
       <Pressable
@@ -108,7 +99,7 @@ export function Stepper({ quantity, onChange, color = colors.ink[900], size = 'm
         hitSlop={6}
         accessibilityLabel="Increase quantity"
       >
-        <Plus size={icon} color={color} strokeWidth={2.6} />
+        <Plus size={icon} color={fg(color)} strokeWidth={2.6} />
       </Pressable>
     </View>
   );
@@ -127,12 +118,12 @@ export function VegMark({ isVeg, size = 14, bordered = false }: { isVeg?: boolea
         height: size,
         borderRadius: 3,
         borderWidth: bordered ? 1.4 : 1.8,
-        borderColor: color,
+        borderColor: bd(color),
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <View style={{ width: size * 0.44, height: size * 0.44, borderRadius: size, backgroundColor: color }} />
+      <View style={{ width: size * 0.44, height: size * 0.44, borderRadius: size, backgroundColor: bg(color) }} />
     </View>
   );
 }
@@ -157,7 +148,7 @@ export function RatingStars({
   if (!show) return null;
   return (
     <View style={styles.ratingRow}>
-      <Star size={size} color={color} fill={color} strokeWidth={0} />
+      <Star size={size} color={fg(color)} fill={color} strokeWidth={0} />
       <Text style={[styles.ratingText, { color }]}>{r.toFixed(1)}</Text>
       {typeof count === 'number' && count > 0 ? (
         <Text style={styles.ratingCount}>({count})</Text>
@@ -182,8 +173,8 @@ export function Pill({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[styles.pill, { backgroundColor: color }, style]}>
-      <Text style={[styles.pillText, { color: textColor }]} numberOfLines={1}>
+    <View style={[styles.pill, { backgroundColor: bg(color) }, style]}>
+      <Text style={[styles.pillText, { color: fg(textColor) }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -200,7 +191,7 @@ export function SoftPill({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[styles.softPill, { backgroundColor: withAlpha(color, 0.1) }, style]}>
+    <View style={[styles.softPill, { backgroundColor: bg(withAlpha(color, 0.1)) }, style]}>
       <Text style={[styles.softPillText, { color }]}>{label}</Text>
     </View>
   );
@@ -237,7 +228,7 @@ export function EmptyState({
 export function Loader({ label }: { label?: string }) {
   return (
     <View style={styles.loader}>
-      <ActivityIndicator color={colors.ink[900]} size="large" />
+      <ActivityIndicator color={fg(colors.ink[900])} size="large" />
       {label ? <Text style={styles.loaderLabel}>{label}</Text> : null}
     </View>
   );
@@ -246,10 +237,10 @@ export function Loader({ label }: { label?: string }) {
 /* ------------------------------------------------------------------ */
 
 export function setTitleStyle(title: string): StyleProp<TextStyle> {
-  return { color: colors.ink[900], fontSize: 17, fontWeight: '800' } as StyleProp<TextStyle>;
+  return { color: fg(colors.ink[900]), fontSize: 17, fontWeight: '800' } as StyleProp<TextStyle>;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

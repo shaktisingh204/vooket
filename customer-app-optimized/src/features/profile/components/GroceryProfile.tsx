@@ -24,6 +24,7 @@ import { avatarSource } from '@/features/profile/services/accountApi';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/shared/theme';
 import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
+import { bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** Shared shape the profile screen hands every module variant. */
 export interface ProfileVariantProps {
@@ -62,12 +63,12 @@ function GRow({
       onPress={() => (to ? router.push(to as never) : onClick?.())}
       style={styles.row}
     >
-      <Icon size={20} color={danger ? colors.danger : colors.grocery[700]} />
-      <Text style={[styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={1}>
+      <Icon size={20} color={fg(danger ? colors.danger : colors.grocery[700])} />
+      <Text style={[styles.rowLabel, danger && { color: fg(colors.danger) }]} numberOfLines={1}>
         {label}
       </Text>
       {value}
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </Pressable>
   );
 }
@@ -105,13 +106,13 @@ export function GroceryProfile({
     <View style={styles.root}>
       {/* grocery-reference's soft yellow header; the module palette is already that gold. */}
       <LinearGradient
-        colors={[colors.grocery[200], colors.grocery[100], colors.grocery[50]]}
+        colors={bgStops([colors.grocery[200], colors.grocery[100], colors.grocery[50]])}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={styles.header}
       >
         <Pressable onPress={onBack} hitSlop={8} style={styles.backBtn}>
-          <ArrowLeft size={20} color={colors.ink[900]} />
+          <ArrowLeft size={20} color={fg(colors.ink[900])} />
         </Pressable>
 
         <View style={styles.headerIdentity}>
@@ -131,16 +132,16 @@ export function GroceryProfile({
       {/* The three quick actions grocery-reference leads with. */}
       <View style={styles.quickRow}>
         <Pressable style={styles.quickCard} onPress={() => router.push('/orders' as never)}>
-          <ShoppingBasket size={26} color={colors.grocery[700]} />
+          <ShoppingBasket size={26} color={fg(colors.grocery[700])} />
           <Text style={styles.quickLabel}>Your orders</Text>
         </Pressable>
         <Pressable style={styles.quickCard} onPress={() => router.push('/wallet' as never)}>
-          <WalletIcon size={26} color={colors.grocery[700]} />
+          <WalletIcon size={26} color={fg(colors.grocery[700])} />
           <Text style={styles.quickLabel}>{brand} Money</Text>
           <Text style={styles.quickValue}>{walletBalance !== null ? formatCurrency(walletBalance) : '—'}</Text>
         </Pressable>
         <Pressable style={styles.quickCard} onPress={() => router.push('/profile/help' as never)}>
-          <LifeBuoy size={26} color={colors.grocery[700]} />
+          <LifeBuoy size={26} color={fg(colors.grocery[700])} />
           <Text style={styles.quickLabel}>Need help?</Text>
         </Pressable>
       </View>
@@ -190,7 +191,7 @@ export function GroceryProfile({
       </Group>
 
       <Pressable style={styles.deleteBtn} onPress={onDeleteAccount}>
-        <Trash2 size={16} color={colors.danger} />
+        <Trash2 size={16} color={fg(colors.danger)} />
         <Text style={styles.deleteText}>Delete account</Text>
       </Pressable>
 
@@ -199,7 +200,7 @@ export function GroceryProfile({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     gap: 16,
     paddingBottom: 24,

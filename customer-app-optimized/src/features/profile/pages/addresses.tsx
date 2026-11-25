@@ -11,6 +11,7 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { AddAddressSheet } from '@/features/profile/components/address/AddAddressSheet';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors, withAlpha } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type AddressesService = 'food' | 'grocery' | null;
 
@@ -62,11 +63,11 @@ export default function AddressesScreen({ service = null }: { service?: Addresse
 
       {addresses.data && addresses.data.length === 0 && (
         <ScrollView contentContainerStyle={styles.empty}>
-          <MapPin size={28} color={colors.neutral[300]} />
+          <MapPin size={28} color={fg(colors.neutral[300])} />
           <Text style={styles.emptyTitle}>No addresses yet</Text>
           <Text style={styles.emptyDesc}>Add a delivery address to speed up checkout.</Text>
           <Pressable style={styles.addBtn} onPress={() => openForm()}>
-            <Plus size={16} color="#fff" />
+            <Plus size={16} color={fg('#fff')} />
             <Text style={styles.addBtnText}>Add address</Text>
           </Pressable>
         </ScrollView>
@@ -77,12 +78,12 @@ export default function AddressesScreen({ service = null }: { service?: Addresse
           {addresses.data.map((a) => (
             <View key={a.id} style={styles.card}>
               <View style={styles.cardHead}>
-                <View style={[styles.labelBadge, { backgroundColor: accentSoft }]}>
-                  <Text style={[styles.labelBadgeText, { color: accent }]}>{a.label.toUpperCase()}</Text>
+                <View style={[styles.labelBadge, { backgroundColor: bg(accentSoft) }]}>
+                  <Text style={[styles.labelBadgeText, { color: fg(accent) }]}>{a.label.toUpperCase()}</Text>
                 </View>
                 {a.is_default && (
                   <View style={styles.defaultBadge}>
-                    <Star size={10} color={colors.amber[600]} />
+                    <Star size={10} color={fg(colors.amber[600])} />
                     <Text style={styles.defaultText}>DEFAULT</Text>
                   </View>
                 )}
@@ -98,27 +99,27 @@ export default function AddressesScreen({ service = null }: { service?: Addresse
               <View style={styles.cardActions}>
                 {!a.is_default && (
                   <Pressable style={styles.cardAction} onPress={() => setDefault.mutate(a.id)}>
-                    <Star size={14} color={colors.neutral[400]} />
+                    <Star size={14} color={fg(colors.neutral[400])} />
                     <Text style={styles.cardActionText}>Set default</Text>
                   </Pressable>
                 )}
                 <Pressable style={styles.cardAction} onPress={() => openForm(a)}>
-                  <Pencil size={14} color={colors.neutral[400]} />
+                  <Pencil size={14} color={fg(colors.neutral[400])} />
                   <Text style={styles.cardActionText}>Edit</Text>
                 </Pressable>
                 <Pressable style={[styles.cardAction, { marginLeft: 'auto' }]} onPress={() => setConfirmDelete(a)}>
-                  <Trash2 size={14} color={colors.danger} />
-                  <Text style={[styles.cardActionText, { color: colors.danger }]}>Delete</Text>
+                  <Trash2 size={14} color={fg(colors.danger)} />
+                  <Text style={[styles.cardActionText, { color: fg(colors.danger) }]}>Delete</Text>
                 </Pressable>
               </View>
             </View>
           ))}
           <Pressable
-            style={[styles.addRow, { borderColor: accent }]}
+            style={[styles.addRow, { borderColor: bd(accent) }]}
             onPress={() => openForm()}
           >
-            <Plus size={16} color={accent} />
-            <Text style={[styles.addRowText, { color: accent }]}>Add new address</Text>
+            <Plus size={16} color={fg(accent)} />
+            <Text style={[styles.addRowText, { color: fg(accent) }]}>Add new address</Text>
           </Pressable>
         </ScrollView>
       )}
@@ -151,7 +152,7 @@ export default function AddressesScreen({ service = null }: { service?: Addresse
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   empty: {
     alignItems: 'center',
     justifyContent: 'center',

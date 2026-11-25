@@ -5,6 +5,8 @@ import { decodePolyline } from '@/shared/utils/polyline';
 import { MAP_UNAVAILABLE_MESSAGE, nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { NearbyDriver } from '@/shared/types/models';
+import { fg, themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 export interface MapPoint {
   latitude: number;
@@ -138,6 +140,7 @@ export function RideMap({
   return (
     <View style={styles.wrap}>
       <MapView
+        {...mapThemeProps()}
         ref={mapRef}
         provider={PROVIDER_DEFAULT}
         style={styles.map}
@@ -178,7 +181,7 @@ export function RideMap({
 
       {!ready && !error && Platform.OS !== 'web' && (
         <View style={styles.state} pointerEvents="none">
-          <ActivityIndicator color={colors.brand[600]} />
+          <ActivityIndicator color={fg(colors.brand[600])} />
           <Text style={styles.stateText}>Loading map…</Text>
         </View>
       )}
@@ -200,7 +203,7 @@ export function RideMap({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     flex: 1,
     backgroundColor: colors.ink[100],

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -14,6 +14,7 @@ import { AppHeader } from '@/shared/components/AppHeader';
 import { ServiceabilityNotice } from '@/shared/components/ServiceabilityNotice';
 import { EmptyState, Loader } from '@/shared/components/ui/primitives';
 import { colors } from '@/modules/food/styles/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 export default function RestaurantsScreen() {
   const params = useLocalSearchParams<{ cuisine?: string }>();
@@ -75,19 +76,19 @@ export default function RestaurantsScreen() {
         </View>
 
         <View style={styles.searchWrap}>
-          <Search size={16} color={colors.neutral[400]} />
+          <Search size={16} color={fg(colors.neutral[400])} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search restaurants…"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             style={styles.searchInput}
             autoCapitalize="none"
             autoCorrect={false}
           />
           {search.length > 0 && (
             <Pressable onPress={() => setSearch('')} hitSlop={8}>
-              <X size={16} color={colors.neutral[400]} />
+              <X size={16} color={fg(colors.neutral[400])} />
             </Pressable>
           )}
         </View>
@@ -118,7 +119,7 @@ export default function RestaurantsScreen() {
                   accessibilityState={{ selected: active }}
                 >
                   <Text style={[styles.cuisineOptionText, active && styles.cuisineOptionTextActive]}>{c}</Text>
-                  {active ? <X size={12} color="#fff" /> : null}
+                  {active ? <X size={12} color={fg('#fff')} /> : null}
                 </Pressable>
               );
             })}
@@ -177,7 +178,7 @@ export default function RestaurantsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     padding: 16,
     gap: 14,

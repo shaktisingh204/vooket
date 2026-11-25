@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '@/shared/theme';
 import { useBranding } from '@/shared/hooks/useBranding';
 import { brandInitials } from '@/shared/utils/branding';
 import { imageUrl } from '@/shared/utils/images';
+import { bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 const DIMS = { sm: 24, md: 32, lg: 40 } as const;
 const FONT = { sm: 10, md: 13, lg: 16 } as const;
@@ -44,7 +45,7 @@ export function BrandLogo({
         />
       ) : (
         <LinearGradient
-          colors={[colors.accent[400], colors.accent[600]]}
+          colors={bgStops([colors.accent[400], colors.accent[600]])}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.mark, { width: dim, height: dim, borderRadius: radius }]}
@@ -53,7 +54,7 @@ export function BrandLogo({
         </LinearGradient>
       )}
       {showText ? (
-        <Text style={[styles.wordmark, { color: tone === 'light' ? colors.white : colors.ink[900] }]}>
+        <Text style={[styles.wordmark, { color: fg(tone === 'light' ? colors.white : colors.ink[900]) }]}>
           {leading ? `${leading} ` : null}
           <Text style={styles.accent}>{finalWord}</Text>
         </Text>
@@ -62,7 +63,7 @@ export function BrandLogo({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

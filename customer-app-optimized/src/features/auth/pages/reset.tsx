@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { colors, withAlpha } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const INVALID_LINK_MESSAGE = 'This password reset link is invalid or has expired.';
 
@@ -48,7 +49,7 @@ export default function ResetPasswordScreen() {
   if (done) {
     return (
       <View style={styles.doneScreen}>
-        <CheckCircle2 size={56} color={colors.emerald[500]} />
+        <CheckCircle2 size={56} color={fg(colors.emerald[500])} />
         <Text style={styles.doneTitle}>Password updated</Text>
         <Text style={styles.doneDesc}>Your password has been reset successfully. You can now sign in with your new password.</Text>
         <Pressable style={styles.primary} onPress={() => router.replace('/auth/login' as never)}>
@@ -63,7 +64,7 @@ export default function ResetPasswordScreen() {
       <View style={styles.inner}>
         <View style={styles.head}>
           <View style={styles.logo}>
-            <ShieldCheck size={28} color="#fff" />
+            <ShieldCheck size={28} color={fg('#fff')} />
           </View>
           <Text style={styles.title}>Choose a new password</Text>
           <Text style={styles.subtitle}>{linkError ? INVALID_LINK_MESSAGE : `Resetting password for ${email}`}</Text>
@@ -80,12 +81,12 @@ export default function ResetPasswordScreen() {
           ) : (
             <View style={styles.form}>
               <Text style={styles.label}>New Password</Text>
-              <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={colors.neutral[400]} style={styles.input} secureTextEntry />
+              <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} secureTextEntry />
               <Text style={styles.label}>Confirm Password</Text>
-              <TextInput value={passwordConfirm} onChangeText={setPasswordConfirm} placeholder="Re-enter your new password" placeholderTextColor={colors.neutral[400]} style={styles.input} secureTextEntry />
+              <TextInput value={passwordConfirm} onChangeText={setPasswordConfirm} placeholder="Re-enter your new password" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} secureTextEntry />
               {mismatch && <Text style={styles.mismatch}>The password confirmation does not match.</Text>}
               <Pressable style={[styles.primary, (pending || mismatch) && { opacity: 0.5 }]} onPress={handleSubmit} disabled={pending || mismatch}>
-                {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.primaryText}>Reset Password</Text>}
+                {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.primaryText}>Reset Password</Text>}
               </Pressable>
             </View>
           )}
@@ -101,7 +102,7 @@ export default function ResetPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   screen: {
     flexGrow: 1,
     backgroundColor: '#f7f6f4',

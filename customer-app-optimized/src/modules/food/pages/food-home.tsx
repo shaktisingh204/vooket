@@ -1,13 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Screen } from '@/shared/components/Screen';
@@ -45,6 +37,7 @@ import { partitionByDelivering } from '@/modules/food/components/restaurant/rest
 import type { Offer, Restaurant } from '@/shared/types/catalog';
 import { GoldStrip } from '@/features/membership/components/GoldStrip';
 import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
+import { themedStyles } from '@/shared/theme/adapt';
 
 // The first-order "New Customer" coupon card is a standalone promotional
 // block on the Food home; it is hidden here so the promo rail shows everyday
@@ -448,7 +441,7 @@ export default function FoodHomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   // Search + Veg Mode row while it belongs to the hero (scrolls with it).
   heroSearch: {
     paddingHorizontal: 16,

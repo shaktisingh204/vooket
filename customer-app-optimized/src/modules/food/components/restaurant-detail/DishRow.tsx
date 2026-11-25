@@ -28,6 +28,7 @@ import {
   rupees,
   type DetailProduct,
 } from './model';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 // Same device-local list the shared menu row and product screen use, so a dish
 // saved here shows as saved everywhere (there is no server wishlist).
@@ -178,7 +179,7 @@ function DishRowImpl({
             {isSpicy(product) && <ChilliIcon size={18} />}
             {isBestseller(product) && (
               <View style={styles.bestBadge}>
-                <Star size={10} color="#b45309" fill="#f59e0b" strokeWidth={0} />
+                <Star size={10} color={fg('#b45309')} fill="#f59e0b" strokeWidth={0} />
                 <Text style={styles.bestText}>Bestseller</Text>
               </View>
             )}
@@ -188,7 +189,7 @@ function DishRowImpl({
 
           {isHighlyReordered(product) && (
             <View style={styles.reorderBadge} testID={`highly-reordered-${product.id}`}>
-              <Repeat size={12} color={colors.food[600]} strokeWidth={2.6} />
+              <Repeat size={12} color={fg(colors.food[600])} strokeWidth={2.6} />
               <Text style={styles.reorderText}>{product.reorder_label || 'Highly reordered'}</Text>
             </View>
           )}
@@ -213,10 +214,10 @@ function DishRowImpl({
               accessibilityState={{ selected: saved }}
               accessibilityLabel={saved ? `Remove ${product.name} from saved items` : `Save ${product.name} for later`}
             >
-              <Bookmark size={16} color={saved ? colors.food[600] : colors.neutral[500]} fill={saved ? colors.food[600] : 'transparent'} strokeWidth={1.8} />
+              <Bookmark size={16} color={fg(saved ? colors.food[600] : colors.neutral[500])} fill={saved ? colors.food[600] : 'transparent'} strokeWidth={1.8} />
             </Pressable>
             <Pressable onPress={share} style={styles.circle} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Share ${product.name}`}>
-              <Forward size={17} color={colors.neutral[500]} strokeWidth={1.8} />
+              <Forward size={17} color={fg(colors.neutral[500])} strokeWidth={1.8} />
             </Pressable>
           </View>
         </View>
@@ -237,7 +238,7 @@ function DishRowImpl({
           </View>
         )}
       </Pressable>
-      {!last && <DashedLine color={colors.neutral[200]} style={styles.sep} />}
+      {!last && <DashedLine color={fg(colors.neutral[200])} style={styles.sep} />}
     </View>
   );
 }
@@ -246,7 +247,7 @@ export const DishRow = memo(DishRowImpl);
 
 const PHOTO = 148;
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   row: {
     flexDirection: 'row',
     paddingHorizontal: 16,

@@ -1,4 +1,5 @@
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Renders its children (usually a photo) in greyscale while `active`.
@@ -35,7 +36,7 @@ export function Desaturate({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   isolate: {
     isolation: 'isolate',
     overflow: 'hidden',

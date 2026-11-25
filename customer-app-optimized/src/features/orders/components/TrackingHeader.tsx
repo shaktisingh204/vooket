@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { RefreshCw, X } from 'lucide-react-native';
 import { colors, shadows } from '@/shared/theme';
 import type { OrderType } from '@/shared/types/models';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface TrackingHeaderProps {
   orderType: OrderType;
@@ -47,20 +48,20 @@ export function TrackingHeader({
   const muted = isGrocery ? 'rgba(23,20,15,0.60)' : 'rgba(255,255,255,0.60)';
 
   return (
-    <LinearGradient colors={gradient} style={styles.wrap}>
+    <LinearGradient colors={bgStops(gradient)} style={styles.wrap}>
       <View style={styles.topRow}>
         <Pressable
           accessibilityLabel="Collapse map"
           hitSlop={6}
           onPress={onCollapse}
-          style={[styles.control, { backgroundColor: controlBg }]}
+          style={[styles.control, { backgroundColor: bg(controlBg) }]}
         >
-          <X size={20} color={textColor} />
+          <X size={20} color={fg(textColor)} />
         </Pressable>
 
         <View style={styles.center}>
-          <Text style={[styles.kind, { color: muted }]}>{isGrocery ? 'GROCERY ORDER' : 'FOOD ORDER'}</Text>
-          <Text style={[styles.name, { color: textColor }]} numberOfLines={1}>
+          <Text style={[styles.kind, { color: fg(muted) }]}>{isGrocery ? 'GROCERY ORDER' : 'FOOD ORDER'}</Text>
+          <Text style={[styles.name, { color: fg(textColor) }]} numberOfLines={1}>
             {restaurantName}
           </Text>
         </View>
@@ -70,23 +71,23 @@ export function TrackingHeader({
             accessibilityLabel="Refresh order status"
             hitSlop={6}
             onPress={onRefresh}
-            style={[styles.control, { backgroundColor: controlBg }]}
+            style={[styles.control, { backgroundColor: bg(controlBg) }]}
           >
-            <RefreshCw size={16} color={textColor} />
+            <RefreshCw size={16} color={fg(textColor)} />
           </Pressable>
         ) : (
           <View style={styles.control} />
         )}
       </View>
 
-      <Text style={[styles.heading, { color: textColor }]} numberOfLines={1}>
+      <Text style={[styles.heading, { color: fg(textColor) }]} numberOfLines={1}>
         {cancelled ? 'Order cancelled' : heading}
       </Text>
 
       {!cancelled && etaLabel ? (
         <View style={styles.etaWrap}>
           <View style={styles.etaPill}>
-            <Text style={[styles.etaText, { color: isGrocery ? colors.grocery[800] : colors.food[700] }]}>
+            <Text style={[styles.etaText, { color: fg(isGrocery ? colors.grocery[800] : colors.food[700]) }]}>
               Arriving in {etaLabel}
             </Text>
           </View>
@@ -96,7 +97,7 @@ export function TrackingHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     width: '100%',
     paddingHorizontal: 16,

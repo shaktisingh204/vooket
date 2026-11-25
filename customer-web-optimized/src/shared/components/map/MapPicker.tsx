@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, LocateFixed, Loader2, MapPin, X, Info } from 'lucide-react';
 import { repositories } from '@/shared/repositories';
 import { toast } from '@/shared/components/ui/toast';
-import { loadGoogleMaps } from '@/shared/services/googleMaps';
+import { bindMapAppearance, loadGoogleMaps, mapAppearanceOptions } from '@/shared/services/googleMaps';
 import type { ReverseGeocode } from '@/shared/types/models';
 
 export interface SelectedPlace {
@@ -108,12 +108,14 @@ export function MapPicker({
       : { lat: defaultCenter.current.latitude, lng: defaultCenter.current.longitude };
 
     const newMap = new Map(mapRef.current, {
+      ...mapAppearanceOptions(),
       center,
       zoom: 15,
       mapTypeControl: false,
       fullscreenControl: false,
       streetViewControl: false,
     });
+    bindMapAppearance(newMap);
 
     const newMarker = new Marker({
       map: newMap,

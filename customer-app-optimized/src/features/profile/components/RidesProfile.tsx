@@ -20,6 +20,7 @@ import { avatarSource } from '@/features/profile/services/accountApi';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
 import type { ProfileVariantProps } from './GroceryProfile';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /** One flat list row in the rides-reference menu style: icon, label, chevron. */
 function RRow({
@@ -48,15 +49,15 @@ function RRow({
       onPress={() => (to ? router.push(to as never) : onClick?.())}
       style={styles.row}
     >
-      <Icon size={22} color={iconColor ?? (danger ? colors.danger : colors.neutral[500])} />
+      <Icon size={22} color={fg(iconColor ?? (danger ? colors.danger : colors.neutral[500]))} />
       <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, danger && { color: colors.danger }]} numberOfLines={1}>
+        <Text style={[styles.rowLabel, danger && { color: fg(colors.danger) }]} numberOfLines={1}>
           {label}
         </Text>
         {subtitle ? <Text style={styles.rowSub}>{subtitle}</Text> : null}
       </View>
       {value}
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </Pressable>
   );
 }
@@ -82,7 +83,7 @@ export function RidesProfile({
   return (
     <View style={styles.root}>
       <Pressable onPress={onBack} hitSlop={8} style={styles.backBtn}>
-        <ArrowLeft size={22} color={colors.ink[900]} />
+        <ArrowLeft size={22} color={fg(colors.ink[900])} />
       </Pressable>
 
       {/* The flat white menu list. */}
@@ -97,7 +98,7 @@ export function RidesProfile({
               {user?.phone ?? user?.email ?? ''}
             </Text>
           </View>
-          <ChevronRight size={16} color={colors.neutral[300]} />
+          <ChevronRight size={16} color={fg(colors.neutral[300])} />
         </Pressable>
 
         <RRow icon={HelpCircle} label="Help" to="/profile/help" />
@@ -126,14 +127,14 @@ export function RidesProfile({
       </View>
 
       <Pressable style={styles.deleteBtn} onPress={onDeleteAccount}>
-        <Trash2 size={16} color={colors.danger} />
+        <Trash2 size={16} color={fg(colors.danger)} />
         <Text style={styles.deleteText}>Delete account</Text>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     gap: 14,
     paddingBottom: 24,

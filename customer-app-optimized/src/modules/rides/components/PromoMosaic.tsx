@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Banner } from '@/shared/types/catalog';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { bannerRoute } from '@/shared/utils/banner';
 import { colors } from '@/modules/rides/styles/theme';
+import { bg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * rides-reference-style "Everything in Minutes" promo mosaic for the Rides home
@@ -52,7 +53,7 @@ export function RidesPromoMosaic({
                 onPress={() => (onCardPress ? onCardPress() : router.push(bannerRoute(b) as never))}
                 style={({ pressed }) => [
                   styles.card,
-                  { backgroundColor: SLOT_TINTS[(columnIndex * half + cardIndex) % SLOT_TINTS.length] },
+                  { backgroundColor: bg(SLOT_TINTS[(columnIndex * half + cardIndex) % SLOT_TINTS.length]) },
                   pressed && styles.cardPressed,
                 ]}
               >
@@ -76,7 +77,7 @@ export function RidesPromoMosaic({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   section: {
     gap: 12,
     paddingTop: 4,

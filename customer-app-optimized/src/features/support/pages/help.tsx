@@ -7,6 +7,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
 import { SUPPORT_EMAIL, SUPPORT_PHONE } from '@/features/profile/constants/legal';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const FAQ = [
   {
@@ -26,9 +27,9 @@ const FAQ = [
 function Row({ icon: Icon, label, onPress }: { icon: typeof Mail; label: string; onPress: () => void }) {
   return (
     <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
-      <Icon size={20} color={colors.neutral[500]} />
+      <Icon size={20} color={fg(colors.neutral[500])} />
       <Text style={styles.rowLabel}>{label}</Text>
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </Pressable>
   );
 }
@@ -73,7 +74,7 @@ export default function HelpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { padding: 16, paddingBottom: 40 },
   section: {
     marginTop: 18,

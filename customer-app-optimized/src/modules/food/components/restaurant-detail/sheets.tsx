@@ -4,7 +4,7 @@
  * by the floating Menu button and the overflow menu.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CalendarClock, Clock, Copy, FileText, Info, Link, MapPin, MessageCircle, Phone, Share2, Star, Tag } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { formatWallClock } from '@/shared/utils/deliveryEta';
@@ -22,6 +22,7 @@ import {
   type RestaurantOfferInfo,
   type ScheduleSlot,
 } from './model';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /* ------------------------------------------------------------------ */
 /* Restaurant info                                                     */
@@ -37,7 +38,7 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
       {r.description ? <Text style={s.infoBody}>{r.description}</Text> : null}
       {r.address ? (
         <View style={s.infoRow}>
-          <MapPin size={18} color={colors.neutral[500]} />
+          <MapPin size={18} color={fg(colors.neutral[500])} />
           <View style={s.infoText}>
             <Text style={s.infoLabel}>Address</Text>
             <Text style={s.infoValue}>{r.address}</Text>
@@ -46,7 +47,7 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
       ) : null}
       {hours ? (
         <View style={s.infoRow}>
-          <Clock size={18} color={colors.neutral[500]} />
+          <Clock size={18} color={fg(colors.neutral[500])} />
           <View style={s.infoText}>
             <Text style={s.infoLabel}>Opening hours</Text>
             <Text style={s.infoValue}>{hours}</Text>
@@ -58,7 +59,7 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
           cannot call the restaurant directly, so this is display-only. */}
       {r.phone ? (
         <View style={s.infoRow}>
-          <Phone size={18} color={colors.neutral[500]} />
+          <Phone size={18} color={fg(colors.neutral[500])} />
           <View style={s.infoText}>
             <Text style={s.infoLabel}>Phone</Text>
             <Text style={s.infoValue} selectable={false} testID="restaurant-phone">{r.phone}</Text>
@@ -68,7 +69,7 @@ export function RestaurantInfoSheet({ restaurant: r, visible, onClose }: { resta
       ) : null}
       {fssai ? (
         <View style={s.infoRow}>
-          <FileText size={18} color={colors.neutral[500]} />
+          <FileText size={18} color={fg(colors.neutral[500])} />
           <View style={s.infoText}>
             <Text style={s.infoLabel}>FSSAI licence</Text>
             <Text style={s.infoValue}>Lic. No. {fssai}</Text>
@@ -106,7 +107,7 @@ export function OffersSheet({ visible, onClose, offers }: { visible: boolean; on
           <View key={`${o.code ?? o.title}-${i}`} style={s.offerCard} testID="offer-card">
             <View style={s.offerTop}>
               <View style={s.offerIcon}>
-                <Tag size={18} color={colors.food[600]} />
+                <Tag size={18} color={fg(colors.food[600])} />
               </View>
               <View style={s.infoText}>
                 <Text style={s.offerHeadline}>{text.headline}</Text>
@@ -122,7 +123,7 @@ export function OffersSheet({ visible, onClose, offers }: { visible: boolean; on
                   </Text>
                 </View>
                 <Pressable onPress={() => copy(o.code as string)} style={s.copyBtn} accessibilityRole="button" accessibilityLabel={`Copy code ${o.code}`}>
-                  <Copy size={15} color="#fff" />
+                  <Copy size={15} color={fg('#fff')} />
                   <Text style={s.copyBtnText}>Copy code</Text>
                 </Pressable>
               </View>
@@ -167,7 +168,7 @@ export function InviteSheet({ restaurant: r, visible, onClose }: { restaurant: D
       </View>
       <Pressable onPress={() => void whatsapp()} style={s.shareRow} accessibilityRole="button" accessibilityLabel="Share on WhatsApp">
         <View style={s.shareIcon}>
-          <MessageCircle size={20} color="#25a244" />
+          <MessageCircle size={20} color={fg('#25a244')} />
         </View>
         <View style={s.infoText}>
           <Text style={s.shareTitle}>WhatsApp</Text>
@@ -176,7 +177,7 @@ export function InviteSheet({ restaurant: r, visible, onClose }: { restaurant: D
       </Pressable>
       <Pressable onPress={copyLink} style={s.shareRow} accessibilityRole="button" accessibilityLabel="Copy link">
         <View style={s.shareIcon}>
-          <Link size={19} color={colors.ink[800]} />
+          <Link size={19} color={fg(colors.ink[800])} />
         </View>
         <View style={s.infoText}>
           <Text style={s.shareTitle}>Copy link</Text>
@@ -185,7 +186,7 @@ export function InviteSheet({ restaurant: r, visible, onClose }: { restaurant: D
       </Pressable>
       <Pressable onPress={more} style={s.shareRow} accessibilityRole="button" accessibilityLabel="More sharing options">
         <View style={s.shareIcon}>
-          <Share2 size={19} color={colors.ink[800]} />
+          <Share2 size={19} color={fg(colors.ink[800])} />
         </View>
         <View style={s.infoText}>
           <Text style={s.shareTitle}>More options</Text>
@@ -268,7 +269,7 @@ export function ScheduleSheet({
     >
       {slots.length === 0 ? (
         <View style={s.emptySlots}>
-          <CalendarClock size={28} color={colors.neutral[400]} />
+          <CalendarClock size={28} color={fg(colors.neutral[400])} />
           <Text style={s.emptySlotsText}>No delivery slots are open in the next 2 days.</Text>
         </View>
       ) : (
@@ -376,7 +377,7 @@ export function FiltersSheet({
       {(available.reordered || available.spicy || available.bestseller || available.discounted) && <Text style={s.groupTitle}>Top picks</Text>}
       {available.reordered && <Check label="Highly reordered" on={draft.reordered} onPress={() => toggle('reordered')} />}
       {available.spicy && <Check label="Spicy" on={draft.spicy} onPress={() => toggle('spicy')} icon={<ChilliIcon size={16} />} />}
-      {available.bestseller && <Check label="Bestseller" on={draft.bestseller} onPress={() => toggle('bestseller')} icon={<Star size={14} color="#b45309" fill="#f59e0b" strokeWidth={0} />} />}
+      {available.bestseller && <Check label="Bestseller" on={draft.bestseller} onPress={() => toggle('bestseller')} icon={<Star size={14} color={fg('#b45309')} fill="#f59e0b" strokeWidth={0} />} />}
       {available.discounted && <Check label="Items on offer" on={draft.discounted} onPress={() => toggle('discounted')} />}
     </BottomSheet>
   );
@@ -429,9 +430,9 @@ export function MoreSheet({
   onReviews: () => void;
 }) {
   const items = [
-    { label: 'Restaurant info', icon: <Info size={18} color={colors.ink[800]} />, onPress: onInfo },
-    { label: 'Ratings and reviews', icon: <Star size={18} color={colors.ink[800]} />, onPress: onReviews },
-    { label: 'Share restaurant', icon: <Share2 size={18} color={colors.ink[800]} />, onPress: onShare },
+    { label: 'Restaurant info', icon: <Info size={18} color={fg(colors.ink[800])} />, onPress: onInfo },
+    { label: 'Ratings and reviews', icon: <Star size={18} color={fg(colors.ink[800])} />, onPress: onReviews },
+    { label: 'Share restaurant', icon: <Share2 size={18} color={fg(colors.ink[800])} />, onPress: onShare },
   ];
   return (
     <BottomSheet visible={visible} onClose={onClose} showClose={false}>
@@ -445,7 +446,7 @@ export function MoreSheet({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles({
   infoBody: { fontFamily: 'Outfit_400Regular', fontSize: 14, lineHeight: 20, color: colors.neutral[500], marginBottom: 8 },
   infoRow: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.ink[50] },
   infoText: { flex: 1 },

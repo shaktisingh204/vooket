@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CalendarClock, Zap } from 'lucide-react-native';
 import type { DeliverySlot } from '@/shared/types/slots';
 import { EmptyState, Loader } from '@/shared/components/ui/primitives';
 import { colors, withAlpha } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 export type DeliveryMode = 'asap' | 'scheduled';
 
@@ -85,9 +86,9 @@ export function DeliverySlotPicker({
   return (
     <View>
       <View style={styles.modeRow}>
-        <Pressable onPress={() => handleMode('asap')} style={[styles.modeCard, mode === 'asap' && { borderColor: accent, backgroundColor: withAlpha(accent, 0.06) }]}>
-          <View style={[styles.modeIconWrap, { backgroundColor: withAlpha(accent, 0.1) }]}>
-            <Zap size={18} color={accent} />
+        <Pressable onPress={() => handleMode('asap')} style={[styles.modeCard, mode === 'asap' && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.06)) }]}>
+          <View style={[styles.modeIconWrap, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+            <Zap size={18} color={fg(accent)} />
           </View>
           <Text style={styles.modeTitle}>As soon as possible</Text>
           <Text style={styles.modeSub}>Delivered in about 45-60 min</Text>
@@ -96,12 +97,12 @@ export function DeliverySlotPicker({
           onPress={() => handleMode('scheduled')}
           style={[
             styles.modeCard,
-            mode === 'scheduled' && { borderColor: accent, backgroundColor: withAlpha(accent, 0.06) },
+            mode === 'scheduled' && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.06)) },
             !scheduledEnabled && { opacity: 0.5 },
           ]}
         >
-          <View style={[styles.modeIconWrap, { backgroundColor: withAlpha(accent, 0.1) }]}>
-            <CalendarClock size={18} color={accent} />
+          <View style={[styles.modeIconWrap, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+            <CalendarClock size={18} color={fg(accent)} />
           </View>
           <Text style={styles.modeTitle}>Schedule delivery</Text>
           <Text style={styles.modeSub}>{scheduledEnabled ? 'Pick a date and time' : 'No slots available'}</Text>
@@ -137,11 +138,11 @@ export function DeliverySlotPicker({
                   onPress={() => setActiveDate(date)}
                   style={[
                     styles.dateChip,
-                    active && { borderColor: accent, backgroundColor: withAlpha(accent, 0.06) },
+                    active && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.06)) },
                   ]}
                 >
                   <Text style={styles.dateChipWeekday}>{weekday}</Text>
-                  <Text style={[styles.dateChipDate, active && { color: accentStrong }]}>{label}</Text>
+                  <Text style={[styles.dateChipDate, active && { color: fg(accentStrong) }]}>{label}</Text>
                 </Pressable>
               );
             })}
@@ -158,11 +159,11 @@ export function DeliverySlotPicker({
                   onPress={() => onSelectSlot(slot)}
                   style={[
                     styles.slotCell,
-                    active && { borderColor: accent, backgroundColor: withAlpha(accent, 0.06) },
+                    active && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.06)) },
                     (!slot.is_active || full) && { opacity: 0.5 },
                   ]}
                 >
-                  <Text style={[styles.slotLabel, active && { color: accentStrong }]}>{slot.label}</Text>
+                  <Text style={[styles.slotLabel, active && { color: fg(accentStrong) }]}>{slot.label}</Text>
                   <Text style={styles.slotAvail}>{full ? 'Full' : `${slot.availability} left`}</Text>
                 </Pressable>
               );
@@ -174,7 +175,7 @@ export function DeliverySlotPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   modeRow: {
     flexDirection: 'row',
     gap: 8,

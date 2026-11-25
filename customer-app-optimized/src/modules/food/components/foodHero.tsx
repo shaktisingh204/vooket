@@ -10,6 +10,7 @@ import { imageUrl } from '@/shared/utils/images';
 import { bannerRoute } from '@/shared/utils/banner';
 import { HERO_THEMES, colors } from '@/modules/food/styles/theme';
 import type { Banner } from '@/shared/types/catalog';
+import { bgStops, themedStyles } from '@/shared/theme/adapt';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 /* Compact, immersive height — tall enough for the overlaid header + copy, but
@@ -115,14 +116,14 @@ export function FoodHero({
         {posterUri ? (
           <ProductImage src={banner?.poster_image ?? banner?.image ?? null} style={styles.media} rounded={false} />
         ) : videoUri ? null : (
-          <LinearGradient colors={HERO_THEMES.food.headerBg} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={bgStops(HERO_THEMES.food.headerBg)} style={StyleSheet.absoluteFill} />
         )}
 
         {/* Readability scrim for the image / gradient fallback only. It paints
             *under* the video — the web reference lifts the video above it with
             `z-index: 1` — so a playing video is never darkened or graded and
             the copy still sits on a scrim when no video is available. */}
-        <LinearGradient colors={SCRIM} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={bgStops(SCRIM)} style={StyleSheet.absoluteFill} />
 
         {videoUri ? <HeroVideo uri={videoUri} /> : null}
       </View>
@@ -166,7 +167,7 @@ export function FoodHero({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   hero: {
     minHeight: HERO_MIN_HEIGHT,
     backgroundColor: colors.food[900],

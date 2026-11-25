@@ -12,6 +12,7 @@ import { ApiError } from '@/shared/services/client';
 import { colors, shadows } from '@/shared/theme';
 import { formatDate } from '@/shared/utils/utils';
 import { referralApi, rupees, type ReferralFriendStatus, type ReferralOverview } from '../services/referralApi';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 const HERO_GRADIENT = [colors.brand[600], colors.brand[800]] as const;
 
@@ -58,7 +59,7 @@ export default function ReferEarnScreen() {
           </Pressable>
         </View>
       ) : overview.isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={colors.brand[600]} />
+        <ActivityIndicator style={{ marginTop: 40 }} color={fg(colors.brand[600])} />
       ) : overview.isError || !overview.data ? (
         <View style={styles.card}>
           <Text style={styles.title}>Could not load Refer & earn</Text>
@@ -111,8 +112,8 @@ function ReferBody({ data }: { data: ReferralOverview }) {
 
   return (
     <View style={styles.stack}>
-      <LinearGradient colors={HERO_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-        <View style={styles.heroIcon}><Gift size={22} color="#fff" /></View>
+      <LinearGradient colors={bgStops(HERO_GRADIENT)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+        <View style={styles.heroIcon}><Gift size={22} color={fg('#fff')} /></View>
         <Text style={styles.heroTitle}>
           {rule.referrer_reward > 0 ? `Invite friends, earn ${rupees(rule.referrer_reward)} each` : 'Invite friends to Vooket'}
         </Text>
@@ -126,7 +127,7 @@ function ReferBody({ data }: { data: ReferralOverview }) {
         <View style={styles.codeBox}>
           <Text style={styles.code} selectable accessibilityLabel={`Referral code ${data.referral_code}`}>{data.referral_code}</Text>
           <Pressable onPress={copyLink} hitSlop={8} accessibilityRole="button" accessibilityLabel="Copy link">
-            <Copy size={18} color={colors.brand[700]} />
+            <Copy size={18} color={fg(colors.brand[700])} />
           </Pressable>
         </View>
         {!data.is_active && <Text style={styles.heroNote}>Refer & earn is paused right now. Rewards for friends who already joined still count.</Text>}
@@ -134,15 +135,15 @@ function ReferBody({ data }: { data: ReferralOverview }) {
 
       <View style={styles.shareRow}>
         <Pressable style={[styles.shareBtn, styles.whatsapp]} onPress={shareWhatsApp} accessibilityRole="button" accessibilityLabel="Share on WhatsApp">
-          <MessageCircle size={18} color="#fff" />
+          <MessageCircle size={18} color={fg('#fff')} />
           <Text style={styles.whatsappText}>WhatsApp</Text>
         </Pressable>
         <Pressable style={styles.shareBtn} onPress={copyLink} accessibilityRole="button">
-          <Copy size={18} color={colors.ink[900]} />
+          <Copy size={18} color={fg(colors.ink[900])} />
           <Text style={styles.shareText}>Copy link</Text>
         </Pressable>
         <Pressable style={styles.shareBtn} onPress={shareMore} accessibilityRole="button" accessibilityLabel="More ways to share">
-          <Share2 size={18} color={colors.ink[900]} />
+          <Share2 size={18} color={fg(colors.ink[900])} />
           <Text style={styles.shareText}>More</Text>
         </Pressable>
       </View>
@@ -214,7 +215,7 @@ function ReferBody({ data }: { data: ReferralOverview }) {
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
                 <Text style={styles.friendAmount}>{r.capped && r.reward === 0 ? '—' : rupees(r.reward)}</Text>
-                <Text style={[styles.pill, { backgroundColor: STATUS_TONES[r.status].bg, color: STATUS_TONES[r.status].fg }]}>
+                <Text style={[styles.pill, { backgroundColor: bg(STATUS_TONES[r.status].bg), color: fg(STATUS_TONES[r.status].fg) }]}>
                   {FRIEND_STATUS_LABELS[r.status]}
                 </Text>
               </View>
@@ -248,7 +249,7 @@ function ApplyCodeCard() {
           value={code}
           onChangeText={(v) => setCode(v.toUpperCase())}
           placeholder="Enter referral code"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           autoCapitalize="characters"
           autoCorrect={false}
           maxLength={20}
@@ -261,7 +262,7 @@ function ApplyCodeCard() {
           onPress={() => apply.mutate()}
           accessibilityRole="button"
         >
-          {apply.isPending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.applyText}>Apply</Text>}
+          {apply.isPending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.applyText}>Apply</Text>}
         </Pressable>
       </View>
     </View>
@@ -281,7 +282,7 @@ function Step({ icon: Icon, n, title, body }: { icon: typeof Gift; n: number; ti
   return (
     <View style={styles.step}>
       <View style={styles.stepIcon}>
-        <Icon size={16} color={colors.brand[700]} />
+        <Icon size={16} color={fg(colors.brand[700])} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.stepTitle}>{n}. {title}</Text>
@@ -291,7 +292,7 @@ function Step({ icon: Icon, n, title, body }: { icon: typeof Gift; n: number; ti
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   stack: { gap: 14, paddingTop: 12 },
   hero: { borderRadius: 20, padding: 18, gap: 6 },

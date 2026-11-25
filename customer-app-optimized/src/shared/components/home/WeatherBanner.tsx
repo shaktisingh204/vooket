@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { CloudRain, CloudRainWind, ThermometerSun } from 'lucide-react-native';
 import { useZoneWeather } from '@/shared/hooks/useZoneWeather';
 import type { ZoneWeatherMode } from '@/shared/types/models';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const TONES: Record<Exclude<ZoneWeatherMode, 'normal'>, { bg: string; border: string; fg: string; icon: typeof CloudRain }> = {
   rain: { bg: '#eff6ff', border: '#bfdbfe', fg: '#1e3a8a', icon: CloudRain },
@@ -24,20 +25,20 @@ export function WeatherBanner({ style }: { style?: StyleProp<ViewStyle> }) {
 
   return (
     <View
-      style={[styles.banner, { backgroundColor: tone.bg, borderColor: tone.border }, style]}
+      style={[styles.banner, { backgroundColor: bg(tone.bg), borderColor: bd(tone.border) }, style]}
       accessibilityRole="alert"
       testID="weather-banner"
     >
-      <Icon size={22} color={tone.fg} />
+      <Icon size={22} color={fg(tone.fg)} />
       <View style={styles.copy}>
-        <Text style={[styles.message, { color: tone.fg }]}>{data.message}</Text>
-        {extra ? <Text style={[styles.extra, { color: tone.fg }]}>{extra}</Text> : null}
+        <Text style={[styles.message, { color: fg(tone.fg) }]}>{data.message}</Text>
+        {extra ? <Text style={[styles.extra, { color: fg(tone.fg) }]}>{extra}</Text> : null}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

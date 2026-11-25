@@ -68,6 +68,17 @@
   --hero-search-accent: var(--color-brand-600);
   --hero-muted-text: color-mix(in srgb, var(--color-white) 55%, transparent);
   --hero-module-dark: var(--color-brand-950);
+
+  /* Vooket brand pink (unserved-area vote screen). Dark values live in dark.css. */
+  --vk-pink: #e1157c;
+  --vk-pink-hover: #c9106d;
+  --vk-pink-soft: #fde7f1;
+  --vk-pink-wash: #fff5f9;
+  --vk-pink-line: #f8cfe2;
+  --vk-pink-text: #e1157c;
+  --vk-pink-deep: #b80f63;
+  --vk-pink-disabled: #f0a6c9;
+  --vk-unserved: #d4d4d8;
 }
 
 @media (min-width: 640px) {

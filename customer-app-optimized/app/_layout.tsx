@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
 import {
   useFonts,
   Outfit_400Regular,
@@ -20,6 +21,17 @@ import { PushNotificationsBridge } from '@/shared/components/PushNotificationsBr
 import { ReferralLinkCapture } from '@/features/referral/components/ReferralLinkCapture';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { queryClient } from '@/shared/query/queryClient';
+import { ThemeBoundary } from '@/shared/components/ThemeBoundary';
+import {
+  hydrateAppearance,
+  isAppearanceHydrated,
+  themedStyles,
+  themeTokens,
+  useColorScheme,
+} from '@/shared/theme';
+
+/** Every screen re-mounts its contents when the appearance flips (see ThemeBoundary). */
+const screenLayout = ({ children }: { children: React.ReactElement }) => <ThemeBoundary>{children}</ThemeBoundary>;
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -36,16 +48,29 @@ export default function RootLayout() {
   });
 
   const initialized = useAuthStore((s) => s.initialized);
+  const scheme = useColorScheme();
+  const tokens = themeTokens(scheme);
+  const [appearanceReady, setAppearanceReady] = useState(isAppearanceHydrated());
 
   useEffect(() => {
     useAuthStore.getState().initialize();
+    // The stored Light / Dark / device choice is read before the first screen
+    // renders, so a dark-mode user never sees a white flash.
+    hydrateAppearance().finally(() => setAppearanceReady(true));
   }, []);
 
   useEffect(() => {
-    if (fontsLoaded && initialized) SplashScreen.hideAsync().catch(() => undefined);
-  }, [fontsLoaded, initialized]);
+    // Root view colour shows behind screen transitions and the keyboard.
+    SystemUI.setBackgroundColorAsync(tokens.background).catch(() => undefined);
+  }, [tokens.background]);
 
-  if (!fontsLoaded || !initialized) {
+  const ready = fontsLoaded && initialized && appearanceReady;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+
+  if (!ready) {
     return (
       <View style={styles.boot}>
         <ActivityIndicator color="#1b66f5" size="large" />
@@ -56,8 +81,11 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f7f6f4' } }}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <Stack
+          screenLayout={screenLayout}
+          screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.background } }}
+        >
           <Stack.Screen name="index" />
           <Stack.Screen name="food/index" />
           <Stack.Screen name="grocery/index" />
@@ -94,8 +122,10 @@ export default function RootLayout() {
           <Stack.Screen name="auth/otp" />
           <Stack.Screen name="auth/reset" />
         </Stack>
-        <ToastProvider />
-        <CartConflictDialog />
+        <ThemeBoundary>
+          <ToastProvider />
+          <CartConflictDialog />
+        </ThemeBoundary>
         <PushNotificationsBridge />
         <ReferralLinkCapture />
       </SafeAreaProvider>
@@ -103,7 +133,7 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   boot: {
     flex: 1,
     alignItems: 'center',

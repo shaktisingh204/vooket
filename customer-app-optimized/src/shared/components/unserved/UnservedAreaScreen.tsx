@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CheckCircle2, Landmark, MapPin, Megaphone, Vote } from 'lucide-react-native';
 import { useBranding } from '@/shared/hooks/useBranding';
@@ -8,6 +8,7 @@ import { OdishaSkyline } from './OdishaSkyline';
 import { ServedZonesMap } from './ServedZonesMap';
 import { UNSERVED_COLORS as C } from './palette';
 import { useAreaVote } from './useAreaVote';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface UnservedAreaScreenProps {
   /** The customer's location (delivery address, or ride pickup). */
@@ -31,7 +32,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
 
   return (
     <View style={styles.root} testID="unserved-area-screen">
-      <LinearGradient colors={[C.pinkSoft, C.pinkWash, '#ffffff']} style={styles.hero}>
+      <LinearGradient colors={bgStops([C.pinkSoft, C.pinkWash, '#ffffff'])} style={styles.hero}>
         <View style={styles.heroArt}>
           <OdishaSkyline width={260} height={66} opacity={0.4} />
         </View>
@@ -44,7 +45,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
         </View>
         <View style={styles.originRow}>
           <View style={styles.originIcon}>
-            <Landmark size={12} color={C.pink} />
+            <Landmark size={12} color={fg(C.pink)} />
           </View>
           <Text style={styles.originText}>Crafted in Odisha</Text>
         </View>
@@ -53,15 +54,15 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
       <View style={styles.mapCard}>
         <View style={styles.legend}>
           <View style={styles.legendRow}>
-            <View style={[styles.legendDot, { backgroundColor: C.served }]} />
+            <View style={[styles.legendDot, { backgroundColor: bg(C.served) }]} />
             <Text style={styles.legendText}>Service available</Text>
           </View>
           <View style={styles.legendRow}>
-            <View style={[styles.legendDot, { backgroundColor: C.unserved }]} />
+            <View style={[styles.legendDot, { backgroundColor: bg(C.unserved) }]} />
             <Text style={styles.legendText}>Service not available</Text>
           </View>
           <View style={styles.legendRow}>
-            <MapPin size={14} color={C.pink} />
+            <MapPin size={14} color={fg(C.pink)} />
             <Text style={styles.legendText}>Your area</Text>
           </View>
         </View>
@@ -70,7 +71,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
 
       {later ? (
         <Pressable style={styles.laterBar} onPress={() => setLater(false)} accessibilityRole="button">
-          <Vote size={16} color={C.pink} />
+          <Vote size={16} color={fg(C.pink)} />
           <Text style={styles.laterText}>{hasVoted ? `You voted for ${areaLabel}` : 'Vote to bring Vooket to your area'}</Text>
         </Pressable>
       ) : (
@@ -78,7 +79,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
           <View style={styles.handle} />
           <View style={styles.titleRow}>
             <View style={styles.megaphone}>
-              <Megaphone size={22} color={C.pink} />
+              <Megaphone size={22} color={fg(C.pink)} />
             </View>
             <Text style={styles.title}>
               {`${name || 'Vooket'} is currently `}
@@ -89,7 +90,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
 
           <View style={styles.voteBox}>
             <View style={styles.voteHint}>
-              <MapPin size={14} color={C.pink} />
+              <MapPin size={14} color={fg(C.pink)} />
               <Text style={styles.voteHintText}>Vote now to bring Vooket to your area quickly!</Text>
             </View>
             <View style={styles.digits} accessibilityLabel={`${summary?.votes ?? 0} votes so far`}>
@@ -104,7 +105,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
 
           {hasVoted ? (
             <View style={styles.thanks} testID="area-vote-thanks">
-              <CheckCircle2 size={18} color={C.served} />
+              <CheckCircle2 size={18} color={fg(C.served)} />
               <Text style={styles.thanksText}>Thanks! You&apos;ve voted for {areaLabel}</Text>
             </View>
           ) : null}
@@ -116,7 +117,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
             accessibilityRole="button"
             accessibilityState={{ disabled: hasVoted || voting || !location }}
           >
-            {voting ? <ActivityIndicator color="#fff" /> : <Vote size={18} color="#fff" />}
+            {voting ? <ActivityIndicator color={fg('#fff')} /> : <Vote size={18} color={fg('#fff')} />}
             <Text style={styles.primaryText}>{hasVoted ? 'Vote added' : 'Add your vote now'}</Text>
           </Pressable>
           {voteError ? <Text style={styles.error}>{voteError}</Text> : null}
@@ -140,7 +141,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: { gap: 14, paddingBottom: 12 },
   hero: { borderRadius: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, overflow: 'hidden' },
   heroArt: { position: 'absolute', right: -10, top: 6 },

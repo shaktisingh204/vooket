@@ -5,13 +5,14 @@
  * prefills the destination. Renders nothing for guests, new riders, or when
  * the endpoint is switched off.
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, CornerUpLeft, History, Sparkles } from 'lucide-react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { colors } from '@/shared/theme';
 import { aiApi, type AiRideSuggestion } from '../api';
 import { useAiAvailable } from './AiSurfaces';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 export function AiRideSuggestions({
   pickup,
@@ -40,7 +41,7 @@ export function AiRideSuggestions({
   return (
     <View style={styles.block}>
       <View style={styles.head}>
-        <Sparkles size={13} color={colors.brand[600]} />
+        <Sparkles size={13} color={fg(colors.brand[600])} />
         <Text style={styles.label}>Suggested for you</Text>
       </View>
       <View style={styles.card}>
@@ -57,7 +58,7 @@ export function AiRideSuggestions({
               <View style={[styles.icon, s.type === 'usual_time' || s.type === 'return_trip' ? styles.iconHot : null]}>
                 <Icon
                   size={16}
-                  color={s.type === 'usual_time' || s.type === 'return_trip' ? colors.brand[700] : colors.neutral[500]}
+                  color={fg(s.type === 'usual_time' || s.type === 'return_trip' ? colors.brand[700] : colors.neutral[500])}
                 />
               </View>
               <View style={styles.text}>
@@ -77,7 +78,7 @@ export function AiRideSuggestions({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   block: { gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   label: {

@@ -412,3 +412,8 @@ export const typography = {
   caption: { fontSize: 12, color: colors.neutral[500] },
   small: { fontSize: 11, color: colors.neutral[500] },
 } as const;
+/* Day / night appearance — preference store, semantic tokens, dark adapter. */
+export * from './appearance';
+export * from './palette';
+export * from './adapt';
+export * from './mapStyle';

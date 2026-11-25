@@ -1,10 +1,11 @@
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Gift } from 'lucide-react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { colors } from '@/shared/theme';
 import { referralApi, rupees } from '../services/referralApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * "Refer & earn" banner for the profile and home screens; opens /refer. Shows
@@ -38,18 +39,18 @@ export function ReferEarnBanner({ compact = false, hideForGuests = false, style 
       style={[styles.card, compact && styles.compact, style]}
     >
       <View style={styles.icon}>
-        <Gift size={18} color={colors.brand[700]} />
+        <Gift size={18} color={fg(colors.brand[700])} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
         {!compact && <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>}
       </View>
-      <ChevronRight size={18} color={colors.brand[700]} />
+      <ChevronRight size={18} color={fg(colors.brand[700])} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     flexDirection: 'row',
     alignItems: 'center',

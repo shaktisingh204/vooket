@@ -4,9 +4,10 @@
  * of the rating count and the alarm clock on the status banners. They are
  * drawn here (react-native-svg) so no third-party artwork is shipped.
  */
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Circle, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { colors } from '@/modules/food/styles/theme';
+import { bd, themedStyles } from '@/shared/theme/adapt';
 
 export const NON_VEG_BROWN = '#8b4a2b';
 
@@ -62,12 +63,12 @@ export function Caret({ up = false, size = 12, color = colors.ink[800] }: { up?:
 export function DashedLine({ color = colors.neutral[300], style }: { color?: string; style?: object }) {
   return (
     <View style={[dash.wrap, style]}>
-      <View style={[dash.line, { borderColor: color }]} />
+      <View style={[dash.line, { borderColor: bd(color) }]} />
     </View>
   );
 }
 
-const dash = StyleSheet.create({
+const dash = themedStyles({
   wrap: { height: 1, overflow: 'hidden' },
   line: { height: 2, borderWidth: 1, borderStyle: 'dashed', borderRadius: 1 },
 });

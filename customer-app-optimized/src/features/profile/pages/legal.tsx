@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors } from '@/shared/theme';
 import { getCmsPage } from '@/features/profile/services/accountApi';
 import { LEGAL_FALLBACK, type LegalSlug } from '@/features/profile/constants/legal';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /** Strips HTML from CMS content so it renders as readable plain text. */
 function toPlainText(content: string): string {
@@ -64,7 +65,7 @@ export function PrivacyScreen() {
   return <LegalScreen slug="privacy" />;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { padding: 16, paddingBottom: 40 },
   card: {
     backgroundColor: '#fff',

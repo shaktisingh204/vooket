@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/
 import { COD_DISABLED_MESSAGE, useCodAvailability } from '@/shared/hooks/useCodAvailability';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 function newIdempotencyKey(): string {
   try {
@@ -234,7 +235,7 @@ export default function RideConfirmPickupScreen() {
       <View style={styles.root}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.ink[900]} />
+            <ArrowLeft size={20} color={fg(colors.ink[900])} />
           </Pressable>
           <Text style={styles.headerTitle}>Confirm pickup</Text>
           <View style={{ width: 40 }} />
@@ -252,7 +253,7 @@ export default function RideConfirmPickupScreen() {
             onPick={() => {}}
           />
           <View style={styles.pickupChip}>
-            <MapPin size={13} color={colors.accent[500]} />
+            <MapPin size={13} color={fg(colors.accent[500])} />
             <Text style={styles.pickupChipText}>Pickup Point</Text>
           </View>
         </View>
@@ -260,8 +261,8 @@ export default function RideConfirmPickupScreen() {
         <ScrollView style={styles.panel} contentContainerStyle={styles.panelContent}>
           <View style={styles.card}>
             <View style={styles.row}>
-              <View style={[styles.iconDot, { backgroundColor: withAlpha(colors.success, 0.12) }]}>
-                <MapPin size={16} color={colors.success} />
+              <View style={[styles.iconDot, { backgroundColor: bg(withAlpha(colors.success, 0.12)) }]}>
+                <MapPin size={16} color={fg(colors.success)} />
               </View>
               <View style={styles.rowText}>
                 <Text style={styles.rowLabel}>Pickup Point</Text>
@@ -269,7 +270,7 @@ export default function RideConfirmPickupScreen() {
                   <Text style={styles.rowValue} numberOfLines={1}>
                     {pickupLabel}
                   </Text>
-                  {resolving && <ActivityIndicator size="small" color={colors.neutral[400]} />}
+                  {resolving && <ActivityIndicator size="small" color={fg(colors.neutral[400])} />}
                 </View>
                 <Text style={styles.rowHint}>Tap the map or drag the pin to adjust your pickup.</Text>
               </View>
@@ -278,7 +279,7 @@ export default function RideConfirmPickupScreen() {
                 hitSlop={8}
                 style={styles.editBtn}
               >
-                <Pencil size={12} color={colors.neutral[500]} />
+                <Pencil size={12} color={fg(colors.neutral[500])} />
                 <Text style={styles.editBtnText}>Edit</Text>
               </Pressable>
             </View>
@@ -286,8 +287,8 @@ export default function RideConfirmPickupScreen() {
             <View style={styles.separator} />
 
             <View style={styles.row}>
-              <View style={[styles.iconDot, { backgroundColor: withAlpha(colors.accent[500], 0.12) }]}>
-                <Navigation size={16} color={colors.accent[500]} />
+              <View style={[styles.iconDot, { backgroundColor: bg(withAlpha(colors.accent[500], 0.12)) }]}>
+                <Navigation size={16} color={fg(colors.accent[500])} />
               </View>
               <View style={styles.rowText}>
                 <Text style={styles.rowLabel}>Destination</Text>
@@ -319,7 +320,7 @@ export default function RideConfirmPickupScreen() {
                   ) : null}
                 </View>
               ) : (
-                <ActivityIndicator size="small" color={colors.neutral[400]} />
+                <ActivityIndicator size="small" color={fg(colors.neutral[400])} />
               )}
             </View>
           )}
@@ -328,12 +329,12 @@ export default function RideConfirmPickupScreen() {
             <Text style={[styles.rowLabel, { marginBottom: 10 }]}>Coupon</Text>
             {couponCode ? (
               <View style={styles.couponRow}>
-                <View style={[styles.iconDot, { backgroundColor: withAlpha(couponApplied ? colors.success : colors.danger, 0.12) }]}>
-                  <TicketPercent size={16} color={couponApplied ? colors.success : colors.danger} />
+                <View style={[styles.iconDot, { backgroundColor: bg(withAlpha(couponApplied ? colors.success : colors.danger, 0.12)) }]}>
+                  <TicketPercent size={16} color={fg(couponApplied ? colors.success : colors.danger)} />
                 </View>
                 <View style={styles.rowText}>
                   <Text style={styles.rowValue}>{couponCode}</Text>
-                  <Text style={[styles.rowHint, !couponApplied && couponPreview ? { color: colors.danger } : null]} numberOfLines={2}>
+                  <Text style={[styles.rowHint, !couponApplied && couponPreview ? { color: fg(colors.danger) } : null]} numberOfLines={2}>
                     {estimateQuery.isFetching && !couponPreview
                       ? 'Checking coupon…'
                       : couponApplied && couponPreview
@@ -351,7 +352,7 @@ export default function RideConfirmPickupScreen() {
                   value={couponInput}
                   onChangeText={setCouponInput}
                   placeholder="Enter coupon code"
-                  placeholderTextColor={colors.neutral[400]}
+                  placeholderTextColor={fg(colors.neutral[400])}
                   autoCapitalize="characters"
                   returnKeyType="done"
                   onSubmitEditing={applyCouponCode}
@@ -388,8 +389,8 @@ export default function RideConfirmPickupScreen() {
                     }
                     style={[styles.payOption, active && styles.payOptionActive, disabled && { opacity: 0.5 }]}
                   >
-                    <Icon size={18} color={active ? colors.brand[600] : colors.neutral[500]} />
-                    <Text style={[styles.payLabel, active && { color: colors.brand[600] }]}>{opt.label}</Text>
+                    <Icon size={18} color={fg(active ? colors.brand[600] : colors.neutral[500])} />
+                    <Text style={[styles.payLabel, active && { color: fg(colors.brand[600]) }]}>{opt.label}</Text>
                     <Text style={styles.payHint} numberOfLines={2}>
                       {opt.key === 'wallet' && walletQuery.data
                         ? `Balance ${formatCurrency(walletBalance)}`
@@ -421,10 +422,10 @@ export default function RideConfirmPickupScreen() {
             style={[styles.confirmBtn, (bookMutation.isPending || !pickupDraft || !drop || !selectedVehicle) && styles.confirmBtnDisabled]}
           >
             {bookMutation.isPending ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={fg('#fff')} />
             ) : (
               <>
-                <Check size={18} color="#fff" strokeWidth={3} />
+                <Check size={18} color={fg('#fff')} strokeWidth={3} />
                 <Text style={styles.confirmBtnText}>Confirm pickup</Text>
               </>
             )}
@@ -435,7 +436,7 @@ export default function RideConfirmPickupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: '#fff',

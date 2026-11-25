@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Text, View, type StyleProp, type TextStyle } from 'react-native';
 import type { SelectedOption } from '@/shared/types/models';
 import { selectedOptionPrice } from '@/shared/utils/productOptions';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors } from '@/shared/theme';
+import { themedStyles } from '@/shared/theme/adapt';
 
 interface SelectedOptionsListProps {
   options?: SelectedOption[] | null;
@@ -59,7 +60,7 @@ export function SelectedOptionsList({ options, style }: SelectedOptionsListProps
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   list: {
     marginTop: 4,
     gap: 2,

@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { ChevronRight, ShieldCheck, Star } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { colors } from '@/shared/theme';
 import type { OutletReview, ReviewSummary } from '@/shared/types/models';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface OutletReviewsProps {
   kind: 'restaurant' | 'store';
@@ -62,11 +63,11 @@ export function ReviewCard({ review }: { review: OutletReview }) {
           <Text style={styles.date}>{reviewDate(review.created_at)}</Text>
         </View>
         <View
-          style={[styles.ratingPill, { backgroundColor: ratingTone(review.rating) }]}
+          style={[styles.ratingPill, { backgroundColor: bg(ratingTone(review.rating)) }]}
           accessibilityLabel={`${review.rating} out of 5 stars`}
         >
           <Text style={styles.ratingPillText}>{Number(review.rating).toFixed(0)}</Text>
-          <Star size={10} color="#fff" fill="#fff" strokeWidth={0} />
+          <Star size={10} color={fg('#fff')} fill="#fff" strokeWidth={0} />
         </View>
       </View>
       {review.comment ? <Text style={styles.comment}>{review.comment}</Text> : null}
@@ -93,7 +94,7 @@ export function RatingBreakdown({ summary, accent = colors.zGreen }: { summary: 
             <Star
               key={n}
               size={12}
-              color={n <= Math.round(summary.average ?? 0) ? accent : colors.neutral[200]}
+              color={fg(n <= Math.round(summary.average ?? 0) ? accent : colors.neutral[200])}
               fill={n <= Math.round(summary.average ?? 0) ? accent : 'transparent'}
             />
           ))}
@@ -109,7 +110,7 @@ export function RatingBreakdown({ summary, accent = colors.zGreen }: { summary: 
             <View key={star} style={styles.barRow} accessibilityLabel={`${star} star: ${n}`}>
               <Text style={styles.barLabel}>{star}★</Text>
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: `${Math.round((n / total) * 100)}%`, backgroundColor: ratingTone(star) }]} />
+                <View style={[styles.barFill, { width: `${Math.round((n / total) * 100)}%`, backgroundColor: bg(ratingTone(star)) }]} />
               </View>
               <Text style={styles.barCount}>{n}</Text>
             </View>
@@ -124,7 +125,7 @@ export function RatingBreakdown({ summary, accent = colors.zGreen }: { summary: 
 export function ReviewsTrustNote() {
   return (
     <View style={styles.trust}>
-      <ShieldCheck size={14} color={colors.neutral[500]} />
+      <ShieldCheck size={14} color={fg(colors.neutral[500])} />
       <Text style={styles.trustText}>
         All reviews are from customers who ordered here. Restaurants cannot edit or remove them.
       </Text>
@@ -167,7 +168,7 @@ function ReviewsPreview({ kind, outletId, accent = '#f59e0b', limit, onSeeAll }:
         </Text>
         {summary?.average != null && (
           <View style={styles.avgPill}>
-            <Star size={13} color="#fff" fill="#fff" />
+            <Star size={13} color={fg('#fff')} fill="#fff" />
             <Text style={styles.avgText}>
               {summary.average.toFixed(1)} · {summary.count}
             </Text>
@@ -176,7 +177,7 @@ function ReviewsPreview({ kind, outletId, accent = '#f59e0b', limit, onSeeAll }:
       </View>
 
       {query.isLoading ? (
-        <ActivityIndicator color={accent} />
+        <ActivityIndicator color={fg(accent)} />
       ) : reviews.length === 0 ? (
         <Text style={styles.empty}>No reviews yet. Reviews from customers who order here will show up here.</Text>
       ) : (
@@ -191,8 +192,8 @@ function ReviewsPreview({ kind, outletId, accent = '#f59e0b', limit, onSeeAll }:
               accessibilityRole="button"
               accessibilityLabel={`See all ${total} reviews`}
             >
-              <Text style={[styles.seeAllText, { color: accent }]}>See all reviews</Text>
-              <ChevronRight size={16} color={accent} />
+              <Text style={[styles.seeAllText, { color: fg(accent) }]}>See all reviews</Text>
+              <ChevronRight size={16} color={fg(accent)} />
             </Pressable>
           )}
         </>
@@ -227,7 +228,7 @@ function ReviewsFullList({ kind, outletId, accent = '#f59e0b' }: OutletReviewsPr
         <Text style={styles.title}>Ratings & reviews</Text>
         {summary?.average != null && (
           <View style={styles.avgPill}>
-            <Star size={13} color="#fff" fill="#fff" />
+            <Star size={13} color={fg('#fff')} fill="#fff" />
             <Text style={styles.avgText}>
               {summary.average.toFixed(1)} · {summary.count}
             </Text>
@@ -235,7 +236,7 @@ function ReviewsFullList({ kind, outletId, accent = '#f59e0b' }: OutletReviewsPr
         )}
       </View>
 
-      {query.isLoading && <ActivityIndicator color={accent} />}
+      {query.isLoading && <ActivityIndicator color={fg(accent)} />}
 
       {reviews.map((r) => (
         <ReviewCard key={r.id} review={r} />
@@ -243,7 +244,7 @@ function ReviewsFullList({ kind, outletId, accent = '#f59e0b' }: OutletReviewsPr
 
       {query.hasNextPage && (
         <Pressable onPress={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage} style={styles.more}>
-          <Text style={[styles.moreText, { color: accent }]}>
+          <Text style={[styles.moreText, { color: fg(accent) }]}>
             {query.isFetchingNextPage ? 'Loading…' : 'Show more reviews'}
           </Text>
         </Pressable>
@@ -252,7 +253,7 @@ function ReviewsFullList({ kind, outletId, accent = '#f59e0b' }: OutletReviewsPr
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   flex: { flex: 1, minWidth: 0 },
   section: { gap: 10 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

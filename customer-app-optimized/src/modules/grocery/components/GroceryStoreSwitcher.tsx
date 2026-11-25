@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeftRight, Store as StoreIcon } from 'lucide-react-native';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
@@ -6,6 +6,7 @@ import { formatDistanceKm } from '@/shared/utils/geo';
 import { serverEtaDistanceKm, serverEtaLabel } from '@/shared/utils/deliveryEta';
 import { colors, withAlpha } from '@/modules/grocery/styles/theme';
 import type { Store } from '@/shared/types/catalog';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * "Shopping from" strip on the Grocery home. Shows the active store (nearest,
@@ -46,7 +47,7 @@ export function GroceryStoreSwitcher({
           {store.logo ? (
             <ProductImage src={store.logo} style={styles.logoImg} rounded={false} />
           ) : (
-            <StoreIcon size={18} color={colors.grocery[800]} />
+            <StoreIcon size={18} color={fg(colors.grocery[800])} />
           )}
         </View>
         <View style={styles.text}>
@@ -67,14 +68,14 @@ export function GroceryStoreSwitcher({
         accessibilityRole="button"
         accessibilityLabel="Switch store"
       >
-        <ArrowLeftRight size={14} color={colors.grocery[900]} />
+        <ArrowLeftRight size={14} color={fg(colors.grocery[900])} />
         <Text style={styles.switchText}>{others > 0 ? `Switch (${others})` : 'All stores'}</Text>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     marginHorizontal: 16,
     flexDirection: 'row',

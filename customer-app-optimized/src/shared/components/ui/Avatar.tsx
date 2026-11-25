@@ -1,6 +1,7 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { colors } from '@/shared/theme';
 import { assetUrl } from '@/shared/utils/assetUrl';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Round avatar: the photo when `uri` is given (relative storage paths are
@@ -30,7 +31,7 @@ export function Avatar({ name, size = 'sm', uri }: { name: string; size?: 'sm' |
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   avatar: {
     backgroundColor: colors.brand[600],
     alignItems: 'center',

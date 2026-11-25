@@ -1,15 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +10,8 @@ import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
 import type { Address } from '@/shared/types/catalog';
 import type { PlaceResult, ReverseGeocode } from '@/shared/types/models';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 type Module = 'food' | 'grocery';
 type Label = 'Home' | 'Work' | 'Hotel' | 'Other';
@@ -270,20 +262,20 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
     >
       {/* Search sits above the map, as in both references. */}
       <View style={styles.searchWrap}>
-        <Search size={17} color={colors.neutral[400]} />
+        <Search size={17} color={fg(colors.neutral[400])} />
         <TextInput
           ref={searchRef}
           value={query}
           onChangeText={onQueryChange}
           placeholder={grocery ? 'Search for a new area, locality...' : 'Search for area, street name...'}
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={styles.searchInput}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
         />
         {searching ? (
-          <ActivityIndicator size="small" color={colors.neutral[400]} />
+          <ActivityIndicator size="small" color={fg(colors.neutral[400])} />
         ) : query ? (
           <Pressable
             hitSlop={8}
@@ -294,7 +286,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
             }}
             accessibilityLabel="Clear search"
           >
-            <X size={16} color={colors.neutral[400]} />
+            <X size={16} color={fg(colors.neutral[400])} />
           </Pressable>
         ) : null}
 
@@ -302,7 +294,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
           <View style={styles.results}>
             {results.map((r) => (
               <Pressable key={r.id} style={styles.resultRow} onPress={() => void chooseResult(r)}>
-                <MapPin size={15} color={colors.neutral[400]} />
+                <MapPin size={15} color={fg(colors.neutral[400])} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.resultMain} numberOfLines={1}>
                     {r.main}
@@ -329,11 +321,12 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
             and "Use current location" that already set the pin. */}
         {!mapsAvailable ? (
           <View style={styles.mapOff}>
-            <MapPin size={22} color={colors.neutral[400]} />
+            <MapPin size={22} color={fg(colors.neutral[400])} />
             <Text style={styles.mapOffText}>Search for your area above or use your current location.</Text>
           </View>
         ) : (
         <MapView
+          {...mapThemeProps()}
           provider={PROVIDER_DEFAULT}
           style={styles.map}
           initialRegion={{
@@ -361,17 +354,17 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
         )}
 
         <Pressable
-          style={[styles.gpsPill, { borderColor: accent }]}
+          style={[styles.gpsPill, { borderColor: bd(accent) }]}
           onPress={() => void handleUseGps()}
           disabled={locating}
           accessibilityLabel="Use current location"
         >
           {locating ? (
-            <ActivityIndicator size="small" color={accent} />
+            <ActivityIndicator size="small" color={fg(accent)} />
           ) : (
-            <LocateFixed size={15} color={accent} />
+            <LocateFixed size={15} color={fg(accent)} />
           )}
-          <Text style={[styles.gpsPillText, { color: accent }]}>Use current location</Text>
+          <Text style={[styles.gpsPillText, { color: fg(accent) }]}>Use current location</Text>
         </Pressable>
       </View>
 
@@ -382,8 +375,8 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
             <View style={styles.handle} />
             <Text style={styles.sectionLabel}>Delivery details</Text>
             <View style={styles.placeRow}>
-              <View style={[styles.placeIcon, { backgroundColor: `${colors.food[600]}1a` }]}>
-                <MapPin size={16} color={colors.food[600]} />
+              <View style={[styles.placeIcon, { backgroundColor: bg(`${colors.food[600]}1a`) }]}>
+                <MapPin size={16} color={fg(colors.food[600])} />
               </View>
               <Text style={styles.placeText} numberOfLines={2}>
                 {place?.address ?? 'Move the pin or use your current location'}
@@ -394,7 +387,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
               value={addressLine1}
               onChangeText={setAddressLine1}
               placeholder="Address details*"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
             <Text style={styles.hint}>E.g. Floor, House no.</Text>
@@ -405,7 +398,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 value={contactName}
                 onChangeText={setContactName}
                 placeholder="Contact name"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={[styles.input, styles.row2Col]}
                 autoCapitalize="words"
               />
@@ -413,7 +406,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 value={contactPhone}
                 onChangeText={setContactPhone}
                 placeholder="Contact phone"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={[styles.input, styles.row2Col]}
                 keyboardType="phone-pad"
               />
@@ -425,9 +418,9 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 <Pressable
                   key={l}
                   onPress={() => setLabel(l)}
-                  style={[styles.pill, label === l && { borderColor: colors.food[600], backgroundColor: `${colors.food[600]}14` }]}
+                  style={[styles.pill, label === l && { borderColor: bd(colors.food[600]), backgroundColor: bg(`${colors.food[600]}14`) }]}
                 >
-                  <Text style={[styles.pillText, label === l && { color: colors.food[600] }]}>{l}</Text>
+                  <Text style={[styles.pillText, label === l && { color: fg(colors.food[600]) }]}>{l}</Text>
                 </Pressable>
               ))}
             </View>
@@ -436,19 +429,19 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
           <View style={styles.actionRow}>
             <Pressable style={styles.ghostBtn} onPress={() => void handleUseGps()} disabled={locating}>
               {locating ? (
-                <ActivityIndicator size="small" color={colors.neutral[500]} />
+                <ActivityIndicator size="small" color={fg(colors.neutral[500])} />
               ) : (
-                <LocateFixed size={15} color={colors.ink[700]} />
+                <LocateFixed size={15} color={fg(colors.ink[700])} />
               )}
               <Text style={styles.ghostBtnText}>Use current location</Text>
             </Pressable>
             <Pressable
-              style={[styles.primaryBtn, { backgroundColor: colors.food[600] }, !valid && styles.btnDisabled]}
+              style={[styles.primaryBtn, { backgroundColor: bg(colors.food[600]) }, !valid && styles.btnDisabled]}
               disabled={!valid || save.isPending}
               onPress={() => save.mutate()}
             >
               {save.isPending ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={fg('#fff')} size="small" />
               ) : (
                 <Text style={styles.primaryBtnText}>Save address</Text>
               )}
@@ -461,8 +454,8 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
           <View style={styles.handle} />
           <Text style={styles.sheetTitle}>Delivering your order to</Text>
           <View style={styles.placeRow}>
-            <View style={[styles.placeIcon, { backgroundColor: `${colors.success}1a` }]}>
-              <MapPin size={16} color={colors.success} />
+            <View style={[styles.placeIcon, { backgroundColor: bg(`${colors.success}1a`) }]}>
+              <MapPin size={16} color={fg(colors.success)} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.placeHead} numberOfLines={1}>
@@ -482,17 +475,17 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
           </View>
 
           <Pressable
-            style={[styles.primaryBtn, { backgroundColor: colors.success }, !coords && styles.btnDisabled]}
+            style={[styles.primaryBtn, { backgroundColor: bg(colors.success) }, !coords && styles.btnDisabled]}
             disabled={!coords}
             onPress={() => setStep('details')}
           >
             <Text style={styles.primaryBtnText}>Add more address details</Text>
-            <ChevronRight size={16} color="#fff" />
+            <ChevronRight size={16} color={fg('#fff')} />
           </Pressable>
 
           <View style={styles.linkColumn}>
             <Pressable onPress={() => void handleUseGps()} disabled={locating}>
-              <Text style={[styles.link, { color: colors.success }]}>
+              <Text style={[styles.link, { color: fg(colors.success) }]}>
                 {locating ? 'Locating…' : 'Use current location'}
               </Text>
             </Pressable>
@@ -513,7 +506,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 style={styles.closeBtn}
                 accessibilityLabel="Back to map"
               >
-                <X size={16} color={colors.neutral[500]} />
+                <X size={16} color={fg(colors.neutral[500])} />
               </Pressable>
             </View>
 
@@ -552,9 +545,9 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 <Pressable
                   key={l}
                   onPress={() => setLabel(l)}
-                  style={[styles.pill, label === l && { borderColor: colors.success, backgroundColor: `${colors.success}14` }]}
+                  style={[styles.pill, label === l && { borderColor: bd(colors.success), backgroundColor: bg(`${colors.success}14`) }]}
                 >
-                  <Text style={[styles.pillText, label === l && { color: colors.success }]}>{l}</Text>
+                  <Text style={[styles.pillText, label === l && { color: fg(colors.success) }]}>{l}</Text>
                 </Pressable>
               ))}
             </View>
@@ -563,14 +556,14 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
               value={addressLine1}
               onChangeText={setAddressLine1}
               placeholder="Flat / House no / Building name *"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={[styles.input, { marginTop: 14 }]}
             />
             <TextInput
               value={addressLine2}
               onChangeText={setAddressLine2}
               placeholder="Floor (optional)"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
             <View style={styles.areaRow}>
@@ -589,7 +582,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
               value={landmark}
               onChangeText={setLandmark}
               placeholder="Nearby landmark (optional)"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
 
@@ -601,7 +594,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 value={contactName}
                 onChangeText={setContactName}
                 placeholder="Your name *"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={[styles.input, styles.row2Col]}
                 autoCapitalize="words"
               />
@@ -609,19 +602,19 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
                 value={contactPhone}
                 onChangeText={setContactPhone}
                 placeholder="Your phone number (optional)"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={[styles.input, styles.row2Col]}
                 keyboardType="phone-pad"
               />
             </View>
 
             <Pressable
-              style={[styles.primaryBtn, styles.saveWide, { backgroundColor: colors.success }, !valid && styles.btnDisabled]}
+              style={[styles.primaryBtn, styles.saveWide, { backgroundColor: bg(colors.success) }, !valid && styles.btnDisabled]}
               disabled={!valid || save.isPending}
               onPress={() => save.mutate()}
             >
               {save.isPending ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={fg('#fff')} size="small" />
               ) : (
                 <Text style={styles.primaryBtnText}>Save address</Text>
               )}
@@ -633,7 +626,7 @@ export function AddAddressFlow({ module, initialLatitude, initialLongitude, onBa
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
   },

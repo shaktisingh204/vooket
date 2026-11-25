@@ -1,9 +1,10 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { Phone, UserCircle2 } from 'lucide-react-native';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { formatDistance, formatEta, hasLiveLocation } from '@/shared/utils/orderTracking';
 import { colors } from '@/shared/theme';
 import type { OrderTracking } from '@/shared/types/models';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface DeliveryPartnerPanelProps {
   tracking: OrderTracking;
@@ -48,11 +49,11 @@ export function DeliveryPartnerPanel({ tracking, tone }: DeliveryPartnerPanelPro
   return (
     <View style={styles.outer}>
       <View style={styles.card}>
-        <View style={[styles.avatar, { backgroundColor: soft }]}>
+        <View style={[styles.avatar, { backgroundColor: bg(soft) }]}>
           {partner.photo ? (
             <ProductImage src={partner.photo} style={styles.photo} />
           ) : (
-            <UserCircle2 size={22} color={softText} />
+            <UserCircle2 size={22} color={fg(softText)} />
           )}
         </View>
 
@@ -83,9 +84,9 @@ export function DeliveryPartnerPanel({ tracking, tone }: DeliveryPartnerPanelPro
             accessibilityLabel={`Call ${partner.name}`}
             onPress={() => void Linking.openURL(`tel:${partnerPhone.replace(/[^+\d]/g, '')}`)}
             hitSlop={8}
-            style={[styles.callBtn, { backgroundColor: solid }]}
+            style={[styles.callBtn, { backgroundColor: bg(solid) }]}
           >
-            <Phone size={16} color={solidText} />
+            <Phone size={16} color={fg(solidText)} />
           </Pressable>
         ) : null}
       </View>
@@ -93,7 +94,7 @@ export function DeliveryPartnerPanel({ tracking, tone }: DeliveryPartnerPanelPro
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   outer: {
     paddingHorizontal: 16,
     paddingTop: 12,

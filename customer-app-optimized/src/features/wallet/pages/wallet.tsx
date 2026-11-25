@@ -15,6 +15,7 @@ import { colors, shadows } from '@/shared/theme';
 import { completeWalletTopup } from '@/shared/utils/payments';
 import { roundRupees } from '@/shared/utils/utils';
 import { ONLINE_PAYMENT_UNAVAILABLE_MESSAGE, useOnlinePayments } from '@/shared/hooks/useOnlinePayments';
+import { bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 const TOPUPS = [100, 500, 1000];
 const MIN_TOPUP = 10;
@@ -100,14 +101,14 @@ export default function WalletScreen() {
 
         {wallet.data && (
           <LinearGradient
-            colors={BALANCE_GRADIENT}
+            colors={bgStops(BALANCE_GRADIENT)}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.balanceCard}
           >
             <View style={styles.balanceHead}>
               <View style={styles.balanceBadge}>
-                <WalletIcon size={20} color="#fff" />
+                <WalletIcon size={20} color={fg('#fff')} />
               </View>
               <View style={styles.balanceHeadText}>
                 <Text style={styles.balanceLabel}>Available balance</Text>
@@ -121,7 +122,7 @@ export default function WalletScreen() {
                 onPress={openTopup}
                 accessibilityState={{ disabled: !onlinePayments.available }}
               >
-                <Plus size={16} color={colors.brand[700]} />
+                <Plus size={16} color={fg(colors.brand[700])} />
                 <Text style={styles.addText}>Add money</Text>
               </Pressable>
             </View>
@@ -150,12 +151,12 @@ export default function WalletScreen() {
           {transactions.isSuccess && txList.length === 0 && (
             <View style={styles.empty}>
               <View style={styles.emptyIcon}>
-                <WalletIcon size={24} color={colors.brand[600]} />
+                <WalletIcon size={24} color={fg(colors.brand[600])} />
               </View>
               <Text style={styles.emptyTitle}>No transactions yet</Text>
               <Text style={styles.emptyDesc}>Top up your wallet to get started.</Text>
               <Pressable style={[styles.outlineBtn, !onlinePayments.available && { opacity: 0.6 }]} onPress={openTopup}>
-                <Plus size={15} color={colors.ink[800]} />
+                <Plus size={15} color={fg(colors.ink[800])} />
                 <Text style={styles.outlineText}>Add money</Text>
               </Pressable>
             </View>
@@ -169,9 +170,9 @@ export default function WalletScreen() {
                   <Pressable key={t.id} style={styles.txRow} onPress={() => setTxDetail(t)}>
                     <View style={[styles.txIcon, credit ? styles.txCredit : styles.txDebit]}>
                       {credit ? (
-                        <ArrowDownLeft size={18} color={colors.emerald[700]} />
+                        <ArrowDownLeft size={18} color={fg(colors.emerald[700])} />
                       ) : (
-                        <ArrowUpRight size={18} color={colors.danger} />
+                        <ArrowUpRight size={18} color={fg(colors.danger)} />
                       )}
                     </View>
                     <View style={styles.txInfo}>
@@ -187,7 +188,7 @@ export default function WalletScreen() {
                       {credit ? '+' : '-'}
                       {formatPrice(t.amount)}
                     </Text>
-                    <ChevronRight size={16} color={colors.neutral[300]} />
+                    <ChevronRight size={16} color={fg(colors.neutral[300])} />
                   </Pressable>
                 );
               })}
@@ -201,7 +202,7 @@ export default function WalletScreen() {
               disabled={transactions.isFetchingNextPage}
             >
               {transactions.isFetchingNextPage ? (
-                <ActivityIndicator size="small" color={colors.ink[800]} />
+                <ActivityIndicator size="small" color={fg(colors.ink[800])} />
               ) : (
                 <Text style={styles.outlineText}>
                   Load more ({txList.length} of {txTotal})
@@ -213,7 +214,7 @@ export default function WalletScreen() {
 
         <View style={styles.infoCard}>
           <View style={styles.infoIcon}>
-            <Info size={15} color={colors.brand[700]} />
+            <Info size={15} color={fg(colors.brand[700])} />
           </View>
           <Text style={styles.infoText}>
             Refunds and cashbacks for cancelled orders are automatically credited to this wallet.
@@ -245,7 +246,7 @@ export default function WalletScreen() {
             if (digits) setAmount(Number(digits));
           }}
           placeholder="Or enter an amount"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           keyboardType="number-pad"
           maxLength={5}
           accessibilityLabel="Top-up amount"
@@ -260,7 +261,7 @@ export default function WalletScreen() {
           onPress={() => topup.mutate(amount)}
           disabled={!amountValid || topup.isPending}
         >
-          {topup.isPending && <Loader2 size={16} color="#fff" />}
+          {topup.isPending && <Loader2 size={16} color={fg('#fff')} />}
           <Text style={styles.confirmText}>
             Add {formatPrice(amount)} to wallet
           </Text>
@@ -274,9 +275,9 @@ export default function WalletScreen() {
             <View style={styles.txDetailHead}>
               <View style={[styles.txDetailIcon, txDetail.direction === 'credit' ? styles.txCredit : styles.txDebit]}>
                 {txDetail.direction === 'credit' ? (
-                  <ArrowDownLeft size={24} color={colors.emerald[700]} />
+                  <ArrowDownLeft size={24} color={fg(colors.emerald[700])} />
                 ) : (
-                  <ArrowUpRight size={24} color={colors.danger} />
+                  <ArrowUpRight size={24} color={fg(colors.danger)} />
                 )}
               </View>
               <View style={styles.txDetailTitleWrap}>
@@ -307,7 +308,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     paddingHorizontal: 16,
     paddingTop: 4,

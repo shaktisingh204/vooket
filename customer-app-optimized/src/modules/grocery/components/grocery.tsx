@@ -51,6 +51,8 @@ import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { toast } from '@/shared/stores/toastStore';
 import { SERVICE_THEMES, colors, withAlpha } from '@/modules/grocery/styles/theme';
 import type { ServiceType } from '@/shared/types/models';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
+import { getColorScheme } from '@/shared/theme/appearance';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GUTTER = 16;
@@ -75,19 +77,19 @@ export function GroceryEtaRow({ tone = 'onLight' }: { tone?: 'onLight' | 'onDark
   const secondary = onDark ? 'rgba(255,255,255,0.85)' : colors.grocery[800];
 
   if (isLoading && !activeStore) {
-    return <View style={[styles.etaSkeleton, onDark && { backgroundColor: 'rgba(255,255,255,0.3)' }]} />;
+    return <View style={[styles.etaSkeleton, onDark && { backgroundColor: bg('rgba(255,255,255,0.3)') }]} />;
   }
 
   return (
     <View style={styles.etaRow}>
-      {activeStore && eta !== null ? <Clock size={15} color={secondary} /> : null}
-      <Text style={[styles.etaText, onDark && { color: colors.white }]} numberOfLines={1}>
+      {activeStore && eta !== null ? <Clock size={15} color={fg(secondary)} /> : null}
+      <Text style={[styles.etaText, onDark && { color: fg(colors.white) }]} numberOfLines={1}>
         {etaText}
       </Text>
       {distance ? (
         <View style={styles.etaDistance}>
-          <Navigation size={11} color={secondary} />
-          <Text style={[styles.etaDistanceText, onDark && { color: secondary }]}>{distance}</Text>
+          <Navigation size={11} color={fg(secondary)} />
+          <Text style={[styles.etaDistanceText, onDark && { color: fg(secondary) }]}>{distance}</Text>
         </View>
       ) : null}
     </View>
@@ -156,7 +158,7 @@ export function GroceryHero({
     <View
       style={[
         styles.hero,
-        { backgroundColor: hasArtwork ? HERO_MAROON : colors.grocery[100] },
+        { backgroundColor: bg(hasArtwork ? HERO_MAROON : colors.grocery[100]) },
         !hasArtwork && { minHeight: 220 },
       ]}
     >
@@ -179,7 +181,7 @@ export function GroceryHero({
             // band, so the festive artwork read much duller than the web hero,
             // which keeps its banner bright. Darken only what the white status
             // bar and header actually sit on and let the artwork show through.
-            colors={['rgba(16,14,10,0.60)', 'rgba(16,14,10,0.18)', 'rgba(16,14,10,0)']}
+            colors={bgStops(['rgba(16,14,10,0.60)', 'rgba(16,14,10,0.18)', 'rgba(16,14,10,0)'])}
             locations={[0, 0.4, 1]}
             style={styles.heroScrim}
             // Decorative only: never intercepts taps on the header, search or
@@ -188,10 +190,10 @@ export function GroceryHero({
           />
         </>
       ) : (
-        <LinearGradient colors={[colors.grocery[300], colors.grocery[100]]} style={StyleSheet.absoluteFillObject} />
+        <LinearGradient colors={bgStops([colors.grocery[300], colors.grocery[100]])} style={StyleSheet.absoluteFillObject} />
       )}
 
-      <StatusBar style={hasArtwork ? 'light' : 'dark'} />
+      <StatusBar style={hasArtwork || getColorScheme() === 'dark' ? 'light' : 'dark'} />
 
       <View
         onLayout={(e) => {
@@ -265,7 +267,7 @@ export function GroceryCategoryHeader({
     <View style={[styles.catHeader, { paddingTop: insets.top + 6 }]}>
       <View style={styles.catHeaderRow}>
         <Pressable onPress={goBack} hitSlop={10} style={styles.catHeaderBtn} accessibilityLabel="Back">
-          <ArrowLeft size={20} color={colors.ink[800]} />
+          <ArrowLeft size={20} color={fg(colors.ink[800])} />
         </Pressable>
 
         <Text style={styles.catHeaderTitle} numberOfLines={1}>
@@ -278,11 +280,11 @@ export function GroceryCategoryHeader({
           style={styles.catHeaderBtn}
           accessibilityLabel="Search grocery"
         >
-          <Search size={20} color={colors.ink[800]} />
+          <Search size={20} color={fg(colors.ink[800])} />
         </Pressable>
 
         <Pressable onPress={onShare} hitSlop={8} style={styles.catHeaderBtn} accessibilityLabel="Share">
-          <Share2 size={19} color={colors.ink[800]} />
+          <Share2 size={19} color={fg(colors.ink[800])} />
         </Pressable>
 
         <Pressable
@@ -291,7 +293,7 @@ export function GroceryCategoryHeader({
           style={styles.catHeaderBtn}
           accessibilityLabel={`Cart, ${groceryCount} items`}
         >
-          <ShoppingCart size={21} color={colors.ink[800]} />
+          <ShoppingCart size={21} color={fg(colors.ink[800])} />
           {groceryCount > 0 ? (
             <View style={styles.catCartBadge}>
               <Text style={styles.catCartBadgeText}>{groceryCount > 99 ? '99+' : groceryCount}</Text>
@@ -309,7 +311,7 @@ export function GroceryCategoryHeader({
       </View>
 
       <Pressable onPress={onOpenLocation} style={styles.catLocRow} accessibilityLabel="Change delivery location">
-        <MapPin size={14} color={colors.grocery[700]} strokeWidth={0} fill={colors.grocery[700]} />
+        <MapPin size={14} color={fg(colors.grocery[700])} strokeWidth={0} fill={colors.grocery[700]} />
         <Text style={styles.catLocMuted}>Delivering to</Text>
         <Text style={styles.catLocLabel} numberOfLines={1}>
           {activeLoc.label}
@@ -317,7 +319,7 @@ export function GroceryCategoryHeader({
         <Text style={styles.catLocAddr} numberOfLines={1}>
           · {activeLoc.address}
         </Text>
-        <ChevronDown size={14} color={colors.neutral[400]} />
+        <ChevronDown size={14} color={fg(colors.neutral[400])} />
       </Pressable>
     </View>
   );
@@ -449,7 +451,7 @@ function CategoryTab({
     >
       <View style={[styles.catIconWrap, onArtwork && image && styles.catIconPlate]}>
         {Icon ? (
-          <Icon size={22} strokeWidth={1.75} color={iconColor} />
+          <Icon size={22} strokeWidth={1.75} color={fg(iconColor)} />
         ) : image ? (
           <ProductImage src={image} style={styles.catImg} rounded={false} resizeMode="contain" />
         ) : (
@@ -561,7 +563,7 @@ export function GroceryCategoryGrid({
               <View
                 style={[
                   styles.gridImgWrap,
-                  { backgroundColor: categoryTileColor(c) },
+                  { backgroundColor: bg(categoryTileColor(c)) },
                   active && styles.gridImgWrapActive,
                 ]}
               >
@@ -680,7 +682,7 @@ export function GroceryProductRailCard({ product }: { product: Product }) {
             if (stock.lowStockLeft !== null) return <Text style={styles.outStock}>Only {stock.lowStockLeft} left</Text>;
             return (
               <View style={styles.stockRow}>
-                <Star size={10} color={colors.warning} fill={colors.warning} />
+                <Star size={10} color={fg(colors.warning)} fill={colors.warning} />
                 <Text style={styles.inStock}>In stock</Text>
               </View>
             );
@@ -732,14 +734,14 @@ function GroceryPromoCard({ offer }: { offer: Offer }) {
 
   return (
     <Pressable onPress={onPress} style={styles.promoCard} accessibilityRole="button" accessibilityLabel={offer.title}>
-      <View style={[styles.promoBar, { backgroundColor: theme.solid }]} />
+      <View style={[styles.promoBar, { backgroundColor: bg(theme.solid) }]} />
       <View style={styles.promoTop}>
-        <View style={[styles.promoIconPlate, { backgroundColor: theme.soft }]}>
-          <Icon size={16} color={theme.strong} />
+        <View style={[styles.promoIconPlate, { backgroundColor: bg(theme.soft) }]}>
+          <Icon size={16} color={fg(theme.strong)} />
         </View>
         {offer.tag ? (
-          <View style={[styles.promoTag, { backgroundColor: theme.soft }]}>
-            <Text style={[styles.promoTagText, { color: theme.strong }]} numberOfLines={1}>
+          <View style={[styles.promoTag, { backgroundColor: bg(theme.soft) }]}>
+            <Text style={[styles.promoTagText, { color: fg(theme.strong) }]} numberOfLines={1}>
               {offer.tag}
             </Text>
           </View>
@@ -758,14 +760,14 @@ function GroceryPromoCard({ offer }: { offer: Offer }) {
       <View style={styles.promoFoot}>
         {offer.code ? (
           <>
-            <Copy size={12} color={colors.neutral[400]} />
+            <Copy size={12} color={fg(colors.neutral[400])} />
             <View style={styles.promoCode}>
               <Text style={styles.promoCodeText}>{offer.code}</Text>
             </View>
           </>
         ) : (
           <>
-            <TicketPercent size={14} color={colors.accent[600]} />
+            <TicketPercent size={14} color={fg(colors.accent[600])} />
             <Text style={styles.promoExplore}>Tap to explore</Text>
           </>
         )}
@@ -970,28 +972,28 @@ export function GroceryStoreTerms({ store, distanceKm }: { store: Store; distanc
 
   return (
     <View style={styles.termsCard}>
-      <RatingStars rating={store.rating} count={store.rating_count} color={colors.success} size={13} />
+      <RatingStars rating={store.rating} count={store.rating_count} color={fg(colors.success)} size={13} />
       <View style={styles.termsItems}>
         {distance ? (
           <View style={styles.term}>
-            <Truck size={13} color={colors.success} />
+            <Truck size={13} color={fg(colors.success)} />
             <Text style={[styles.termText, styles.termSuccess]}>{distance} away</Text>
           </View>
         ) : null}
         {min > 0 ? (
           <View style={styles.term}>
-            <PackageOpen size={13} color={colors.neutral[500]} />
+            <PackageOpen size={13} color={fg(colors.neutral[500])} />
             <Text style={styles.termText}>Min order {formatCurrency(min)}</Text>
           </View>
         ) : null}
         {fee > 0 ? (
           <View style={styles.term}>
-            <TagIcon size={13} color={colors.neutral[500]} />
+            <TagIcon size={13} color={fg(colors.neutral[500])} />
             <Text style={styles.termText}>Delivery {formatCurrency(fee)}</Text>
           </View>
         ) : (
           <View style={styles.term}>
-            <TagIcon size={13} color={colors.success} />
+            <TagIcon size={13} color={fg(colors.success)} />
             <Text style={[styles.termText, styles.termSuccess]}>Free delivery</Text>
           </View>
         )}
@@ -1033,7 +1035,7 @@ export function GroceryCategoryGridSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   /* header ETA */
   etaRow: {
     flexDirection: 'row',

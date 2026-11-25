@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Crown } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
 import { GOLD_BRAND } from '../services/membershipApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /** Profile card (black and gold) that opens the Membership screen. */
 export function GoldJoinCard({ label }: { label?: string }) {
@@ -15,15 +16,15 @@ export function GoldJoinCard({ label }: { label?: string }) {
       style={styles.card}
     >
       <View style={styles.icon}>
-        <Crown size={18} color={colors.zGold} />
+        <Crown size={18} color={fg(colors.zGold)} />
       </View>
       <Text style={styles.text} numberOfLines={1}>{label ?? `Join ${GOLD_BRAND}`}</Text>
-      <ChevronRight size={18} color={colors.zGold} />
+      <ChevronRight size={18} color={fg(colors.zGold)} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     flexDirection: 'row',
     alignItems: 'center',

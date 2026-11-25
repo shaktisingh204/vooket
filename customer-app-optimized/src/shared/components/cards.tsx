@@ -17,6 +17,7 @@ import { colors } from '@/shared/theme';
 import { toast } from '@/shared/stores/toastStore';
 import { getBranding } from '@/shared/utils/branding';
 import { isOutletOpenNow } from '@/shared/utils/outletOpen';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /* ------------------------------------------------------------------ */
 /* Saved-for-later products                                            */
@@ -69,15 +70,15 @@ export function RestaurantCard({
     >
       <View style={styles.factsRow}>
         <View style={styles.fact}>
-          <Clock size={12} color={colors.neutral[400]} />
+          <Clock size={12} color={fg(colors.neutral[400])} />
           <Text style={styles.factText}>{prep} min</Text>
         </View>
         <View style={styles.fact}>
-          <Bike size={12} color={colors.neutral[400]} />
+          <Bike size={12} color={fg(colors.neutral[400])} />
           <Text style={styles.factText}>{fee}</Text>
         </View>
         <View style={styles.fact}>
-          <MapPin size={12} color={colors.neutral[400]} />
+          <MapPin size={12} color={fg(colors.neutral[400])} />
           <Text style={styles.factText}>{minOrder}</Text>
         </View>
       </View>
@@ -102,8 +103,8 @@ export function StoreCard({ store, horizontal = false }: { store: Store; horizon
         <ProductImage src={store.cover_image ?? store.logo} style={styles.coverImg} rounded={false} />
         <View style={styles.coverShade} />
         {isOutletOpenNow(store) ? (
-          <View style={[styles.offerBadge, { backgroundColor: colors.grocery[600] }]}>
-            <BadgePercent size={13} color="#fff" />
+          <View style={[styles.offerBadge, { backgroundColor: bg(colors.grocery[600]) }]}>
+            <BadgePercent size={13} color={fg('#fff')} />
             <Text style={styles.offerBadgeText}>
               {freeAbove != null ? `Free above ${formatCurrency(freeAbove)}` : 'Free delivery'}
             </Text>
@@ -128,7 +129,7 @@ export function StoreCard({ store, horizontal = false }: { store: Store; horizon
         </Text>
         <View style={styles.metaRow}>
           <View style={styles.meta}>
-            <Bike size={13} color={colors.neutral[400]} />
+            <Bike size={13} color={fg(colors.neutral[400])} />
             <Text style={styles.metaText}>
               {parseFloat(store.delivery_fee) === 0 ? 'Free delivery' : formatCurrency(store.delivery_fee)}
             </Text>
@@ -192,7 +193,7 @@ export function FoodProductRow({
           <StepperMini
             stepMode={stepMode}
             onAdd={onAdd}
-            color={colors.food[600]}
+            color={fg(colors.food[600])}
           />
         </View>
       </View>
@@ -207,7 +208,7 @@ function StepperMini({ onAdd, color, stepMode }: { onAdd?: () => void; color: st
       onPress={onAdd}
       style={[
         styles.addBtn,
-        { borderColor: color },
+        { borderColor: bd(color) },
       ]}
       accessibilityLabel="Add item"
     >
@@ -231,7 +232,7 @@ interface GroceryAddProps {
 export function GroceryAddControl({ quantity, onAdd, onIncrement, onDecrement, color = colors.grocery[700] }: GroceryAddProps) {
   if (quantity <= 0) {
     return (
-      <Pressable onPress={onAdd} style={[styles.groceryAdd, { borderColor: color }]} hitSlop={8}>
+      <Pressable onPress={onAdd} style={[styles.groceryAdd, { borderColor: bd(color) }]} hitSlop={8}>
         <Text style={[styles.groceryAddText, { color }]}>+</Text>
       </Pressable>
     );
@@ -399,7 +400,7 @@ export function CategoryStrip({
 
 export { RatingStars };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -854,7 +855,7 @@ export function MenuItemRow({ product, type = 'food' }: { product: Product; type
 
         {product.is_featured ? (
           <View style={itemStyles.bestBadge}>
-            <Star size={10} color="#b45309" fill="#f59e0b" strokeWidth={0} />
+            <Star size={10} color={fg('#b45309')} fill="#f59e0b" strokeWidth={0} />
             <Text style={itemStyles.bestText}>Bestseller</Text>
           </View>
         ) : null}
@@ -864,7 +865,7 @@ export function MenuItemRow({ product, type = 'food' }: { product: Product; type
           {hasDiscount && <Text style={itemStyles.compare}>{formatCurrency(compare as number)}</Text>}
         </View>
         {off !== null && product.is_available && (
-          <Text style={[itemStyles.offLine, { color: colors.zInfo ?? colors.food[600] }]}>{off}% OFF</Text>
+          <Text style={[itemStyles.offLine, { color: fg(colors.zInfo ?? colors.food[600]) }]}>{off}% OFF</Text>
         )}
         {product.description ? (
           <Text style={itemStyles.desc} numberOfLines={2}>
@@ -884,13 +885,13 @@ export function MenuItemRow({ product, type = 'food' }: { product: Product; type
             }
             style={[
               itemStyles.actionBtn,
-              saved === true && { borderColor: colors.food[600], backgroundColor: colors.food[50] },
+              saved === true && { borderColor: bd(colors.food[600]), backgroundColor: bg(colors.food[50]) },
             ]}
             hitSlop={6}
           >
             <Bookmark
               size={16}
-              color={saved === true ? colors.food[600] : colors.neutral[500]}
+              color={fg(saved === true ? colors.food[600] : colors.neutral[500])}
               fill={saved === true ? colors.food[600] : 'transparent'}
               strokeWidth={1.8}
             />
@@ -902,7 +903,7 @@ export function MenuItemRow({ product, type = 'food' }: { product: Product; type
             style={itemStyles.actionBtn}
             hitSlop={6}
           >
-            <Share2 size={16} color={colors.neutral[500]} strokeWidth={1.8} />
+            <Share2 size={16} color={fg(colors.neutral[500])} strokeWidth={1.8} />
           </Pressable>
         </View>
       </View>
@@ -944,13 +945,13 @@ export function ViewCartBar({ type }: { type: 'food' | 'grocery' }) {
   return (
     <Pressable
       onPress={() => router.push(`/cart?type=${type}` as never)}
-      style={[itemStyles.vcBar, { backgroundColor: barColor }]}
+      style={[itemStyles.vcBar, { backgroundColor: bg(barColor) }]}
       accessibilityLabel={`View cart, ${label}, total ${formatCurrency(cart.total)}`}
     >
       <Text
         style={[
           itemStyles.vcLabel,
-          grocery ? { color: colors.ink[900] } : { color: '#fff' },
+          grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
         ]}
       >
         {label}
@@ -958,7 +959,7 @@ export function ViewCartBar({ type }: { type: 'food' | 'grocery' }) {
       <Text
         style={[
           itemStyles.vcTotal,
-          grocery ? { color: colors.ink[900] } : { color: '#fff' },
+          grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
         ]}
       >
         {formatCurrency(cart.total)}
@@ -966,19 +967,19 @@ export function ViewCartBar({ type }: { type: 'food' | 'grocery' }) {
       <View
         style={[
           itemStyles.vcChip,
-          grocery ? { backgroundColor: 'rgba(0,0,0,0.12)' } : { backgroundColor: 'rgba(255,255,255,0.2)' },
+          grocery ? { backgroundColor: bg('rgba(0,0,0,0.12)') } : { backgroundColor: bg('rgba(255,255,255,0.2)') },
         ]}
       >
-        <Text style={[itemStyles.vcChipText, grocery ? { color: colors.ink[900] } : { color: '#fff' }]}>
+        <Text style={[itemStyles.vcChipText, grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') }]}>
           View Cart
         </Text>
-        <ChevronRight size={14} color={grocery ? colors.ink[900] : '#fff'} />
+        <ChevronRight size={14} color={fg(grocery ? colors.ink[900] : '#fff')} />
       </View>
     </Pressable>
   );
 }
 
-const itemStyles = StyleSheet.create({
+const itemStyles = themedStyles({
   itemRow: {
     flexDirection: 'row',
     gap: 12,
@@ -1267,7 +1268,7 @@ export function ProductGridCard({ product, type = 'grocery' }: { product: Produc
   );
 }
 
-const gridStyles = StyleSheet.create({
+const gridStyles = themedStyles({
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,

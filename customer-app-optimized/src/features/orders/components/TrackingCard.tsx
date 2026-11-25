@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Maximize2, Truck } from 'lucide-react-native';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { colors, shadows } from '@/shared/theme';
 import type { OrderType } from '@/shared/types/models';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface TrackingCardProps {
   orderType: OrderType;
@@ -56,7 +57,7 @@ export function TrackingCard({
               {restaurantLogo ? (
                 <ProductImage src={restaurantLogo} style={styles.logoImg} />
               ) : (
-                <Truck size={16} color={colors.neutral[400]} />
+                <Truck size={16} color={fg(colors.neutral[400])} />
               )}
             </View>
             <Text style={styles.name} numberOfLines={1}>
@@ -64,13 +65,13 @@ export function TrackingCard({
             </Text>
           </View>
 
-          <Text style={[styles.status, { color: cancelled ? colors.danger : accentText }]} numberOfLines={1}>
+          <Text style={[styles.status, { color: fg(cancelled ? colors.danger : accentText) }]} numberOfLines={1}>
             {cancelled ? 'Order cancelled' : heading}
           </Text>
 
           {!cancelled && etaLabel ? (
-            <View style={[styles.etaPill, { backgroundColor: etaPill }]}>
-              <Text style={[styles.etaText, { color: accentText }]}>Arriving in {etaLabel}</Text>
+            <View style={[styles.etaPill, { backgroundColor: bg(etaPill) }]}>
+              <Text style={[styles.etaText, { color: fg(accentText) }]}>Arriving in {etaLabel}</Text>
             </View>
           ) : null}
         </View>
@@ -83,9 +84,9 @@ export function TrackingCard({
                 accessibilityLabel="Expand map"
                 hitSlop={6}
                 onPress={onExpand}
-                style={[styles.expandBtn, { backgroundColor: expandButton }]}
+                style={[styles.expandBtn, { backgroundColor: bg(expandButton) }]}
               >
-                <Maximize2 size={16} color={expandIcon} />
+                <Maximize2 size={16} color={fg(expandIcon)} />
               </Pressable>
             ) : null}
           </View>
@@ -95,7 +96,7 @@ export function TrackingCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     backgroundColor: '#fff',
     borderRadius: 28,

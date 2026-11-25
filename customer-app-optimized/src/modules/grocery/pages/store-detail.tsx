@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { OutletReviews } from '@/shared/components/OutletReviews';
@@ -16,6 +16,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { colors } from '@/modules/grocery/styles/theme';
 import { useTrackAiView } from '@/features/ai';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const PRODUCTS_PER_PAGE = 20;
 
@@ -110,7 +111,7 @@ export default function StoreScreen() {
                 <Text style={styles.name}>{s.name}</Text>
                 {s.address ? <Text style={styles.address}>{s.address}</Text> : null}
                 <View style={styles.ratingRow}>
-                  <RatingStars rating={s.rating} count={s.rating_count} color={colors.success} />
+                  <RatingStars rating={s.rating} count={s.rating_count} color={fg(colors.success)} />
                 </View>
               </View>
             </View>
@@ -126,12 +127,12 @@ export default function StoreScreen() {
               </View>
 
               <View style={styles.searchWrap}>
-                <Search size={16} color={colors.neutral[400]} />
+                <Search size={16} color={fg(colors.neutral[400])} />
                 <TextInput
                   value={searchText}
                   onChangeText={setSearchText}
                   placeholder={`Search in ${s.name}…`}
-                  placeholderTextColor={colors.neutral[400]}
+                  placeholderTextColor={fg(colors.neutral[400])}
                   style={styles.searchInput}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -140,7 +141,7 @@ export default function StoreScreen() {
                 />
                 {searchText.length > 0 && (
                   <Pressable onPress={() => setSearchText('')} hitSlop={8} accessibilityLabel="Clear search">
-                    <X size={16} color={colors.neutral[400]} />
+                    <X size={16} color={fg(colors.neutral[400])} />
                   </Pressable>
                 )}
               </View>
@@ -181,7 +182,7 @@ export default function StoreScreen() {
                   accessibilityRole="button"
                 >
                   {products.isFetchingNextPage ? (
-                    <ActivityIndicator size="small" color={colors.success} />
+                    <ActivityIndicator size="small" color={fg(colors.success)} />
                   ) : (
                     <Text style={styles.moreText}>
                       Load more products ({productList.length} of {productTotal})
@@ -199,7 +200,7 @@ export default function StoreScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     padding: 16,
     gap: 20,

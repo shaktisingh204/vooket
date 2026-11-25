@@ -51,6 +51,7 @@ import { restaurantOffer, restaurantRating } from '@/modules/food/components/res
 import { useToastStore } from '@/shared/stores/toastStore';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { restaurantListingStatus } from '@/modules/food/components/restaurant/restaurantStatus';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CONTENT_PAD = 16;
@@ -230,7 +231,7 @@ export function CategoryArt({ name, image }: { name: string; image?: string | nu
 
   return (
     <View style={styles.catArtFallback} testID="category-fallback">
-      <UtensilsCrossed size={21} color={colors.food[600]} strokeWidth={1.8} />
+      <UtensilsCrossed size={21} color={fg(colors.food[600])} strokeWidth={1.8} />
       <Text style={styles.catArtInitial}>{name.trim().slice(0, 1).toUpperCase()}</Text>
     </View>
   );
@@ -354,14 +355,14 @@ export function FoodPromoRail({ promos }: { promos: Offer[] }) {
             style={({ pressed }) => [styles.promoCard, pressed && styles.promoCardPressed]}
             accessibilityLabel={offer.title}
           >
-            <View style={[styles.promoAccent, { backgroundColor: theme.solid }]} />
+            <View style={[styles.promoAccent, { backgroundColor: bg(theme.solid) }]} />
             <View style={styles.promoIconRow}>
-              <View style={[styles.promoIcon, { backgroundColor: theme.soft }]}>
-                <Icon size={16} color={theme.strong} strokeWidth={2.2} />
+              <View style={[styles.promoIcon, { backgroundColor: bg(theme.soft) }]}>
+                <Icon size={16} color={fg(theme.strong)} strokeWidth={2.2} />
               </View>
               {offer.tag ? (
-                <View style={[styles.promoTag, { backgroundColor: theme.soft }]}>
-                  <Text style={[styles.promoTagText, { color: theme.strong }]}>{offer.tag}</Text>
+                <View style={[styles.promoTag, { backgroundColor: bg(theme.soft) }]}>
+                  <Text style={[styles.promoTagText, { color: fg(theme.strong) }]}>{offer.tag}</Text>
                 </View>
               ) : null}
             </View>
@@ -370,14 +371,14 @@ export function FoodPromoRail({ promos }: { promos: Offer[] }) {
             <View style={styles.promoFoot}>
               {offer.code ? (
                 <>
-                  <Copy size={12} color={colors.neutral[400]} />
+                  <Copy size={12} color={fg(colors.neutral[400])} />
                   <View style={styles.promoCode}>
                     <Text style={styles.promoCodeText}>{offer.code}</Text>
                   </View>
                 </>
               ) : (
                 <View style={styles.promoExplore}>
-                  <TicketPercent size={14} color={colors.food[600]} />
+                  <TicketPercent size={14} color={fg(colors.food[600])} />
                   <Text style={styles.promoExploreText}>Tap to explore</Text>
                 </View>
               )}
@@ -438,11 +439,11 @@ export function FoodFilterChips({
         accessibilityLabel={count > 0 ? `Filters, ${count} active` : 'Filters'}
         style={[styles.filterChip, styles.filterButton, count > 0 ? styles.filterChipActive : styles.filterChipIdle]}
       >
-        <SlidersHorizontal size={14} color={count > 0 ? colors.food[700] : colors.neutral[700]} strokeWidth={2.4} />
+        <SlidersHorizontal size={14} color={fg(count > 0 ? colors.food[700] : colors.neutral[700])} strokeWidth={2.4} />
         <Text style={[styles.filterChipText, count > 0 && styles.filterChipTextActive]}>
           {count > 0 ? `Filters (${count})` : 'Filters'}
         </Text>
-        <ChevronDown size={14} color={count > 0 ? colors.food[700] : colors.neutral[700]} strokeWidth={2.4} />
+        <ChevronDown size={14} color={fg(count > 0 ? colors.food[700] : colors.neutral[700])} strokeWidth={2.4} />
       </Pressable>
 
       <View style={styles.filterDivider} />
@@ -636,7 +637,7 @@ export function FoodFilterSheet({
                 accessibilityState={{ selected: active }}
                 style={[styles.railTab, active && styles.railTabOn]}
               >
-                <tab.Icon size={18} color={active ? colors.food[600] : colors.neutral[500]} />
+                <tab.Icon size={18} color={fg(active ? colors.food[600] : colors.neutral[500])} />
                 <Text style={[styles.railTabText, active && styles.railTabTextOn]} numberOfLines={2}>
                   {tab.label}
                 </Text>
@@ -681,7 +682,7 @@ export function FoodFilterSheet({
                   active={draft.maxDelivery === o.value}
                   onPress={() => setDraft((d) => ({ ...d, maxDelivery: o.value }))}
                   label={o.label}
-                  icon={<Timer size={16} color={colors.neutral[700]} />}
+                  icon={<Timer size={16} color={fg(colors.neutral[700])} />}
                 />
               ))}
             </FilterSection>
@@ -695,7 +696,7 @@ export function FoodFilterSheet({
                   active={draft.minRating === o.value}
                   onPress={() => setDraft((d) => ({ ...d, minRating: o.value }))}
                   label={o.label}
-                  icon={<Star size={16} color={colors.zGreen} />}
+                  icon={<Star size={16} color={fg(colors.zGreen)} />}
                 />
               ))}
             </FilterSection>
@@ -707,13 +708,13 @@ export function FoodFilterSheet({
                 active={draft.freeDelivery}
                 onPress={() => setDraft((d) => ({ ...d, freeDelivery: !d.freeDelivery }))}
                 label="Free delivery"
-                icon={<BadgePercent size={16} color={colors.neutral[700]} />}
+                icon={<BadgePercent size={16} color={fg(colors.neutral[700])} />}
               />
               <OptionTile
                 active={draft.featured}
                 onPress={() => setDraft((d) => ({ ...d, featured: !d.featured }))}
                 label="Deals of the Day"
-                icon={<BadgePercent size={16} color={colors.neutral[700]} />}
+                icon={<BadgePercent size={16} color={fg(colors.neutral[700])} />}
               />
             </FilterSection>
           </View>
@@ -740,19 +741,19 @@ export function FoodFilterSheet({
                 active={draft.halal}
                 onPress={() => setDraft((d) => ({ ...d, halal: !d.halal }))}
                 label="Halal"
-                icon={<ShieldCheck size={16} color={colors.neutral[700]} />}
+                icon={<ShieldCheck size={16} color={fg(colors.neutral[700])} />}
               />
               <OptionTile
                 active={draft.dineIn}
                 onPress={() => setDraft((d) => ({ ...d, dineIn: !d.dineIn }))}
                 label="Dine-in"
-                icon={<ShieldCheck size={16} color={colors.neutral[700]} />}
+                icon={<ShieldCheck size={16} color={fg(colors.neutral[700])} />}
               />
               <OptionTile
                 active={draft.veg}
                 onPress={() => setDraft((d) => ({ ...d, veg: !d.veg }))}
                 label="Pure veg only"
-                icon={<ShieldCheck size={16} color={colors.neutral[700]} />}
+                icon={<ShieldCheck size={16} color={fg(colors.neutral[700])} />}
               />
             </FilterSection>
           </View>
@@ -763,7 +764,7 @@ export function FoodFilterSheet({
                 active={draft.featured}
                 onPress={() => setDraft((d) => ({ ...d, featured: !d.featured }))}
                 label="Featured kitchens"
-                icon={<Bookmark size={16} color={colors.neutral[700]} />}
+                icon={<Bookmark size={16} color={fg(colors.neutral[700])} />}
               />
             </FilterSection>
           </View>
@@ -864,7 +865,7 @@ export function FoodDishCard({ product }: { product: Product }) {
           {product.is_veg !== null && <VegMark isVeg={product.is_veg} size={11} />}
           {!soldOut && product.is_available && (
             <View style={styles.dishStock}>
-              <Star size={10} color={colors.warning} fill={colors.warning} strokeWidth={0} />
+              <Star size={10} color={fg(colors.warning)} fill={colors.warning} strokeWidth={0} />
               <Text style={styles.dishStockText}>In stock</Text>
             </View>
           )}
@@ -1170,7 +1171,7 @@ export function FoodSpotlight({ promos }: { promos: Offer[] }) {
                     <Text style={styles.spotOffer} numberOfLines={1}>
                       {line}
                     </Text>
-                    <ChevronRight size={14} color={colors.food[600]} strokeWidth={2.6} />
+                    <ChevronRight size={14} color={fg(colors.food[600])} strokeWidth={2.6} />
                   </View>
                 ) : null}
               </View>
@@ -1179,7 +1180,7 @@ export function FoodSpotlight({ promos }: { promos: Offer[] }) {
                   carry no image, so the service-tinted ticket badge holds
                   the same corner of the composition. */}
               <View style={styles.spotBadge}>
-                <TicketPercent size={26} color={theme.strong} strokeWidth={1.8} />
+                <TicketPercent size={26} color={fg(theme.strong)} strokeWidth={1.8} />
               </View>
             </Pressable>
           );
@@ -1334,8 +1335,8 @@ export function FoodRecommendedCard({
         ) : null}
 
         {rating !== null ? (
-          <View style={[styles.recPill, inactive && { backgroundColor: colors.neutral[400] }]} pointerEvents="none">
-            <Star size={10} color="#fff" fill="#fff" strokeWidth={0} />
+          <View style={[styles.recPill, inactive && { backgroundColor: bg(colors.neutral[400]) }]} pointerEvents="none">
+            <Star size={10} color={fg('#fff')} fill="#fff" strokeWidth={0} />
             <Text style={styles.recPillText}>{rating.toFixed(1)}</Text>
           </View>
         ) : null}
@@ -1347,12 +1348,12 @@ export function FoodRecommendedCard({
 
       <View style={styles.recEtaRow}>
         {fast ? (
-          <Zap size={11} color={colors.zGreen} fill={colors.zGreen} strokeWidth={0} />
+          <Zap size={11} color={fg(colors.zGreen)} fill={colors.zGreen} strokeWidth={0} />
         ) : (
-          <Clock size={11} color={colors.neutral[500]} />
+          <Clock size={11} color={fg(colors.neutral[500])} />
         )}
         <Text
-          style={[styles.recEta, fast && styles.recEtaFast, inactive && status.tone === 'red' && { color: colors.zRed }]}
+          style={[styles.recEta, fast && styles.recEtaFast, inactive && status.tone === 'red' && { color: fg(colors.zRed) }]}
           numberOfLines={1}
         >
           {fast ? 'Near & Fast' : etaText}
@@ -1444,7 +1445,7 @@ export function FoodSectionHeader({
       </View>
       <Pressable onPress={() => router.push('/restaurants' as never)} style={styles.secSeeAll} hitSlop={8}>
         <Text style={styles.secSeeAllText}>See all</Text>
-        <ChevronRight size={14} color={colors.neutral[500]} />
+        <ChevronRight size={14} color={fg(colors.neutral[500])} />
       </Pressable>
     </View>
   );
@@ -1645,7 +1646,7 @@ export const FOOD_SORT_CAPTION: Record<FoodSortId, string> = {
 
 /* ------------------------------------------------------------------ */
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   railPad: {
     paddingHorizontal: CONTENT_PAD,
     gap: 12,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -36,6 +36,7 @@ import { discountPercent } from '@/shared/utils/utils';
 import { AiAssistantEntry, AiBuyAgainRail, AiRecommendedRail, AiSuggestionCards } from '@/features/ai';
 import { colors } from '@/modules/grocery/styles/theme';
 import type { Category, Offer, Product } from '@/shared/types/catalog';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Store-first grocery experience, ported from customer-web's GroceryPage.
@@ -526,7 +527,7 @@ export default function GroceryHomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   page: {
     paddingTop: 14,
     paddingBottom: 8,

@@ -8,15 +8,7 @@
  * a friendly unavailable state instead of an error.
  */
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -43,6 +35,7 @@ import { trackAiEvent } from '../tracker';
 import { useAiAvailable, useRunAiAction } from '../components/AiSurfaces';
 import { VoiceListeningSheet } from '../components/VoiceListening';
 import { speak, stopSpeaking, useVoiceInput } from '../voice';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 interface ChatMessage {
   id: string;
@@ -229,7 +222,7 @@ export default function AssistantScreen() {
         {messages.length === 0 && (
           <View style={styles.intro}>
             <View style={styles.introIcon}>
-              <Sparkles size={22} color="#fff" />
+              <Sparkles size={22} color={fg('#fff')} />
             </View>
             <Text style={styles.introTitle}>How can I help?</Text>
             <Text style={styles.introText}>
@@ -240,7 +233,7 @@ export default function AssistantScreen() {
               {prompts.map((p) => (
                 <Pressable key={p} onPress={() => void send(p)} style={styles.prompt} accessibilityRole="button">
                   <Text style={styles.promptText}>{p}</Text>
-                  <ChevronRight size={14} color={colors.neutral[400]} />
+                  <ChevronRight size={14} color={fg(colors.neutral[400])} />
                 </Pressable>
               ))}
             </View>
@@ -274,9 +267,9 @@ export default function AssistantScreen() {
                 accessibilityLabel={speakingId === msg.id ? 'Stop reading aloud' : 'Read this reply aloud'}
               >
                 {speakingId === msg.id ? (
-                  <VolumeX size={14} color={colors.brand[700]} />
+                  <VolumeX size={14} color={fg(colors.brand[700])} />
                 ) : (
-                  <Volume2 size={14} color={colors.neutral[500]} />
+                  <Volume2 size={14} color={fg(colors.neutral[500])} />
                 )}
                 <Text style={styles.listenText}>{speakingId === msg.id ? 'Stop' : 'Listen'}</Text>
               </Pressable>
@@ -309,7 +302,7 @@ export default function AssistantScreen() {
         {sending && (
           <View style={styles.rowBot}>
             <View style={[styles.bubble, styles.bubbleBot, styles.typing]}>
-              <ActivityIndicator size="small" color={colors.brand[600]} />
+              <ActivityIndicator size="small" color={fg(colors.brand[600])} />
               <Text style={styles.textBot}>Thinking…</Text>
             </View>
           </View>
@@ -324,13 +317,13 @@ export default function AssistantScreen() {
           accessibilityState={{ checked: speakReplies }}
           accessibilityLabel="Read replies aloud"
         >
-          {speakReplies ? <Volume2 size={18} color="#fff" /> : <VolumeX size={18} color={colors.neutral[500]} />}
+          {speakReplies ? <Volume2 size={18} color={fg('#fff')} /> : <VolumeX size={18} color={fg(colors.neutral[500])} />}
         </Pressable>
         <TextInput
           value={input}
           onChangeText={setInput}
           placeholder="Ask Vooket AI…"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={styles.input}
           multiline
           maxLength={1000}
@@ -347,7 +340,7 @@ export default function AssistantScreen() {
             accessibilityRole="button"
             accessibilityLabel="Send"
           >
-            <SendHorizontal size={18} color="#fff" />
+            <SendHorizontal size={18} color={fg('#fff')} />
           </Pressable>
         ) : (
           <Pressable
@@ -357,7 +350,7 @@ export default function AssistantScreen() {
             accessibilityRole="button"
             accessibilityLabel="Ask by voice"
           >
-            <Mic size={18} color="#fff" />
+            <Mic size={18} color={fg('#fff')} />
           </Pressable>
         )}
       </View>
@@ -452,9 +445,9 @@ function AssistantItemCard({ item }: { item: AiItem }) {
         ) : (
           <View style={[styles.itemImg, styles.itemIcon]}>
             {isRestaurant ? (
-              <UtensilsCrossed size={18} color={colors.neutral[500]} />
+              <UtensilsCrossed size={18} color={fg(colors.neutral[500])} />
             ) : (
-              <StoreIcon size={18} color={colors.neutral[500]} />
+              <StoreIcon size={18} color={fg(colors.neutral[500])} />
             )}
           </View>
         )}
@@ -479,7 +472,7 @@ function AssistantItemCard({ item }: { item: AiItem }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   flex: { flex: 1 },
   thread: { padding: 16, gap: 14, paddingBottom: 24 },
   intro: { alignItems: 'center', gap: 8, paddingTop: 16 },

@@ -37,6 +37,7 @@ import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountS
 import { avatarSource } from '@/features/profile/services/accountApi';
 import { GoldJoinCard } from '@/features/membership/components/GoldJoinCard';
 import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -77,10 +78,10 @@ function Row({
   const danger = tone === 'danger';
   const content = (
     <View style={styles.row}>
-      <Icon size={20} color={danger ? colors.danger : colors.neutral[500]} />
-      <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+      <Icon size={20} color={fg(danger ? colors.danger : colors.neutral[500])} />
+      <Text style={[styles.rowLabel, danger && { color: fg(colors.danger) }]}>{label}</Text>
       {value}
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </View>
   );
   if (to) {
@@ -130,7 +131,7 @@ function FoodProfile({
             </Text>
             <Pressable style={styles.activityLink} onPress={() => router.push('/orders' as never)}>
               <Text style={styles.activityText}>View activity</Text>
-              <ChevronRight size={14} color={colors.food[600]} />
+              <ChevronRight size={14} color={fg(colors.food[600])} />
             </Pressable>
           </View>
         </View>
@@ -146,7 +147,7 @@ function FoodProfile({
         <View style={styles.miniRow}>
           <Pressable style={styles.miniCard} onPress={() => router.push('/wallet' as never)}>
             <View style={styles.miniIcon}>
-              <WalletIcon size={18} color={colors.neutral[500]} />
+              <WalletIcon size={18} color={fg(colors.neutral[500])} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.miniTitle} numberOfLines={1}>{brand} Money</Text>
@@ -155,7 +156,7 @@ function FoodProfile({
           </Pressable>
           <Pressable style={styles.miniCard} onPress={onOpenCoupons}>
             <View style={styles.miniIcon}>
-              <Ticket size={18} color={colors.neutral[500]} />
+              <Ticket size={18} color={fg(colors.neutral[500])} />
             </View>
             <Text style={[styles.miniTitle, { flex: 1 }]} numberOfLines={1}>Your coupons</Text>
           </Pressable>
@@ -209,7 +210,7 @@ function FoodProfile({
         </SectionCard>
 
         <Pressable style={styles.deleteBtn} onPress={onDeleteAccount}>
-          <Trash2 size={16} color={colors.danger} />
+          <Trash2 size={16} color={fg(colors.danger)} />
           <Text style={styles.deleteText}>Delete account</Text>
         </Pressable>
     </>
@@ -426,7 +427,7 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     paddingBottom: 40,

@@ -1,12 +1,13 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { LifeBuoy } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors } from '@/shared/theme';
 import { getMyTickets, type SupportTicketRow } from '@/features/profile/services/accountApi';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const STATUS_TONE: Record<string, { bg: string; fg: string }> = {
   open: { bg: '#eff6ff', fg: '#1d4ed8' },
@@ -37,8 +38,8 @@ function TicketCard({ ticket }: { ticket: SupportTicketRow }) {
         <Text style={styles.number} numberOfLines={1}>
           {ticket.ticket_number ? `#${ticket.ticket_number}` : `Ticket #${ticket.id}`}
         </Text>
-        <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-          <Text style={[styles.badgeText, { color: tone.fg }]}>{status.replace(/_/g, ' ')}</Text>
+        <View style={[styles.badge, { backgroundColor: bg(tone.bg) }]}>
+          <Text style={[styles.badgeText, { color: fg(tone.fg) }]}>{status.replace(/_/g, ' ')}</Text>
         </View>
       </View>
       <Text style={styles.subject} numberOfLines={2}>{ticket.subject}</Text>
@@ -92,7 +93,7 @@ export default function MyTicketsScreen() {
           ListFooterComponent={query.isFetchingNextPage ? <Loader label="Loading…" /> : null}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <LifeBuoy size={36} color={colors.neutral[300]} />
+              <LifeBuoy size={36} color={fg(colors.neutral[300])} />
               <Text style={styles.emptyTitle}>No support tickets yet</Text>
               <Text style={styles.emptyDesc}>
                 To report a problem, open the order or ride and tap Help. Your requests will show up here.
@@ -105,7 +106,7 @@ export default function MyTicketsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   list: { padding: 16, paddingBottom: 40, gap: 12, flexGrow: 1 },
   card: {
     backgroundColor: '#fff',

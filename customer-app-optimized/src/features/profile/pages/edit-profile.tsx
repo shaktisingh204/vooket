@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Camera } from 'lucide-react-native';
@@ -20,6 +20,7 @@ import {
   uploadAvatar,
   verifyEmailChange,
 } from '@/features/profile/services/accountApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const AVATAR_SIZE = 512;
 
@@ -101,7 +102,7 @@ function ChangePhoneSheet({ visible, onClose }: { visible: boolean; onClose: () 
             value={phone}
             onChangeText={setPhone}
             placeholder="New mobile number"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             style={[styles.input, styles.phoneInput]}
             keyboardType="phone-pad"
             autoFocus
@@ -112,7 +113,7 @@ function ChangePhoneSheet({ visible, onClose }: { visible: boolean; onClose: () 
           value={otp}
           onChangeText={(v) => setOtp(v.replace(/\D/g, '').slice(0, 6))}
           placeholder="••••••"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={[styles.input, styles.otpInput]}
           keyboardType="number-pad"
           textContentType="oneTimeCode"
@@ -123,7 +124,7 @@ function ChangePhoneSheet({ visible, onClose }: { visible: boolean; onClose: () 
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={[styles.saveBtn, pending && { opacity: 0.6 }]} onPress={token ? verify : send} disabled={pending}>
-        {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>{token ? 'Verify & update' : 'Send OTP'}</Text>}
+        {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.saveText}>{token ? 'Verify & update' : 'Send OTP'}</Text>}
       </Pressable>
       {token ? (
         <Pressable onPress={() => { setToken(null); setOtp(''); setError(null); }} style={styles.linkBtn}>
@@ -173,7 +174,7 @@ function VerifyEmailSheet({ email, visible, onClose, onDone }: {
         value={code}
         onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
         placeholder="••••••"
-        placeholderTextColor={colors.neutral[400]}
+        placeholderTextColor={fg(colors.neutral[400])}
         style={[styles.input, styles.otpInput]}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
@@ -182,7 +183,7 @@ function VerifyEmailSheet({ email, visible, onClose, onDone }: {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={[styles.saveBtn, pending && { opacity: 0.6 }]} onPress={verify} disabled={pending}>
-        {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>Confirm email</Text>}
+        {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.saveText}>Confirm email</Text>}
       </Pressable>
     </BottomSheet>
   );
@@ -281,7 +282,7 @@ export default function EditProfileScreen() {
           <View>
             <Avatar name={name || 'User'} size="lg" uri={shownAvatar} />
             <View style={styles.cameraBadge}>
-              {avatar.isPending ? <ActivityIndicator color="#fff" size="small" /> : <Camera size={12} color="#fff" />}
+              {avatar.isPending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Camera size={12} color={fg('#fff')} />}
             </View>
           </View>
           <Text style={styles.avatarHint}>{avatar.isPending ? 'Uploading…' : 'Change photo'}</Text>
@@ -289,10 +290,10 @@ export default function EditProfileScreen() {
 
         <View style={styles.card}>
           <Text style={styles.label}>Full name</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.neutral[400]} style={styles.input} />
+          <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} />
 
           <Text style={styles.label}>Email</Text>
-          <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+          <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
 
           <Text style={styles.label}>Mobile number</Text>
           <View style={styles.phoneRow}>
@@ -308,7 +309,7 @@ export default function EditProfileScreen() {
 
           <Pressable style={[styles.saveBtn, update.isPending && { opacity: 0.6 }]} onPress={() => update.mutate()} disabled={update.isPending}>
             {update.isPending ? (
-              <ActivityIndicator color="#fff" size="small" />
+              <ActivityIndicator color={fg('#fff')} size="small" />
             ) : (
               <Text style={styles.saveText}>Save Changes</Text>
             )}
@@ -332,7 +333,7 @@ export default function EditProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     paddingBottom: 40,

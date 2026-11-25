@@ -57,6 +57,7 @@ import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
 import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
 import { orderRankDiscountLabel } from '@/shared/utils/rankDiscount';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** Terminal order states (backend VendorOrderVisibility::TERMINAL plus COMPLETED). */
 const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
@@ -171,14 +172,14 @@ export default function OrderDetailScreen() {
       return (
         <Screen header={<AppHeader variant="dark" title="Order" />}>
           <View style={styles.notFound}>
-            <XCircle size={40} color={colors.danger} />
+            <XCircle size={40} color={fg(colors.danger)} />
             <Text style={styles.notFoundTitle}>Order not found</Text>
             <Text style={styles.notFoundDesc}>This order was removed or is no longer available.</Text>
             <Pressable style={styles.outlineBtn} onPress={() => router.push('/orders' as never)}>
               <Text style={styles.outlineBtnText}>Back to orders</Text>
             </Pressable>
             <Pressable style={styles.retryBtn} onPress={() => void initialQuery.refetch()}>
-              <RefreshCw size={16} color="#fff" />
+              <RefreshCw size={16} color={fg('#fff')} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           </View>
@@ -269,7 +270,7 @@ export default function OrderDetailScreen() {
             hitSlop={6}
             style={styles.mapFab}
           >
-            <Minimize2 size={18} color={colors.ink[900]} />
+            <Minimize2 size={18} color={fg(colors.ink[900])} />
           </Pressable>
         </View>
       ) : null}
@@ -290,8 +291,8 @@ export default function OrderDetailScreen() {
               style={styles.miniMap}
             >
               <OrderTrackingMap tracking={tracking!} mapsApiKey={mapsApiKey} tone={tone} style={StyleSheet.absoluteFill} interactive={false} />
-              <View style={[styles.miniExpand, { backgroundColor: tone === 'grocery' ? colors.grocery[500] : accent }]}>
-                <Maximize2 size={14} color={tone === 'grocery' ? colors.ink[900] : '#fff'} />
+              <View style={[styles.miniExpand, { backgroundColor: bg(tone === 'grocery' ? colors.grocery[500] : accent) }]}>
+                <Maximize2 size={14} color={fg(tone === 'grocery' ? colors.ink[900] : '#fff')} />
               </View>
             </Pressable>
           </View>
@@ -354,8 +355,8 @@ export default function OrderDetailScreen() {
         {order.help_available !== false && (
           <View style={styles.card}>
             <View style={styles.helpHead}>
-              <View style={[styles.helpIcon, { backgroundColor: withAlpha(colors.zInfo, 0.1) }]}>
-                <Headset size={20} color={colors.zInfo} />
+              <View style={[styles.helpIcon, { backgroundColor: bg(withAlpha(colors.zInfo, 0.1)) }]}>
+                <Headset size={20} color={fg(colors.zInfo)} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.cardTitle}>Need help with this order?</Text>
@@ -364,7 +365,7 @@ export default function OrderDetailScreen() {
             </View>
             {/* Restaurant numbers stay masked: the customer reaches the outlet through support. */}
             <Pressable accessibilityRole="button" style={styles.helpBtn} onPress={openSupport}>
-              <MessageCircle size={16} color={accent} />
+              <MessageCircle size={16} color={fg(accent)} />
               <Text style={styles.helpBtnText}>Get help</Text>
             </Pressable>
           </View>
@@ -372,9 +373,9 @@ export default function OrderDetailScreen() {
 
         {cancellable && (
           <Pressable accessibilityRole="button" style={styles.cancelRow} onPress={() => setConfirmCancelOpen(true)}>
-            <XCircle size={18} color={colors.neutral[500]} />
+            <XCircle size={18} color={fg(colors.neutral[500])} />
             <Text style={styles.cancelRowText}>Cancel order</Text>
-            <ChevronRight size={16} color={colors.neutral[400]} />
+            <ChevronRight size={16} color={fg(colors.neutral[400])} />
           </Pressable>
         )}
 
@@ -382,14 +383,14 @@ export default function OrderDetailScreen() {
           <View style={styles.actions}>
             {canReorder && (
               <Pressable style={[styles.reorderBtn, reorder.isPending && { opacity: 0.6 }]} onPress={() => reorder.mutate()} disabled={reorder.isPending}>
-                {reorder.isPending ? <Loader size={16} color="#fff" /> : <RefreshCw size={16} color="#fff" />}
+                {reorder.isPending ? <Loader size={16} color={fg('#fff')} /> : <RefreshCw size={16} color={fg('#fff')} />}
                 <Text style={styles.reorderBtnText}>{reorder.isPending ? 'Adding…' : 'Reorder'}</Text>
               </Pressable>
             )}
             {!isCancelled && order.status === 'DELIVERED' && (
               <Pressable style={styles.rateBtn} onPress={() => setRateOpen(true)}>
-                <Star size={16} color={accent} />
-                <Text style={[styles.rateBtnText, { color: accent }]}>Rate order</Text>
+                <Star size={16} color={fg(accent)} />
+                <Text style={[styles.rateBtnText, { color: fg(accent) }]}>Rate order</Text>
               </Pressable>
             )}
           </View>
@@ -409,7 +410,7 @@ export default function OrderDetailScreen() {
             onPress={() => cancel.mutate()}
             disabled={cancel.isPending}
           >
-            {cancel.isPending ? <Loader size={16} color="#fff" /> : null}
+            {cancel.isPending ? <Loader size={16} color={fg('#fff')} /> : null}
             <Text style={styles.sheetDangerText}>Cancel order</Text>
           </Pressable>
         </View>
@@ -436,7 +437,7 @@ export default function OrderDetailScreen() {
         <View style={styles.rateStars}>
           {[1, 2, 3, 4, 5].map((n) => (
             <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}>
-              <Star size={36} color={n <= rating ? '#f59e0b' : colors.neutral[200]} fill={n <= rating ? '#f59e0b' : 'transparent'} />
+              <Star size={36} color={fg(n <= rating ? '#f59e0b' : colors.neutral[200])} fill={n <= rating ? '#f59e0b' : 'transparent'} />
             </Pressable>
           ))}
         </View>
@@ -444,7 +445,7 @@ export default function OrderDetailScreen() {
           value={comment}
           onChangeText={setComment}
           placeholder="Add a comment (optional)"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           multiline
           style={styles.rateInput}
         />
@@ -461,7 +462,7 @@ export default function OrderDetailScreen() {
                   hitSlop={6}
                   accessibilityLabel={`Rate delivery partner ${n} star${n > 1 ? 's' : ''}`}
                 >
-                  <Star size={30} color={n <= partnerRating ? '#f59e0b' : colors.neutral[200]} fill={n <= partnerRating ? '#f59e0b' : 'transparent'} />
+                  <Star size={30} color={fg(n <= partnerRating ? '#f59e0b' : colors.neutral[200])} fill={n <= partnerRating ? '#f59e0b' : 'transparent'} />
                 </Pressable>
               ))}
             </View>
@@ -470,7 +471,7 @@ export default function OrderDetailScreen() {
                 value={partnerComment}
                 onChangeText={setPartnerComment}
                 placeholder="How was the delivery? (optional)"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 multiline
                 style={styles.rateInput}
               />
@@ -517,19 +518,19 @@ function DeliveryDetailsCard({ order, tone }: { order: Order; tone: Tone }) {
   const head = tone === 'grocery' ? colors.grocery[800] : tone === 'food' ? colors.food[700] : colors.brand[700];
 
   return (
-    <View style={[styles.detailsCard, { backgroundColor: soft, borderColor: withAlpha(accent, 0.12) }]}>
-      <Text style={[styles.detailsHead, { color: head }]}>All your delivery details in one place 👇</Text>
+    <View style={[styles.detailsCard, { backgroundColor: bg(soft), borderColor: bd(withAlpha(accent, 0.12)) }]}>
+      <Text style={[styles.detailsHead, { color: fg(head) }]}>All your delivery details in one place 👇</Text>
       {address?.contact_phone ? (
-        <View style={[styles.detailsRow, { borderTopColor: withAlpha(accent, 0.12) }]}>
-          <Phone size={16} color={colors.ink[800]} style={{ marginTop: 2 }} />
+        <View style={[styles.detailsRow, { borderTopColor: bd(withAlpha(accent, 0.12)) }]}>
+          <Phone size={16} color={fg(colors.ink[800])} style={{ marginTop: 2 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.detailsTitle}>{contact}</Text>
             <Text style={styles.detailsSub}>Delivery partner may call this number</Text>
           </View>
         </View>
       ) : null}
-      <View style={[styles.detailsRow, { borderTopColor: withAlpha(accent, 0.12) }]}>
-        <MapPin size={16} color={colors.ink[800]} style={{ marginTop: 2 }} />
+      <View style={[styles.detailsRow, { borderTopColor: bd(withAlpha(accent, 0.12)) }]}>
+        <MapPin size={16} color={fg(colors.ink[800])} style={{ marginTop: 2 }} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.detailsTitle}>
             {address?.contact_name ? `Delivery to ${address.contact_name}` : 'Delivery address'}
@@ -581,7 +582,7 @@ function RestaurantOrderCard({
     <View style={styles.card}>
       <View style={styles.restaurantRow}>
         <View style={styles.restaurantLogo}>
-          {restaurantLogo ? <ProductImage src={restaurantLogo} style={styles.restaurantLogoImg} /> : <Truck size={20} color={colors.neutral[400]} />}
+          {restaurantLogo ? <ProductImage src={restaurantLogo} style={styles.restaurantLogoImg} /> : <Truck size={20} color={fg(colors.neutral[400])} />}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.restaurantName} numberOfLines={1}>
@@ -595,8 +596,8 @@ function RestaurantOrderCard({
         </View>
         {onPressLink && (
           <Pressable style={styles.viewLink} onPress={onPressLink} hitSlop={6}>
-            <Text style={[styles.viewLinkText, { color: linkColor }]}>View</Text>
-            <ChevronRight size={14} color={linkColor} />
+            <Text style={[styles.viewLinkText, { color: fg(linkColor) }]}>View</Text>
+            <ChevronRight size={14} color={fg(linkColor)} />
           </Pressable>
         )}
       </View>
@@ -608,7 +609,7 @@ function RestaurantOrderCard({
         onPress={() => setItemsOpen((v) => !v)}
         style={styles.orderRow}
       >
-        <Receipt size={16} color={colors.neutral[500]} style={{ marginTop: 2 }} />
+        <Receipt size={16} color={fg(colors.neutral[500])} style={{ marginTop: 2 }} />
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text style={styles.orderNumber}>Order #{order.order_number}</Text>
           {!itemsOpen &&
@@ -622,7 +623,7 @@ function RestaurantOrderCard({
             ))}
           {!itemsOpen && items.length > 3 ? <Text style={styles.summaryMore}>+{items.length - 3} more</Text> : null}
         </View>
-        {itemsOpen ? <ChevronDown size={16} color={colors.neutral[400]} /> : <ChevronRight size={16} color={colors.neutral[400]} />}
+        {itemsOpen ? <ChevronDown size={16} color={fg(colors.neutral[400])} /> : <ChevronRight size={16} color={fg(colors.neutral[400])} />}
       </Pressable>
 
       {itemsOpen && (
@@ -686,7 +687,7 @@ function BillRow({ label, value, discount }: { label: string; value: string; dis
   return (
     <View style={styles.billRow}>
       <Text style={styles.billLabel}>{label}</Text>
-      <Text style={[styles.billValue, discount && { color: colors.success }]}>
+      <Text style={[styles.billValue, discount && { color: fg(colors.success) }]}>
         {discount ? `-${formatCurrency(value)}` : formatCurrency(value)}
       </Text>
     </View>
@@ -708,8 +709,8 @@ function BillCard({ order }: { order: Order }) {
     <View style={styles.card}>
       <View style={styles.billHead}>
         <Text style={styles.cardTitle}>Bill details</Text>
-        <View style={[styles.badge, { backgroundColor: withAlpha(paid ? colors.success : colors.neutral[400], 0.12) }]}>
-          <Text style={[styles.badgeText, { color: paid ? colors.success : colors.neutral[500] }]}>
+        <View style={[styles.badge, { backgroundColor: bg(withAlpha(paid ? colors.success : colors.neutral[400], 0.12)) }]}>
+          <Text style={[styles.badgeText, { color: fg(paid ? colors.success : colors.neutral[500]) }]}>
             {(order.payment_status ?? 'pending').replace(/_/g, ' ')}
           </Text>
         </View>
@@ -797,8 +798,8 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
     return (
       <View style={styles.card}>
         <View style={styles.payHead}>
-          <View style={[styles.payIcon, { backgroundColor: withAlpha(iconColor, 0.1) }]}>
-            <HandCoins size={20} color={iconColor} />
+          <View style={[styles.payIcon, { backgroundColor: bg(withAlpha(iconColor, 0.1)) }]}>
+            <HandCoins size={20} color={fg(iconColor)} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.payTitle}>Payment of {formatCurrency(order.total_amount)} pending</Text>
@@ -812,8 +813,8 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
             onPress={() => pay.mutate()}
             disabled={pay.isPending}
           >
-            {pay.isPending ? <Loader size={14} color={iconColor} /> : <CreditCard size={14} color={iconColor} />}
-            <Text style={[styles.payOnlineText, { color: iconColor }]}>{pay.isPending ? 'Processing…' : 'Pay online instead'}</Text>
+            {pay.isPending ? <Loader size={14} color={fg(iconColor)} /> : <CreditCard size={14} color={fg(iconColor)} />}
+            <Text style={[styles.payOnlineText, { color: fg(iconColor) }]}>{pay.isPending ? 'Processing…' : 'Pay online instead'}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -824,8 +825,8 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
     return (
       <View style={styles.card}>
         <View style={styles.payHead}>
-          <View style={[styles.payIcon, { backgroundColor: withAlpha(iconColor, 0.1) }]}>
-            <CreditCard size={20} color={iconColor} />
+          <View style={[styles.payIcon, { backgroundColor: bg(withAlpha(iconColor, 0.1)) }]}>
+            <CreditCard size={20} color={fg(iconColor)} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.payTitle}>Payment pending</Text>
@@ -841,8 +842,8 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
   return (
     <View style={styles.card}>
       <View style={styles.payHead}>
-        <View style={[styles.payIcon, { backgroundColor: withAlpha(iconColor, 0.1) }]}>
-          <CreditCard size={20} color={iconColor} />
+        <View style={[styles.payIcon, { backgroundColor: bg(withAlpha(iconColor, 0.1)) }]}>
+          <CreditCard size={20} color={fg(iconColor)} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.payTitle}>Payment pending</Text>
@@ -854,15 +855,15 @@ function PayNowCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'g
       <Pressable
         style={({ pressed }) => [
           styles.payNowBtn,
-          { backgroundColor: buttonColor },
-          pressed && !pay.isPending && { backgroundColor: buttonPressed },
+          { backgroundColor: bg(buttonColor) },
+          pressed && !pay.isPending && { backgroundColor: bg(buttonPressed) },
           pay.isPending && { opacity: 0.6 },
         ]}
         onPress={() => pay.mutate()}
         disabled={pay.isPending}
       >
-        {pay.isPending ? <Loader size={16} color={buttonText} /> : <CreditCard size={16} color={buttonText} />}
-        <Text style={[styles.payNowText, { color: buttonText }]}>{pay.isPending ? 'Processing…' : 'Pay now'}</Text>
+        {pay.isPending ? <Loader size={16} color={fg(buttonText)} /> : <CreditCard size={16} color={fg(buttonText)} />}
+        <Text style={[styles.payNowText, { color: fg(buttonText) }]}>{pay.isPending ? 'Processing…' : 'Pay now'}</Text>
       </Pressable>
     </View>
   );
@@ -882,7 +883,7 @@ function PaymentNotice({ kind, order }: { kind: 'cash' | 'received'; order: Orde
     <View style={[styles.card, paid && styles.paidCard]}>
       <View style={styles.payHead}>
         <View style={[styles.receivedIcon, paid && styles.paidIcon]}>
-          <Icon size={20} color={paid ? colors.success : colors.grocery[600]} />
+          <Icon size={20} color={fg(paid ? colors.success : colors.grocery[600])} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.cardTitle}>{title}</Text>
@@ -901,7 +902,7 @@ function DeliveryScheduleCard({ order }: { order: Order }) {
   if (!schedule || schedule.delivery_mode !== 'scheduled' || !schedule.slot_date) {
     return (
       <View style={styles.scheduleCard}>
-        <Zap size={16} color={colors.grocery[700]} />
+        <Zap size={16} color={fg(colors.grocery[700])} />
         <View style={{ flex: 1 }}>
           <Text style={styles.scheduleTitle}>Delivering as soon as possible</Text>
           <Text style={styles.scheduleDesc}>We’ll notify you when it’s on the way.</Text>
@@ -920,7 +921,7 @@ function DeliveryScheduleCard({ order }: { order: Order }) {
 
   return (
     <View style={styles.scheduleCard}>
-      <CalendarClock size={16} color={colors.grocery[700]} />
+      <CalendarClock size={16} color={fg(colors.grocery[700])} />
       <View style={{ flex: 1 }}>
         <Text style={styles.scheduleTitle}>{when}</Text>
         <Text style={styles.scheduleDesc}>
@@ -931,7 +932,7 @@ function DeliveryScheduleCard({ order }: { order: Order }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   bigMap: {
     width: '100%',
     overflow: 'hidden',

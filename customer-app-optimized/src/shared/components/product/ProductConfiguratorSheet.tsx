@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { Info, Minus, Plus } from 'lucide-react-native';
 import type { OptionGroup, Product, ProductOption } from '@/shared/types/catalog';
 import {
@@ -19,6 +19,7 @@ import { useCartAdd } from '@/features/cart/hooks/useCart';
 import { toast } from '@/shared/stores/toastStore';
 import { discountPercent, formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const COLLAPSE_THRESHOLD = 3;
 
@@ -181,14 +182,14 @@ export function ProductConfiguratorSheet({
   // "Add item" button carrying the struck original and the effective total.
   const footer = (
     <View style={styles.footer}>
-      <View style={[styles.stepper, { borderColor: grocery ? withAlpha(colors.success, 0.4) : colors.food[300] }]}>
+      <View style={[styles.stepper, { borderColor: bd(grocery ? withAlpha(colors.success, 0.4) : colors.food[300]) }]}>
         <Pressable
           onPress={() => setQuantity((q) => Math.max(1, q - 1))}
           disabled={quantity <= 1}
           style={[styles.stepperBtn, quantity <= 1 && styles.stepperBtnDisabled]}
           accessibilityLabel="Decrease quantity"
         >
-          <Minus size={16} color={grocery ? colors.success : colors.food[600]} strokeWidth={2.5} />
+          <Minus size={16} color={fg(grocery ? colors.success : colors.food[600])} strokeWidth={2.5} />
         </Pressable>
         <Text style={styles.stepperText}>{quantity}</Text>
         <Pressable
@@ -196,18 +197,18 @@ export function ProductConfiguratorSheet({
           style={styles.stepperBtn}
           accessibilityLabel="Increase quantity"
         >
-          <Plus size={16} color={grocery ? colors.success : colors.food[600]} strokeWidth={2.5} />
+          <Plus size={16} color={fg(grocery ? colors.success : colors.food[600])} strokeWidth={2.5} />
         </Pressable>
       </View>
 
       <Pressable
-        style={[styles.addBtn, { backgroundColor: accent }, (!canSubmit || isPending) && styles.addBtnDisabled]}
+        style={[styles.addBtn, { backgroundColor: bg(accent) }, (!canSubmit || isPending) && styles.addBtnDisabled]}
         disabled={!canSubmit || isPending}
         onPress={handleAdd}
         accessibilityLabel="Add item"
       >
         {isPending ? (
-          <ActivityIndicator size="small" color={accentText} />
+          <ActivityIndicator size="small" color={fg(accentText)} />
         ) : (
           <View style={styles.addBtnRow}>
             <Text style={styles.addBtnText}>Add item</Text>
@@ -237,7 +238,7 @@ export function ProductConfiguratorSheet({
           <View style={styles.badgeRow}>
             {product.is_veg !== null && <VegMark isVeg={product.is_veg} size={14} />}
             {off !== null && product.is_available && (
-              <View style={[styles.offBadge, { backgroundColor: accent }]}>
+              <View style={[styles.offBadge, { backgroundColor: bg(accent) }]}>
                 <Text style={[styles.offText, grocery && styles.offTextGrocery]}>{off}% off</Text>
               </View>
             )}
@@ -300,11 +301,11 @@ export function ProductConfiguratorSheet({
                       </Text>
                       {vPrice > 0 && <Text style={styles.optionPrice}>{formatCurrency(vPrice)}</Text>}
                       {single ? (
-                        <View style={[styles.radio, active && { borderColor: accent }]}>
-                          {active ? <View style={[styles.radioDot, { backgroundColor: accent }]} /> : null}
+                        <View style={[styles.radio, active && { borderColor: bd(accent) }]}>
+                          {active ? <View style={[styles.radioDot, { backgroundColor: bg(accent) }]} /> : null}
                         </View>
                       ) : (
-                        <View style={[styles.check, active && { backgroundColor: accent, borderColor: accent }]}>
+                        <View style={[styles.check, active && { backgroundColor: bg(accent), borderColor: bd(accent) }]}>
                           {active && <Text style={styles.checkMark}>✓</Text>}
                         </View>
                       )}
@@ -314,7 +315,7 @@ export function ProductConfiguratorSheet({
 
                 {hiddenCount > 0 && (
                   <Pressable onPress={() => setExpanded((prev) => ({ ...prev, [group.id]: true }))}>
-                    <Text style={[styles.more, { color: accent }]}>+{hiddenCount} more</Text>
+                    <Text style={[styles.more, { color: fg(accent) }]}>+{hiddenCount} more</Text>
                   </Pressable>
                 )}
               </View>
@@ -327,14 +328,14 @@ export function ProductConfiguratorSheet({
         <View style={styles.noteCard}>
           <View style={styles.noteHead}>
             <Text style={styles.noteTitle}>Add a cooking request (optional)</Text>
-            <Info size={16} color={colors.neutral[400]} />
+            <Info size={16} color={fg(colors.neutral[400])} />
           </View>
           <View style={styles.noteInputWrap}>
             <TextInput
               value={note}
               onChangeText={(t) => setNote(t.slice(0, NOTE_MAX))}
               placeholder="e.g. Don't make it too spicy"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               multiline
               style={styles.noteInput}
               aria-label="Cooking request"
@@ -349,7 +350,7 @@ export function ProductConfiguratorSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   summary: {
     flexDirection: 'row',
     gap: 12,

@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { ChevronRight, FileText, Info, Languages, LifeBuoy, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { Check, ChevronRight, FileText, Info, Languages, LifeBuoy, Moon, ShieldCheck, Smartphone, Sun, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -13,6 +13,47 @@ import { colors } from '@/shared/theme';
 import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountSheet';
 import { useLiveLocationStore } from '@/shared/stores/liveLocationStore';
 import type { User } from '@/shared/types/catalog';
+import { fg, themedStyles } from '@/shared/theme/adapt';
+import {
+  APPEARANCE_OPTIONS,
+  setAppearancePreference,
+  useAppearancePreference,
+  type AppearancePreference,
+} from '@/shared/theme/appearance';
+
+const APPEARANCE_ICONS: Record<AppearancePreference, typeof Info> = {
+  light: Sun,
+  dark: Moon,
+  system: Smartphone,
+};
+
+/** Light / Dark / Use device setting — stored on this device only. */
+function AppearanceCard() {
+  const preference = useAppearancePreference();
+  return (
+    <View style={styles.card} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+      {APPEARANCE_OPTIONS.map(({ value, label }) => {
+        const Icon = APPEARANCE_ICONS[value];
+        const selected = preference === value;
+        return (
+          <Pressable
+            key={value}
+            style={styles.row}
+            onPress={() => setAppearancePreference(value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected, checked: selected }}
+            accessibilityLabel={label}
+            testID={`appearance-${value}`}
+          >
+            <Icon size={20} color={fg(colors.neutral[500])} />
+            <Text style={styles.rowLabel}>{label}</Text>
+            {selected ? <Check size={18} color={fg(colors.brand[600])} /> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 const PREFS_KEY = 'settings.notification_preferences';
 
@@ -32,10 +73,10 @@ function NavRow({ icon: Icon, label, value, onPress, danger }: {
 }) {
   return (
     <Pressable style={styles.row} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}>
-      <Icon size={20} color={danger ? colors.danger : colors.neutral[500]} />
-      <Text style={[styles.rowLabel, danger && { color: colors.danger }]}>{label}</Text>
+      <Icon size={20} color={fg(danger ? colors.danger : colors.neutral[500])} />
+      <Text style={[styles.rowLabel, danger && { color: fg(colors.danger) }]}>{label}</Text>
       {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-      {onPress ? <ChevronRight size={16} color={colors.neutral[300]} /> : null}
+      {onPress ? <ChevronRight size={16} color={fg(colors.neutral[300])} /> : null}
     </Pressable>
   );
 }
@@ -94,6 +135,9 @@ export default function SettingsScreen() {
   return (
     <Screen header={<AppHeader variant="dark" title="Settings" />} bottomNav={false} scroll={false}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Text style={styles.section}>Appearance</Text>
+        <AppearanceCard />
+
         <Text style={styles.section}>Notifications</Text>
         <View style={styles.card}>
           <View style={styles.row}>
@@ -163,7 +207,7 @@ export default function SettingsScreen() {
         )}
 
         <View style={styles.versionRow}>
-          <Info size={14} color={colors.neutral[400]} />
+          <Info size={14} color={fg(colors.neutral[400])} />
           <Text style={styles.version}>App version {version}</Text>
         </View>
       </ScrollView>
@@ -173,7 +217,7 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { padding: 16, paddingBottom: 40 },
   section: {
     marginTop: 14,

@@ -9,6 +9,8 @@ import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { colors } from '@/shared/theme';
 import { MAP_UNAVAILABLE_MESSAGE, nativeMapsAvailable } from '@/shared/utils/nativeMaps';
+import { fg, themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 const DEFAULT_CENTER = { latitude: 21.284, longitude: 86.692, latitudeDelta: 0.05, longitudeDelta: 0.05 };
 
@@ -32,12 +34,13 @@ export default function MapPickerScreen() {
       <View style={styles.wrap}>
         {!nativeMapsAvailable() ? (
           <View style={styles.mapOff}>
-            <MapPin size={22} color={colors.neutral[400]} />
+            <MapPin size={22} color={fg(colors.neutral[400])} />
             <Text style={styles.mapOffText}>{MAP_UNAVAILABLE_MESSAGE}</Text>
             <Text style={styles.mapOffText}>Go back and search for the address instead.</Text>
           </View>
         ) : (
         <MapView
+          {...mapThemeProps()}
           provider={PROVIDER_DEFAULT}
           style={styles.map}
           initialRegion={{
@@ -58,7 +61,7 @@ export default function MapPickerScreen() {
 
         {nativeMapsAvailable() && (
           <View style={styles.banner}>
-            <MapPin size={16} color={colors.brand[700]} />
+            <MapPin size={16} color={fg(colors.brand[700])} />
             <Text style={styles.bannerText}>Tap anywhere on the map to set a delivery location.</Text>
           </View>
         )}
@@ -73,7 +76,7 @@ export default function MapPickerScreen() {
             </View>
           )}
           <Pressable style={styles.confirmBtn} onPress={confirm} disabled={!selected}>
-            <LocateFixed size={16} color="#fff" />
+            <LocateFixed size={16} color={fg('#fff')} />
             <Text style={styles.confirmText}>Confirm location</Text>
           </Pressable>
         </View>
@@ -82,7 +85,7 @@ export default function MapPickerScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     flex: 1,
   },

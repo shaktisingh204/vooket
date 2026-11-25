@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Check, Search, Store as StoreIcon, X } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -18,6 +18,7 @@ import { colors, withAlpha } from '@/modules/grocery/styles/theme';
 import { useActiveGroceryStore } from '@/modules/grocery/hooks/useActiveGroceryStore';
 import { usePreferredGroceryStore } from '@/modules/grocery/store/preferredStore';
 import type { Store } from '@/shared/types/catalog';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 export default function StoresScreen() {
   const [search, setSearch] = useState('');
@@ -80,19 +81,19 @@ export default function StoresScreen() {
         </View>
 
         <View style={styles.searchWrap}>
-          <Search size={16} color={colors.neutral[400]} />
+          <Search size={16} color={fg(colors.neutral[400])} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search stores…"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             style={styles.searchInput}
             autoCapitalize="none"
             autoCorrect={false}
           />
           {search.length > 0 && (
             <Pressable onPress={() => setSearch('')} hitSlop={8}>
-              <X size={16} color={colors.neutral[400]} />
+              <X size={16} color={fg(colors.neutral[400])} />
             </Pressable>
           )}
         </View>
@@ -134,7 +135,7 @@ export default function StoresScreen() {
                   </View>
                   <View style={styles.storeBody}>
                     <View style={styles.storeNameRow}>
-                      <StoreIcon size={16} color={colors.success} />
+                      <StoreIcon size={16} color={fg(colors.success)} />
                       <Text style={styles.storeName} numberOfLines={1}>
                         {store.name}
                       </Text>
@@ -154,7 +155,7 @@ export default function StoresScreen() {
                     <View style={styles.shopRow}>
                       {current ? (
                         <View style={styles.currentBadge}>
-                          <Check size={13} color={colors.success} />
+                          <Check size={13} color={fg(colors.success)} />
                           <Text style={styles.currentText}>Shopping here</Text>
                         </View>
                       ) : canShopAt(store) ? (
@@ -181,7 +182,7 @@ export default function StoresScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     padding: 16,
     gap: 14,

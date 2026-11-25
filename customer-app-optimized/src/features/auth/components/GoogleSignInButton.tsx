@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { GOOGLE_BUILD_REQUIRED_MESSAGE, isGoogleSignInAvailable, signInWithGoogle } from '@/features/auth/services/googleAuth';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Google's four-colour "G". Drawn from Google's published logo geometry so the
@@ -94,7 +95,7 @@ export function GoogleSignInButton({ clientId, onCredential, onError, disabled =
       style={[styles.button, (disabled || busy) && styles.buttonBusy]}
     >
       {busy ? (
-        <ActivityIndicator size="small" color={colors.neutral[500]} style={styles.spinner} />
+        <ActivityIndicator size="small" color={fg(colors.neutral[500])} style={styles.spinner} />
       ) : (
         <GoogleLogo />
       )}
@@ -103,7 +104,7 @@ export function GoogleSignInButton({ clientId, onCredential, onError, disabled =
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   button: {
     flexDirection: 'row',
     alignItems: 'center',

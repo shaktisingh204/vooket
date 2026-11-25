@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -17,6 +17,7 @@ import {
   type SupportAttachment,
   type SupportModule,
 } from '@/shared/utils/support';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /** Longest edge of an uploaded evidence photo — keeps uploads small. */
 const EVIDENCE_MAX_WIDTH = 1600;
@@ -231,7 +232,7 @@ export function SupportRequestSheet({
               onPress={submit}
               disabled={!canSubmit}
             >
-              {submitting ? <Loader size={16} color="#fff" /> : null}
+              {submitting ? <Loader size={16} color={fg('#fff')} /> : null}
               <Text style={styles.primaryButtonText}>{submitting ? 'Submitting…' : 'Submit request'}</Text>
             </Pressable>
           ) : null}
@@ -251,7 +252,7 @@ export function SupportRequestSheet({
         </View>
       ) : optionsQuery.isLoading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator color={colors.ink[900]} />
+          <ActivityIndicator color={fg(colors.ink[900])} />
           <Text style={styles.loadingText}>Loading issue categories…</Text>
         </View>
       ) : optionsQuery.isError ? (
@@ -288,7 +289,7 @@ export function SupportRequestSheet({
             value={subject}
             onChangeText={setSubject}
             placeholder="Brief summary of the issue"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             maxLength={255}
           />
 
@@ -299,14 +300,14 @@ export function SupportRequestSheet({
             value={description}
             onChangeText={setDescription}
             placeholder="Please describe the issue in detail, including relevant items/times if possible"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             maxLength={2000}
           />
 
           <Text style={styles.label}>Add photos (optional)</Text>
           <Text style={styles.hint}>{supportPhotoHint(module)}</Text>
           <Pressable style={styles.photoButton} onPress={pickPhotos} disabled={picking}>
-            <Camera size={16} color={colors.ink[800]} />
+            <Camera size={16} color={fg(colors.ink[800])} />
             <Text style={styles.photoButtonText}>
               {picking ? 'Preparing photos…' : `Add photo${attachments.length ? 's' : ''}`}
             </Text>
@@ -325,7 +326,7 @@ export function SupportRequestSheet({
                     onPress={() => setAttachments((prev) => prev.filter((_, i) => i !== index))}
                     hitSlop={6}
                   >
-                    <X size={12} color="#fff" />
+                    <X size={12} color={fg('#fff')} />
                   </Pressable>
                 </View>
               ))}
@@ -354,7 +355,7 @@ export function SupportRequestSheet({
             value={amount}
             onChangeText={setAmount}
             placeholder="Leave blank for full review"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             keyboardType="decimal-pad"
           />
 
@@ -396,7 +397,7 @@ async function prepareEvidence(
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   footer: {
     flexDirection: 'row',
     gap: 10,

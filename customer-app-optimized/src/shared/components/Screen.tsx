@@ -1,18 +1,10 @@
 import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-  type ScrollViewProps,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { usePathname } from 'expo-router';
 import { BottomNav, isHomeRoute } from '@/shared/components/BottomNav';
 import { colors } from '@/shared/theme';
+import { bg, themedStyles } from '@/shared/theme/adapt';
 
 interface ScreenProps {
   /** 'auto' renders AppHeader (themed on top routes, dark elsewhere); a node is rendered as-is; null skips. */
@@ -99,7 +91,7 @@ export function Screen({
        too would leave a coloured strip hanging below the dock instead of it
        running flush to the screen edge. */
     <KeyboardAvoidingView
-      style={[styles.root, background ? { backgroundColor: background } : null]}
+      style={[styles.root, background ? { backgroundColor: bg(background) } : null]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {body}
@@ -118,7 +110,7 @@ export function Screen({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: colors.ink[50],

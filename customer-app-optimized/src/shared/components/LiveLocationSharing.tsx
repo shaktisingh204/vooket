@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { MapPin } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { useShareLiveLocation } from '@/shared/hooks/useShareLiveLocation';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Live location sharing on a tracking screen: the one-time consent sheet,
@@ -52,7 +53,7 @@ export function LiveLocationSharing({
       {status === 'sharing' ? (
         <View style={[styles.pill, inset ? styles.pillInset : styles.pillFlush]}>
           <View style={styles.dot} />
-          <MapPin size={14} color={colors.success} />
+          <MapPin size={14} color={fg(colors.success)} />
           <Text style={styles.pillText}>Sharing live location</Text>
           <Pressable
             onPress={stop}
@@ -72,7 +73,7 @@ export function LiveLocationSharing({
         title="Share your live location?"
       >
         <View style={styles.iconWrap}>
-          <MapPin size={26} color={colors.brand[600]} />
+          <MapPin size={26} color={fg(colors.brand[600])} />
         </View>
         <Text style={styles.body}>
           Share your live location with your {helper} while this {thing} is active, so they can find you. Sharing stops
@@ -106,7 +107,7 @@ export function LiveLocationSharing({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   pill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

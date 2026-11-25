@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Text, View, useWindowDimensions } from 'react-native';
 import { colors } from '@/shared/theme';
 import { formatCurrency } from '@/shared/utils/utils';
+import { bg, themedStyles } from '@/shared/theme/adapt';
 
 /** What the cart saves the customer: coupon discount plus the Vooket Gold saving. */
 export function cartSavings(cart: { discount?: string | null; gold_discount?: string | null } | null | undefined): number {
@@ -151,7 +152,7 @@ export function ConfettiBurst({ burstKey }: { burstKey: number }) {
             style={[
               styles.piece,
               dims,
-              { left: p.x, backgroundColor: p.color, opacity, transform: [{ translateX }, { translateY }, { rotate }] },
+              { left: p.x, backgroundColor: bg(p.color), opacity, transform: [{ translateX }, { translateY }, { rotate }] },
             ]}
           />
         );
@@ -184,7 +185,7 @@ export function SavingsBanner({ savings, burstKey }: { savings: number; burstKey
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   layer: {
     position: 'absolute',
     top: 0,

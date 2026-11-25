@@ -38,6 +38,7 @@ import { toast } from '@/shared/components/ui/toast';
 import { useBranding } from '@/shared/hooks/useBranding';
 import { formatCurrency } from '@/shared/utils/utils';
 import { ReferEarnBanner } from '@/features/referral/components/refer-earn-banner';
+import { AppearanceSetting } from '@/features/profile/components/appearance-setting';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -336,6 +337,9 @@ export function ProfilePage() {
             <Button variant="outline">Create account</Button>
           </Link>
         </div>
+        <div className="w-full text-left">
+          <AppearanceSetting />
+        </div>
       </div>
     );
   }
@@ -361,6 +365,8 @@ export function ProfilePage() {
       ) : (
         <FoodProfile {...variant} />
       )}
+
+      <AppearanceSetting />
 
       <Modal title="Sign out?" open={logoutOpen} onOpenChange={setLogoutOpen}>
         <p className="text-sm text-neutral-600">You will need to sign in again to access your orders and wallet.</p>

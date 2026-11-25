@@ -53,7 +53,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // `superbasket://` stays first so existing links, password-reset emails and
   // Linking.createURL keep working; `vooket://` is an additional alias.
   scheme: ['superbasket', 'vooket'],
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   newArchEnabled: true,
   ios: {
     supportsTablet: true,

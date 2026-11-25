@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Bike, Car, CarTaxiFront, ChevronRight } from 'lucide-react-native';
 import { ViewCartBar } from '@/shared/components/cards';
@@ -7,6 +7,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { pickActiveOrder, trackingRoute, useActiveOrders } from '@/shared/hooks/useActiveOrders';
 import { colors } from '@/shared/theme';
 import type { ActiveOrderCard as ActiveOrder } from '@/shared/types/models';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type HomeService = 'food' | 'grocery' | 'rides';
 
@@ -55,14 +56,14 @@ export function ActiveOrderCard({ order, more = 0 }: { order: ActiveOrder; more?
     >
       <View style={styles.thumb}>
         {isRide ? (
-          <View style={[styles.thumbIcon, { backgroundColor: colors.brand[50] }]}>
-            <RideIcon size={22} color={colors.brand[600]} />
+          <View style={[styles.thumbIcon, { backgroundColor: bg(colors.brand[50]) }]}>
+            <RideIcon size={22} color={fg(colors.brand[600])} />
           </View>
         ) : order.image ? (
           <ProductImage src={order.image} style={styles.thumbImg} rounded={false} />
         ) : (
-          <View style={[styles.thumbIcon, { backgroundColor: colors.food[50] }]}>
-            <Text style={[styles.thumbInitial, { color: accent }]}>{order.title.slice(0, 1).toUpperCase()}</Text>
+          <View style={[styles.thumbIcon, { backgroundColor: bg(colors.food[50]) }]}>
+            <Text style={[styles.thumbInitial, { color: fg(accent) }]}>{order.title.slice(0, 1).toUpperCase()}</Text>
           </View>
         )}
       </View>
@@ -80,9 +81,9 @@ export function ActiveOrderCard({ order, more = 0 }: { order: ActiveOrder; more?
         {more > 0 ? <Text style={styles.more}>+{more} more in progress</Text> : null}
       </View>
 
-      <View style={[styles.trackBtn, { backgroundColor: accent }]}>
+      <View style={[styles.trackBtn, { backgroundColor: bg(accent) }]}>
         <Text style={styles.trackText}>{isRide ? 'Track ride' : 'Track order'}</Text>
-        <ChevronRight size={14} color="#fff" />
+        <ChevronRight size={14} color={fg('#fff')} />
       </View>
     </Pressable>
   );
@@ -105,7 +106,7 @@ export function HomeDock({ service }: { service: HomeService }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   dock: {
     gap: 8,
   },

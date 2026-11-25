@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ChevronLeft, ChevronRight, Clock, Mic, Search, Store as StoreIcon, X } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import { AiAssistantEntry, trackAiEvent } from '@/features/ai';
 import { useVoiceInput } from '@/features/ai/voice';
 import { VoiceListeningSheet } from '@/features/ai/components/VoiceListening';
 import { colors } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type Scope = 'all' | 'food' | 'grocery';
 type Sort = 'relevance' | 'rating' | 'price_low' | 'price_high';
@@ -300,7 +301,7 @@ export default function SearchScreen() {
         {sortOpen && (
           <View style={styles.sortMenu}>
             {SORTS.map((s) => (
-              <Pressable key={s.value} onPress={() => { setSort(s.value); setSortOpen(false); }} style={[styles.sortOption, sort === s.value && { backgroundColor: colors.ink[50] }]}>
+              <Pressable key={s.value} onPress={() => { setSort(s.value); setSortOpen(false); }} style={[styles.sortOption, sort === s.value && { backgroundColor: bg(colors.ink[50]) }]}>
                 <Text style={[styles.sortOptionText, sort === s.value && { fontWeight: '700' }]}>{s.label}</Text>
               </Pressable>
             ))}
@@ -312,7 +313,7 @@ export default function SearchScreen() {
             {recent.length > 0 && (
               <View>
                 <View style={styles.browseHead}>
-                  {!grocery && <Clock size={16} color={colors.neutral[400]} />}
+                  {!grocery && <Clock size={16} color={fg(colors.neutral[400])} />}
                   <Text style={styles.browseTitle}>Recent searches</Text>
                   {grocery && (
                     <Pressable onPress={() => void clearRecent()} hitSlop={8} accessibilityLabel="Clear recent searches">
@@ -327,7 +328,7 @@ export default function SearchScreen() {
                       style={[styles.recentChip, grocery && styles.recentChipGrocery]}
                       onPress={() => runSearch(r)}
                     >
-                      {grocery && <Search size={14} color={colors.neutral[500]} />}
+                      {grocery && <Search size={14} color={fg(colors.neutral[500])} />}
                       <Text style={[styles.recentChipText, grocery && styles.recentChipTextGrocery]}>{r}</Text>
                     </Pressable>
                   ))}
@@ -379,7 +380,7 @@ export default function SearchScreen() {
           <View style={styles.groups}>
             {storeScopedGrocery && activeStore && (
               <View style={styles.storeNotice}>
-                <StoreIcon size={14} color={colors.success} />
+                <StoreIcon size={14} color={fg(colors.success)} />
                 <Text style={styles.storeNoticeText}>
                   Showing results from your nearest store, {activeStore.name}
                 </Text>
@@ -470,7 +471,7 @@ function SearchTopBar({
     <View style={[styles.topBar, grocery && styles.topBarGrocery, { paddingTop: insets.top + 8 }]}>
       <View style={styles.searchPill}>
         <Pressable onPress={() => router.back()} hitSlop={8} style={styles.pillBack} accessibilityLabel="Go back">
-          <ChevronLeft size={22} color={iconColor} />
+          <ChevronLeft size={22} color={fg(iconColor)} />
         </Pressable>
         <TextInput
           value={query}
@@ -478,7 +479,7 @@ function SearchTopBar({
           onSubmitEditing={onSubmit}
           returnKeyType="search"
           placeholder={grocery ? 'Search for atta, dal, coke and more' : 'Restaurant name or a dish...'}
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={styles.pillInput}
           autoCapitalize="none"
           autoCorrect={false}
@@ -486,12 +487,12 @@ function SearchTopBar({
         />
         {query.length > 0 && (
           <Pressable onPress={onClear} hitSlop={8} style={styles.pillIcon} accessibilityLabel="Clear">
-            <X size={18} color={colors.neutral[400]} />
+            <X size={18} color={fg(colors.neutral[400])} />
           </Pressable>
         )}
         {grocery && <View style={styles.pillDivider} />}
         <Pressable onPress={onMic} hitSlop={8} style={styles.pillIcon} accessibilityRole="button" accessibilityLabel="Search by voice">
-          <Mic size={20} color={iconColor} />
+          <Mic size={20} color={fg(iconColor)} />
         </Pressable>
       </View>
     </View>
@@ -569,10 +570,10 @@ function FoodResultCard({ r }: { r: Restaurant }) {
         </Text>
         {r.cuisine_type ? <Text style={styles.resultSub} numberOfLines={1}>{r.cuisine_type}</Text> : null}
         <View style={styles.resultRating}>
-          <RatingStars rating={r.rating} count={r.rating_count} color={colors.success} size={12} />
+          <RatingStars rating={r.rating} count={r.rating_count} color={fg(colors.success)} size={12} />
         </View>
       </View>
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </Pressable>
   );
 }
@@ -640,22 +641,22 @@ function StoreResultCard({ s }: { s: Store }) {
       <ProductImage src={s.cover_image ?? s.logo} size={64} />
       <View style={styles.resultBody}>
         <View style={styles.storeNameRow}>
-          <StoreIcon size={14} color={colors.success} />
+          <StoreIcon size={14} color={fg(colors.success)} />
           <Text style={styles.resultName} numberOfLines={1}>
             {s.name}
           </Text>
         </View>
         {s.address ? <Text style={styles.resultSub} numberOfLines={1}>{s.address}</Text> : null}
         <View style={styles.resultRating}>
-          <RatingStars rating={s.rating} count={s.rating_count} color={colors.success} size={12} />
+          <RatingStars rating={s.rating} count={s.rating_count} color={fg(colors.success)} size={12} />
         </View>
       </View>
-      <ChevronRight size={16} color={colors.neutral[300]} />
+      <ChevronRight size={16} color={fg(colors.neutral[300])} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     backgroundColor: '#fff',
   },

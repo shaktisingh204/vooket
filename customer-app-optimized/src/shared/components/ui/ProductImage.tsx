@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, View, type ImageResizeMode, type ImageStyle, type StyleProp } from 'react-native';
 import { imageUrl } from '@/shared/utils/images';
 import { colors } from '@/shared/theme';
+import { bg } from '@/shared/theme/adapt';
 
 interface ProductImageProps {
   src?: string | null;
@@ -40,7 +41,7 @@ export function ProductImage({
   const radius = rounded ? { borderRadius: 12 } : null;
 
   if (!uri || broken) {
-    return <View style={[resolved, radius, { backgroundColor: fallbackBg }]} />;
+    return <View style={[resolved, radius, { backgroundColor: bg(fallbackBg) }]} />;
   }
 
   return (

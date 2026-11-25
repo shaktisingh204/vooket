@@ -30,6 +30,7 @@ import { toast } from '@/shared/stores/toastStore';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatCurrency } from '@/shared/utils/utils';
 import { activeService, colors, withAlpha } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const MAX_VISIBLE_ITEMS = 3;
 
@@ -223,19 +224,19 @@ export default function OrdersScreen() {
 
         <View style={styles.searchRow}>
           <View style={styles.searchWrap}>
-            <Search size={18} color={colors.neutral[400]} />
+            <Search size={18} color={fg(colors.neutral[400])} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder={isRides ? 'Search by ride or location' : 'Search by restaurant or dish'}
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.searchInput}
               autoCapitalize="none"
               autoCorrect={false}
             />
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} hitSlop={8}>
-                <XCircle size={16} color={colors.neutral[400]} />
+                <XCircle size={16} color={fg(colors.neutral[400])} />
               </Pressable>
             )}
           </View>
@@ -297,7 +298,7 @@ export default function OrdersScreen() {
             disabled={history.isFetchingNextPage}
             style={[styles.loadMore, history.isFetchingNextPage && { opacity: 0.6 }]}
           >
-            {history.isFetchingNextPage && <ActivityIndicator size="small" color={colors.ink[900]} />}
+            {history.isFetchingNextPage && <ActivityIndicator size="small" color={fg(colors.ink[900])} />}
             <Text style={styles.loadMoreText}>Load more</Text>
           </Pressable>
         )}
@@ -371,10 +372,10 @@ function MenuAction({
     <Pressable
       onPress={onClick}
       disabled={disabled}
-      style={[styles.menuAction, danger && { backgroundColor: withAlpha(colors.danger, 0.06) }, disabled && { opacity: 0.5 }]}
+      style={[styles.menuAction, danger && { backgroundColor: bg(withAlpha(colors.danger, 0.06)) }, disabled && { opacity: 0.5 }]}
     >
-      <Icon size={20} color={danger ? colors.danger : colors.neutral[400]} />
-      <Text style={[styles.menuActionText, danger && { color: colors.danger }]}>{label}</Text>
+      <Icon size={20} color={fg(danger ? colors.danger : colors.neutral[400])} />
+      <Text style={[styles.menuActionText, danger && { color: fg(colors.danger) }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -427,8 +428,8 @@ function OrderCard({
         {outletImg ? (
           <ProductImage src={outletImg} style={{ width: 56, height: 56 }} rounded />
         ) : (
-          <View style={[styles.cardTypeIcon, { backgroundColor: withAlpha(accent, 0.1) }]}>
-            <TypeIcon size={24} color={accent} />
+          <View style={[styles.cardTypeIcon, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+            <TypeIcon size={24} color={fg(accent)} />
           </View>
         )}
 
@@ -438,7 +439,7 @@ function OrderCard({
               {outletName ?? order.order_number}
             </Text>
             <Pressable style={styles.moreBtn} onPress={onOpenMenu} hitSlop={8}>
-              <MoreVertical size={18} color={colors.neutral[400]} />
+              <MoreVertical size={18} color={fg(colors.neutral[400])} />
             </Pressable>
           </View>
           <Text style={styles.cardSubtitle} numberOfLines={1}>
@@ -447,10 +448,10 @@ function OrderCard({
           </Text>
           {outletId ? (
             <Pressable onPress={onViewMenu} hitSlop={6} style={styles.viewMenuRow}>
-              <Text style={[styles.viewMenuText, { color: accent }]}>
+              <Text style={[styles.viewMenuText, { color: fg(accent) }]}>
                 {isFood ? 'View menu' : 'View store'}
               </Text>
-              <ChevronRight size={14} color={accent} />
+              <ChevronRight size={14} color={fg(accent)} />
             </Pressable>
           ) : null}
         </View>
@@ -458,7 +459,7 @@ function OrderCard({
 
       {paymentFailed && (
         <View style={styles.failedBanner}>
-          <AlertTriangle size={16} color={colors.danger} />
+          <AlertTriangle size={16} color={fg(colors.danger)} />
           <View style={{ flex: 1 }}>
             <Text style={styles.failedTitle}>Payment failed</Text>
             <Text style={styles.failedDesc} numberOfLines={2}>
@@ -473,7 +474,7 @@ function OrderCard({
       <View style={styles.items}>
         {visibleItems.map((item) => (
           <View key={item.id} style={styles.itemRow}>
-            <View style={[styles.bullet, { backgroundColor: colors.grocery[500] }]} />
+            <View style={[styles.bullet, { backgroundColor: bg(colors.grocery[500]) }]} />
             <View style={{ flex: 1 }}>
               <Text style={styles.itemText} numberOfLines={1}>
                 {item.quantity} × {item.product_name}
@@ -499,29 +500,29 @@ function OrderCard({
       <View style={styles.cardFoot}>
         <View>
           <Text style={styles.placedText}>Order placed on {formatOrderPlaced(order.created_at)}</Text>
-          <View style={[styles.badge, { backgroundColor: badgeBg(order.status) }]}>
-            <Text style={[styles.badgeText, { color: badgeColor(order.status) }]}>
+          <View style={[styles.badge, { backgroundColor: bg(badgeBg(order.status)) }]}>
+            <Text style={[styles.badgeText, { color: fg(badgeColor(order.status)) }]}>
               {order.status.replace(/_/g, ' ')}
             </Text>
           </View>
         </View>
         <View style={styles.totalRow}>
           <Text style={styles.totalText}>{formatCurrency(order.total_amount)}</Text>
-          <ChevronRight size={16} color={colors.neutral[300]} />
+          <ChevronRight size={16} color={fg(colors.neutral[300])} />
         </View>
       </View>
 
       <View style={styles.cardActions}>
         {canRate ? (
           <Pressable onPress={onRate} style={styles.outlineBtn}>
-            <Star size={16} color={isFood ? colors.food[600] : colors.neutral[400]} />
-            <Text style={[styles.outlineBtnText, isFood && { color: colors.food[600] }]}>Rate</Text>
+            <Star size={16} color={fg(isFood ? colors.food[600] : colors.neutral[400])} />
+            <Text style={[styles.outlineBtnText, isFood && { color: fg(colors.food[600]) }]}>Rate</Text>
           </Pressable>
         ) : (
           <View />
         )}
-        <Pressable onPress={onReorder} disabled={reordering} style={[styles.reorderBtn, { backgroundColor: isFood ? colors.food[600] : colors.grocery[600] }, reordering && { opacity: 0.6 }]}>
-          <RefreshCw size={16} color="#fff" />
+        <Pressable onPress={onReorder} disabled={reordering} style={[styles.reorderBtn, { backgroundColor: bg(isFood ? colors.food[600] : colors.grocery[600]) }, reordering && { opacity: 0.6 }]}>
+          <RefreshCw size={16} color={fg('#fff')} />
           <Text style={styles.reorderText}>{reordering ? 'Adding…' : 'Reorder'}</Text>
         </Pressable>
       </View>
@@ -537,8 +538,8 @@ function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => voi
   return (
     <Pressable onPress={onClick} style={styles.rideCard}>
       <View style={styles.rideCardTop}>
-        <View style={[styles.cardTypeIcon, { backgroundColor: colors.brand[50] }]}>
-          <Car size={24} color={colors.brand[700]} />
+        <View style={[styles.cardTypeIcon, { backgroundColor: bg(colors.brand[50]) }]}>
+          <Car size={24} color={fg(colors.brand[700])} />
         </View>
         <View style={styles.cardTopRight}>
           <Text style={styles.cardTitle} numberOfLines={1}>
@@ -553,7 +554,7 @@ function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => voi
             </Text>
           )}
         </View>
-        <ChevronRight size={16} color={colors.neutral[300]} />
+        <ChevronRight size={16} color={fg(colors.neutral[300])} />
       </View>
 
       <View style={styles.rideDivider} />
@@ -563,8 +564,8 @@ function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => voi
           <Text style={styles.placedText} numberOfLines={1}>
             Ride on {formatOrderPlaced(ride.created_at)}
           </Text>
-          <View style={[styles.badge, { backgroundColor: badgeBg(ride.status) }]}>
-            <Text style={[styles.badgeText, { color: badgeColor(ride.status) }]}>
+          <View style={[styles.badge, { backgroundColor: bg(badgeBg(ride.status)) }]}>
+            <Text style={[styles.badgeText, { color: fg(badgeColor(ride.status)) }]}>
               {ride.status.replace(/_/g, ' ')}
             </Text>
           </View>
@@ -572,12 +573,12 @@ function RideCard({ ride, onClick, onReceipt }: { ride: Ride; onClick: () => voi
         <View style={styles.totalRow}>
           {completed && (
             <Pressable onPress={onReceipt} hitSlop={8} style={styles.receiptLink} accessibilityLabel="View ride receipt">
-              <Receipt size={14} color={colors.brand[700]} />
+              <Receipt size={14} color={fg(colors.brand[700])} />
               <Text style={styles.receiptLinkText}>Receipt</Text>
             </Pressable>
           )}
           <Text style={styles.totalText}>{formatCurrency(fare)}</Text>
-          <ChevronRight size={16} color={colors.neutral[300]} />
+          <ChevronRight size={16} color={fg(colors.neutral[300])} />
         </View>
       </View>
 
@@ -616,7 +617,7 @@ function RateSheet({ order, onClose }: { order: Order; onClose: () => void }) {
       <View style={styles.rateStars}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}>
-            <Star size={36} color={n <= rating ? '#f59e0b' : colors.neutral[200]} fill={n <= rating ? '#f59e0b' : 'transparent'} />
+            <Star size={36} color={fg(n <= rating ? '#f59e0b' : colors.neutral[200])} fill={n <= rating ? '#f59e0b' : 'transparent'} />
           </Pressable>
         ))}
       </View>
@@ -624,7 +625,7 @@ function RateSheet({ order, onClose }: { order: Order; onClose: () => void }) {
         value={comment}
         onChangeText={setComment}
         placeholder="Add a comment (optional)"
-        placeholderTextColor={colors.neutral[400]}
+        placeholderTextColor={fg(colors.neutral[400])}
         multiline
         style={styles.rateInput}
       />
@@ -639,7 +640,7 @@ function RateSheet({ order, onClose }: { order: Order; onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     paddingBottom: 40,

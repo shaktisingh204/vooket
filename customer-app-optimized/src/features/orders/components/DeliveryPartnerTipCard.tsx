@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bike, KeyRound, MessageCircle, Phone, RefreshCw, Star, UserCircle2 } from 'lucide-react-native';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
@@ -9,6 +9,7 @@ import { colors, withAlpha } from '@/shared/theme';
 import { formatDistance, formatEta, hasLiveLocation } from '@/shared/utils/orderTracking';
 import { formatCurrency } from '@/shared/utils/utils';
 import type { Order, OrderTracking, OrderTrackingPartner } from '@/shared/types/models';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type Tone = 'brand' | 'food' | 'grocery';
 
@@ -73,8 +74,8 @@ export function DeliveryPartnerTipCard({ order, tracking, tone, otpActive, onCha
         <PartnerRow partner={partner} tracking={tracking} tone={tone} onChat={onChat} />
       ) : (
         <View style={styles.findingRow}>
-          <View style={[styles.findingIcon, { backgroundColor: withAlpha(accent, 0.1) }]}>
-            <Bike size={22} color={accent} />
+          <View style={[styles.findingIcon, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+            <Bike size={22} color={fg(accent)} />
           </View>
           <Text style={styles.findingText}>
             {preAcceptance
@@ -117,8 +118,8 @@ function PartnerRow({
 
   return (
     <View style={styles.partnerRow}>
-      <View style={[styles.avatar, { backgroundColor: withAlpha(accent, 0.1) }]}>
-        {partner.photo ? <ProductImage src={partner.photo} style={styles.avatarImg} /> : <UserCircle2 size={24} color={accent} />}
+      <View style={[styles.avatar, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+        {partner.photo ? <ProductImage src={partner.photo} style={styles.avatarImg} /> : <UserCircle2 size={24} color={fg(accent)} />}
       </View>
       <View style={styles.partnerInfo}>
         <Text style={styles.partnerName} numberOfLines={1}>
@@ -130,7 +131,7 @@ function PartnerRow({
           </Text>
           {rating ? (
             <View style={styles.ratingPill}>
-              <Star size={10} color="#fff" fill="#fff" />
+              <Star size={10} color={fg('#fff')} fill="#fff" />
               <Text style={styles.ratingText}>{rating}</Text>
             </View>
           ) : null}
@@ -156,9 +157,9 @@ function PartnerRow({
           accessibilityLabel={`Call ${partner.name}`}
           onPress={() => void Linking.openURL(`tel:${phone.replace(/[^+\d]/g, '')}`)}
           hitSlop={8}
-          style={[styles.roundBtn, { backgroundColor: solid }]}
+          style={[styles.roundBtn, { backgroundColor: bg(solid) }]}
         >
-          <Phone size={16} color={solidText} />
+          <Phone size={16} color={fg(solidText)} />
         </Pressable>
       ) : (
         <Pressable
@@ -168,7 +169,7 @@ function PartnerRow({
           hitSlop={8}
           style={[styles.roundBtn, styles.roundOutline]}
         >
-          <MessageCircle size={16} color={colors.ink[800]} />
+          <MessageCircle size={16} color={fg(colors.ink[800])} />
         </Pressable>
       )}
     </View>
@@ -238,9 +239,9 @@ function TipSection({ order, tone }: { order: Order; tone: Tone }) {
               accessibilityLabel={selected ? `Remove ₹${amount} tip` : `Tip ₹${amount}`}
               disabled={tip.isPending}
               onPress={() => tip.mutate(selected ? 0 : amount)}
-              style={[styles.tipChip, selected && { borderColor: accent, backgroundColor: withAlpha(accent, 0.08) }]}
+              style={[styles.tipChip, selected && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.08)) }]}
             >
-              <Text style={[styles.tipChipText, selected && { color: accent }]}>₹{amount}</Text>
+              <Text style={[styles.tipChipText, selected && { color: fg(accent) }]}>₹{amount}</Text>
             </Pressable>
           );
         })}
@@ -249,9 +250,9 @@ function TipSection({ order, tone }: { order: Order; tone: Tone }) {
           accessibilityLabel="Other tip amount"
           disabled={tip.isPending}
           onPress={() => setOtherOpen((v) => !v)}
-          style={[styles.tipChip, (otherOpen || otherSelected) && { borderColor: accent, backgroundColor: withAlpha(accent, 0.08) }]}
+          style={[styles.tipChip, (otherOpen || otherSelected) && { borderColor: bd(accent), backgroundColor: bg(withAlpha(accent, 0.08)) }]}
         >
-          <Text style={[styles.tipChipText, (otherOpen || otherSelected) && { color: accent }]}>
+          <Text style={[styles.tipChipText, (otherOpen || otherSelected) && { color: fg(accent) }]}>
             {otherSelected ? `₹${currentTip}` : 'Other'}
           </Text>
         </Pressable>
@@ -263,7 +264,7 @@ function TipSection({ order, tone }: { order: Order; tone: Tone }) {
             value={otherValue}
             onChangeText={(v) => setOtherValue(v.replace(/[^\d]/g, ''))}
             placeholder="Enter amount"
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             keyboardType="number-pad"
             maxLength={4}
             style={styles.otherInput}
@@ -273,13 +274,13 @@ function TipSection({ order, tone }: { order: Order; tone: Tone }) {
             accessibilityRole="button"
             onPress={submitOther}
             disabled={tip.isPending}
-            style={[styles.otherBtn, { backgroundColor: tone === 'grocery' ? colors.grocery[500] : accent }, tip.isPending && { opacity: 0.6 }]}
+            style={[styles.otherBtn, { backgroundColor: bg(tone === 'grocery' ? colors.grocery[500] : accent) }, tip.isPending && { opacity: 0.6 }]}
           >
-            <Text style={[styles.otherBtnText, tone === 'grocery' && { color: colors.ink[900] }]}>Add tip</Text>
+            <Text style={[styles.otherBtnText, tone === 'grocery' && { color: fg(colors.ink[900]) }]}>Add tip</Text>
           </Pressable>
         </View>
       ) : null}
-      {tip.isPending ? <ActivityIndicator size="small" color={accent} /> : null}
+      {tip.isPending ? <ActivityIndicator size="small" color={fg(accent)} /> : null}
     </View>
   );
 }
@@ -298,15 +299,15 @@ function OtpBoxes({ orderId, tone }: { orderId: number; tone: Tone }) {
     return (
       <View style={styles.otpWrap}>
         <View style={styles.otpNoticeHead}>
-          <KeyRound size={16} color={waiting ? colors.neutral[500] : '#b45309'} />
-          <Text style={[styles.otpNoticeTitle, { color: waiting ? colors.neutral[500] : '#b45309' }]}>
+          <KeyRound size={16} color={fg(waiting ? colors.neutral[500] : '#b45309')} />
+          <Text style={[styles.otpNoticeTitle, { color: fg(waiting ? colors.neutral[500] : '#b45309') }]}>
             {waiting ? 'Delivery OTP not ready yet' : 'Delivery code unavailable'}
           </Text>
         </View>
         <Text style={styles.otpHint}>{waiting ? 'Your delivery partner will request your code when they arrive.' : error.message}</Text>
         {!waiting ? (
           <Pressable style={styles.otpRetry} onPress={() => void refetch()} disabled={isFetching}>
-            <RefreshCw size={14} color={colors.neutral[500]} />
+            <RefreshCw size={14} color={fg(colors.neutral[500])} />
             <Text style={styles.otpRetryText}>Try again</Text>
           </Pressable>
         ) : null}
@@ -333,12 +334,12 @@ function OtpBoxes({ orderId, tone }: { orderId: number; tone: Tone }) {
         <View style={styles.digits} accessible accessibilityLabel={`Delivery OTP ${data.otp}`}>
           {digits.map((d, i) => (
             <View key={i} style={styles.digitBox}>
-              <Text style={[styles.digit, { color: expired ? colors.neutral[400] : colors.ink[900] }]}>{d}</Text>
+              <Text style={[styles.digit, { color: fg(expired ? colors.neutral[400] : colors.ink[900]) }]}>{d}</Text>
             </View>
           ))}
         </View>
       </View>
-      <Text style={[styles.otpHint, expired && { color: accent }]}>
+      <Text style={[styles.otpHint, expired && { color: fg(accent) }]}>
         {expired
           ? 'This code has expired — ask your partner to request a new one.'
           : 'Share this code with your delivery partner only at your door.'}
@@ -347,7 +348,7 @@ function OtpBoxes({ orderId, tone }: { orderId: number; tone: Tone }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     backgroundColor: '#fff',
     borderRadius: 20,

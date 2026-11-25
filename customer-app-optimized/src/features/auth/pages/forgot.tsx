@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -35,7 +36,7 @@ export default function ForgotPasswordScreen() {
       <View style={styles.inner}>
         <View style={styles.head}>
           <View style={styles.logo}>
-            {sentMessage ? <MailCheck size={28} color="#fff" /> : <ShieldCheck size={28} color="#fff" />}
+            {sentMessage ? <MailCheck size={28} color={fg('#fff')} /> : <ShieldCheck size={28} color={fg('#fff')} />}
           </View>
           <Text style={styles.title}>{sentMessage ? 'Check your email' : 'Forgot your password?'}</Text>
           <Text style={styles.subtitle}>
@@ -66,21 +67,21 @@ export default function ForgotPasswordScreen() {
                 value={email}
                 onChangeText={setEmail}
                 placeholder="you@example.com"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={styles.input}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
               <Pressable style={[styles.primary, pending && { opacity: 0.6 }]} onPress={handleSubmit} disabled={pending}>
-                {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.primaryText}>Send Reset Link</Text>}
+                {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.primaryText}>Send Reset Link</Text>}
               </Pressable>
             </View>
           )}
 
           <View style={styles.divider}>
             <Pressable style={styles.backRow} onPress={() => router.push('/auth/login' as never)} hitSlop={6}>
-              <ArrowLeft size={16} color={colors.brand[700]} />
+              <ArrowLeft size={16} color={fg(colors.brand[700])} />
               <Text style={styles.backText}>Back to Login</Text>
             </Pressable>
           </View>
@@ -94,7 +95,7 @@ export default function ForgotPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   screen: {
     flexGrow: 1,
     backgroundColor: '#f7f6f4',

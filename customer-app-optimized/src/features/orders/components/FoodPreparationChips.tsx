@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Check, ChevronRight, UtensilsCrossed } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { FOOD_NOTE_MAX_LENGTH } from '@/features/cart/store/cartStore';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 interface FoodPreparationChipsProps {
   note: string;
@@ -58,7 +59,7 @@ export function FoodPreparationChips({
           accessibilityLabel="Add a note for the restaurant"
         >
           <View style={[styles.rowIcon, note ? styles.rowIconActive : styles.rowIconIdle]}>
-            <UtensilsCrossed size={16} color={note ? '#fff' : colors.neutral[500]} />
+            <UtensilsCrossed size={16} color={fg(note ? '#fff' : colors.neutral[500])} />
           </View>
           <View style={styles.rowBody}>
             <Text style={styles.rowTitle}>Add a note for the restaurant</Text>
@@ -70,7 +71,7 @@ export function FoodPreparationChips({
               <Text style={styles.rowHint}>e.g. Please make it medium spicy.</Text>
             )}
           </View>
-          <ChevronRight size={16} color={colors.neutral[300]} />
+          <ChevronRight size={16} color={fg(colors.neutral[300])} />
         </Pressable>
 
         <View style={styles.divider} />
@@ -83,11 +84,11 @@ export function FoodPreparationChips({
           accessibilityLabel="Don't send cutlery"
         >
           <View style={[styles.rowIcon, noCutlery ? styles.rowIconActive : styles.rowIconIdle]}>
-            <UtensilsCrossed size={16} color={noCutlery ? '#fff' : colors.neutral[500]} />
+            <UtensilsCrossed size={16} color={fg(noCutlery ? '#fff' : colors.neutral[500])} />
           </View>
           <Text style={[styles.rowTitle, styles.rowTitleFlex]}>{"Don't send cutlery"}</Text>
           <View style={[styles.checkCircle, noCutlery && styles.checkCircleActive]}>
-            {noCutlery && <Check size={14} color="#fff" strokeWidth={3} />}
+            {noCutlery && <Check size={14} color={fg('#fff')} strokeWidth={3} />}
           </View>
         </Pressable>
       </View>
@@ -120,7 +121,7 @@ export function FoodPreparationChips({
           multiline
           textAlignVertical="top"
           placeholder="e.g. Please make it medium spicy."
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={[styles.input, focused && styles.inputFocused]}
         />
         <Text style={styles.counter}>
@@ -131,7 +132,7 @@ export function FoodPreparationChips({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,

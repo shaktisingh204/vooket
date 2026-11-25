@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Gift, Smartphone } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -21,6 +21,7 @@ import {
   rupees,
   type ReferralCodeLookup,
 } from '@/features/referral/services/referralApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 export type AuthMode = 'login' | 'register' | 'otp';
 
@@ -326,7 +327,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
                 value={identifier}
                 onChangeText={updateIdentifier}
                 placeholder="you@example.com or 9876543210"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={styles.input}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -336,7 +337,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Your password"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={styles.input}
                 secureTextEntry
                 autoCapitalize="none"
@@ -349,11 +350,11 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
                 <Text style={styles.forgotText}>Forgot Password?</Text>
               </Pressable>
               <Pressable style={[styles.primary, pending && { opacity: 0.6 }]} onPress={handleSubmit} disabled={pending}>
-                {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.primaryText}>Sign in</Text>}
+                {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.primaryText}>Sign in</Text>}
               </Pressable>
               {googleButton('signin')}
               <Pressable style={styles.otpLink} onPress={() => switchMode('otp')}>
-                <Smartphone size={16} color={colors.brand[700]} />
+                <Smartphone size={16} color={fg(colors.brand[700])} />
                 <Text style={styles.otpLinkText}>Continue with phone OTP</Text>
               </Pressable>
             </View>
@@ -362,26 +363,26 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
           {mode === 'register' && (
             <View style={styles.form}>
               <Text style={styles.label}>Full name</Text>
-              <TextInput value={name} onChangeText={updateName} placeholder="Aarav Sharma" placeholderTextColor={colors.neutral[400]} style={styles.input} />
+              <TextInput value={name} onChangeText={updateName} placeholder="Aarav Sharma" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} />
               <Text style={styles.label}>Phone</Text>
-              <TextInput value={phone} onChangeText={updatePhone} placeholder="9876543210" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="phone-pad" />
+              <TextInput value={phone} onChangeText={updatePhone} placeholder="9876543210" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} keyboardType="phone-pad" />
               {registrationOtpRequired && (
                 <>
                   <Pressable style={[styles.secondary, (pending || !phone.trim()) && { opacity: 0.6 }]} onPress={requestOtp} disabled={pending || !phone.trim()}>
                     <Text style={styles.secondaryText}>{otpSent ? 'OTP sent — resend?' : 'Send OTP to verify phone'}</Text>
                   </Pressable>
                   <Text style={styles.label}>OTP</Text>
-                  <TextInput value={otp} onChangeText={setOtp} placeholder="6-digit code" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="number-pad" maxLength={6} editable={otpSent} />
+                  <TextInput value={otp} onChangeText={setOtp} placeholder="6-digit code" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} keyboardType="number-pad" maxLength={6} editable={otpSent} />
                 </>
               )}
               <Text style={styles.label}>Email</Text>
-              <TextInput value={email} onChangeText={updateEmail} placeholder="you@example.com (optional)" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+              <TextInput value={email} onChangeText={updateEmail} placeholder="you@example.com (optional)" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
               <Text style={styles.label}>Referral code</Text>
               <TextInput
                 value={referralCode}
                 onChangeText={(v) => setReferralCode(v.toUpperCase())}
                 placeholder="Friend's code (optional)"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={styles.input}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -389,8 +390,8 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
               />
               {referralInfo && (
                 <View style={styles.referralNote}>
-                  <Gift size={14} color={referralInfo.valid ? colors.success : colors.danger} />
-                  <Text style={[styles.referralNoteText, !referralInfo.valid && { color: colors.danger }]}>
+                  <Gift size={14} color={fg(referralInfo.valid ? colors.success : colors.danger)} />
+                  <Text style={[styles.referralNoteText, !referralInfo.valid && { color: fg(colors.danger) }]}>
                     {!referralInfo.valid
                       ? 'This referral code is not valid.'
                       : referralInfo.referee_reward > 0
@@ -400,11 +401,11 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
                 </View>
               )}
               <Text style={styles.label}>Password</Text>
-              <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={colors.neutral[400]} style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="new-password" textContentType="newPassword" />
+              <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="new-password" textContentType="newPassword" />
               <Text style={styles.label}>Confirm password</Text>
-              <TextInput value={passwordConfirm} onChangeText={setPasswordConfirm} placeholder="Re-enter your password" placeholderTextColor={colors.neutral[400]} style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="new-password" textContentType="newPassword" />
+              <TextInput value={passwordConfirm} onChangeText={setPasswordConfirm} placeholder="Re-enter your password" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="new-password" textContentType="newPassword" />
               <Pressable style={[styles.primary, pending && { opacity: 0.6 }]} onPress={handleSubmit} disabled={pending}>
-                {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.primaryText}>Create account</Text>}
+                {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.primaryText}>Create account</Text>}
               </Pressable>
               {googleButton('signup')}
             </View>
@@ -413,23 +414,23 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
           {mode === 'otp' && (
             <View style={styles.form}>
               <Text style={styles.label}>Phone</Text>
-              <TextInput value={phone} onChangeText={updatePhone} placeholder="9876543210" placeholderTextColor={colors.neutral[400]} style={styles.input} keyboardType="phone-pad" />
+              <TextInput value={phone} onChangeText={updatePhone} placeholder="9876543210" placeholderTextColor={fg(colors.neutral[400])} style={styles.input} keyboardType="phone-pad" />
               <Pressable style={[styles.secondary, (pending || !phone.trim()) && { opacity: 0.6 }]} onPress={requestOtp} disabled={pending || !phone.trim()}>
-                {pending && !otpSent ? <ActivityIndicator color={colors.ink[900]} size="small" /> : <Text style={styles.secondaryText}>{otpSent ? 'OTP sent — resend?' : 'Send OTP'}</Text>}
+                {pending && !otpSent ? <ActivityIndicator color={fg(colors.ink[900])} size="small" /> : <Text style={styles.secondaryText}>{otpSent ? 'OTP sent — resend?' : 'Send OTP'}</Text>}
               </Pressable>
               <Text style={styles.label}>OTP</Text>
               <TextInput
                 value={otp}
                 onChangeText={setOtp}
                 placeholder="123456"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 style={styles.input}
                 keyboardType="number-pad"
                 maxLength={6}
                 editable={otpSent}
               />
               <Pressable style={[styles.primary, (!otpSent || otp.length !== 6 || pending) && { opacity: 0.5 }]} onPress={handleSubmit} disabled={!otpSent || otp.length !== 6 || pending}>
-                {pending && otpSent ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.primaryText}>Verify & continue</Text>}
+                {pending && otpSent ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.primaryText}>Verify & continue</Text>}
               </Pressable>
               <Pressable style={styles.backToLogin} onPress={() => switchMode('login')}>
                 <Text style={styles.backToLoginText}>Back to sign in</Text>
@@ -470,7 +471,7 @@ export function AuthPage({ initialMode }: { initialMode: AuthMode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   screen: {
     flexGrow: 1,
     backgroundColor: '#f7f6f4',

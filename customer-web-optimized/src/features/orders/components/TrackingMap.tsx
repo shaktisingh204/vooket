@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadGoogleMaps } from '@/shared/services/googleMaps';
+import { bindMapAppearance, loadGoogleMaps, mapAppearanceOptions } from '@/shared/services/googleMaps';
 import type { OrderTracking } from '@/shared/types/models';
 import { cn } from '@/shared/utils/utils';
 import { Loader2 } from 'lucide-react';
@@ -64,12 +64,14 @@ export function OrderTrackingMap({ tracking, apiKey, tone = 'brand', className }
         if (cancelled) return;
         const pickup = tracking.order?.pickup;
         const map = new google.maps.Map(el, {
+          ...mapAppearanceOptions(),
           zoom: 14,
           center: pickup ? { lat: pickup.latitude, lng: pickup.longitude } : FALLBACK_CENTER,
           disableDefaultUI: true,
           zoomControl: true,
           clickableIcons: false,
         });
+        bindMapAppearance(map);
         mapRef.current = map;
         setMapReady(true);
       })

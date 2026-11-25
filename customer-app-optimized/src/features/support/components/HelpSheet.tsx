@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, Headset, Sparkles } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { colors } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * The home header's Help entry: two clear choices.
@@ -44,14 +45,14 @@ export function HelpSheet({
           accessibilityRole="button"
           accessibilityLabel="Chat with AI assistant (instant)"
         >
-          <View style={[styles.icon, { backgroundColor: colors.brand[50] }]}>
-            <Sparkles size={22} color={colors.brand[600]} />
+          <View style={[styles.icon, { backgroundColor: bg(colors.brand[50]) }]}>
+            <Sparkles size={22} color={fg(colors.brand[600])} />
           </View>
           <View style={styles.copy}>
             <Text style={styles.title}>Chat with AI assistant (instant)</Text>
             <Text style={styles.desc}>Quick answers about orders, rides, refunds and more.</Text>
           </View>
-          <ChevronRight size={18} color={colors.neutral[300]} />
+          <ChevronRight size={18} color={fg(colors.neutral[300])} />
         </Pressable>
 
         <Pressable
@@ -60,21 +61,21 @@ export function HelpSheet({
           accessibilityRole="button"
           accessibilityLabel="Talk to a human"
         >
-          <View style={[styles.icon, { backgroundColor: colors.food[50] }]}>
-            <Headset size={22} color={colors.food[600]} />
+          <View style={[styles.icon, { backgroundColor: bg(colors.food[50]) }]}>
+            <Headset size={22} color={fg(colors.food[600])} />
           </View>
           <View style={styles.copy}>
             <Text style={styles.title}>Talk to a human</Text>
             <Text style={styles.desc}>Raise a support ticket, chat with our team, email or call us.</Text>
           </View>
-          <ChevronRight size={18} color={colors.neutral[300]} />
+          <ChevronRight size={18} color={fg(colors.neutral[300])} />
         </Pressable>
       </View>
     </BottomSheet>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   list: {
     gap: 10,
     paddingBottom: 8,

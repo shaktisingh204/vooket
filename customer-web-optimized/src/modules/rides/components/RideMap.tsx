@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
-import { loadGoogleMaps } from '@/shared/services/googleMaps';
+import { bindMapAppearance, loadGoogleMaps, mapAppearanceOptions } from '@/shared/services/googleMaps';
 import type { NearbyDriver } from '@/shared/types/models';
 
 export interface MapPoint {
@@ -320,6 +320,7 @@ export function RideMap({
         const center = currentRef.current ?? pickupRef.current ?? DEFAULT_CENTER;
         const { Map } = window.google.maps;
         const map = new Map(containerRef.current, {
+          ...mapAppearanceOptions(),
           center: { lat: center.latitude, lng: center.longitude },
           zoom: 14,
           mapTypeControl: false,
@@ -327,6 +328,7 @@ export function RideMap({
           streetViewControl: false,
           clickableIcons: false,
         });
+        bindMapAppearance(map);
         mapRef.current = map;
         map.addListener('click', handleMapClick);
         mapZoomListenerRef.current?.remove();

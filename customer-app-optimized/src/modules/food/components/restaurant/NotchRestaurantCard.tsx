@@ -20,6 +20,7 @@ import { colors, notch } from '@/modules/food/styles/theme';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { isRestaurantDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * The compact restaurant card used by every restaurant grid and by the Food
@@ -217,7 +218,7 @@ export function NotchRestaurantCard({
               ]}
               onLayout={onPillLayout}
             >
-              <Star size={cfg.pillSize} color="#fff" fill="#fff" strokeWidth={0} />
+              <Star size={cfg.pillSize} color={fg('#fff')} fill="#fff" strokeWidth={0} />
               <Text
                 style={[
                   styles.pillText,
@@ -243,7 +244,7 @@ export function NotchRestaurantCard({
           </View>
 
           <View style={styles.metaRow}>
-            <Clock size={cfg.metaSize} color={colors.neutral[400]} />
+            <Clock size={cfg.metaSize} color={fg(colors.neutral[400])} />
             <Text style={[styles.meta, { fontSize: cfg.metaSize }]} numberOfLines={1}>
               {metaText}
             </Text>
@@ -256,7 +257,7 @@ export function NotchRestaurantCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

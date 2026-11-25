@@ -1,20 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type TextStyle,
-} from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { Mic, Search } from 'lucide-react-native';
 import { useAppStore } from '@/shared/stores/appStore';
 import { HERO_THEMES, activeService, serviceTheme, colors } from '@/shared/theme';
 import { useSearchHints } from '@/shared/hooks/useSearchHints';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** How long each word stays before the next one slides up. */
 export const SEARCH_HINT_INTERVAL_MS = 2500;
@@ -95,7 +86,7 @@ function RotatingHint({ words, style }: { words: string[]; style: StyleProp<Text
   );
 }
 
-const hintStyles = StyleSheet.create({
+const hintStyles = themedStyles({
   row: {
     flex: 1,
     minWidth: 0,
@@ -164,7 +155,7 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
         food ? styles.fieldFood : light ? styles.fieldLight : brand ? styles.fieldBrand : styles.fieldDark,
       ]}
     >
-      <Search size={20} color={food ? accent : colors.neutral[400]} style={styles.searchIcon} />
+      <Search size={20} color={fg(food ? accent : colors.neutral[400])} style={styles.searchIcon} />
       {hints.length > 0 ? (
         <RotatingHint words={hints} style={[styles.placeholder, food && styles.placeholderFood]} />
       ) : (
@@ -184,24 +175,24 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
           food
             ? styles.micFood
             : brand
-              ? { backgroundColor: hero.searchAccent }
+              ? { backgroundColor: bg(hero.searchAccent) }
               : light
                 ? styles.micLight
-                : { backgroundColor: theme.solid },
+                : { backgroundColor: bg(theme.solid) },
         ]}
         hitSlop={6}
         accessibilityLabel="Voice search"
       >
         <Mic
           size={food ? 20 : 18}
-          color={food ? accent : brand ? hero.activeContrast : light ? colors.neutral[500] : theme.activeText}
+          color={fg(food ? accent : brand ? hero.activeContrast : light ? colors.neutral[500] : theme.activeText)}
         />
       </Pressable>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   field: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,16 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Briefcase, Clock, Heart, Home, MapPin, Navigation, Plus, X } from 'lucide-react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -22,6 +11,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { Screen } from '@/shared/components/Screen';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/modules/rides/styles/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type Field = 'pickup' | 'drop';
 
@@ -214,7 +204,7 @@ export default function RidesDestinationScreen() {
         }}
         style={[styles.fieldBtn, isActive && styles.fieldBtnActive]}
       >
-        <View style={[styles.dot, { backgroundColor: field === 'pickup' ? colors.success : colors.accent[500] }]} />
+        <View style={[styles.dot, { backgroundColor: bg(field === 'pickup' ? colors.success : colors.accent[500]) }]} />
         {isActive ? (
           <View style={styles.fieldTextWrap}>
             <Text style={styles.fieldLabel}>{field === 'pickup' ? 'Pickup' : 'Drop location'}</Text>
@@ -223,7 +213,7 @@ export default function RidesDestinationScreen() {
               value={query}
               onChangeText={onQueryChange}
               placeholder={field === 'pickup' ? 'Enter pickup location' : 'Enter drop location'}
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.fieldInput}
               autoCapitalize="none"
               autoCorrect={false}
@@ -240,7 +230,7 @@ export default function RidesDestinationScreen() {
         )}
         {isActive && (
           <Pressable onPress={clear} style={styles.clearBtn} hitSlop={8}>
-            <X size={16} color={colors.neutral[400]} />
+            <X size={16} color={fg(colors.neutral[400])} />
           </Pressable>
         )}
       </Pressable>
@@ -260,7 +250,7 @@ export default function RidesDestinationScreen() {
     return (
       <Pressable style={styles.resultRow} onPress={() => commit({ latitude: lat, longitude: lng, label })}>
         <View style={styles.resultIcon}>
-          <Navigation size={16} color={colors.neutral[500]} />
+          <Navigation size={16} color={fg(colors.neutral[500])} />
         </View>
         <View style={styles.resultText}>
           <Text style={styles.resultMain} numberOfLines={1}>
@@ -283,7 +273,7 @@ export default function RidesDestinationScreen() {
       <View style={styles.savedRow}>
         <Pressable style={styles.savedLeft} onPress={() => commit({ latitude: item.latitude, longitude: item.longitude, label: item.label })}>
           <View style={styles.savedIcon}>
-            <Clock size={16} color={colors.neutral[500]} />
+            <Clock size={16} color={fg(colors.neutral[500])} />
           </View>
           <View style={styles.savedText}>
             <Text style={styles.savedLabel} numberOfLines={1}>
@@ -299,7 +289,7 @@ export default function RidesDestinationScreen() {
           hitSlop={8}
           style={styles.favBtn}
         >
-          <Heart size={16} color={isSaved ? '#fb7185' : colors.neutral[400]} fill={isSaved ? '#fb7185' : 'transparent'} />
+          <Heart size={16} color={fg(isSaved ? '#fb7185' : colors.neutral[400])} fill={isSaved ? '#fb7185' : 'transparent'} />
         </Pressable>
       </View>
     );
@@ -314,7 +304,7 @@ export default function RidesDestinationScreen() {
           onPress={() => commit({ latitude: item.latitude, longitude: item.longitude, label: item.label })}
         >
           <View style={styles.savedIcon}>
-            <Icon size={16} color={colors.neutral[500]} />
+            <Icon size={16} color={fg(colors.neutral[500])} />
           </View>
           <View style={styles.savedText}>
             <Text style={styles.savedLabel} numberOfLines={1}>
@@ -334,7 +324,7 @@ export default function RidesDestinationScreen() {
             hitSlop={8}
             style={styles.favBtn}
           >
-            <Heart size={16} color="#fb7185" fill="#fb7185" />
+            <Heart size={16} color={fg('#fb7185')} fill="#fb7185" />
           </Pressable>
         )}
       </View>
@@ -359,7 +349,7 @@ export default function RidesDestinationScreen() {
         }
       >
         <View style={styles.shortcutIcon}>
-          {place ? <Icon size={16} color={colors.brand[600]} /> : <Plus size={16} color={colors.neutral[400]} />}
+          {place ? <Icon size={16} color={fg(colors.brand[600])} /> : <Plus size={16} color={fg(colors.neutral[400])} />}
         </View>
         <View style={styles.savedText}>
           <Text style={styles.savedLabel} numberOfLines={1}>
@@ -378,7 +368,7 @@ export default function RidesDestinationScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
-            <ArrowLeft size={20} color={colors.ink[900]} />
+            <ArrowLeft size={20} color={fg(colors.ink[900])} />
           </Pressable>
           <Text style={styles.headerTitle}>{activeField === 'pickup' ? 'Pickup' : 'Drop location'}</Text>
           {user ? (
@@ -396,7 +386,7 @@ export default function RidesDestinationScreen() {
           {renderField('pickup')}
           {renderField('drop')}
           <Pressable onPress={openMap} style={styles.mapBtn}>
-            <MapPin size={14} color={colors.neutral[500]} />
+            <MapPin size={14} color={fg(colors.neutral[500])} />
             <Text style={styles.mapBtnText}>Select on map</Text>
           </Pressable>
         </View>
@@ -419,7 +409,7 @@ export default function RidesDestinationScreen() {
                 </View>
               ) : null
             }
-            ListFooterComponent={searching ? <ActivityIndicator style={{ marginTop: 16 }} color={colors.brand[600]} /> : null}
+            ListFooterComponent={searching ? <ActivityIndicator style={{ marginTop: 16 }} color={fg(colors.brand[600])} /> : null}
           />
         ) : (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
@@ -433,7 +423,7 @@ export default function RidesDestinationScreen() {
             {recentDestinations.length > 0 && (
               <View style={styles.block}>
                 <View style={styles.blockHeader}>
-                  <Clock size={12} color={colors.neutral[400]} />
+                  <Clock size={12} color={fg(colors.neutral[400])} />
                   <Text style={styles.blockTitle}>Recent</Text>
                 </View>
                 <View style={styles.card}>
@@ -476,7 +466,7 @@ export default function RidesDestinationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: '#fff',

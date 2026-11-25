@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import {
@@ -38,6 +28,7 @@ import { currentLocation, DEFAULT_LOCATION, POPULAR_AREAS, locationFromAddress }
 import { formatDistanceKm, haversineKm } from '@/shared/utils/geo';
 import type { Address, Location } from '@/shared/types/catalog';
 import { activeService, colors } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface LocationSelectorProps {
   open: boolean;
@@ -223,7 +214,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
       <View
         style={[
           styles.root,
-          { paddingTop: insets.top, backgroundColor: isGrocery ? '#f4f5fa' : colors.ink[50] },
+          { paddingTop: insets.top, backgroundColor: bg(isGrocery ? '#f4f5fa' : colors.ink[50]) },
         ]}
       >
         {mode === 'list' ? (
@@ -235,18 +226,18 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
             style={styles.headerBtn}
             accessibilityLabel="Close"
           >
-            <ChevronDown size={26} color={colors.ink[900]} />
+            <ChevronDown size={26} color={fg(colors.ink[900])} />
           </Pressable>
           <Text style={styles.headerTitle}>Select a location</Text>
         </View>
 
         <View style={styles.searchCard}>
-          <Search size={18} color={colors.food[600]} />
+          <Search size={18} color={fg(colors.food[600])} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search for area, street name..."
-            placeholderTextColor={colors.neutral[400]}
+            placeholderTextColor={fg(colors.neutral[400])}
             style={styles.searchInput}
             autoCorrect={false}
             returnKeyType="search"
@@ -265,7 +256,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
               <View style={styles.gActions}>
                 <Pressable style={styles.gActionCard} onPress={useGps} accessibilityLabel="Use current location">
                   <View style={styles.gActionIcon}>
-                    <LocateFixed size={18} color={colors.success} />
+                    <LocateFixed size={18} color={fg(colors.success)} />
                   </View>
                   <View style={styles.gActionBody}>
                     <Text style={styles.gActionLabelGreen}>Use current location</Text>
@@ -273,7 +264,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                       {activeLoc.address}
                     </Text>
                   </View>
-                  <ChevronRight size={18} color={colors.neutral[300]} />
+                  <ChevronRight size={18} color={fg(colors.neutral[300])} />
                 </Pressable>
 
                 <Pressable
@@ -282,12 +273,12 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                   accessibilityLabel="Add new address"
                 >
                   <View style={styles.gActionIcon}>
-                    <Plus size={18} color={colors.success} />
+                    <Plus size={18} color={fg(colors.success)} />
                   </View>
                   <View style={styles.gActionBody}>
                     <Text style={styles.gActionLabelGreen}>Add new address</Text>
                   </View>
-                  <ChevronRight size={18} color={colors.neutral[300]} />
+                  <ChevronRight size={18} color={fg(colors.neutral[300])} />
                 </Pressable>
 
                 <Pressable
@@ -296,12 +287,12 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                   accessibilityLabel="Request address from someone else"
                 >
                   <View style={styles.gActionIcon}>
-                    <MessageCircle size={18} color={colors.success} />
+                    <MessageCircle size={18} color={fg(colors.success)} />
                   </View>
                   <View style={styles.gActionBody}>
                     <Text style={styles.gActionLabel}>Request address from someone else</Text>
                   </View>
-                  <ChevronRight size={18} color={colors.neutral[300]} />
+                  <ChevronRight size={18} color={fg(colors.neutral[300])} />
                 </Pressable>
               </View>
 
@@ -312,7 +303,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                 <View style={styles.gSection}>
                   <Text style={styles.gSectionTitle}>Your saved addresses</Text>
                   {isLoading ? (
-                    <ActivityIndicator style={{ marginVertical: 16 }} color={colors.neutral[400]} />
+                    <ActivityIndicator style={{ marginVertical: 16 }} color={fg(colors.neutral[400])} />
                   ) : saved.length === 0 ? (
                     <Text style={styles.empty}>
                       {q ? `No saved addresses match "${query.trim()}"` : 'No saved addresses yet'}
@@ -333,7 +324,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                       return (
                         <Pressable key={a.id} style={styles.gAddrCard} onPress={() => pickAddress(a)}>
                           <View style={styles.gAddrChip}>
-                            <Icon size={18} color={colors.grocery[700]} />
+                            <Icon size={18} color={fg(colors.grocery[700])} />
                           </View>
                           <View style={styles.gAddrBody}>
                             <View style={styles.gAddrTitleRow}>
@@ -356,21 +347,21 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                                 }}
                                 accessibilityLabel={`Manage ${a.label}`}
                               >
-                                <MoreHorizontal size={16} color={colors.success} />
+                                <MoreHorizontal size={16} color={fg(colors.success)} />
                               </Pressable>
                               <Pressable
                                 style={styles.gIconBtn}
                                 onPress={() => shareAddress(a.label, address)}
                                 accessibilityLabel={`Share ${a.label}`}
                               >
-                                <Share2 size={16} color={colors.success} />
+                                <Share2 size={16} color={fg(colors.success)} />
                               </Pressable>
                             </View>
 
                             {i === 0 && !bannerDismissed && (
                               <View style={styles.gBanner}>
                                 <View style={styles.gBannerIcon}>
-                                  <Share2 size={13} color={colors.grocery[700]} />
+                                  <Share2 size={13} color={fg(colors.grocery[700])} />
                                 </View>
                                 <Text numberOfLines={2} style={styles.gBannerText}>
                                   Now share your addresses with friends and family
@@ -380,7 +371,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                                   onPress={dismissShareBanner}
                                   accessibilityLabel="Dismiss"
                                 >
-                                  <X size={13} color="#fff" />
+                                  <X size={13} color={fg('#fff')} />
                                 </Pressable>
                               </View>
                             )}
@@ -402,7 +393,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                       onPress={() => pick(r)}
                     >
                       <View style={styles.gAddrChip}>
-                        <MapPin size={18} color={colors.grocery[700]} />
+                        <MapPin size={18} color={fg(colors.grocery[700])} />
                       </View>
                       <View style={styles.gAddrBody}>
                         <Text style={styles.gAddrLabel}>{r.label}</Text>
@@ -419,14 +410,14 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
             <>
           <View style={styles.card}>
             <Pressable style={styles.actionRow} onPress={useGps} accessibilityLabel="Use current location">
-              <Crosshair size={20} color={colors.food[600]} />
+              <Crosshair size={20} color={fg(colors.food[600])} />
               <View style={styles.actionBody}>
                 <Text style={styles.actionLabel}>Use current location</Text>
                 <Text numberOfLines={1} style={styles.actionSub}>
                   {activeLoc.address}
                 </Text>
               </View>
-              <ChevronRight size={18} color={colors.neutral[400]} />
+              <ChevronRight size={18} color={fg(colors.neutral[400])} />
             </Pressable>
             <View style={styles.rowDivider} />
             <Pressable
@@ -434,11 +425,11 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
               onPress={() => setMode('foodAdd')}
               accessibilityLabel="Add address"
             >
-              <Plus size={20} color={colors.food[600]} />
+              <Plus size={20} color={fg(colors.food[600])} />
               <View style={styles.actionBody}>
                 <Text style={styles.actionLabel}>Add Address</Text>
               </View>
-              <ChevronRight size={18} color={colors.neutral[400]} />
+              <ChevronRight size={18} color={fg(colors.neutral[400])} />
             </Pressable>
           </View>
 
@@ -451,7 +442,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
               </View>
 
               {isLoading ? (
-                <ActivityIndicator style={{ marginVertical: 16 }} color={colors.neutral[400]} />
+                <ActivityIndicator style={{ marginVertical: 16 }} color={fg(colors.neutral[400])} />
               ) : saved.length === 0 ? (
                 <Text style={styles.empty}>
                   {q ? `No saved addresses match "${query.trim()}"` : 'No saved addresses yet'}
@@ -465,9 +456,9 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                   >
                     <View style={styles.addrIcon}>
                       {/home/i.test(a.label) ? (
-                        <House size={18} color={colors.ink[700]} />
+                        <House size={18} color={fg(colors.ink[700])} />
                       ) : (
-                        <MapPin size={18} color={colors.ink[700]} />
+                        <MapPin size={18} color={fg(colors.ink[700])} />
                       )}
                     </View>
                     <View style={styles.addrBody}>
@@ -480,7 +471,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                         <Text style={styles.addrPhone}>Phone number: {a.contact_phone}</Text>
                       ) : null}
                     </View>
-                    <ChevronRight size={18} color={colors.neutral[400]} />
+                    <ChevronRight size={18} color={fg(colors.neutral[400])} />
                   </Pressable>
                 ))
               )}
@@ -499,7 +490,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
           {areas.map((area) => (
             <Pressable key={area.label} style={styles.addrCard} onPress={() => pick(area)}>
               <View style={styles.addrIcon}>
-                <MapPin size={18} color={colors.ink[700]} />
+                <MapPin size={18} color={fg(colors.ink[700])} />
               </View>
               <View style={styles.addrBody}>
                 <Text style={styles.addrLabel}>{area.label}</Text>
@@ -507,7 +498,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                   {area.address}
                 </Text>
               </View>
-              <ChevronRight size={18} color={colors.neutral[400]} />
+              <ChevronRight size={18} color={fg(colors.neutral[400])} />
             </Pressable>
           ))}
 
@@ -525,7 +516,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
                 style={styles.headerBtn}
                 accessibilityLabel="Back"
               >
-                <ArrowLeft size={24} color={colors.ink[900]} />
+                <ArrowLeft size={24} color={fg(colors.ink[900])} />
               </Pressable>
               <Text style={styles.headerTitle}>
                 {mode === 'foodAdd' ? 'Select delivery location' : 'Add address'}
@@ -554,7 +545,7 @@ export function LocationSelector({ open, onOpenChange, onSelected }: LocationSel
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: colors.ink[50],

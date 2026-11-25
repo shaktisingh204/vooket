@@ -38,6 +38,8 @@ import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { Ride } from '@/shared/types/models';
 import { isLiveRideStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/LiveLocationSharing';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 const RIDE_FLOW = ['REQUESTING', 'DRIVER_ASSIGNED', 'DRIVER_ARRIVING', 'DRIVER_ARRIVED', 'IN_PROGRESS', 'COMPLETED'] as const;
 const RIDE_FLOW_LABELS: Record<string, string> = {
@@ -123,14 +125,14 @@ export default function RideDetailScreen() {
       return (
         <Screen header={<AppHeader variant="dark" title="Ride" />}>
           <View style={styles.notFound}>
-            <XCircle size={40} color={colors.danger} />
+            <XCircle size={40} color={fg(colors.danger)} />
             <Text style={styles.notFoundTitle}>Ride not found</Text>
             <Text style={styles.notFoundDesc}>This ride was removed or is no longer available.</Text>
             <Pressable style={styles.outlineBtn} onPress={() => router.push('/orders' as never)}>
               <Text style={styles.outlineBtnText}>Back to rides</Text>
             </Pressable>
             <Pressable style={styles.retryBtn} onPress={() => void initialQuery.refetch()}>
-              <RefreshCw size={16} color="#fff" />
+              <RefreshCw size={16} color={fg('#fff')} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           </View>
@@ -194,7 +196,7 @@ export default function RideDetailScreen() {
         {/* Asks once, then shares the rider's live location (with consent) while this ride is live. */}
         <LiveLocationSharing active={isLiveRideStatus(ride.status)} kind="ride" id={ride.id} inset={false} />
         <Pressable style={styles.backRow} onPress={() => router.push('/orders' as never)} hitSlop={6}>
-          <ArrowLeft size={16} color={colors.brand[700]} />
+          <ArrowLeft size={16} color={fg(colors.brand[700])} />
           <Text style={styles.backText}>Rides</Text>
         </Pressable>
 
@@ -206,8 +208,8 @@ export default function RideDetailScreen() {
                 {ride.vehicle_type?.name ?? 'Ride'} · {new Date(ride.created_at).toLocaleString('en-IN')}
               </Text>
             </View>
-            <View style={[styles.badge, { backgroundColor: withAlpha(isCancelled ? colors.danger : searching ? '#b45309' : colors.brand[700], 0.12) }]}>
-              <Text style={[styles.badgeText, { color: isCancelled ? colors.danger : searching ? '#b45309' : colors.brand[700] }]}>
+            <View style={[styles.badge, { backgroundColor: bg(withAlpha(isCancelled ? colors.danger : searching ? '#b45309' : colors.brand[700], 0.12)) }]}>
+              <Text style={[styles.badgeText, { color: fg(isCancelled ? colors.danger : searching ? '#b45309' : colors.brand[700]) }]}>
                 {RIDE_FLOW_LABELS[ride.status] ?? ride.status.replace(/_/g, ' ')}
               </Text>
             </View>
@@ -216,7 +218,7 @@ export default function RideDetailScreen() {
           {searching && (
             <View style={styles.searchingBanner}>
               <View style={styles.searchingIcon}>
-                <Search size={20} color="#fff" />
+                <Search size={20} color={fg('#fff')} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.searchingTitle}>Searching for a driver…</Text>
@@ -244,6 +246,7 @@ export default function RideDetailScreen() {
           <View style={[styles.card, { padding: 0, gap: 0 }]}>
             {focus && (
               <MapView
+                {...mapThemeProps()}
                 provider={PROVIDER_DEFAULT}
                 style={styles.map}
                 initialRegion={{ latitude: focus.latitude, longitude: focus.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 }}
@@ -263,7 +266,7 @@ export default function RideDetailScreen() {
             )}
             <View style={styles.trackingCaption}>
               <View style={styles.navigationIcon}>
-                <Navigation size={16} color={colors.brand[700]} />
+                <Navigation size={16} color={fg(colors.brand[700])} />
               </View>
               <Text style={styles.trackingCaptionText}>
                 {trackingCaption}
@@ -276,7 +279,7 @@ export default function RideDetailScreen() {
         <View style={styles.card}>
           <View style={styles.routeStep}>
             <View style={styles.routeIconPickup}>
-              <MapPin size={16} color={colors.brand[700]} />
+              <MapPin size={16} color={fg(colors.brand[700])} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.routeLabel}>Pickup</Text>
@@ -286,7 +289,7 @@ export default function RideDetailScreen() {
           <View style={styles.routeLine} />
           <View style={styles.routeStep}>
             <View style={styles.routeIconDrop}>
-              <Navigation size={16} color={colors.grocery[600]} />
+              <Navigation size={16} color={fg(colors.grocery[600])} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.routeLabel}>Destination</Text>
@@ -310,7 +313,7 @@ export default function RideDetailScreen() {
                   accessibilityLabel="Driver photo"
                 />
               ) : (
-                <User size={20} color={colors.neutral[500]} />
+                <User size={20} color={fg(colors.neutral[500])} />
               )}
             </View>
             <View style={{ flex: 1 }}>
@@ -344,7 +347,7 @@ export default function RideDetailScreen() {
                   Linking.openURL(tel).catch(() => toast("Couldn't start the call", 'error'));
                 }}
               >
-                <Phone size={16} color="#fff" />
+                <Phone size={16} color={fg('#fff')} />
               </Pressable>
             )}
           </View>
@@ -354,7 +357,7 @@ export default function RideDetailScreen() {
           <View style={styles.card}>
             <View style={styles.otpBox}>
               <View style={styles.otpIcon}>
-                <KeyRound size={20} color="#fff" />
+                <KeyRound size={20} color={fg('#fff')} />
               </View>
               <Text style={styles.otpLabel}>Trip OTP</Text>
               <Text style={styles.otpCode}>{ride.otp}</Text>
@@ -389,7 +392,7 @@ export default function RideDetailScreen() {
 
         {paymentSatisfied && ride.payment_method === 'online' && (
           <View style={styles.greenBanner}>
-            <BadgeCheck size={20} color="#047857" />
+            <BadgeCheck size={20} color={fg('#047857')} />
             <Text style={styles.greenText}>Paid online</Text>
           </View>
         )}
@@ -406,14 +409,14 @@ export default function RideDetailScreen() {
 
         {cashSettled && (
           <View style={styles.greenBanner}>
-            <BadgeCheck size={20} color="#047857" />
+            <BadgeCheck size={20} color={fg('#047857')} />
             <Text style={styles.greenText}>Payment completed</Text>
           </View>
         )}
 
         {excessCredited > 0 && (
           <View style={styles.greenBanner}>
-            <BadgeCheck size={20} color="#047857" />
+            <BadgeCheck size={20} color={fg('#047857')} />
             <Text style={styles.greenText}>
               {formatCurrency(excessCredited)} credited to your wallet (final fare was lower than you paid)
             </Text>
@@ -424,24 +427,24 @@ export default function RideDetailScreen() {
 
         <View style={styles.actions}>
           <Pressable style={styles.helpBtn} onPress={() => setSupportOpen(true)}>
-            <HelpCircle size={16} color={colors.ink[800]} />
+            <HelpCircle size={16} color={fg(colors.ink[800])} />
             <Text style={styles.helpBtnText}>Get help</Text>
           </Pressable>
           {cancellable && (
             <Pressable style={[styles.cancelBtn, cancel.isPending && { opacity: 0.6 }]} onPress={() => cancel.mutate()} disabled={cancel.isPending}>
-              {cancel.isPending ? <Loader size={16} color={colors.danger} /> : <XCircle size={16} color={colors.danger} />}
+              {cancel.isPending ? <Loader size={16} color={fg(colors.danger)} /> : <XCircle size={16} color={fg(colors.danger)} />}
               <Text style={styles.cancelBtnText}>{cancel.isPending ? 'Cancelling…' : 'Cancel ride'}</Text>
             </Pressable>
           )}
           {canRate && (
             <Pressable style={styles.helpBtn} onPress={() => router.push(`/ride/receipt/${ride.id}` as never)}>
-              <Receipt size={16} color={colors.ink[800]} />
+              <Receipt size={16} color={fg(colors.ink[800])} />
               <Text style={styles.helpBtnText}>Receipt</Text>
             </Pressable>
           )}
           {canRate && (
             <Pressable style={styles.rateDriverBtn} onPress={() => setRateOpen(true)}>
-              <Star size={16} color="#fff" />
+              <Star size={16} color={fg('#fff')} />
               <Text style={styles.rateDriverText}>Rate driver</Text>
             </Pressable>
           )}
@@ -470,7 +473,7 @@ export default function RideDetailScreen() {
         <View style={styles.rateStars}>
           {[1, 2, 3, 4, 5].map((n) => (
             <Pressable key={n} onPress={() => setRating(n)} hitSlop={6}>
-              <Star size={36} color={n <= rating ? '#f59e0b' : colors.neutral[200]} fill={n <= rating ? '#f59e0b' : 'transparent'} />
+              <Star size={36} color={fg(n <= rating ? '#f59e0b' : colors.neutral[200])} fill={n <= rating ? '#f59e0b' : 'transparent'} />
             </Pressable>
           ))}
         </View>
@@ -478,7 +481,7 @@ export default function RideDetailScreen() {
           value={comment}
           onChangeText={setComment}
           placeholder="How was your trip? (optional)"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           multiline
           style={styles.rateInput}
         />
@@ -495,7 +498,7 @@ function FareRow({ label, value, positive }: { label: string; value: string | nu
   return (
     <View style={styles.fareRow}>
       <Text style={styles.fareLabel}>{label}</Text>
-      <Text style={[styles.fareValue, positive && { color: colors.grocery[600] }]}>
+      <Text style={[styles.fareValue, positive && { color: fg(colors.grocery[600]) }]}>
         {positive ? `-${formatCurrency(value)}` : formatCurrency(value)}
       </Text>
     </View>
@@ -585,7 +588,7 @@ function RidePayNowCard({ ride, afterTrip }: { ride: Ride; afterTrip: boolean })
           accessibilityRole="button"
           accessibilityLabel={`Pay ${formatCurrency(due)} online`}
         >
-          {pay.isPending ? <Loader size={16} color="#fff" /> : <CreditCardIcon />}
+          {pay.isPending ? <Loader size={16} color={fg('#fff')} /> : <CreditCardIcon />}
           <Text style={styles.payNowText}>{pay.isPending ? 'Processing…' : `Pay ${formatCurrency(due)} now`}</Text>
         </Pressable>
       )}
@@ -604,7 +607,7 @@ function RidePayNowCard({ ride, afterTrip }: { ride: Ride; afterTrip: boolean })
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     paddingBottom: 40,

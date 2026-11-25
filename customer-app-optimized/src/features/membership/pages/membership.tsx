@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
@@ -21,6 +21,7 @@ import {
   type MembershipOverview,
   type RankChartRow,
 } from '../services/membershipApi';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const DARK = '#1c1f24';
 const GOLD_TEXT = '#f2c66d';
@@ -52,7 +53,7 @@ export default function MembershipScreen() {
           </Pressable>
         </View>
       ) : overview.isLoading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={colors.zGold} />
+        <ActivityIndicator style={{ marginTop: 40 }} color={fg(colors.zGold)} />
       ) : overview.isError || !overview.data ? (
         <View style={styles.card}>
           <Text style={styles.title}>Could not load your membership</Text>
@@ -75,7 +76,7 @@ function MembershipBody({ data }: { data: MembershipOverview }) {
     <View style={styles.stack}>
       {/* Status hero */}
       <View style={styles.hero}>
-        <View style={styles.heroIcon}><Crown size={22} color={colors.zGold} /></View>
+        <View style={styles.heroIcon}><Crown size={22} color={fg(colors.zGold)} /></View>
         {membership ? (
           <>
             <Text style={styles.heroTitle}>You are a {GOLD_BRAND} member</Text>
@@ -155,8 +156,8 @@ function RankRow({ row, plans }: { row: RankChartRow; plans: GoldPlan[] }) {
 
   return (
     <View style={[styles.rankRow, row.is_current && styles.rankRowCurrent]} accessibilityLabel={`${row.name}${row.is_current ? ', your rank' : ''}`}>
-      <View style={[styles.rankDot, { backgroundColor: row.color ?? (row.is_reached ? colors.zGold : '#d4d4d4') }]}>
-        {row.is_reached ? <Check size={12} color="#fff" /> : <Lock size={11} color="#fff" />}
+      <View style={[styles.rankDot, { backgroundColor: bg(row.color ?? (row.is_reached ? colors.zGold : '#d4d4d4')) }]}>
+        {row.is_reached ? <Check size={12} color={fg('#fff')} /> : <Lock size={11} color={fg('#fff')} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={styles.rankHead}>
@@ -207,7 +208,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
   return (
     <View style={[styles.card, styles.planCard]} accessibilityLabel={`${plan.name} plan`}>
       <View style={styles.planHead}>
-        <Crown size={18} color={colors.zGold} />
+        <Crown size={18} color={fg(colors.zGold)} />
         <Text style={styles.planName}>{plan.name}</Text>
         <Text style={styles.planPrice}>{plan.price > 0 ? rupees(plan.price) : 'Free'}</Text>
       </View>
@@ -215,7 +216,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
 
       {[...planBenefitLines(plan), ...plan.features].map((line) => (
         <View key={line} style={styles.featureRow}>
-          <Check size={14} color={colors.success} />
+          <Check size={14} color={fg(colors.success)} />
           <Text style={styles.featureText}>{line}</Text>
         </View>
       ))}
@@ -234,7 +235,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
 
       {!plan.available_in_your_area && (
         <View style={styles.featureRow}>
-          <MapPin size={14} color={colors.neutral[500]} />
+          <MapPin size={14} color={fg(colors.neutral[500])} />
           <Text style={styles.muted}>Not available at your current location yet.</Text>
         </View>
       )}
@@ -251,7 +252,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
             Paid from your wallet. Balance {rupees(walletBalance)} — add {rupees(shortBy)} more to join.
           </Text>
           <Pressable style={styles.primary} onPress={() => router.push('/wallet' as never)} accessibilityRole="button">
-            <WalletIcon size={16} color={DARK} />
+            <WalletIcon size={16} color={fg(DARK)} />
             <Text style={styles.primaryText}>Add money to wallet</Text>
           </Pressable>
         </>
@@ -264,7 +265,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
             onPress={() => purchase.mutate()}
             accessibilityRole="button"
           >
-            {purchase.isPending ? <ActivityIndicator color={DARK} /> : null}
+            {purchase.isPending ? <ActivityIndicator color={fg(DARK)} /> : null}
             <Text style={styles.primaryText}>
               {isMember ? `Extend for ${rupees(plan.price)}` : plan.price > 0 ? `Join for ${rupees(plan.price)}` : 'Join for free'}
             </Text>
@@ -275,7 +276,7 @@ function PlanCard({ plan, walletBalance, isMember }: { plan: GoldPlan; walletBal
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   stack: { gap: 14, paddingTop: 12 },
   hero: { backgroundColor: DARK, borderRadius: 18, padding: 18, gap: 6 },

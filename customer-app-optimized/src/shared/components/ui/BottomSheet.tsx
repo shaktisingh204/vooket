@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 interface BottomSheetProps {
   visible: boolean;
@@ -95,7 +96,7 @@ export function BottomSheet({
           {headerRight}
           {showClose && (
             <Pressable onPress={close} hitSlop={10} style={styles.closeBtn} accessibilityLabel="Close sheet">
-              <X size={20} color={colors.neutral[500]} />
+              <X size={20} color={fg(colors.neutral[500])} />
             </Pressable>
           )}
         </View>
@@ -144,7 +145,7 @@ export function BottomSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     justifyContent: 'flex-end',

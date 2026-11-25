@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Navigation } from 'lucide-react';
-import { loadGoogleMaps } from '@/shared/services/googleMaps';
+import { bindMapAppearance, loadGoogleMaps, mapAppearanceOptions } from '@/shared/services/googleMaps';
 import { cn } from '@/shared/utils/utils';
 
 export interface RideTrackingPoint {
@@ -91,12 +91,14 @@ export function RideTrackingMap({ apiKey, pickup, destination, driverLocation, l
           ? { lat: pickupRef.current.latitude, lng: pickupRef.current.longitude }
           : FALLBACK_CENTER;
         const map = new google.maps.Map(el, {
+          ...mapAppearanceOptions(),
           zoom: 14,
           center,
           disableDefaultUI: true,
           zoomControl: true,
           clickableIcons: false,
         });
+        bindMapAppearance(map);
         mapRef.current = map;
         setMapReady(true);
       })

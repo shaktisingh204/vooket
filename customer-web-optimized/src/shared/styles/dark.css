@@ -1,0 +1,323 @@
+/*
+ * DARK APPEARANCE — active when <html data-theme="dark"> (see
+ * shared/theme/appearance.ts). Light mode is untouched: nothing here matches
+ * without that attribute.
+ *
+ * These rules are deliberately unlayered so they win over Tailwind's
+ * `@layer theme` / `@layer utilities` without !important.
+ *
+ * How it works:
+ *   1. Semantic tokens (--app-*) for the dark canvas.
+ *   2. Ramps that are used symmetrically for text AND fills (neutral, gray)
+ *      are inverted, so `text-neutral-900` reads light and `bg-neutral-100`
+ *      reads as a raised chip. Pastel steps (50-200) of the colour ramps become
+ *      deep tints of the same hue.
+ *   3. Utilities whose meaning flips in the dark — `bg-white` (a card), dark
+ *      ink text, saturated text colours — are overridden one by one. Text
+ *      overrides use lighter steps so every pairing clears WCAG AA (4.5:1) on
+ *      the dark surface and canvas.
+ *   4. "Light islands": bright brand fills (grocery yellow, amber, gold) keep
+ *      the light palette inside them, so dark text on yellow stays dark.
+ *   5. Hand-written component CSS (module dock, time badge, notch card).
+ */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --app-bg: #0f1115;
+  --app-surface: #181a1f;
+  --app-surface-alt: #22252b;
+  --app-surface-raised: #2c3037;
+  --app-text: #eceef1;
+  --app-muted: #aeb3bb;
+  --app-subtle: #8b919b;
+  --app-border: #2e3239;
+  --app-border-strong: #3d424a;
+
+  /* Inverted neutral ramp. */
+  --color-neutral-50: #14161a;
+  --color-neutral-100: #22252b;
+  --color-neutral-200: #2e3239;
+  --color-neutral-300: #555b65;
+  --color-neutral-400: #8b919b;
+  --color-neutral-500: #aeb3bb;
+  --color-neutral-600: #c3c7cd;
+  --color-neutral-700: #d3d6db;
+  --color-neutral-800: #e2e4e8;
+  --color-neutral-900: #eceef1;
+  --color-neutral-950: #f5f6f8;
+
+  --color-gray-50: #14161a;
+  --color-gray-100: #22252b;
+  --color-gray-200: #2e3239;
+  --color-gray-300: #555b65;
+  --color-gray-400: #8b919b;
+  --color-gray-500: #aeb3bb;
+  --color-gray-600: #c3c7cd;
+  --color-gray-700: #d3d6db;
+  --color-gray-800: #e2e4e8;
+  --color-gray-900: #eceef1;
+
+  /* Ink: only the light steps flip. ink-700..950 stay dark because they are
+     photo scrims (`from-ink-950/80`) and dark CTA fills. */
+  --color-ink-50: #0f1115;
+  --color-ink-100: #2e3239;
+  --color-ink-500: #aeb3bb;
+
+  /* Pastel steps -> deep tints of the same hue. */
+  --color-brand-50: #131d30;
+  --color-brand-100: #19284a;
+  --color-brand-200: #23396a;
+  --color-food-50: #261417;
+  --color-food-100: #36191e;
+  --color-food-200: #4d222a;
+  --color-food-300: #6e2c36;
+  --color-grocery-50: #18160f;
+  --color-grocery-100: #252010;
+  --color-grocery-200: #352d13;
+  --color-grocery-300: #574516;
+  --color-accent-50: #2a170e;
+  --color-accent-100: #3a1d10;
+  --color-amber-50: #251d0c;
+  --color-amber-100: #33270e;
+  --color-amber-200: #4a3812;
+  --color-emerald-50: #0f2219;
+  --color-green-50: #0f2218;
+  --color-green-200: #1d4a2e;
+  --color-red-50: #2a1414;
+  --color-rose-50: #2a141b;
+  --color-orange-50: #2a180e;
+  --color-orange-100: #3a2010;
+  --color-orange-200: #50301a;
+  --color-blue-50: #131d30;
+  --color-blue-200: #23396a;
+  --color-sky-50: #10202c;
+  --color-indigo-50: #171a33;
+  --color-indigo-200: #2b3166;
+  --color-violet-50: #1d1630;
+  --color-z-red-soft: #36191e;
+  --color-z-green-soft: #0f2a1a;
+  --color-z-gold-soft: #33270e;
+  --color-z-info-soft: #131d30;
+
+  /* Module surfaces that were painted white. */
+  --notch-surface: var(--app-surface);
+  --ride-surface: var(--app-surface);
+  --ride-map-bg: var(--app-surface-alt);
+
+  /* Vooket pink (unserved-area screen). */
+  --vk-pink-soft: #3a1a2a;
+  --vk-pink-wash: #24141c;
+  --vk-pink-line: #5a2741;
+  --vk-pink-text: #ff6fb0;
+  --vk-pink-deep: #ff8cc0;
+  --vk-pink-disabled: #6b2f4c;
+  --vk-unserved: #555b65;
+}
+
+/* Grocery's pale-yellow top band becomes a deep gold band with light text. */
+:root[data-theme='dark'] [data-service-theme='grocery'] {
+  --hero-header-bg: linear-gradient(to bottom, #3a3014, #2a2412);
+  --hero-bg: linear-gradient(to bottom, #2a2412, #1c1a12);
+  --hero-surface: color-mix(in srgb, var(--color-white) 8%, transparent);
+  --hero-muted-text: color-mix(in srgb, var(--color-white) 72%, transparent);
+}
+
+:root[data-theme='dark'] body {
+  background-color: var(--app-bg);
+  color: var(--app-text);
+}
+
+/* ------------------------------------------------------------------ */
+/* White surfaces -> dark surfaces                                     */
+/* ------------------------------------------------------------------ */
+:root[data-theme='dark'] :is(.bg-white, .hover\:bg-white:hover, .focus\:bg-white:focus) {
+  background-color: var(--app-surface);
+}
+:root[data-theme='dark'] :is(.bg-white\/95, .bg-white\/90, .hover\:bg-white\/95:hover) {
+  background-color: color-mix(in srgb, var(--app-surface) 94%, transparent);
+}
+:root[data-theme='dark'] :is(.bg-white\/80, .bg-white\/70, .bg-white\/60, .bg-white\/55, .bg-white\/50, .hover\:bg-white\/80:hover) {
+  background-color: color-mix(in srgb, var(--app-surface) 82%, transparent);
+}
+:root[data-theme='dark'] :is(.border-white, .ring-white) {
+  border-color: var(--app-surface);
+  --tw-ring-color: var(--app-surface);
+}
+:root[data-theme='dark'] .from-white {
+  --tw-gradient-from: var(--app-surface);
+}
+:root[data-theme='dark'] .via-white {
+  --tw-gradient-via: var(--app-surface);
+}
+:root[data-theme='dark'] .to-white {
+  --tw-gradient-to: var(--app-surface);
+}
+
+/* Dark CTAs (black membership banner, dark chips) lift off the canvas. */
+:root[data-theme='dark'] :is(.bg-ink-900, .hover\:bg-ink-900:hover) {
+  background-color: #2a2d34;
+}
+:root[data-theme='dark'] :is(.bg-ink-800, .hover\:bg-ink-800:hover) {
+  background-color: #34373f;
+}
+
+/* Subtle dark tints (hover washes, hairlines) turn into light tints. */
+:root[data-theme='dark'] :is(.bg-ink-900\/10, .hover\:bg-ink-900\/10:hover, .bg-black\/10, .hover\:bg-black\/10:hover) {
+  background-color: rgb(255 255 255 / 0.1);
+}
+:root[data-theme='dark'] :is(.hover\:bg-ink-900\/5:hover, .bg-ink-900\/5) {
+  background-color: rgb(255 255 255 / 0.06);
+}
+:root[data-theme='dark'] .hover\:bg-ink-900\/20:hover {
+  background-color: rgb(255 255 255 / 0.16);
+}
+:root[data-theme='dark'] :is(.border-black\/10, .border-ink-900\/25) {
+  border-color: rgb(255 255 255 / 0.14);
+}
+:root[data-theme='dark'] .ring-ink-900\/15 {
+  --tw-ring-color: rgb(255 255 255 / 0.15);
+}
+
+/* ------------------------------------------------------------------ */
+/* Text                                                                */
+/* ------------------------------------------------------------------ */
+:root[data-theme='dark'] :is(.text-ink-900, .text-ink-950, .text-ink-800, .hover\:text-ink-900:hover) {
+  color: var(--app-text);
+}
+:root[data-theme='dark'] .text-ink-700 {
+  color: #d3d6db;
+}
+:root[data-theme='dark'] :is(.text-ink-900\/70, .text-ink-900\/65, .text-ink-900\/60) {
+  color: rgb(236 238 241 / 0.72);
+}
+:root[data-theme='dark'] .text-ink-900\/40 {
+  color: rgb(236 238 241 / 0.5);
+}
+
+/* Saturated text: lighter steps of the same hue (all >= 4.5:1 on #181a1f). */
+:root[data-theme='dark'] :is(.text-food-600, .text-food-700, .hover\:text-food-600:hover, .hover\:text-food-700:hover) {
+  color: #f27a86;
+}
+:root[data-theme='dark'] :is(.text-brand-600, .text-brand-700, .text-brand-800, .text-brand-900, .hover\:text-brand-700:hover) {
+  color: #6aa5ff;
+}
+:root[data-theme='dark'] :is(.text-grocery-600, .text-grocery-700, .text-grocery-800, .hover\:text-grocery-700:hover, .hover\:text-grocery-800:hover) {
+  color: #f7cf4f;
+}
+:root[data-theme='dark'] :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) {
+  color: #fcd34d;
+}
+:root[data-theme='dark'] :is(.text-emerald-700, .text-emerald-500, .text-green-700, .text-green-800) {
+  color: #4ade80;
+}
+:root[data-theme='dark'] :is(.text-red-600, .text-red-700, .text-danger, .hover\:text-danger:hover) {
+  color: #f87171;
+}
+:root[data-theme='dark'] :is(.text-rose-600, .text-rose-500, .hover\:text-rose-500:hover) {
+  color: #fb7185;
+}
+:root[data-theme='dark'] :is(.text-orange-600, .text-orange-900) {
+  color: #fb923c;
+}
+:root[data-theme='dark'] :is(.text-accent-500, .text-accent-600) {
+  color: #fd8a5c;
+}
+:root[data-theme='dark'] .text-sky-700 {
+  color: #38bdf8;
+}
+:root[data-theme='dark'] :is(.text-indigo-900, .text-blue-900) {
+  color: #a5b4fc;
+}
+:root[data-theme='dark'] :is(.text-success, .text-z-green) {
+  color: #3ccf7a;
+}
+:root[data-theme='dark'] .text-z-info {
+  color: #7fb0ff;
+}
+
+/* ------------------------------------------------------------------ */
+/* Light islands: bright fills keep the light palette inside them.     */
+/* ------------------------------------------------------------------ */
+:root[data-theme='dark']
+  :is(
+    .bg-grocery-400,
+    .bg-grocery-500,
+    .bg-amber-300,
+    .bg-amber-400,
+    .bg-amber-500,
+    .bg-warning,
+    .from-amber-300,
+    .from-grocery-400
+  ) {
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #404040;
+  --color-neutral-800: #262626;
+  --color-neutral-900: #171717;
+  color: #17140f;
+}
+:root[data-theme='dark']
+  :is(.bg-grocery-400, .bg-grocery-500, .bg-amber-300, .bg-amber-400, .bg-amber-500, .bg-warning, .from-amber-300, .from-grocery-400)
+  :is(.text-ink-900, .text-ink-950, .text-ink-800),
+:root[data-theme='dark']
+  :is(.bg-grocery-400, .bg-grocery-500, .bg-amber-300, .bg-amber-400, .bg-amber-500, .bg-warning, .from-amber-300, .from-grocery-400):is(
+    .text-ink-900,
+    .text-ink-950,
+    .text-ink-800
+  ) {
+  color: #17140f;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hand-written component CSS                                          */
+/* ------------------------------------------------------------------ */
+:root[data-theme='dark'] .time-badge {
+  color: var(--app-text);
+  background: var(--app-surface-raised);
+}
+
+:root[data-theme='dark'] .module-glass-inner {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0.02) 58%, rgb(255 255 255 / 0.04) 100%),
+    rgb(24 26 31 / 0.72);
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow:
+    0 8px 24px -8px rgb(0 0 0 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+:root[data-theme='dark'] .module-glass-tab {
+  color: var(--app-muted);
+}
+:root[data-theme='dark'] .module-glass-tab.is-active {
+  background: linear-gradient(180deg, #2c3037 0%, #24272d 100%);
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.6);
+  color: var(--app-text);
+}
+:root[data-theme='dark'] .module-glass-tab.is-inactive:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+/* Shadows tuned for a dark canvas (the warm light shadows vanish on it). */
+:root[data-theme='dark'] {
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -8px rgb(0 0 0 / 0.55);
+  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.7);
+  --shadow-pill: 0 4px 14px -6px rgb(0 0 0 / 0.6);
+}
+
+/* Native form controls and scrollbars follow the scheme. */
+:root[data-theme='dark'] :is(input, textarea, select)::placeholder {
+  color: var(--app-subtle);
+}
+
+/* One-off arbitrary colours in markup (location sheet, reviews). */
+:root[data-theme='dark'] .bg-\[\#f4f5fa\] {
+  background-color: var(--app-surface-alt);
+}
+:root[data-theme='dark'] .bg-\[\#fdf3dd\] {
+  background-color: #33270e;
+}
+:root[data-theme='dark'] .text-\[\#15803d\] {
+  color: #4ade80;
+}

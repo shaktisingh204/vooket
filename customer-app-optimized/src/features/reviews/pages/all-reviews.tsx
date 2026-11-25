@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { MessageSquareText } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
@@ -8,6 +8,7 @@ import { Loader } from '@/shared/components/ui/primitives';
 import { RatingBreakdown, ReviewCard, ReviewsTrustNote } from '@/shared/components/OutletReviews';
 import { repositories } from '@/shared/repositories';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Every customer review of a restaurant (or store), newest first, with the
@@ -64,7 +65,7 @@ export default function AllReviewsScreen() {
           ListFooterComponent={query.isFetchingNextPage ? <Loader label="Loading…" /> : null}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <MessageSquareText size={36} color={colors.neutral[300]} />
+              <MessageSquareText size={36} color={fg(colors.neutral[300])} />
               <Text style={styles.emptyTitle}>No reviews yet</Text>
               <Text style={styles.emptyDesc}>Reviews from customers who order here will show up here.</Text>
             </View>
@@ -75,7 +76,7 @@ export default function AllReviewsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   list: { padding: 16, paddingBottom: 40, gap: 12, flexGrow: 1 },
   header: { gap: 12, paddingBottom: 4 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },

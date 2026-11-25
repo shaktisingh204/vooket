@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import { useMapDraftStore } from '@/modules/rides/store/mapDraftStore';
 import { toast } from '@/shared/stores/toastStore';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { colors } from '@/shared/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const LABELS = ['Home', 'Work', 'Other'] as const;
 type AddressLabel = (typeof LABELS)[number];
@@ -324,10 +325,10 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
           disabled={!valid || busy}
         >
           {busy ? (
-            <ActivityIndicator color="#fff" size="small" />
+            <ActivityIndicator color={fg('#fff')} size="small" />
           ) : (
             <>
-              <Check size={16} color="#fff" />
+              <Check size={16} color={fg('#fff')} />
               <Text style={styles.primaryBtnText}>{address ? 'Save changes' : 'Add'}</Text>
             </>
           )}
@@ -357,7 +358,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.contact_name}
               onChangeText={(v) => setForm((f) => ({ ...f, contact_name: v }))}
               placeholder="Receiver name"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
               autoCapitalize="words"
             />
@@ -368,7 +369,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.contact_phone}
               onChangeText={(v) => setForm((f) => ({ ...f, contact_phone: v }))}
               placeholder="Phone number"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
               keyboardType="phone-pad"
             />
@@ -382,19 +383,19 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
           </View>
 
           <View style={styles.searchWrap}>
-            <Search size={16} color={colors.neutral[400]} />
+            <Search size={16} color={fg(colors.neutral[400])} />
             <TextInput
               value={query}
               onChangeText={onQueryChange}
               placeholder="Search for an address…"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.searchInput}
             />
             {searching || loadingDetails ? (
-              <ActivityIndicator size="small" color={colors.neutral[400]} />
+              <ActivityIndicator size="small" color={fg(colors.neutral[400])} />
             ) : query ? (
               <Pressable onPress={() => { setQuery(''); setResults([]); setSearched(false); }} hitSlop={8}>
-                <X size={16} color={colors.neutral[400]} />
+                <X size={16} color={fg(colors.neutral[400])} />
               </Pressable>
             ) : null}
           </View>
@@ -403,7 +404,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
             <View style={styles.results}>
               {results.map((r) => (
                 <Pressable key={r.id} style={styles.resultRow} onPress={() => void chooseResult(r)}>
-                  <MapPin size={15} color={colors.neutral[400]} />
+                  <MapPin size={15} color={fg(colors.neutral[400])} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.resultMain} numberOfLines={1}>{r.main}</Text>
                     {r.secondary ? <Text style={styles.resultSecondary} numberOfLines={1}>{r.secondary}</Text> : null}
@@ -419,14 +420,14 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
           <View style={styles.locationActions}>
             <Pressable style={styles.secondaryBtn} onPress={() => void locateMe()} disabled={locating}>
               {locating ? (
-                <ActivityIndicator size="small" color={colors.brand[700]} />
+                <ActivityIndicator size="small" color={fg(colors.brand[700])} />
               ) : (
-                <LocateFixed size={15} color={colors.brand[700]} />
+                <LocateFixed size={15} color={fg(colors.brand[700])} />
               )}
               <Text style={styles.secondaryBtnText}>My location</Text>
             </Pressable>
             <Pressable style={styles.secondaryBtn} onPress={openMap}>
-              <Navigation size={15} color={colors.brand[700]} />
+              <Navigation size={15} color={fg(colors.brand[700])} />
               <Text style={styles.secondaryBtnText}>{locationPicked ? 'Change on map' : 'Pick on map'}</Text>
             </Pressable>
           </View>
@@ -443,7 +444,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
           value={form.address_line_1}
           onChangeText={(v) => setForm((f) => ({ ...f, address_line_1: v }))}
           placeholder="House no, building, street"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={[styles.input, styles.inputMultiline]}
           multiline
         />
@@ -453,7 +454,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
           value={form.address_line_2}
           onChangeText={(v) => setForm((f) => ({ ...f, address_line_2: v }))}
           placeholder="Nearby landmark (optional)"
-          placeholderTextColor={colors.neutral[400]}
+          placeholderTextColor={fg(colors.neutral[400])}
           style={styles.input}
         />
 
@@ -464,7 +465,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.city}
               onChangeText={(v) => setForm((f) => ({ ...f, city: v }))}
               placeholder="City"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
           </View>
@@ -474,7 +475,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.state}
               onChangeText={(v) => setForm((f) => ({ ...f, state: v }))}
               placeholder="State"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
           </View>
@@ -487,7 +488,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.postal_code}
               onChangeText={(v) => setForm((f) => ({ ...f, postal_code: v }))}
               placeholder="PIN"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
               keyboardType="number-pad"
             />
@@ -498,7 +499,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
               value={form.country}
               onChangeText={(v) => setForm((f) => ({ ...f, country: v }))}
               placeholder="Country"
-              placeholderTextColor={colors.neutral[400]}
+              placeholderTextColor={fg(colors.neutral[400])}
               style={styles.input}
             />
           </View>
@@ -508,7 +509,7 @@ export function AddAddressSheet({ visible, onClose, onCreated, address = null }:
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   form: {
     gap: 10,
     paddingBottom: 8,

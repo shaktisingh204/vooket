@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { EmptyState } from '@/shared/components/ui/primitives';
 import type { ServiceClosure } from '@/shared/types/api';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Closed state for a service an admin has temporarily paused in the
@@ -46,7 +47,7 @@ export function ServiceClosureNotice({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   banner: {
     backgroundColor: '#fffbeb',
     borderColor: '#fcd34d',

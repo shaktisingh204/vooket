@@ -1,9 +1,10 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { ServiceModuleSwitcher } from '@/shared/components/ServiceModuleSwitcher';
 import { HomeDock } from '@/shared/components/home/HomeDock';
+import { themedStyles } from '@/shared/theme/adapt';
 
 /**
  * The only routes that show the Food / Grocery / Rides switcher. Every inner
@@ -45,7 +46,7 @@ export function BottomNav({ onHeightChange }: { onHeightChange?: (height: number
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   dock: {
     marginBottom: 8,
   },

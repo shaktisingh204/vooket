@@ -14,6 +14,7 @@ import { repositories } from '@/shared/repositories';
 import { useCartConflictStore } from '@/features/cart/store/cartConflictStore';
 import { withFoodSchedule } from '@/features/cart/hooks/useCart';
 import { colors, withAlpha } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * The single, app-wide cross-restaurant replacement confirmation.
@@ -116,8 +117,8 @@ export function CartConflictDialog() {
           accessibilityViewIsModal
         >
           <View style={styles.head}>
-            <View style={[styles.iconWrap, { backgroundColor: withAlpha(accent, 0.1) }]}>
-              <ShoppingBag size={22} color={accent} />
+            <View style={[styles.iconWrap, { backgroundColor: bg(withAlpha(accent, 0.1)) }]}>
+              <ShoppingBag size={22} color={fg(accent)} />
             </View>
             <Text style={styles.title}>Replace your cart?</Text>
           </View>
@@ -128,7 +129,7 @@ export function CartConflictDialog() {
           </Text>
 
           {error ? (
-            <View style={[styles.errorBox, { backgroundColor: withAlpha(colors.danger, 0.1) }]}>
+            <View style={[styles.errorBox, { backgroundColor: bg(withAlpha(colors.danger, 0.1)) }]}>
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
@@ -153,15 +154,15 @@ export function CartConflictDialog() {
               accessibilityLabel="Clear cart and add item"
               style={({ pressed }) => [
                 styles.btn,
-                { backgroundColor: accent },
+                { backgroundColor: bg(accent) },
                 pressed && styles.pressed,
                 processing && styles.disabled,
               ]}
             >
               {processing ? (
-                <ActivityIndicator size="small" color={accentText} />
+                <ActivityIndicator size="small" color={fg(accentText)} />
               ) : (
-                <Text style={[styles.confirmText, { color: accentText }]}>Clear cart & add item</Text>
+                <Text style={[styles.confirmText, { color: fg(accentText) }]}>Clear cart & add item</Text>
               )}
             </Pressable>
           </View>
@@ -171,7 +172,7 @@ export function CartConflictDialog() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     justifyContent: 'center',

@@ -9,7 +9,7 @@
  * when the endpoint is switched off; the rail then shows its `fallback`.
  */
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Sparkles, TicketPercent } from 'lucide-react-native';
 import { useAuthStore } from '@/features/auth/store/authStore';
@@ -22,6 +22,7 @@ import { colors, withAlpha } from '@/shared/theme';
 import { formatCurrency } from '@/shared/utils/utils';
 import { aiApi, type AiVertical } from '../api';
 import { useAiAvailable } from './AiSurfaces';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const AI_QUERY = {
   staleTime: 60 * 1000,
@@ -74,7 +75,7 @@ export function AiCartSuggestionsRail({
   return (
     <View style={styles.section}>
       <View style={styles.head}>
-        <Sparkles size={15} color={accent} />
+        <Sparkles size={15} color={fg(accent)} />
         <View style={styles.headText}>
           <Text style={styles.title}>{cartType === 'food' ? 'Complete your meal' : 'Frequently bought together'}</Text>
           {query.data?.reason ? (
@@ -92,7 +93,7 @@ export function AiCartSuggestionsRail({
               {product.name}
             </Text>
             {reason ? (
-              <Text style={[styles.reason, { color: accent }]} numberOfLines={2}>
+              <Text style={[styles.reason, { color: fg(accent) }]} numberOfLines={2}>
                 {reason}
               </Text>
             ) : null}
@@ -140,19 +141,19 @@ export function AiOfferSuggestions({
   return (
     <View style={styles.offerBlock}>
       <View style={styles.head}>
-        <TicketPercent size={15} color={accent} />
+        <TicketPercent size={15} color={fg(accent)} />
         <Text style={styles.title}>Offers picked for this cart</Text>
       </View>
       {offers.map((offer) => {
         return (
-          <View key={offer.code} style={[styles.offerCard, { borderColor: withAlpha(accent, 0.25) }]}>
+          <View key={offer.code} style={[styles.offerCard, { borderColor: bd(withAlpha(accent, 0.25)) }]}>
             <View style={styles.offerText}>
               <Text style={styles.offerMessage}>{offer.message}</Text>
               <Text style={styles.offerReason} numberOfLines={1}>
                 {[offer.reason, offer.description].filter(Boolean).join(' · ')}
               </Text>
               {!offer.eligibleNow && offer.amountToUnlock > 0 ? (
-                <Text style={[styles.offerNudge, { color: accent }]}>
+                <Text style={[styles.offerNudge, { color: fg(accent) }]}>
                   {formatCurrency(offer.amountToUnlock)} to go
                 </Text>
               ) : null}
@@ -167,12 +168,12 @@ export function AiOfferSuggestions({
                   })
                 }
                 disabled={applyCoupon.isPending}
-                style={[styles.applyBtn, { backgroundColor: accent }]}
+                style={[styles.applyBtn, { backgroundColor: bg(accent) }]}
                 accessibilityRole="button"
                 accessibilityLabel={`Apply ${offer.code}`}
               >
                 {applyCoupon.isPending && applyCoupon.variables === offer.code ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={fg('#fff')} />
                 ) : (
                   <Text style={styles.applyText}>Apply</Text>
                 )}
@@ -219,7 +220,7 @@ export function AiDeliveryTimingHint({
 
   return (
     <View style={styles.timingCard}>
-      <Clock size={16} color={colors.grocery[800]} />
+      <Clock size={16} color={fg(colors.grocery[800])} />
       <View style={styles.offerText}>
         <Text style={styles.timingText}>{timing.message}</Text>
         {slot ? (
@@ -232,7 +233,7 @@ export function AiDeliveryTimingHint({
       {slot && !chosen ? (
         <Pressable
           onPress={() => onUseSlot(slot)}
-          style={[styles.applyBtn, { backgroundColor: colors.ink[900] }]}
+          style={[styles.applyBtn, { backgroundColor: bg(colors.ink[900]) }]}
           accessibilityRole="button"
           accessibilityLabel={`Use the ${slot.label} slot`}
         >
@@ -248,7 +249,7 @@ function shortDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   section: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headText: { flex: 1, minWidth: 0 },

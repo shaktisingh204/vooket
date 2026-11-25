@@ -10,6 +10,20 @@
       href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,800&display=swap"
       rel="stylesheet"
     />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      /* Apply the stored Light / Dark / device choice before first paint
+         (key mirrors src/shared/theme/appearance.ts). */
+      (function () {
+        var pref = 'system';
+        try { pref = localStorage.getItem('vooket.appearance') || 'system'; } catch (e) {}
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.setAttribute('data-theme', dark ? 'dark' : 'light');
+        root.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <title>Vooket — Food, Grocery & Rides</title>
   </head>
   <body>

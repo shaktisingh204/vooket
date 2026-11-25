@@ -15,6 +15,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { bannerRoute } from '@/shared/utils/banner';
 import { colors } from '@/shared/theme';
 import type { Banner } from '@/shared/types/catalog';
+import { bgStops, themedStyles } from '@/shared/theme/adapt';
 
 interface OrderTrackingPromoProps {
   banners: Banner[];
@@ -75,12 +76,12 @@ export function OrderTrackingPromo({ banners, loading = false }: OrderTrackingPr
             {/* Top-weighted scrim keeps the copy legible while leaving the
                 lower edge open for the overlapping tracking card. */}
             <LinearGradient
-              colors={['rgba(16,14,10,0.85)', 'rgba(16,14,10,0.25)', 'transparent']}
+              colors={bgStops(['rgba(16,14,10,0.85)', 'rgba(16,14,10,0.25)', 'transparent'])}
               style={StyleSheet.absoluteFill}
             />
             {/* Light bottom scrim keeps the pagination dots readable over bright
                 imagery while leaving the lower edge open for the overlapping card. */}
-            <LinearGradient colors={['transparent', 'rgba(16,14,10,0.55)']} style={styles.bottomScrim} />
+            <LinearGradient colors={bgStops(['transparent', 'rgba(16,14,10,0.55)'])} style={styles.bottomScrim} />
             <View style={styles.copy}>
               {b.cta_text ? (
                 <View style={styles.cta}>
@@ -111,7 +112,7 @@ export function OrderTrackingPromo({ banners, loading = false }: OrderTrackingPr
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     width: '100%',
   },

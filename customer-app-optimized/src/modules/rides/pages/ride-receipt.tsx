@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { ArrowLeft, MapPin, Navigation, RefreshCw, Share2, XCircle } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { Screen } from '@/shared/components/Screen';
@@ -9,6 +9,7 @@ import { Loader as Spinner } from '@/shared/components/ui/primitives';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/rides/styles/theme';
 import type { Ride, RideReceipt } from '@/shared/types/models';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 type Amount = number | string | null | undefined;
 
@@ -84,10 +85,10 @@ export default function RideReceiptScreen() {
       <Screen header={header}>
         {query.isError ? (
           <View style={styles.center}>
-            <XCircle size={40} color={colors.danger} />
+            <XCircle size={40} color={fg(colors.danger)} />
             <Text style={styles.title}>Receipt unavailable</Text>
             <Pressable style={styles.retryBtn} onPress={() => void query.refetch()}>
-              <RefreshCw size={16} color="#fff" />
+              <RefreshCw size={16} color={fg('#fff')} />
               <Text style={styles.retryText}>Try again</Text>
             </Pressable>
           </View>
@@ -139,11 +140,11 @@ export default function RideReceiptScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.topRow}>
           <Pressable style={styles.backRow} onPress={() => router.back()} hitSlop={6}>
-            <ArrowLeft size={16} color={colors.brand[700]} />
+            <ArrowLeft size={16} color={fg(colors.brand[700])} />
             <Text style={styles.backText}>Back</Text>
           </Pressable>
           <Pressable style={styles.backRow} onPress={onShare} hitSlop={6} accessibilityLabel="Share receipt">
-            <Share2 size={16} color={colors.brand[700]} />
+            <Share2 size={16} color={fg(colors.brand[700])} />
             <Text style={styles.backText}>Share</Text>
           </Pressable>
         </View>
@@ -161,11 +162,11 @@ export default function RideReceiptScreen() {
 
         <View style={styles.card}>
           <View style={styles.routeRow}>
-            <MapPin size={16} color={colors.success} />
+            <MapPin size={16} color={fg(colors.success)} />
             <Text style={styles.routeText}>{pickup}</Text>
           </View>
           <View style={styles.routeRow}>
-            <Navigation size={16} color={colors.accent[500]} />
+            <Navigation size={16} color={fg(colors.accent[500])} />
             <Text style={styles.routeText}>{drop}</Text>
           </View>
         </View>
@@ -177,7 +178,7 @@ export default function RideReceiptScreen() {
             .map((l) => (
               <View key={l.label} style={styles.line}>
                 <Text style={styles.lineLabel}>{l.label}</Text>
-                <Text style={[styles.lineValue, l.negative && { color: colors.success }]}>
+                <Text style={[styles.lineValue, l.negative && { color: fg(colors.success) }]}>
                   {l.negative ? '−' : ''}
                   {formatCurrency(Math.abs(num(l.value)))}
                 </Text>
@@ -213,7 +214,7 @@ export default function RideReceiptScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: { padding: 16, gap: 12, paddingBottom: 40 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 48 },
   title: { fontSize: 16, fontWeight: '800', color: colors.ink[900] },

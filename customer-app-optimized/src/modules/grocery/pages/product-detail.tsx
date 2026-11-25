@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { ChevronRight, Clock, Info, Minus, Plus, Share2, Store as StoreIcon, Tag } from 'lucide-react-native';
 import type { OptionGroup, Product, ProductOption } from '@/shared/types/catalog';
 import {
@@ -33,6 +33,7 @@ import { takeProduct, type CarriedProduct } from '@/shared/utils/routeState';
 import { discountPercent, formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/modules/grocery/styles/theme';
 import { useTrackAiView } from '@/features/ai';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const COLLAPSE_THRESHOLD = 3;
 
@@ -276,25 +277,25 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
                 style={[styles.qtyBtn, quantity <= 1 && { opacity: 0.4 }]}
                 accessibilityLabel="Decrease quantity"
               >
-                <Minus size={14} color={colors.neutral[700]} />
+                <Minus size={14} color={fg(colors.neutral[700])} />
               </Pressable>
               <Text style={styles.qtyText}>{quantity}</Text>
               <Pressable
                 onPress={() => setQuantity((q) => q + 1)}
-                style={[styles.qtyBtn, { backgroundColor: accent }]}
+                style={[styles.qtyBtn, { backgroundColor: bg(accent) }]}
                 accessibilityLabel="Increase quantity"
               >
-                <Plus size={14} color="#fff" />
+                <Plus size={14} color={fg('#fff')} />
               </Pressable>
             </View>
             <Text style={styles.footerTotal}>{formatCurrency(total)}</Text>
             <Pressable
-              style={[styles.addBtn, { backgroundColor: accent }, (!canSubmit || isPending || unavailable) && { opacity: 0.5 }]}
+              style={[styles.addBtn, { backgroundColor: bg(accent) }, (!canSubmit || isPending || unavailable) && { opacity: 0.5 }]}
               disabled={!canSubmit || isPending || unavailable}
               onPress={handleAdd}
             >
               {isPending ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={fg('#fff')} />
               ) : unavailable ? (
                 <Text style={styles.addBtnText}>{type === 'food' ? 'Currently unavailable' : 'Out of stock'}</Text>
               ) : (
@@ -325,7 +326,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
               accessibilityRole="button"
               accessibilityLabel="Share this product"
             >
-              <Share2 size={18} color={colors.neutral[700]} />
+              <Share2 size={18} color={fg(colors.neutral[700])} />
             </Pressable>
           </View>
           {product.unit_label ? <Text style={styles.unitLabel}>{product.unit_label}</Text> : null}
@@ -342,10 +343,10 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
             style={[
               styles.stockPill,
               {
-                backgroundColor: withAlpha(
+                backgroundColor: bg(withAlpha(
                   unavailable ? colors.danger : stock.lowStockLeft !== null ? colors.food[600] : colors.success,
                   0.1
-                ),
+                )),
               },
             ]}
             accessibilityRole="text"
@@ -354,11 +355,11 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
               style={[
                 styles.stockDot,
                 {
-                  backgroundColor: unavailable
+                  backgroundColor: bg(unavailable
                     ? colors.danger
                     : stock.lowStockLeft !== null
                       ? colors.food[600]
-                      : colors.success,
+                      : colors.success),
                 },
               ]}
             />
@@ -366,7 +367,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
               style={[
                 styles.stockText,
                 {
-                  color: unavailable ? colors.danger : stock.lowStockLeft !== null ? colors.food[600] : colors.success,
+                  color: fg(unavailable ? colors.danger : stock.lowStockLeft !== null ? colors.food[600] : colors.success),
                 },
               ]}
             >
@@ -388,11 +389,11 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
               accessibilityRole="link"
               accessibilityLabel={`Open ${outlet.name}`}
             >
-              <StoreIcon size={14} color={colors.neutral[500]} />
+              <StoreIcon size={14} color={fg(colors.neutral[500])} />
               <Text style={styles.outletText} numberOfLines={1}>
                 Sold by <Text style={styles.outletName}>{outlet.name}</Text>
               </Text>
-              <ChevronRight size={14} color={colors.neutral[400]} />
+              <ChevronRight size={14} color={fg(colors.neutral[400])} />
             </Pressable>
           ) : null}
         </View>
@@ -400,7 +401,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
         {showConfig && (
           <View style={styles.card}>
             <View style={styles.cardHead}>
-              <Tag size={16} color={colors.neutral[400]} />
+              <Tag size={16} color={fg(colors.neutral[400])} />
               <Text style={styles.cardHeadText}>Customize</Text>
             </View>
             <View style={styles.groups}>
@@ -444,15 +445,15 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
                           style={({ pressed }) => [styles.optionRow, disabled && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
                         >
                           {groupIsSingle(group) ? (
-                            <View style={[styles.radio, active && { borderColor: accent }]}>
-                              {active ? <View style={[styles.radioDot, { backgroundColor: accent }]} /> : null}
+                            <View style={[styles.radio, active && { borderColor: bd(accent) }]}>
+                              {active ? <View style={[styles.radioDot, { backgroundColor: bg(accent) }]} /> : null}
                             </View>
                           ) : (
-                            <View style={[styles.check, active && { backgroundColor: accent, borderColor: accent }]}>
+                            <View style={[styles.check, active && { backgroundColor: bg(accent), borderColor: bd(accent) }]}>
                               {active && <Text style={styles.checkMark}>✓</Text>}
                             </View>
                           )}
-                          <Text style={[styles.optionName, active && { fontWeight: '700', color: colors.ink[900] }]} numberOfLines={2}>
+                          <Text style={[styles.optionName, active && { fontWeight: '700', color: fg(colors.ink[900]) }]} numberOfLines={2}>
                             {value.name}
                           </Text>
                           {vPrice > 0 && <Text style={styles.optionPrice}>{formatCurrency(vPrice)}</Text>}
@@ -461,7 +462,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
                     })}
                     {hiddenCount > 0 && (
                       <Pressable onPress={() => setExpanded((prev) => ({ ...prev, [group.id]: true }))}>
-                        <Text style={[styles.more, { color: accent }]}>+{hiddenCount} more</Text>
+                        <Text style={[styles.more, { color: fg(accent) }]}>+{hiddenCount} more</Text>
                       </Pressable>
                     )}
                     <View style={styles.groupDivider} />
@@ -476,7 +477,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
         {product.description ? (
           <View style={styles.card}>
             <View style={styles.cardHead}>
-              <Info size={16} color={colors.neutral[400]} />
+              <Info size={16} color={fg(colors.neutral[400])} />
               <Text style={styles.cardHeadText}>Description</Text>
             </View>
             <Text style={styles.desc}>{product.description}</Text>
@@ -487,7 +488,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
           <View style={styles.metaGrid}>
             {product.preparation_time_min ? (
               <View style={styles.metaCard}>
-                <Clock size={16} color={colors.neutral[400]} />
+                <Clock size={16} color={fg(colors.neutral[400])} />
                 <View>
                   <Text style={styles.metaLabel}>Prep time</Text>
                   <Text style={styles.metaValue}>{product.preparation_time_min} min</Text>
@@ -496,7 +497,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
             ) : null}
             {product.tax_rate != null && Number(product.tax_rate) > 0 ? (
               <View style={styles.metaCard}>
-                <Tag size={16} color={colors.neutral[400]} />
+                <Tag size={16} color={fg(colors.neutral[400])} />
                 <View>
                   <Text style={styles.metaLabel}>Tax</Text>
                   <Text style={styles.metaValue}>{product.tax_rate}%</Text>
@@ -510,7 +511,7 @@ function ProductDetail({ product, type }: { product: Product; type: ServiceType 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     gap: 16,

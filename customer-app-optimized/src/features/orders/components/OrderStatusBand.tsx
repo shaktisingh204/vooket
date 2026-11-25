@@ -1,6 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { RefreshCw } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface OrderStatusBandProps {
   tone: 'brand' | 'food' | 'grocery';
@@ -35,16 +36,16 @@ export function OrderStatusBand({ tone, restaurantName, title, subtitle, etaLabe
   const c = bandColors(tone);
 
   return (
-    <View style={[styles.wrap, { backgroundColor: c.bg }]}>
-      <Text style={[styles.outlet, { color: c.muted }]} numberOfLines={1}>
+    <View style={[styles.wrap, { backgroundColor: bg(c.bg) }]}>
+      <Text style={[styles.outlet, { color: fg(c.muted) }]} numberOfLines={1}>
         {restaurantName}
       </Text>
-      <Text style={[styles.title, { color: c.fg }]} numberOfLines={2} accessibilityRole="header">
+      <Text style={[styles.title, { color: fg(c.fg) }]} numberOfLines={2} accessibilityRole="header">
         {title}
       </Text>
       <View style={styles.row}>
-        <View style={[styles.subtitlePill, { backgroundColor: c.chip }]}>
-          <Text style={[styles.subtitle, { color: c.fg }]} numberOfLines={1}>
+        <View style={[styles.subtitlePill, { backgroundColor: bg(c.chip) }]}>
+          <Text style={[styles.subtitle, { color: fg(c.fg) }]} numberOfLines={1}>
             {subtitle}
           </Text>
         </View>
@@ -55,15 +56,15 @@ export function OrderStatusBand({ tone, restaurantName, title, subtitle, etaLabe
             onPress={onRefresh}
             disabled={refreshing}
             hitSlop={6}
-            style={[styles.refresh, { backgroundColor: c.chip }]}
+            style={[styles.refresh, { backgroundColor: bg(c.chip) }]}
           >
-            {refreshing ? <ActivityIndicator size="small" color={c.fg} /> : <RefreshCw size={16} color={c.fg} />}
+            {refreshing ? <ActivityIndicator size="small" color={fg(c.fg)} /> : <RefreshCw size={16} color={fg(c.fg)} />}
           </Pressable>
         ) : null}
       </View>
       {etaLabel ? (
         <View style={styles.etaPill}>
-          <Text style={[styles.etaText, { color: tone === 'grocery' ? colors.grocery[800] : tone === 'food' ? colors.food[700] : colors.brand[700] }]}>
+          <Text style={[styles.etaText, { color: fg(tone === 'grocery' ? colors.grocery[800] : tone === 'food' ? colors.food[700] : colors.brand[700]) }]}>
             Arriving in {etaLabel}
           </Text>
         </View>
@@ -72,7 +73,7 @@ export function OrderStatusBand({ tone, restaurantName, title, subtitle, etaLabe
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     width: '100%',
     paddingHorizontal: 16,

@@ -1,6 +1,7 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { colors, withAlpha } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 export interface TrackerStep {
   key: string;
@@ -33,29 +34,29 @@ export function StatusTracker({ steps, tone = 'brand' }: { steps: StatusTrackerS
         return (
           <View key={step.key} style={styles.col}>
             <View style={styles.track}>
-              {i > 0 && <View style={[styles.line, prevDone ? { backgroundColor: a } : undefined]} />}
+              {i > 0 && <View style={[styles.line, prevDone ? { backgroundColor: bg(a) } : undefined]} />}
               <View
                 style={[
                   styles.circle,
-                  done && { backgroundColor: a },
-                  current && { borderColor: a, borderWidth: 2, backgroundColor: withAlpha(a, 0.12) },
+                  done && { backgroundColor: bg(a) },
+                  current && { borderColor: bd(a), borderWidth: 2, backgroundColor: bg(withAlpha(a, 0.12)) },
                 ]}
               >
                 {done ? (
-                  <Check size={16} color="#fff" strokeWidth={3} />
+                  <Check size={16} color={fg('#fff')} strokeWidth={3} />
                 ) : current ? (
-                  <View style={[styles.dot, { backgroundColor: a }]} />
+                  <View style={[styles.dot, { backgroundColor: bg(a) }]} />
                 ) : (
                   <Text style={styles.indexText}>{i + 1}</Text>
                 )}
               </View>
-              {!isLast && <View style={[styles.line, done ? { backgroundColor: a } : undefined]} />}
+              {!isLast && <View style={[styles.line, done ? { backgroundColor: bg(a) } : undefined]} />}
             </View>
             <Text
               style={[
                 styles.label,
-                current && { color: a, fontWeight: '800' },
-                done && { color: colors.neutral[500] },
+                current && { color: fg(a), fontWeight: '800' },
+                done && { color: fg(colors.neutral[500]) },
               ]}
             >
               {step.label}
@@ -83,7 +84,7 @@ export function buildSteps<T extends string>(
   });
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   scroll: {
     alignItems: 'flex-start',
     paddingVertical: 4,

@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Dimensions,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { Dimensions, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -106,6 +95,8 @@ import {
   RestaurantInfoSheet,
   ScheduleSheet,
 } from '@/modules/food/components/restaurant-detail/sheets';
+import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
+import { getColorScheme } from '@/shared/theme/appearance';
 
 /** Relative age of a past order: "1 month ago", "3 days ago", "today". */
 function timeAgo(iso: string | null | undefined): string {
@@ -544,16 +535,16 @@ export default function RestaurantScreen() {
           {searchOpen && r ? (
             <>
               <CircleButton onPress={closeSearch} label="Close search" dark={false}>
-                <ArrowLeft size={20} color={colors.ink[900]} />
+                <ArrowLeft size={20} color={fg(colors.ink[900])} />
               </CircleButton>
               <View style={styles.searchField}>
-                <Search size={18} color={colors.food[600]} />
+                <Search size={18} color={fg(colors.food[600])} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
                   autoFocus
                   placeholder={`Search in ${r.name}`}
-                  placeholderTextColor={colors.neutral[400]}
+                  placeholderTextColor={fg(colors.neutral[400])}
                   style={styles.searchInput}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -561,7 +552,7 @@ export default function RestaurantScreen() {
                 />
                 {query.length > 0 && (
                   <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-                    <X size={16} color={colors.neutral[500]} />
+                    <X size={16} color={fg(colors.neutral[500])} />
                   </Pressable>
                 )}
               </View>
@@ -569,7 +560,7 @@ export default function RestaurantScreen() {
           ) : (
             <>
               <CircleButton onPress={() => router.back()} label="Go back" dark={!solidTop}>
-                <ChevronLeft size={24} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.4} />
+                <ChevronLeft size={24} color={fg(solidTop ? colors.ink[900] : '#fff')} strokeWidth={2.4} />
               </CircleButton>
               <Text numberOfLines={1} style={[styles.topName, !(showName && solidTop) && { opacity: 0 }]}>
                 {r?.name ?? ''}
@@ -585,11 +576,11 @@ export default function RestaurantScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Search in ${r.name}`}
                   >
-                    <Search size={20} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.2} />
-                    <Text style={[styles.searchPillText, !solidTop && { color: '#fff' }]}>Search</Text>
+                    <Search size={20} color={fg(solidTop ? colors.ink[900] : '#fff')} strokeWidth={2.2} />
+                    <Text style={[styles.searchPillText, !solidTop && { color: fg('#fff') }]}>Search</Text>
                   </Pressable>
                   <CircleButton onPress={shareRestaurant} label={`Invite friends to ${r.name}`} dark={!solidTop}>
-                    <UserPlus size={19} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.2} />
+                    <UserPlus size={19} color={fg(solidTop ? colors.ink[900] : '#fff')} strokeWidth={2.2} />
                   </CircleButton>
                   <CircleButton
                     onPress={onBookmark}
@@ -599,13 +590,13 @@ export default function RestaurantScreen() {
                   >
                     <Bookmark
                       size={19}
-                      color={solidTop ? (saved ? colors.food[600] : colors.ink[900]) : '#fff'}
+                      color={fg(solidTop ? (saved ? colors.food[600] : colors.ink[900]) : '#fff')}
                       fill={saved ? (solidTop ? colors.food[600] : '#fff') : 'transparent'}
                       strokeWidth={2.2}
                     />
                   </CircleButton>
                   <CircleButton onPress={() => setSheet('more')} label="More options" dark={!solidTop}>
-                    <EllipsisVertical size={20} color={solidTop ? colors.ink[900] : '#fff'} />
+                    <EllipsisVertical size={20} color={fg(solidTop ? colors.ink[900] : '#fff')} />
                   </CircleButton>
                 </>
               )}
@@ -630,8 +621,8 @@ export default function RestaurantScreen() {
               accessibilityState={{ selected: notifyOn, busy: notify.isPending }}
               accessibilityLabel={notifyOn ? 'You will be notified. Tap to turn off' : 'Notify me when it opens'}
             >
-              {notifyOn && <BellRing size={16} color={colors.zGreen} />}
-              <Text style={[styles.notifyText, notifyOn && { color: colors.zGreen, fontSize: 15 }]} numberOfLines={1}>
+              {notifyOn && <BellRing size={16} color={fg(colors.zGreen)} />}
+              <Text style={[styles.notifyText, notifyOn && { color: fg(colors.zGreen), fontSize: 15 }]} numberOfLines={1}>
                 {notifyOn ? 'You will be notified' : 'Notify me'}
               </Text>
             </Pressable>
@@ -655,7 +646,7 @@ export default function RestaurantScreen() {
   /* -------------------------------- render ------------------------------- */
   return (
     <Screen header={null} scroll={false} overlay={topBar} bottomBar={bottomBar} bottomNav={false}>
-      <StatusBar style={solidTop ? 'dark' : 'light'} />
+      <StatusBar style={solidTop && getColorScheme() !== 'dark' ? 'dark' : 'light'} />
       <View style={styles.flex}>
         <ScrollView
           ref={scrollRef}
@@ -670,7 +661,7 @@ export default function RestaurantScreen() {
             {heroMode ? (
               <HeroCarousel photos={photos} captions={photoCaptions} />
             ) : (
-              <View style={{ height: headerBlockH, backgroundColor: '#fff' }} />
+              <View style={{ height: headerBlockH, backgroundColor: bg('#fff') }} />
             )}
 
             {restaurant.isLoading && (
@@ -832,7 +823,7 @@ export default function RestaurantScreen() {
 
         {r && sections.length > 0 && (
           <Pressable onPress={withHaptic(() => setSheet('menu'))} style={[styles.menuFab, !bottomBar && { bottom: 16 + BOTTOM_NAV_SPACE }]} accessibilityRole="button" accessibilityLabel="Browse menu sections">
-            <Utensils size={18} color="#fff" strokeWidth={2.2} />
+            <Utensils size={18} color={fg('#fff')} strokeWidth={2.2} />
             <Text style={styles.menuFabText}>Menu</Text>
           </Pressable>
         )}
@@ -989,15 +980,15 @@ function HeroCarousel({ photos, captions }: { photos: string[]; captions: (strin
           <ProductImage key={`${src}-${i}`} src={src} style={{ width, height: HERO_HEIGHT }} rounded={false} />
         ))}
       </ScrollView>
-      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} style={styles.heroTopScrim} />
-      <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.heroBottomScrim} />
+      <LinearGradient pointerEvents="none" colors={bgStops(['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)'])} style={styles.heroTopScrim} />
+      <LinearGradient pointerEvents="none" colors={bgStops(['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)'])} style={styles.heroBottomScrim} />
       <View pointerEvents="none" style={styles.heroFoot}>
         {caption ? (
           <View style={styles.heroCaptionRow}>
             <Text style={styles.heroCaption} numberOfLines={1}>
               {caption}
             </Text>
-            <ChevronRight size={14} color="rgba(255,255,255,0.9)" />
+            <ChevronRight size={14} color={fg('rgba(255,255,255,0.9)')} />
           </View>
         ) : null}
         {photos.length > 1 && (
@@ -1054,7 +1045,7 @@ function RestaurantHeader({
       {isPureVeg(r) && (
         <View style={styles.vegBadge}>
           <View style={styles.vegLeaf}>
-            <Leaf size={10} color="#fff" fill="#fff" />
+            <Leaf size={10} color={fg('#fff')} fill="#fff" />
           </View>
           <Text style={styles.vegBadgeText}>Pure Veg</Text>
         </View>
@@ -1066,21 +1057,21 @@ function RestaurantHeader({
           {r.name}{'\u00A0'}
           <View style={styles.infoInline}>
             <Pressable onPress={onInfo} hitSlop={10} accessibilityRole="button" accessibilityLabel="Restaurant info">
-              <Info size={22} color={colors.ink[800]} strokeWidth={2} />
+              <Info size={22} color={fg(colors.ink[800])} strokeWidth={2} />
             </Pressable>
           </View>
         </Text>
         <View style={styles.ratingBlock}>
           <View style={[styles.ratingPill, (!open || !rating) && styles.ratingPillMuted]}>
             <View style={styles.ratingStar}>
-              <Star size={10} color={open && rating ? colors.zGreen : colors.neutral[400]} fill={open && rating ? colors.zGreen : colors.neutral[400]} />
+              <Star size={10} color={fg(open && rating ? colors.zGreen : colors.neutral[400])} fill={open && rating ? colors.zGreen : colors.neutral[400]} />
             </View>
             <Text style={styles.ratingPillText}>{rating ?? 'New'}</Text>
           </View>
           {countLabel && (
             <View style={styles.ratingCount}>
               <Text style={styles.ratingCountText}>{countLabel}</Text>
-              <DashedLine color={colors.neutral[400]} />
+              <DashedLine color={fg(colors.neutral[400])} />
             </View>
           )}
         </View>
@@ -1094,7 +1085,7 @@ function RestaurantHeader({
 
       {place ? (
         <Pressable onPress={onLocation} style={styles.metaRow} accessibilityRole="button" accessibilityLabel="Change delivery location">
-          <MapPin size={17} color={colors.ink[700]} />
+          <MapPin size={17} color={fg(colors.ink[700])} />
           <Text style={styles.metaText} numberOfLines={1}>
             {place}
           </Text>
@@ -1103,20 +1094,20 @@ function RestaurantHeader({
 
       {open ? (
         <Pressable onPress={canSchedule ? onSchedule : undefined} disabled={!canSchedule} style={styles.metaRow} accessibilityRole={canSchedule ? 'button' : undefined}>
-          <Zap size={17} color={colors.zGreen} fill={colors.zGreen} />
+          <Zap size={17} color={fg(colors.zGreen)} fill={colors.zGreen} />
           <Text style={styles.metaText} numberOfLines={1}>
             {eta ? <Text style={styles.etaGreen}>{eta}</Text> : null}
             {canSchedule ? `${eta ? ' · ' : ''}${scheduledLabel ? `Scheduled for ${scheduledLabel}` : 'Schedule for later'}` : eta ? '' : 'Delivery time unavailable'}
           </Text>
-          {canSchedule && <ChevronDown size={18} color={colors.neutral[500]} />}
+          {canSchedule && <ChevronDown size={18} color={fg(colors.neutral[500])} />}
         </Pressable>
       ) : canSchedule ? (
         <Pressable onPress={onSchedule} style={styles.metaRow} accessibilityRole="button">
-          <CalendarClock size={17} color={colors.ink[700]} />
+          <CalendarClock size={17} color={fg(colors.ink[700])} />
           <Text style={styles.metaText} numberOfLines={1}>
             {scheduledLabel ? `Scheduled for ${scheduledLabel}` : 'Schedule your order'}
           </Text>
-          <ChevronDown size={18} color={colors.neutral[500]} />
+          <ChevronDown size={18} color={fg(colors.neutral[500])} />
         </Pressable>
       ) : null}
 
@@ -1124,7 +1115,7 @@ function RestaurantHeader({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.featureScroll} contentContainerStyle={styles.featureChips}>
           {chips.map((chip) => (
             <View key={chip} style={styles.featureChip}>
-              <Check size={15} color={colors.zGreen} strokeWidth={2.6} />
+              <Check size={15} color={fg(colors.zGreen)} strokeWidth={2.6} />
               <Text style={styles.featureChipText}>{chip}</Text>
             </View>
           ))}
@@ -1158,7 +1149,7 @@ function RestaurantHeader({
                 <Text style={styles.offerCountText}>
                   {offers.count} offer{offers.count === 1 ? '' : 's'}
                 </Text>
-                <ChevronDown size={16} color={colors.neutral[500]} />
+                <ChevronDown size={16} color={fg(colors.neutral[500])} />
               </View>
             )}
           </Pressable>
@@ -1208,12 +1199,12 @@ const BANNER_TONES = {
 function StatusBanner({ tone, tag, text }: { tone: keyof typeof BANNER_TONES; tag: string; text: string }) {
   const t = BANNER_TONES[tone];
   return (
-    <View style={[styles.banner, { backgroundColor: t.bg }]} accessibilityRole="summary">
+    <View style={[styles.banner, { backgroundColor: bg(t.bg) }]} accessibilityRole="summary">
       <View style={styles.flex}>
         <View style={styles.tagWrap}>
-          <View style={[styles.tagString, { left: 10, backgroundColor: t.string }]} />
-          <View style={[styles.tagString, { right: 10, backgroundColor: t.string }]} />
-          <View style={[styles.tag, { backgroundColor: t.tag }]}>
+          <View style={[styles.tagString, { left: 10, backgroundColor: bg(t.string) }]} />
+          <View style={[styles.tagString, { right: 10, backgroundColor: bg(t.string) }]} />
+          <View style={[styles.tag, { backgroundColor: bg(t.tag) }]}>
             <Text style={styles.tagText}>{tag}</Text>
           </View>
         </View>
@@ -1250,7 +1241,7 @@ function FilterRow({
     <View style={styles.filterBar}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.filterChips}>
         <Chip active={count > 0} onPress={onOpenSheet} label={count > 0 ? `Filters (${count})` : 'Filters'} a11y="Filters">
-          <SlidersHorizontal size={15} color={colors.ink[800]} />
+          <SlidersHorizontal size={15} color={fg(colors.ink[800])} />
         </Chip>
         <Chip active={filters.veg} onPress={() => onToggle('veg')} label="Veg" removable>
           <VegIcon size={16} />
@@ -1262,7 +1253,7 @@ function FilterRow({
         )}
         {available.reordered && (
           <Chip active={filters.reordered} onPress={() => onToggle('reordered')} label="Highly reordered" removable>
-            <Repeat size={15} color={colors.food[600]} strokeWidth={2.6} />
+            <Repeat size={15} color={fg(colors.food[600])} strokeWidth={2.6} />
           </Chip>
         )}
         {available.spicy && (
@@ -1365,8 +1356,8 @@ function Chip({
     >
       {children}
       <Text style={styles.chipText}>{label}</Text>
-      {isFilters ? <Caret size={11} color={colors.ink[800]} /> : null}
-      {removable && active ? <X size={14} color={colors.ink[700]} /> : null}
+      {isFilters ? <Caret size={11} color={fg(colors.ink[800])} /> : null}
+      {removable && active ? <X size={14} color={fg(colors.ink[700])} /> : null}
     </Pressable>
   );
 }
@@ -1405,7 +1396,7 @@ function SectionHeader({
           </Pressable>
         ) : null}
       </View>
-      <Caret up={expanded} size={14} color={colors.ink[800]} />
+      <Caret up={expanded} size={14} color={fg(colors.ink[800])} />
     </Pressable>
   );
 }
@@ -1460,7 +1451,7 @@ function PastOrderRow({
 /* Styles                                                              */
 /* ================================================================== */
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   flex: { flex: 1 },
   scrollContent: { paddingBottom: 96, backgroundColor: colors.ink[50] },
   loading: { paddingVertical: 80, alignItems: 'center', backgroundColor: '#fff' },

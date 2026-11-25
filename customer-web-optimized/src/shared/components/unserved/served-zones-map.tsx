@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadGoogleMaps } from '@/shared/services/googleMaps';
+import { bindMapAppearance, loadGoogleMaps, mapAppearanceOptions } from '@/shared/services/googleMaps';
 import { ODISHA_CENTER, type ServedZone, type ZonePoint } from '@/shared/services/serviceAreas';
 
 const SERVED = '#22c55e';
@@ -49,12 +49,14 @@ export function ServedZonesMap({ apiKey, zones, pin }: { apiKey: string | null; 
       .then(() => {
         if (cancelled || !containerRef.current || mapRef.current) return;
         mapRef.current = new google.maps.Map(containerRef.current, {
+          ...mapAppearanceOptions(),
           center: ODISHA_CENTER,
           zoom: 6,
           disableDefaultUI: true,
           zoomControl: true,
           gestureHandling: 'cooperative',
         });
+        bindMapAppearance(mapRef.current);
         setReady(true);
       })
       .catch(() => {

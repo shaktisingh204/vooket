@@ -6,6 +6,8 @@ import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import type { ServedZone, ZonePoint } from '@/shared/repositories/serviceAreas';
 import { UNSERVED_COLORS } from './palette';
 import { boundsFor, project, regionFor, validPoint, zoneOutline } from './zoneGeometry';
+import { themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 interface ServedZonesMapProps {
   zones: ServedZone[];
@@ -27,6 +29,7 @@ export function ServedZonesMap({ zones, pin, height = 210 }: ServedZonesMapProps
   return (
     <View style={[styles.frame, { height }]} testID="served-zones-map">
       <MapView
+        {...mapThemeProps()}
         style={StyleSheet.absoluteFill}
         initialRegion={regionFor(bounds)}
         pitchEnabled={false}
@@ -98,7 +101,7 @@ function SchematicMap({ zones, pin, height }: { zones: ServedZone[]; pin: ZonePo
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   frame: {
     width: '100%',
     overflow: 'hidden',

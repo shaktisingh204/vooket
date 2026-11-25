@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Crown } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
 import { membershipApi } from '../services/membershipApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 /**
  * Home strip: "FREE delivery with Gold above ₹49 at your location. Know more »".
@@ -28,7 +29,7 @@ export function GoldStrip({ latitude, longitude }: { latitude?: number | null; l
       style={styles.strip}
     >
       <View style={styles.icon}>
-        <Crown size={14} color={colors.zGold} />
+        <Crown size={14} color={fg(colors.zGold)} />
       </View>
       <Text style={styles.text} numberOfLines={2}>
         {strip.data.text} <Text style={styles.more}>Know more »</Text>
@@ -37,7 +38,7 @@ export function GoldStrip({ latitude, longitude }: { latitude?: number | null; l
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   strip: {
     marginHorizontal: 16,
     marginTop: 8,

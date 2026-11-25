@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Minus, Plus, SlidersHorizontal } from 'lucide-react-native';
 import type { Product } from '@/shared/types/catalog';
 import { hasActiveOptionGroups, needsOptionSelection } from '@/shared/utils/productOptions';
@@ -10,6 +10,7 @@ import { hasCrossStoreConflict } from '@/shared/utils/cartConflict';
 import { toast } from '@/shared/stores/toastStore';
 import { withHaptic } from '@/shared/utils/haptics';
 import { colors } from '@/shared/theme';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 interface AddToCartProps {
   productId: number;
@@ -63,18 +64,18 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
    * list rows for both simple and configurable items.
    */
   const outlineContent = (
-    <View style={[styles.outlineBtn, { borderColor: serviceSolid, backgroundColor: grocery ? colors.grocery[100] : colors.food[50] }]}>
-      <Text style={[styles.outlineText, { color: serviceSolid }]}>Add</Text>
+    <View style={[styles.outlineBtn, { borderColor: bd(serviceSolid), backgroundColor: bg(grocery ? colors.grocery[100] : colors.food[50]) }]}>
+      <Text style={[styles.outlineText, { color: fg(serviceSolid) }]}>Add</Text>
       <View style={styles.outlinePlus}>
-        <Plus size={12} color={serviceSolid} strokeWidth={2.6} />
+        <Plus size={12} color={fg(serviceSolid)} strokeWidth={2.6} />
       </View>
     </View>
   );
 
   const addContent = (
-    <View style={[styles.addBtn, { borderColor: serviceSolid }]}>
-      <Text style={[styles.addBtnText, { color: serviceSolid }]}>Add</Text>
-      <Plus size={14} color={serviceSolid} />
+    <View style={[styles.addBtn, { borderColor: bd(serviceSolid) }]}>
+      <Text style={[styles.addBtnText, { color: fg(serviceSolid) }]}>Add</Text>
+      <Plus size={14} color={fg(serviceSolid)} />
     </View>
   );
 
@@ -119,20 +120,20 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
           disabled={busy}
           accessibilityLabel="Add to cart"
           hitSlop={add || outline ? 6 : undefined}
-          style={add || outline ? undefined : [styles.btn, { backgroundColor: serviceSolid, width: addDiameter, height: addDiameter, borderRadius: addDiameter / 2 }]}
+          style={add || outline ? undefined : [styles.btn, { backgroundColor: bg(serviceSolid), width: addDiameter, height: addDiameter, borderRadius: addDiameter / 2 }]}
         >
           {add ? (
-            busy ? <ActivityIndicator size="small" color={serviceSolid} /> : addContent
+            busy ? <ActivityIndicator size="small" color={fg(serviceSolid)} /> : addContent
           ) : outline ? (
-            busy ? <ActivityIndicator size="small" color={serviceSolid} /> : outlineContent
+            busy ? <ActivityIndicator size="small" color={fg(serviceSolid)} /> : outlineContent
           ) : busy ? (
-            <ActivityIndicator size="small" color={serviceText} />
+            <ActivityIndicator size="small" color={fg(serviceText)} />
           ) : iconOnly ? (
-            <Plus size={grocery ? 20 : 16} color={serviceText} />
+            <Plus size={grocery ? 20 : 16} color={fg(serviceText)} />
           ) : requiresConfigurator ? (
-            <SlidersHorizontal size={16} color={serviceText} />
+            <SlidersHorizontal size={16} color={fg(serviceText)} />
           ) : (
-            <Plus size={14} color={serviceText} />
+            <Plus size={14} color={fg(serviceText)} />
           )}
         </Pressable>
         {configuring && product && (
@@ -158,7 +159,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
    */
   if (outline) {
     return (
-      <View style={[styles.pill, { backgroundColor: serviceSolid }]}>
+      <View style={[styles.pill, { backgroundColor: bg(serviceSolid) }]}>
         <Pressable
           onPress={() => (qty - 1 <= 0 ? remove.mutate(item!.id) : update.mutate({ itemId: item!.id, quantity: qty - 1 }))}
           disabled={busy}
@@ -166,9 +167,9 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
           style={styles.pillBtn}
           hitSlop={4}
         >
-          <Minus size={15} color={serviceText} />
+          <Minus size={15} color={fg(serviceText)} />
         </Pressable>
-        <Text style={[styles.pillQty, { color: serviceText }]}>{qty}</Text>
+        <Text style={[styles.pillQty, { color: fg(serviceText) }]}>{qty}</Text>
         <Pressable
           onPress={withHaptic(() => update.mutate({ itemId: item!.id, quantity: qty + 1 }))}
           disabled={busy}
@@ -176,7 +177,7 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
           style={styles.pillBtn}
           hitSlop={4}
         >
-          <Plus size={15} color={serviceText} />
+          <Plus size={15} color={fg(serviceText)} />
         </Pressable>
       </View>
     );
@@ -189,21 +190,21 @@ export function AddToCartControl({ productId, type, size = 'md', product }: AddT
         accessibilityLabel="Decrease"
         style={styles.stepBtn}
       >
-        <Minus size={compact ? 12 : 14} color={colors.neutral[700]} />
+        <Minus size={compact ? 12 : 14} color={fg(colors.neutral[700])} />
       </Pressable>
       <Text style={styles.stepQty}>{qty}</Text>
       <Pressable
         onPress={withHaptic(() => update.mutate({ itemId: item!.id, quantity: qty + 1 }))}
         accessibilityLabel="Increase"
-        style={[styles.stepBtn, { backgroundColor: serviceSolid }]}
+        style={[styles.stepBtn, { backgroundColor: bg(serviceSolid) }]}
       >
-        <Plus size={compact ? 12 : 14} color={serviceText} />
+        <Plus size={compact ? 12 : 14} color={fg(serviceText)} />
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   btn: {
     alignItems: 'center',
     justifyContent: 'center',

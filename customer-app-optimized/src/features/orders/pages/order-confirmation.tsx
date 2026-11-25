@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CheckCircle2, MapPin, Timer, Wallet as WalletIcon } from 'lucide-react-native';
 import { repositories } from '@/shared/repositories';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -11,6 +11,7 @@ import { EmptyState, Loader, PrimaryButton } from '@/shared/components/ui/primit
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 export default function OrderConfirmationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,11 +50,11 @@ export default function OrderConfirmationScreen() {
         <View
           style={{
             ...styles.hero,
-            backgroundColor: theme.strong,
+            backgroundColor: bg(theme.strong),
           }}
         >
           <View style={styles.heroIcon}>
-            <CheckCircle2 size={36} color="#fff" />
+            <CheckCircle2 size={36} color={fg('#fff')} />
           </View>
           <Text style={styles.heroTitle}>Order confirmed!</Text>
           <Text style={styles.heroSub}>We&apos;ve received your order.</Text>
@@ -63,7 +64,7 @@ export default function OrderConfirmationScreen() {
         <View style={styles.card}>
           <View style={styles.cardRowBetween}>
             <Text style={styles.cardTitle}>{order.order_type === 'grocery' ? 'Grocery order' : 'Food order'}</Text>
-            <View style={[styles.badge, { backgroundColor: colors.warning }]}>
+            <View style={[styles.badge, { backgroundColor: bg(colors.warning) }]}>
               <Text style={styles.badgeText}>{order.status.replace(/_/g, ' ')}</Text>
             </View>
           </View>
@@ -94,11 +95,11 @@ export default function OrderConfirmationScreen() {
         </View>
 
         <View style={styles.card}>
-          <InfoRow icon={MapPin} color={theme.strong} title="Delivery address" value={order.delivery_address_snapshot ? `${order.delivery_address_snapshot.address_line_1}, ${order.delivery_address_snapshot.city}` : 'Address on file'} />
-          <InfoRow icon={WalletIcon} color={theme.strong} title="Payment" value={order.payment_method?.replace(/_/g, ' ') ?? 'Online'} />
+          <InfoRow icon={MapPin} color={fg(theme.strong)} title="Delivery address" value={order.delivery_address_snapshot ? `${order.delivery_address_snapshot.address_line_1}, ${order.delivery_address_snapshot.city}` : 'Address on file'} />
+          <InfoRow icon={WalletIcon} color={fg(theme.strong)} title="Payment" value={order.payment_method?.replace(/_/g, ' ') ?? 'Online'} />
           <InfoRow
             icon={Timer}
-            color={theme.strong}
+            color={fg(theme.strong)}
             title="Estimated delivery"
             value={order.timing_type === 'scheduled' && order.scheduled_at ? new Date(order.scheduled_at).toLocaleString('en-IN') : '30–40 minutes'}
           />
@@ -123,7 +124,7 @@ export default function OrderConfirmationScreen() {
 function InfoRow({ icon: Icon, color, title, value }: { icon: typeof MapPin; color: string; title: string; value: string }) {
   return (
     <View style={styles.infoRow}>
-      <Icon size={16} color={color} style={{ marginTop: 2 }} />
+      <Icon size={16} color={fg(color)} style={{ marginTop: 2 }} />
       <View style={{ flex: 1 }}>
         <Text style={styles.infoTitle}>{title}</Text>
         <Text style={styles.infoValue}>{value}</Text>
@@ -132,7 +133,7 @@ function InfoRow({ icon: Icon, color, title, value }: { icon: typeof MapPin; col
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     gap: 16,

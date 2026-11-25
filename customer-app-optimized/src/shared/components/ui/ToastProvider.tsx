@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToastStore, type ToastType } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
+import { bg, themedStyles } from '@/shared/theme/adapt';
 
 const TYPE_STYLES: Record<ToastType, { bg: string; icon: string }> = {
   success: { bg: colors.success, icon: '\u2713' },
@@ -24,7 +25,7 @@ export function ToastProvider() {
           <Pressable
             key={t.id}
             onPress={() => dismissToast(t.id)}
-            style={[styles.toast, { backgroundColor: style.bg }]}
+            style={[styles.toast, { backgroundColor: bg(style.bg) }]}
           >
             {style.icon ? (
               <Text style={styles.icon}>{style.icon}</Text>
@@ -37,7 +38,7 @@ export function ToastProvider() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     position: 'absolute',
     left: 16,

@@ -1,10 +1,12 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Bike, Home, Store } from 'lucide-react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { decodePolyline } from '@/shared/utils/polyline';
 import { colors } from '@/shared/theme';
 import type { OrderTracking } from '@/shared/types/models';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { mapThemeProps } from '@/shared/theme/mapStyle';
 
 interface OrderTrackingMapProps {
   tracking: OrderTracking;
@@ -56,6 +58,7 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
 
   return (
     <MapView
+      {...mapThemeProps()}
       provider={PROVIDER_DEFAULT}
       style={style}
       initialRegion={{ latitude: focus.latitude, longitude: focus.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 }}
@@ -67,17 +70,17 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
     >
       {pickup ? (
         <Marker coordinate={pickup} title={pickup.name || 'Restaurant'} tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
-          <MapPin icon="store" color={colors.ink[900]} />
+          <MapPin icon="store" color={fg(colors.ink[900])} />
         </Marker>
       ) : null}
       {drop ? (
         <Marker coordinate={drop} title="Your location" tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
-          <MapPin icon="home" color={colors.ink[900]} />
+          <MapPin icon="home" color={fg(colors.ink[900])} />
         </Marker>
       ) : null}
       {partnerLoc ? (
         <Marker coordinate={partnerLoc} title="Delivery partner" tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
-          <MapPin icon="partner" color={accent} filled />
+          <MapPin icon="partner" color={fg(accent)} filled />
         </Marker>
       ) : null}
       {routePoints.length > 1 ? <Polyline coordinates={routePoints} strokeColor={accent} strokeWidth={4} /> : null}
@@ -97,13 +100,13 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
 function MapPin({ icon, color, filled = false }: { icon: 'store' | 'home' | 'partner'; color: string; filled?: boolean }) {
   const Icon = icon === 'store' ? Store : icon === 'home' ? Home : Bike;
   return (
-    <View style={[styles.pin, filled && { backgroundColor: color, borderColor: '#fff' }]}>
-      <Icon size={16} color={filled ? '#fff' : color} />
+    <View style={[styles.pin, filled && { backgroundColor: bg(color), borderColor: bd('#fff') }]}>
+      <Icon size={16} color={fg(filled ? '#fff' : color)} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   pin: {
     width: 34,
     height: 34,

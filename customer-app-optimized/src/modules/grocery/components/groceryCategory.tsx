@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   ArrowUpDown,
@@ -28,6 +21,7 @@ import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, VegMark } from '@/shared/components/ui/primitives';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { colors, shadows, withAlpha } from '@/modules/grocery/styles/theme';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 type SortKey = 'name' | 'price_asc' | 'price_desc' | 'discount';
 type VegFilter = 'all' | 'veg' | 'nonveg';
@@ -425,14 +419,14 @@ function CategoryFilterBar({
         accessibilityLabel="Product filters"
       >
         <FilterChip
-          icon={<SlidersHorizontal size={15} color={activeCount > 0 ? colors.grocery[700] : colors.neutral[500]} />}
+          icon={<SlidersHorizontal size={15} color={fg(activeCount > 0 ? colors.grocery[700] : colors.neutral[500])} />}
           label={activeCount > 0 ? `Filters (${activeCount})` : 'Filters'}
           active={activeCount > 0}
           open={sheet === 'filters'}
           onPress={() => onSheet(sheet === 'filters' ? null : 'filters')}
         />
         <FilterChip
-          icon={<ArrowUpDown size={15} color={sort !== 'name' ? colors.grocery[700] : colors.neutral[500]} />}
+          icon={<ArrowUpDown size={15} color={fg(sort !== 'name' ? colors.grocery[700] : colors.neutral[500])} />}
           label={sortLabel}
           active={sort !== 'name'}
           open={sheet === 'sort'}
@@ -440,7 +434,7 @@ function CategoryFilterBar({
         />
         {vegAvailable ? (
           <FilterChip
-            icon={<Leaf size={15} color={veg !== 'all' ? colors.grocery[700] : colors.neutral[500]} />}
+            icon={<Leaf size={15} color={fg(veg !== 'all' ? colors.grocery[700] : colors.neutral[500])} />}
             label={veg === 'all' ? 'Type' : veg === 'veg' ? 'Veg' : 'Non-veg'}
             active={veg !== 'all'}
             open={sheet === 'veg'}
@@ -449,7 +443,7 @@ function CategoryFilterBar({
         ) : null}
         {brands.length > 0 ? (
           <FilterChip
-            icon={<TagIcon size={15} color={activeBrandId !== null ? colors.grocery[700] : colors.neutral[500]} />}
+            icon={<TagIcon size={15} color={fg(activeBrandId !== null ? colors.grocery[700] : colors.neutral[500])} />}
             label={brandLabel ?? 'Brand'}
             active={activeBrandId !== null}
             open={sheet === 'brand'}
@@ -495,7 +489,7 @@ function FilterChip({
       <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
         {label}
       </Text>
-      <ChevronDown size={13} color={active ? colors.grocery[700] : colors.neutral[400]} />
+      <ChevronDown size={13} color={fg(active ? colors.grocery[700] : colors.neutral[400])} />
     </Pressable>
   );
 }
@@ -518,7 +512,7 @@ function OptionRow({
         {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
       </View>
       <View style={[styles.radio, selected && styles.radioActive]}>
-        {selected ? <Check size={12} color="#fff" strokeWidth={3} /> : null}
+        {selected ? <Check size={12} color={fg('#fff')} strokeWidth={3} /> : null}
       </View>
     </Pressable>
   );
@@ -625,7 +619,7 @@ function SidebarButton({
         <ProductImage src={image} style={styles.sidebarImg} rounded={false} resizeMode="contain" />
       ) : (
         <View style={[styles.sidebarIcon, active && styles.sidebarIconActive]}>
-          <Tags size={16} color={active ? colors.grocery[700] : colors.neutral[400]} />
+          <Tags size={16} color={fg(active ? colors.grocery[700] : colors.neutral[400])} />
         </View>
       )}
       <Text style={[styles.sidebarLabel, active && styles.sidebarLabelActive]} numberOfLines={3}>
@@ -700,7 +694,7 @@ function CategoryProductCard({ product, width }: { product: Product; width: numb
           const stock = productStockState(product);
           const warn = stock.outOfStock || stock.lowStockLeft !== null;
           return (
-            <Text style={[styles.pStock, { color: warn ? colors.danger : colors.success }]}>
+            <Text style={[styles.pStock, { color: fg(warn ? colors.danger : colors.success) }]}>
               {stock.outOfStock ? 'Out of stock' : stock.lowStockLeft !== null ? `Only ${stock.lowStockLeft} left` : 'In stock'}
             </Text>
           );
@@ -741,7 +735,7 @@ function ProductGridSkeleton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     flex: 1,
     minHeight: 0,

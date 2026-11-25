@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { toast } from '@/shared/stores/toastStore';
 import { colors } from '@/shared/theme';
 import { deleteAccount } from '@/features/profile/services/accountApi';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const REASONS = [
   "I don't use the app anymore",
@@ -85,7 +86,7 @@ export function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onC
         value={details}
         onChangeText={setDetails}
         placeholder="Tell us more (optional)"
-        placeholderTextColor={colors.neutral[400]}
+        placeholderTextColor={fg(colors.neutral[400])}
         style={styles.input}
         multiline
         maxLength={500}
@@ -98,7 +99,7 @@ export function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onC
         accessibilityState={{ checked: acknowledged }}
       >
         <View style={[styles.box, acknowledged && styles.boxOn]}>
-          {acknowledged && <Check size={14} color="#fff" />}
+          {acknowledged && <Check size={14} color={fg('#fff')} />}
         </View>
         <Text style={styles.ackText}>I understand my account will be permanently deleted.</Text>
       </Pressable>
@@ -112,14 +113,14 @@ export function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onC
           onPress={submit}
           disabled={!acknowledged || pending}
         >
-          {pending ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.dangerText}>Delete permanently</Text>}
+          {pending ? <ActivityIndicator color={fg('#fff')} size="small" /> : <Text style={styles.dangerText}>Delete permanently</Text>}
         </Pressable>
       </View>
     </BottomSheet>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   desc: { fontSize: 14, lineHeight: 21, color: colors.neutral[500] },
   label: { marginTop: 16, marginBottom: 8, fontSize: 13, fontWeight: '700', color: colors.ink[800] },
   reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

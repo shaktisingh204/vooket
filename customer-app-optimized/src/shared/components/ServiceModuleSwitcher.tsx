@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Car, ShoppingBasket, UtensilsCrossed } from 'lucide-react-native';
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useAppStore } from '@/shared/stores/appStore';
 import { SERVICE_ROUTES, activeService, colors } from '@/shared/theme';
 import type { ServiceType } from '@/shared/types/models';
+import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const ICONS: Record<ServiceType, typeof Car> = {
   food: UtensilsCrossed,
@@ -112,8 +113,8 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
                   style={[
                     styles.tabActiveContainer,
                     {
-                      backgroundColor: activeColors.backgroundColor,
-                      borderColor: activeColors.borderColor,
+                      backgroundColor: bg(activeColors.backgroundColor),
+                      borderColor: bd(activeColors.borderColor),
                       shadowColor: activeColors.shadowColor,
                     },
                   ]}
@@ -126,14 +127,14 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
                 <Icon
                   size={20}
                   strokeWidth={2.1}
-                  color={isActive && activeColors ? activeColors.iconColor : colors.neutral[500]}
+                  color={fg(isActive && activeColors ? activeColors.iconColor : colors.neutral[500])}
                 />
                 <Text
                   numberOfLines={1}
                   style={[
                     styles.label,
                     isActive && styles.labelActive,
-                    isActive && activeColors && { color: activeColors.labelColor },
+                    isActive && activeColors && { color: fg(activeColors.labelColor) },
                   ]}
                 >
                   {value[0].toUpperCase() + value.slice(1)}
@@ -147,7 +148,7 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrapper: {
     width: '100%',
   },

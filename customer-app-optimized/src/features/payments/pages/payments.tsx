@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -21,6 +21,7 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { Loader } from '@/shared/components/ui/primitives';
 import { colors } from '@/shared/theme';
 import { formatCurrency, formatDateTime } from '@/shared/utils/utils';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 type Source = 'all' | 'order' | 'ride' | 'wallet';
 
@@ -92,7 +93,7 @@ export default function PaymentsScreen() {
       <View style={styles.content}>
         <Pressable style={styles.walletCard} onPress={() => router.push('/wallet' as never)}>
           <View style={styles.iconWrap}>
-            <WalletIcon size={20} color={colors.brand[700]} />
+            <WalletIcon size={20} color={fg(colors.brand[700])} />
           </View>
           <View style={styles.info}>
             <Text style={styles.label}>Wallet balance</Text>
@@ -100,7 +101,7 @@ export default function PaymentsScreen() {
               {wallet.data ? formatCurrency(wallet.data.balance) : wallet.isLoading ? 'Loading…' : 'Add money and pay in one tap'}
             </Text>
           </View>
-          <ChevronRight size={16} color={colors.neutral[300]} />
+          <ChevronRight size={16} color={fg(colors.neutral[300])} />
         </Pressable>
 
         {savedCards.data?.enabled && (
@@ -116,7 +117,7 @@ export default function PaymentsScreen() {
                 {savedCards.data.cards.map((card) => (
                   <View key={card.id} style={styles.row}>
                     <View style={styles.iconWrap}>
-                      <CreditCard size={20} color={colors.brand[700]} />
+                      <CreditCard size={20} color={fg(colors.brand[700])} />
                     </View>
                     <View style={styles.info}>
                       <Text style={styles.label}>
@@ -137,7 +138,7 @@ export default function PaymentsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Remove card ending ${card.last4 ?? ''}`}
                     >
-                      <Trash2 size={18} color={colors.danger} />
+                      <Trash2 size={18} color={fg(colors.danger)} />
                     </Pressable>
                   </View>
                 ))}
@@ -198,7 +199,7 @@ export default function PaymentsScreen() {
               disabled={history.isFetchingNextPage}
             >
               {history.isFetchingNextPage ? (
-                <ActivityIndicator size="small" color={colors.brand[700]} />
+                <ActivityIndicator size="small" color={fg(colors.brand[700])} />
               ) : (
                 <Text style={styles.moreText}>Load more ({rows.length} of {total})</Text>
               )}
@@ -254,8 +255,8 @@ function HistoryRow({ entry }: { entry: PaymentHistoryEntry }) {
 
   return (
     <Pressable style={styles.row} onPress={() => router.push(target as never)}>
-      <View style={[styles.iconWrap, credit && { backgroundColor: '#ecfdf5' }]}>
-        <Icon size={18} color={credit ? colors.success : colors.brand[700]} />
+      <View style={[styles.iconWrap, credit && { backgroundColor: bg('#ecfdf5') }]}>
+        <Icon size={18} color={fg(credit ? colors.success : colors.brand[700])} />
       </View>
       <View style={styles.info}>
         <Text style={styles.label} numberOfLines={1}>
@@ -265,7 +266,7 @@ function HistoryRow({ entry }: { entry: PaymentHistoryEntry }) {
           {meta}
         </Text>
       </View>
-      <Text style={[styles.amount, credit && { color: colors.success }]}>
+      <Text style={[styles.amount, credit && { color: fg(colors.success) }]}>
         {credit ? '+' : '−'}
         {formatCurrency(entry.amount)}
       </Text>
@@ -273,7 +274,7 @@ function HistoryRow({ entry }: { entry: PaymentHistoryEntry }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   content: {
     padding: 16,
     paddingBottom: 40,

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Send } from 'lucide-react-native';
 import { Screen } from '@/shared/components/Screen';
 import { AppHeader } from '@/shared/components/AppHeader';
@@ -10,6 +10,7 @@ import { colors } from '@/shared/theme';
 import { toast } from '@/shared/stores/toastStore';
 import { getMyTicket, replyToTicket } from '@/features/profile/services/accountApi';
 import { STATUS_TONE, formatDate } from '@/features/support/pages/tickets';
+import { bg, fg, themedStyles } from '@/shared/theme/adapt';
 
 const CLOSED = ['closed', 'resolved', 'rejected'];
 
@@ -64,8 +65,8 @@ export default function TicketDetailScreen() {
             <View style={styles.card}>
               <View style={styles.headRow}>
                 <Text style={styles.subject}>{ticket.subject}</Text>
-                <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-                  <Text style={[styles.badgeText, { color: tone.fg }]}>{status.replace(/_/g, ' ')}</Text>
+                <View style={[styles.badge, { backgroundColor: bg(tone.bg) }]}>
+                  <Text style={[styles.badgeText, { color: fg(tone.fg) }]}>{status.replace(/_/g, ' ')}</Text>
                 </View>
               </View>
               {ticket.description ? <Text style={styles.desc}>{ticket.description}</Text> : null}
@@ -97,7 +98,7 @@ export default function TicketDetailScreen() {
                 value={draft}
                 onChangeText={setDraft}
                 placeholder="Write a reply…"
-                placeholderTextColor={colors.neutral[400]}
+                placeholderTextColor={fg(colors.neutral[400])}
                 multiline
                 maxLength={2000}
                 accessibilityLabel="Reply to support"
@@ -109,7 +110,7 @@ export default function TicketDetailScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Send reply"
               >
-                <Send size={18} color="#fff" />
+                <Send size={18} color={fg('#fff')} />
               </Pressable>
             </View>
           )}
@@ -119,7 +120,7 @@ export default function TicketDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   body: { padding: 16, paddingBottom: 24, gap: 12 },
   card: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: colors.neutral[100], padding: 14, gap: 6 },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },

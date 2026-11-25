@@ -9,7 +9,7 @@
  * the endpoint is missing/disabled — the homes look exactly as before then.
  */
 import { useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Coffee, Mic, Moon, Sparkles, Sun, Sunrise } from 'lucide-react-native';
@@ -37,6 +37,7 @@ import {
   type AiVertical,
 } from '../api';
 import { MEAL_NAMES, mealRailTitle, useMealClock, type MealPeriod } from '../mealPeriod';
+import { fg, themedStyles } from '@/shared/theme/adapt';
 
 const AI_QUERY = {
   staleTime: 5 * 60 * 1000,
@@ -156,7 +157,7 @@ export function MealIcon({ period, size = 16, color = colors.brand[600] }: { per
   const Icon = MEAL_ICONS[period];
   return (
     <View testID={`meal-icon-${period}`} accessibilityLabel={MEAL_NAMES[period]}>
-      <Icon size={size} color={color} />
+      <Icon size={size} color={fg(color)} />
     </View>
   );
 }
@@ -277,7 +278,7 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
     <View style={styles.section}>
       <View style={[styles.pad, styles.headRow]}>
         <View style={styles.headTitle}>
-          <Sparkles size={16} color={colors.brand[600]} />
+          <Sparkles size={16} color={fg(colors.brand[600])} />
           <Text style={styles.headText}>Suggested for you</Text>
         </View>
         <AiAssistantEntry context={context} variant="chip" />
@@ -314,7 +315,7 @@ export function AiSuggestionCards({ context = 'food' }: { context?: string }) {
                   <Text style={styles.cardCtaText} numberOfLines={1}>
                     {card.action?.label ?? 'Ask AI'}
                   </Text>
-                  <ChevronRight size={14} color={colors.brand[600]} />
+                  <ChevronRight size={14} color={fg(colors.brand[600])} />
                 </View>
               </View>
             </Pressable>
@@ -361,7 +362,7 @@ export function AiAssistantEntry({
   if (variant === 'chip') {
     return (
       <Pressable onPress={open} style={styles.chip} accessibilityRole="button" accessibilityLabel="Ask Vooket AI">
-        <Sparkles size={13} color="#fff" />
+        <Sparkles size={13} color={fg('#fff')} />
         <Text style={styles.chipText}>Ask AI</Text>
       </Pressable>
     );
@@ -375,7 +376,7 @@ export function AiAssistantEntry({
       accessibilityLabel="Ask Vooket AI"
     >
       <View style={styles.bannerIcon}>
-        <Sparkles size={18} color="#fff" />
+        <Sparkles size={18} color={fg('#fff')} />
       </View>
       <View style={styles.bannerTextCol}>
         <Text style={styles.bannerTitle} numberOfLines={1}>
@@ -388,7 +389,7 @@ export function AiAssistantEntry({
         </Text>
       </View>
       {query ? (
-        <ChevronRight size={18} color={colors.neutral[500]} />
+        <ChevronRight size={18} color={fg(colors.neutral[500])} />
       ) : (
         <Pressable
           onPress={(e) => {
@@ -400,14 +401,14 @@ export function AiAssistantEntry({
           accessibilityRole="button"
           accessibilityLabel="Talk to Vooket AI"
         >
-          <Mic size={16} color={colors.brand[700]} />
+          <Mic size={16} color={fg(colors.brand[700])} />
         </Pressable>
       )}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   section: { gap: 12 },
   pad: { paddingHorizontal: 16 },
   rail: { paddingHorizontal: 16, gap: 12 },
