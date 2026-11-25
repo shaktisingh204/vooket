@@ -337,7 +337,7 @@ export function GroceryPage() {
   if (!storeLoading && notServiceable) {
     return pageState(
       <>
-        <GroceryServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} />
+        <GroceryServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} showVote />
         <LocationSelector open={locOpen} onOpenChange={setLocOpen} />
       </>,
     );
