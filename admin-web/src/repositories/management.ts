@@ -96,6 +96,8 @@ export interface OutletPayload {
   delivery_fee?: number | null;
   cuisine_type?: string | null;
   avg_prep_time_min?: number | null;
+  /** Restaurant only: 14-digit FSSAI licence shown on the customer restaurant page. */
+  fssai_license_number?: string | null;
   store_type?: string | null;
   /** State -> District -> Zone of the outlet; the levels must agree. */
   state_id?: number | null;

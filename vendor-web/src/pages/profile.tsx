@@ -187,8 +187,18 @@ export function ProfilePage() {
     }
 
     const payload: Record<string, unknown> = hydrated ? { ...values } : {};
-    // Business contact email/phone are optional; blank means "leave as is".
-    for (const key of ['email', 'phone'] as const) {
+    // A changed FSSAI number must be the 14-digit licence customers see.
+    if (typeof payload.fssai_number === 'string') {
+      const fssai = payload.fssai_number.replace(/\s+/g, '');
+      const current = String(vendor?.fssai_number ?? '').trim();
+      if (payload.fssai_number.trim() !== current && fssai !== '' && !/^\d{14}$/.test(fssai)) {
+        toast('The FSSAI licence number must be exactly 14 digits', 'error');
+        return;
+      }
+      if (payload.fssai_number.trim() !== current && fssai !== '') payload.fssai_number = fssai;
+    }
+    // Business contact email/phone/FSSAI are optional; blank means "leave as is".
+    for (const key of ['email', 'phone', 'fssai_number'] as const) {
       if (typeof payload[key] === 'string' && !(payload[key] as string).trim()) delete payload[key];
     }
     // Bank fields are only sent when they differ from the approved account: a
@@ -299,8 +309,17 @@ export function ProfilePage() {
                 <Input value={values.pan_number} onChange={(e) => set('pan_number', e.target.value)} />
               </Field>
             </div>
-            <Field label="FSSAI license (food only)">
-              <Input value={values.fssai_number} onChange={(e) => set('fssai_number', e.target.value)} />
+            <Field
+              label="FSSAI licence number (food only)"
+              hint="14 digits. Shown to customers on your restaurant page as “FSSAI Lic. No.”."
+            >
+              <Input
+                value={values.fssai_number}
+                onChange={(e) => set('fssai_number', e.target.value)}
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="e.g. 22025010002429"
+              />
             </Field>
             <ImageUploader label="Business logo" value={values.logo} type="logo" onChange={(v) => set('logo', v)} />
             <ImageUploader label="Cover image" value={values.cover_image} type="cover_image" onChange={(v) => set('cover_image', v)} />

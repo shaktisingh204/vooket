@@ -47,6 +47,7 @@ type FormState = {
   delivery_fee: string;
   cuisine_type: string;
   avg_prep_time_min: string;
+  fssai_license_number: string;
   store_type: string;
   is_open: boolean;
   is_featured: boolean;
@@ -74,6 +75,7 @@ const EMPTY: FormState = {
   delivery_fee: '',
   cuisine_type: '',
   avg_prep_time_min: '',
+  fssai_license_number: '',
   store_type: 'supermarket',
   is_open: false,
   is_featured: false,
@@ -125,6 +127,7 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
       delivery_fee: str(o.delivery_fee),
       cuisine_type: str(o.cuisine_type),
       avg_prep_time_min: str(o.avg_prep_time_min),
+      fssai_license_number: str((o as { fssai_license_number?: string | null }).fssai_license_number),
       store_type: str(o.store_type) || 'supermarket',
       is_open: Boolean(o.is_open),
       is_featured: Boolean(o.is_featured),
@@ -161,6 +164,9 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
       if (kind === 'restaurant') {
         body.cuisine_type = form.cuisine_type.trim() || null;
         body.avg_prep_time_min = num(form.avg_prep_time_min);
+        const fssai = form.fssai_license_number.replace(/\s+/g, '');
+        // A new outlet left blank starts with the vendor's KYC licence.
+        if (fssai || editing) body.fssai_license_number = fssai || null;
       } else {
         body.store_type = form.store_type.trim() || null;
       }
@@ -215,6 +221,16 @@ export function OutletFormModal({ kind, open, onOpenChange, outlet, onSaved }: O
               </Field>
               <Field label="Avg. prep time (min)">
                 <Input type="number" min={1} max={240} value={form.avg_prep_time_min} onChange={(e) => set('avg_prep_time_min', e.target.value)} />
+              </Field>
+              <Field label="FSSAI licence number" hint="14 digits, shown on the restaurant page. Blank on a new outlet uses the vendor's KYC number." className="sm:col-span-2">
+                <Input
+                  value={form.fssai_license_number}
+                  onChange={(e) => set('fssai_license_number', e.target.value)}
+                  inputMode="numeric"
+                  pattern="[0-9 ]{14,20}"
+                  maxLength={20}
+                  placeholder="22025010002429"
+                />
               </Field>
             </>
           ) : (
