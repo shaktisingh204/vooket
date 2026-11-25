@@ -23,6 +23,7 @@ use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
 use App\Http\Controllers\API\Admin\PartnerCredentialController;
 use App\Http\Controllers\API\Admin\PartnerOnboardingController;
+use App\Http\Controllers\API\Admin\PartnerPenaltyController as AdminPartnerPenaltyController;
 use App\Http\Controllers\API\Admin\PaymentManagementController;
 use App\Http\Controllers\API\Admin\PayoutController;
 use App\Http\Controllers\API\Admin\PricingMarkupController;
@@ -75,6 +76,7 @@ use App\Http\Controllers\API\OrderController;
 use App\Http\Controllers\API\PartnerAuthController;
 use App\Http\Controllers\API\PartnerDocumentController;
 use App\Http\Controllers\API\PartnerOperationsController;
+use App\Http\Controllers\API\PartnerPenaltyController;
 use App\Http\Controllers\API\PartnerStatusController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\API\PaymentHistoryController;
@@ -451,6 +453,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/rides/{rideId}/cash-collect', [DriverController::class, 'confirmCashCollection']);
             Route::post('/rides/{rideId}/cash-settle', [DriverController::class, 'settleCash']);
             Route::get('/earnings', [DriverController::class, 'earnings']);
+            Route::get('/penalties', [PartnerPenaltyController::class, 'driver']);
             Route::get('/zone-closure', [PartnerStatusController::class, 'driverZoneClosure']);
             Route::get('/earnings/rides', [PartnerOperationsController::class, 'driverRideEarnings']);
             Route::get('/support-tickets', [PartnerOperationsController::class, 'supportIndex']);
@@ -487,6 +490,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/orders/{orderId}/delivery-otp', [DeliveryPartnerController::class, 'requestDeliveryOtp'])->middleware('throttle:partner-delivery-otp');
             Route::post('/orders/{orderId}/verify-delivery-otp', [DeliveryPartnerController::class, 'verifyDeliveryOtp'])->middleware('throttle:partner-delivery-otp-verify');
             Route::get('/earnings', [DeliveryPartnerController::class, 'earnings']);
+            Route::get('/penalties', [PartnerPenaltyController::class, 'partner']);
             Route::get('/rank', [PartnerStatusController::class, 'partnerRank']);
             Route::get('/zone-closure', [PartnerStatusController::class, 'partnerZoneClosure']);
             Route::put('/service-types', [PartnerOperationsController::class, 'updateServiceTypes']);
@@ -644,6 +648,17 @@ Route::prefix('v1')->group(function () {
         Route::get('/vendor-penalties', [VendorPenaltyController::class, 'index']);
         Route::get('/vendor-penalties/{id}', [VendorPenaltyController::class, 'show'])->whereNumber('id');
         Route::post('/vendor-penalties/{id}/waive', [VendorPenaltyController::class, 'waive'])->whereNumber('id');
+        // Delivery partner / rider penalties (module partner_penalties): reasons, auto switch, charge, list, waive
+        Route::get('/partner-penalty-reasons', [AdminPartnerPenaltyController::class, 'reasons']);
+        Route::post('/partner-penalty-reasons', [AdminPartnerPenaltyController::class, 'storeReason']);
+        Route::put('/partner-penalty-reasons/{id}', [AdminPartnerPenaltyController::class, 'updateReason'])->whereNumber('id');
+        Route::put('/partner-penalty-settings', [AdminPartnerPenaltyController::class, 'updateSettings']);
+        Route::get('/partner-penalties', [AdminPartnerPenaltyController::class, 'index']);
+        Route::get('/partner-penalties/parties', [AdminPartnerPenaltyController::class, 'parties']);
+        Route::get('/partner-penalties/{id}', [AdminPartnerPenaltyController::class, 'show'])->whereNumber('id');
+        Route::post('/partner-penalties/{id}/waive', [AdminPartnerPenaltyController::class, 'waive'])->whereNumber('id');
+        Route::post('/delivery-partners/{id}/penalties', [AdminPartnerPenaltyController::class, 'storeForPartner'])->whereNumber('id');
+        Route::post('/drivers/{id}/penalties', [AdminPartnerPenaltyController::class, 'storeForDriver'])->whereNumber('id');
         // Vendor change approvals (module vendors): opening hours, payout bank account
         Route::get('/vendor-change-requests', [VendorChangeRequestController::class, 'index']);
         Route::get('/vendor-change-requests/{id}', [VendorChangeRequestController::class, 'show'])->whereNumber('id');
