@@ -166,6 +166,17 @@ class AppServiceProvider extends ServiceProvider
             (int) ($limits['geocode']['max'] ?? 60)
         )->by('geocode:'.($request->user('sanctum')?->id ?: $request->ip())));
 
+        // "Vote to bring Vooket to your area": a few votes per network and per
+        // device/account an hour, so guests cannot inflate an area's count.
+        RateLimiter::for('area-vote', fn (Request $request) => [
+            Limit::perHour(10)->by('area-vote:ip:'.$request->ip()),
+            Limit::perHour(5)->by('area-vote:voter:'.($request->user('sanctum')?->id
+                ?: substr(hash('sha256', (string) ($request->header('X-Device-Id') ?: $request->input('device_id', ''))), 0, 32))),
+        ]);
+
+        RateLimiter::for('area-vote-read', fn (Request $request) => Limit::perMinute(60)
+            ->by('area-vote-read:'.($request->user('sanctum')?->id ?: $request->ip())));
+
         RateLimiter::for('email-change-verify', fn (Request $request) => Limit::perMinutes(
             (int) ($limits['email_change_verify']['decay_minutes'] ?? 15),
             (int) ($limits['email_change_verify']['max'] ?? 10)

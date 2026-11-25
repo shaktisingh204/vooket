@@ -59,7 +59,7 @@ class GeocodingService
     }
 
     /**
-     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string}|null
+     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string, district: ?string}|null
      */
     public function geocode(string $query): ?array
     {
@@ -190,7 +190,7 @@ class GeocodingService
     }
 
     /**
-     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string}|null
+     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string, district: ?string}|null
      */
     public function reverse(float $latitude, float $longitude): ?array
     {
@@ -318,7 +318,7 @@ class GeocodingService
     }
 
     /**
-     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string}
+     * @return array{latitude: float, longitude: float, address: string, formatted_address: string, provider: string, place_id: ?string, street: ?string, city: ?string, state: ?string, postal_code: ?string, country: ?string, locality: ?string, area: ?string, district: ?string}
      */
     protected function reverseContract(float|int|null $latitude, float|int|null $longitude, ?string $address, array $components, string $provider, ?string $placeId = null): array
     {
@@ -336,6 +336,9 @@ class GeocodingService
             'country' => $components['country'] ?? null,
             'locality' => $components['locality'] ?? $components['neighborhood'] ?? $components['sublocality_level_1'] ?? $components['sublocality'] ?? null,
             'area' => $components['neighborhood'] ?? $components['sublocality_level_1'] ?? $components['sublocality'] ?? $components['suburb'] ?? null,
+            // District (Indian admin level below the state): Google files it
+            // under administrative_area_level_3/2, Nominatim as state_district.
+            'district' => $components['district'] ?? $components['administrative_area_level_3'] ?? $components['administrative_area_level_2'] ?? $components['state_district'] ?? null,
         ];
     }
 
@@ -503,6 +506,7 @@ class GeocodingService
             'locality' => $address['locality'] ?? $address['town'] ?? $address['village'] ?? null,
             'area' => $address['neighbourhood'] ?? $address['suburb'] ?? null,
             'suburb' => $address['suburb'] ?? null,
+            'district' => $address['state_district'] ?? $address['county'] ?? null,
         ];
     }
 
