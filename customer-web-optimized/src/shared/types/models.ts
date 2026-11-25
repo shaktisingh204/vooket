@@ -172,6 +172,9 @@ export interface Order {
   status: OrderStatus;
   payment_status: OrderPaymentStatus;
   help_available?: boolean;
+  /** Backend: a delivery-partner tip can still be added/changed (live, unpaid COD order). */
+  tip_allowed?: boolean;
+  tip_max_amount?: number;
   payment_method: 'wallet' | 'online' | 'cash_on_delivery' | 'upi' | 'card' | null;
   address_id: number | null;
   delivery_address_snapshot?: Address | null;

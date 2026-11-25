@@ -184,6 +184,16 @@ export class MockOrderRepository implements OrderRepository {
     await delay(300);
   }
 
+  async setTip(id: number, amount: number): Promise<Order> {
+    await delay(200);
+    const order = mockState.orders.find((o) => o.id === id);
+    if (!order) throw new Error('Order not found');
+    const total = parseFloat(order.total_amount) - parseFloat(order.tip_amount || '0') + amount;
+    order.tip_amount = amount.toFixed(2);
+    order.total_amount = total.toFixed(2);
+    return order;
+  }
+
   async getDeliveryOtp(_id: number): Promise<{ otp: string; expires_at: string }> {
     await delay(200);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);

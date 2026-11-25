@@ -120,7 +120,9 @@ describe('Customer order tracking', () => {
     expect(await screen.findByText('Ravi Kumar')).toBeOnTheScreen();
     expect(screen.getByText('Arriving in ~8 min')).toBeOnTheScreen();
     expect(screen.getByLabelText('Call Ravi Kumar')).toBeOnTheScreen();
-    expect(await screen.findByText('482913')).toBeOnTheScreen();
+    // The OTP is shown as one box per digit, announced as a whole.
+    expect(await screen.findByLabelText('Delivery OTP 482913')).toBeOnTheScreen();
+    expect(screen.getAllByText('On the way').length).toBeGreaterThan(0);
     expect(api.calls.some((c) => c.path === '/orders/4401/delivery-otp')).toBe(true);
   });
 
@@ -202,6 +204,72 @@ describe('Customer order tracking', () => {
 
     await waitFor(() => expect(toasts()).toContainEqual(expect.objectContaining({ message: 'Thanks for your rating!' })));
     expect(api.calls).toContainEqual(expect.objectContaining({ method: 'POST', path: '/orders/4401/rate', body: { rating: 5 } }));
+  });
+
+  it('shows the cash pending card, tip chips and adds a tip for a cash order', async () => {
+    const cod = order({ status: 'PREPARING', payment_method: 'cash_on_delivery', payment_status: 'pending', tip_allowed: true, total_amount: '533.00', updated_at: '2026-11-19T09:05:00Z' });
+    const api = mockApi(
+      routes(cod, {
+        'POST /orders/4401/tip': { ...cod, tip_amount: '20.00', total_amount: '553.00', updated_at: '2026-11-19T09:06:00Z' },
+      }),
+    );
+    renderScreen(<OrderDetailScreen />);
+
+    expect(await screen.findByText('Payment of ₹533 pending')).toBeOnTheScreen();
+    expect(screen.getByText('Pay the delivery partner using Cash/UPI')).toBeOnTheScreen();
+    expect(screen.getByText('Finding a delivery partner for you…')).toBeOnTheScreen();
+    expect(screen.getByText('Your food is being prepared')).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByLabelText('Tip ₹20'));
+    await waitFor(() =>
+      expect(api.calls).toContainEqual(expect.objectContaining({ method: 'POST', path: '/orders/4401/tip', body: { amount: 20 } })),
+    );
+    await waitFor(() => expect(screen.getByText('Delivery partner tip')).toBeOnTheScreen());
+  });
+
+  it('hides the tip chips once the order is prepaid', async () => {
+    mockApi(routes(order({ status: 'PREPARING', tip_allowed: false })));
+    renderScreen(<OrderDetailScreen />);
+
+    await screen.findByText('Preparing your order');
+    expect(screen.queryByLabelText('Tip ₹20')).toBeNull();
+  });
+
+  it('never offers to call the restaurant: help goes through support', async () => {
+    mockApi(
+      routes(
+        order({
+          status: 'PREPARING',
+          restaurant: { id: 11, name: 'Spice Route Kitchen', logo: null, phone: '9811111111' },
+        }),
+      ),
+    );
+    renderScreen(<OrderDetailScreen />);
+
+    await screen.findByText('Need help with this order?');
+    expect(screen.queryByText(/9811111111/)).toBeNull();
+    expect(screen.queryByText('Call store')).toBeNull();
+    expect(screen.getByText('Get help')).toBeOnTheScreen();
+  });
+
+  it('keeps every bill line, with full labels', async () => {
+    mockApi(
+      routes(
+        order({
+          discount_amount: '22.00',
+          coupon_code: 'SAVE22',
+          extra_distance_fee: '16.00',
+          weather_surcharge: '10.00',
+          gold_discount: '15.00',
+        }),
+      ),
+    );
+    renderScreen(<OrderDetailScreen />);
+
+    await screen.findByText('Bill details');
+    for (const label of ['Item subtotal', 'Coupon discount (SAVE22)', 'Vooket Gold discount', 'Delivery fee', 'Extra distance charge', 'Weather surcharge', 'Total']) {
+      expect(screen.getByText(label)).toBeOnTheScreen();
+    }
   });
 
   it('shows not-found with a way back when the order is not the customer’s', async () => {

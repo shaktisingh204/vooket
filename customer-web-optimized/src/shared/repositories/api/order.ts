@@ -65,6 +65,10 @@ export class ApiOrderRepository implements OrderRepository {
     return apiClient.get<OrderTracking>(`/orders/${id}/tracking`);
   }
 
+  async setTip(id: number, amount: number): Promise<Order> {
+    return apiClient.post<Order>(`/orders/${id}/tip`, { amount });
+  }
+
   async getDeliveryOtp(id: number): Promise<{ otp: string; expires_at: string }> {
     return apiClient.get<{ otp: string; expires_at: string }>(`/orders/${id}/delivery-otp`);
   }

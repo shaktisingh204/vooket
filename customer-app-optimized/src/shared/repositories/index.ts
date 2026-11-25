@@ -453,6 +453,10 @@ export const orders = {
   getOrderTracking(id: number): Promise<OrderTracking> {
     return apiClient.get(`/orders/${id}/tracking`);
   },
+  /** Add, change or remove (0) the delivery-partner tip on a live COD order. */
+  setTip(id: number, amount: number): Promise<Order> {
+    return apiClient.post(`/orders/${id}/tip`, { amount });
+  },
   getDeliveryOtp(id: number): Promise<{ otp: string; expires_at: string }> {
     return apiClient.get(`/orders/${id}/delivery-otp`);
   },

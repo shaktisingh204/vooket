@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Bike, Home, Store } from 'lucide-react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { nativeMapsAvailable } from '@/shared/utils/nativeMaps';
 import { decodePolyline } from '@/shared/utils/polyline';
@@ -64,9 +65,21 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
       pitchEnabled={interactive}
       toolbarEnabled={false}
     >
-      {pickup ? <Marker coordinate={pickup} title="Pickup" pinColor="#10b981" /> : null}
-      {drop ? <Marker coordinate={drop} title="Drop-off" pinColor="#ea320c" /> : null}
-      {partnerLoc ? <Marker coordinate={partnerLoc} title="Delivery partner" pinColor={accent} /> : null}
+      {pickup ? (
+        <Marker coordinate={pickup} title={pickup.name || 'Restaurant'} tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
+          <MapPin icon="store" color={colors.ink[900]} />
+        </Marker>
+      ) : null}
+      {drop ? (
+        <Marker coordinate={drop} title="Your location" tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
+          <MapPin icon="home" color={colors.ink[900]} />
+        </Marker>
+      ) : null}
+      {partnerLoc ? (
+        <Marker coordinate={partnerLoc} title="Delivery partner" tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
+          <MapPin icon="partner" color={accent} filled />
+        </Marker>
+      ) : null}
       {routePoints.length > 1 ? <Polyline coordinates={routePoints} strokeColor={accent} strokeWidth={4} /> : null}
       {fallbackLeg ? (
         <Polyline
@@ -80,7 +93,32 @@ export function OrderTrackingMap({ tracking, mapsApiKey, tone, style, interactiv
   );
 }
 
+/** Round white marker badge with the restaurant / home / partner glyph. */
+function MapPin({ icon, color, filled = false }: { icon: 'store' | 'home' | 'partner'; color: string; filled?: boolean }) {
+  const Icon = icon === 'store' ? Store : icon === 'home' ? Home : Bike;
+  return (
+    <View style={[styles.pin, filled && { backgroundColor: color, borderColor: '#fff' }]}>
+      <Icon size={16} color={filled ? '#fff' : color} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  pin: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
   fallback: {
     minHeight: 120,
     backgroundColor: colors.neutral[100],
