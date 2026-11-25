@@ -56,6 +56,7 @@ import { DeliveryInstructions } from '@/features/orders/components/delivery-inst
 import { LocationSelector } from '@/shared/components/location-selector';
 import { DeliverySlotPicker, type DeliveryMode } from '@/features/orders/components/delivery-slot-picker';
 import { useCartStore } from '@/features/cart/store/cartStore';
+import { ConfettiBurst, SavingsBanner, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
 import { estimateDeliveryMinutes, haversineKm } from '@/shared/utils/geo';
 import { getBranding } from '@/shared/utils/branding';
 import { cn, formatCurrency } from '@/shared/utils/utils';
@@ -150,6 +151,9 @@ export function GroceryCartPage() {
 
   const items = cart?.items ?? [];
   const hasItems = !cartQuery.isLoading && !cartQuery.isError && !!cart && items.length > 0;
+  // Coupon / Gold saving: confetti when it goes up, banner while it applies.
+  const savings = cartSavings(cart);
+  const celebrationKey = useSavingsCelebration(savings, hasItems);
 
   const selectedAddress = useMemo<Address | null>(() => {
     const list = addresses.data ?? [];
@@ -333,6 +337,7 @@ export function GroceryCartPage() {
   return (
     <div className="mx-auto w-full max-w-5xl">
       <GroceryCheckoutHeader itemsCount={cart?.items_count ?? 0} />
+      <ConfettiBurst burstKey={celebrationKey} />
 
       {cartQuery.isLoading && (
         <div className="space-y-3">
@@ -370,6 +375,7 @@ export function GroceryCartPage() {
           )}
         >
           <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
+          <SavingsBanner savings={savings} burstKey={celebrationKey} />
           <DeliveryGroup
             storeName={storeData?.name ?? null}
             storeLoading={store.isLoading}
@@ -1087,39 +1093,39 @@ function BillDetails({ cart, feePending }: { cart: GroceryCart; feePending: bool
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-neutral-500">Items total</span>
-          <span className="font-semibold text-neutral-800">
-            <Price value={cart.subtotal} size="sm" />
+          <span className="min-w-0 flex-1 text-neutral-500">Items total</span>
+          <span className="shrink-0 text-right font-medium text-gray-500">
+            <Price className="[&>span]:font-medium" value={cart.subtotal} size="sm" />
           </span>
         </div>
 
         {discount > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">
+            <span className="min-w-0 flex-1 text-neutral-500">
               Coupon discount{cart.coupon_code ? ` (${cart.coupon_code})` : ''}
             </span>
-            <span className="font-semibold text-success">-{formatCurrency(cart.discount)}</span>
+            <span className="shrink-0 font-semibold text-success">-{formatCurrency(cart.discount)}</span>
           </div>
         )}
 
         {parseFloat(cart.gold_discount ?? '0') > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Vooket Gold discount</span>
-            <span className="font-semibold text-success">-{formatCurrency(cart.gold_discount ?? '0')}</span>
+            <span className="min-w-0 flex-1 text-neutral-500">Vooket Gold discount</span>
+            <span className="shrink-0 font-semibold text-success">-{formatCurrency(cart.gold_discount ?? '0')}</span>
           </div>
         )}
 
         {tax > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Taxes</span>
-            <span className="font-semibold text-neutral-800">
-              <Price value={cart.tax} size="sm" />
+            <span className="min-w-0 flex-1 text-neutral-500">Taxes</span>
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.tax} size="sm" />
             </span>
           </div>
         )}
 
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-neutral-500">Delivery charge</span>
+          <span className="min-w-0 flex-1 text-neutral-500">Delivery charge</span>
           {feePending ? (
             <span className="flex items-center gap-1.5 font-semibold text-neutral-400">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating…
@@ -1127,35 +1133,35 @@ function BillDetails({ cart, feePending }: { cart: GroceryCart; feePending: bool
           ) : deliveryFee === 0 ? (
             <span className="font-extrabold uppercase tracking-wide text-success">FREE</span>
           ) : (
-            <span className="font-semibold text-neutral-800">
-              <Price value={cart.delivery_fee} size="sm" />
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.delivery_fee} size="sm" />
             </span>
           )}
         </div>
 
         {!feePending && parseFloat(cart.extra_distance_fee ?? '0') > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Extra distance charge</span>
-            <span className="font-semibold text-neutral-800">
-              <Price value={cart.extra_distance_fee ?? '0'} size="sm" />
+            <span className="min-w-0 flex-1 text-neutral-500">Extra distance charge</span>
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.extra_distance_fee ?? '0'} size="sm" />
             </span>
           </div>
         )}
 
         {!feePending && parseFloat(cart.weather_surcharge ?? '0') > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Weather surcharge</span>
-            <span className="font-semibold text-neutral-800">
-              <Price value={cart.weather_surcharge ?? '0'} size="sm" />
+            <span className="min-w-0 flex-1 text-neutral-500">Weather surcharge</span>
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.weather_surcharge ?? '0'} size="sm" />
             </span>
           </div>
         )}
 
         {!feePending && deliveryGst > 0 && (
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
-            <span className="font-semibold text-neutral-800">
-              <Price value={cart.delivery_gst_amount} size="sm" />
+            <span className="min-w-0 flex-1 text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.delivery_gst_amount} size="sm" />
             </span>
           </div>
         )}
