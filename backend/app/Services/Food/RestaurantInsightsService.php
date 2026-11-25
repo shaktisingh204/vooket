@@ -62,6 +62,7 @@ class RestaurantInsightsService
         $reviewTotals = $this->visibleReviewTotals($ids);
         $coupons = $this->activeFoodCoupons();
         $photos = $this->dishPhotos($restaurants, $stats);
+        $signatureDishes = $this->signatureDishes($restaurants, $stats);
         $detail = (bool) ($context['detail'] ?? false);
         $serviceable = $context['serviceable'] ?? null;
         $user = $context['user'] ?? null;
@@ -102,6 +103,7 @@ class RestaurantInsightsService
             $restaurant->setAttribute('feature_chips', $this->featureChips($restaurant, $stats[$id] ?? null));
             $restaurant->setAttribute('photos', array_column($photos[$id] ?? [], 'url'));
             $restaurant->setAttribute('photo_items', $photos[$id] ?? []);
+            $restaurant->setAttribute('signature_dish', $signatureDishes[$id] ?? null);
             $restaurant->setAttribute('supports_scheduling', $this->schedule->supportsScheduling($restaurant));
             // Null for a guest: "unknown", so a cached guest listing never
             // un-bookmarks the account's saved restaurants after sign-in.
@@ -112,6 +114,18 @@ class RestaurantInsightsService
                 $restaurant->setAttribute('notify_subscribed', in_array($id, $subscribed, true));
             }
         }
+    }
+
+    /**
+     * Every coupon a customer can use at this restaurant right now (its own
+     * coupons and the platform's food coupons), best first: the list behind
+     * the restaurant page's "Offers" sheet.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function restaurantOffers(Restaurant $restaurant): array
+    {
+        return $this->offersFor($restaurant, $this->activeFoodCoupons());
     }
 
     /**
@@ -209,7 +223,7 @@ class RestaurantInsightsService
 
     /**
      * @param  Collection<int, Coupon>  $coupons
-     * @return list<array{title: string, description: string, code: string, type: string, min_order_amount: float}>
+     * @return list<array<string, mixed>>
      */
     private function offersFor(Restaurant $restaurant, Collection $coupons): array
     {
@@ -243,11 +257,21 @@ class RestaurantInsightsService
             })
             ->sortByDesc(fn (Coupon $coupon) => $this->headlineValue($coupon))
             ->map(fn (Coupon $coupon) => [
+                'id' => (int) $coupon->id,
                 'title' => self::offerTitle($coupon),
+                'headline' => self::offerHeadline($coupon),
                 'description' => $this->offerDescription($coupon),
+                'subtitle' => $coupon->description ? trim((string) $coupon->description) : null,
+                'terms' => $this->offerTerms($coupon),
                 'code' => (string) $coupon->code,
                 'type' => (string) $coupon->type,
+                'value' => (float) $coupon->value,
+                'max_discount' => $coupon->max_discount !== null ? (float) $coupon->max_discount : null,
                 'min_order_amount' => (float) $coupon->min_order_amount,
+                'first_order_only' => (bool) $coupon->first_order_only,
+                'expires_at' => $coupon->expires_at?->toIso8601String(),
+                'valid_till_label' => $this->validTillLabel($coupon),
+                'is_restaurant_offer' => $coupon->vendor_id !== null,
             ])
             ->values()
             ->all();
@@ -273,6 +297,60 @@ class RestaurantInsightsService
         return $start <= $end
             ? ($current >= $start && $current <= $end)
             : ($current >= $start || $current <= $end);
+    }
+
+    /**
+     * The offer's headline without the minimum order: "50% OFF up to ₹100",
+     * "Flat ₹20 OFF", "Free delivery".
+     */
+    public static function offerHeadline(Coupon $coupon): string
+    {
+        return match ($coupon->type) {
+            'percentage' => self::number((float) $coupon->value).'% OFF'
+                .(($coupon->max_discount !== null && (float) $coupon->max_discount > 0) ? ' up to '.self::rupees((float) $coupon->max_discount) : ''),
+            'shipping' => 'Free delivery',
+            default => 'Flat '.self::rupees((float) $coupon->value).' OFF',
+        };
+    }
+
+    /**
+     * "On orders above ₹100 · valid till 28 Dec 2028" (each part only when
+     * the coupon has it).
+     */
+    private function offerTerms(Coupon $coupon): ?string
+    {
+        $parts = [];
+        $min = (float) $coupon->min_order_amount;
+
+        if ($min > 0) {
+            $parts[] = 'On orders above '.self::rupees($min);
+        }
+
+        if ($coupon->first_order_only) {
+            $parts[] = 'first order only';
+        }
+
+        if ($till = $this->validTillLabel($coupon)) {
+            $parts[] = 'valid till '.$till;
+        }
+
+        if ($parts === []) {
+            return null;
+        }
+
+        return ucfirst(implode(' · ', $parts));
+    }
+
+    /**
+     * The expiry date in the business timezone, "28 Dec 2028".
+     */
+    private function validTillLabel(Coupon $coupon): ?string
+    {
+        if (! $coupon->expires_at) {
+            return null;
+        }
+
+        return $coupon->expires_at->copy()->setTimezone($this->schedule->timezone())->format('j M Y');
     }
 
     private function offerDescription(Coupon $coupon): string
@@ -589,6 +667,82 @@ class RestaurantInsightsService
         }
 
         return $photos;
+    }
+
+    /**
+     * The dish the listing card names over the photo ("Chicken noodles ·
+     * ₹240"): the restaurant's most-ordered dish in the insights window,
+     * otherwise a dish the vendor marked bestseller, otherwise a featured
+     * dish. Only live (active, available) dishes of the outlet's own vendor
+     * qualify; a kitchen with none of these gets null, never a made-up pick.
+     *
+     * One query for the whole page of restaurants, limited to the candidate
+     * dishes (ordered, featured or flagged), so menus are never loaded.
+     *
+     * @param  Collection<int, Restaurant>  $restaurants
+     * @param  array<int, array<string, mixed>>  $stats
+     * @return array<int, array{product_id: int, name: string, price: float, label: string}>
+     */
+    private function signatureDishes(Collection $restaurants, array $stats): array
+    {
+        $vendorByRestaurant = $restaurants->mapWithKeys(fn (Restaurant $r) => [(int) $r->id => (int) $r->vendor_id])->all();
+        $orderedIds = [];
+
+        foreach (array_keys($vendorByRestaurant) as $id) {
+            foreach (array_keys($stats[$id]['dish_units'] ?? []) as $productId) {
+                $orderedIds[] = (int) $productId;
+            }
+        }
+
+        $candidates = Product::query()
+            ->whereIn('restaurant_id', array_keys($vendorByRestaurant))
+            ->where('is_active', true)
+            ->where('is_available', true)
+            ->where(function ($query) use ($orderedIds) {
+                $query->where('is_featured', true)
+                    ->orWhere('meta', 'like', '%is_bestseller%');
+                if ($orderedIds !== []) {
+                    $query->orWhereIn('id', array_values(array_unique($orderedIds)));
+                }
+            })
+            ->get(['id', 'restaurant_id', 'vendor_id', 'name', 'price', 'is_featured', 'meta'])
+            ->filter(fn (Product $p) => (int) $p->vendor_id === ($vendorByRestaurant[(int) $p->restaurant_id] ?? null))
+            ->groupBy('restaurant_id');
+
+        $dishes = [];
+
+        foreach ($vendorByRestaurant as $id => $vendorId) {
+            $units = $stats[$id]['dish_units'] ?? [];
+            $rank = function (Product $p) use ($units): array {
+                $meta = is_array($p->meta) ? $p->meta : [];
+                $flagged = filter_var($meta['is_bestseller'] ?? false, FILTER_VALIDATE_BOOL);
+
+                return [(int) ($units[(int) $p->id] ?? 0), $flagged ? 1 : 0, (int) $p->is_featured, -(int) $p->id];
+            };
+
+            $pick = collect($candidates->get($id, []))
+                ->filter(function (Product $p) use ($rank) {
+                    [$sold, $flagged, $featured] = $rank($p);
+
+                    return $sold > 0 || $flagged === 1 || $featured === 1;
+                })
+                ->sort(fn (Product $a, Product $b) => $rank($b) <=> $rank($a))
+                ->first();
+
+            if (! $pick) {
+                continue;
+            }
+
+            $price = (float) $pick->price;
+            $dishes[$id] = [
+                'product_id' => (int) $pick->id,
+                'name' => (string) $pick->name,
+                'price' => $price,
+                'label' => trim((string) $pick->name).' · ₹'.number_format(round($price), 0, '.', ','),
+            ];
+        }
+
+        return $dishes;
     }
 
     /**

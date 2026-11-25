@@ -171,6 +171,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/restaurants/{id}', [FoodController::class, 'restaurantDetail']);
         Route::get('/restaurants/{id}/menu', [FoodController::class, 'menu']);
         Route::get('/restaurants/{id}/schedule-slots', [FoodController::class, 'scheduleSlots'])->whereNumber('id');
+        Route::get('/restaurants/{id}/offers', [FoodController::class, 'restaurantOffers'])->whereNumber('id');
         Route::get('/restaurants/{id}/reviews', [ReviewController::class, 'restaurantReviews'])->whereNumber('id');
         Route::get('/categories', [FoodController::class, 'categories']);
         Route::get('/cuisines', [FoodController::class, 'cuisines']);

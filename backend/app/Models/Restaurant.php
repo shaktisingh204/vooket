@@ -35,6 +35,7 @@ class Restaurant extends Model
         'state_id',
         'district_id',
         'phone',
+        'fssai_license_number',
         'logo',
         'cover_image',
         'opens_at',
@@ -79,6 +80,17 @@ class Restaurant extends Model
             'holidays' => 'array',
             'meta' => 'array',
         ];
+    }
+
+    /**
+     * The 14-digit FSSAI licence number, or null when the value is blank or
+     * not a licence number (spaces are ignored: "2202 5010 0024 29").
+     */
+    public static function normaliseFssai(mixed $value): ?string
+    {
+        $digits = preg_replace('/\s+/', '', (string) ($value ?? ''));
+
+        return preg_match('/^\d{14}$/', $digits) ? $digits : null;
     }
 
     public function vendor()
