@@ -688,10 +688,10 @@ export function CategoriesPage() {
               label="Main category image"
               hint={
                 form.type === 'food'
-                  ? 'Shown as a round image in the customer Food category strip. Use a square photo with the food in the centre.'
+                  ? 'Shown uncropped in the customer Food category strip. Use a cut-out: a transparent PNG/WebP of the dish with no background, roughly square.'
                   : 'Large tile image shown in the grocery category grid.'
               }
-              emptyHint="PNG, JPG or WebP · up to 4MB"
+              emptyHint={form.type === 'food' ? 'Transparent PNG or WebP · up to 4MB' : 'PNG, JPG or WebP · up to 4MB'}
               value={form.image}
               uploading={saveUploadMutation.isPending}
               onUpload={async (file) => (await categoriesApi.uploadImage(file)).image}
@@ -876,7 +876,7 @@ function MediaUploadField({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept="image/png,image/webp,image/jpeg,image/gif"
         className="hidden"
         onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
       />
@@ -887,7 +887,7 @@ function MediaUploadField({
 function CategoryAvatar({ category }: { category: AdminCategory }) {
   return (
     <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-brand-50 text-xs font-bold uppercase text-brand-700">
-      {category.image ? <img src={category.image} alt="" className="h-9 w-9 object-cover" /> : category.name.slice(0, 2)}
+      {category.image ? <img src={category.image} alt="" className="h-9 w-9 object-contain" /> : category.name.slice(0, 2)}
     </div>
   );
 }

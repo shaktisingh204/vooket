@@ -23,6 +23,7 @@ use App\Services\Pricing\PlatformMarkupService;
 use App\Services\ProductOptionService;
 use App\Services\WalletService;
 use App\Services\WeeklyOperatingHours;
+use App\Support\DemoCategoryImage;
 use App\Support\MealTimes;
 use App\Support\MediaUrl;
 use App\Support\PhoneNumber;
@@ -565,9 +566,9 @@ class SeedDemoZoneCommand extends Command
 
     /**
      * Attach the catalog's licensed image to a platform Food category (the
-     * round tiles of the customer Food category strip). An image an admin
-     * already uploaded is never replaced; only an empty or placeholder image
-     * is filled. A category the platform does not have yet is created.
+     * cut-out tiles of the customer Food category strip). An image an admin
+     * already uploaded is never replaced; only an empty, placeholder or
+     * earlier demo image is. A category the platform does not have yet is created.
      *
      * @param  array<string, mixed>  $data
      */
@@ -591,9 +592,11 @@ class SeedDemoZoneCommand extends Command
             ->first()
             ?? $this->globalCategory($name, 'food', null);
 
-        $current = trim((string) $category->getRawOriginal('image'));
+        $current = $category->getRawOriginal('image');
 
-        if ($image !== null && ($current === '' || str_contains(strtolower($current), 'picsum.photos'))) {
+        // An earlier demo image (e.g. the photo a cut-out replaces) is
+        // upgraded too; an admin upload never is.
+        if ($image !== null && $current !== $image && DemoCategoryImage::isReplaceable($current)) {
             $category->update(['image' => $image]);
         }
     }
