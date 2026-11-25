@@ -5,7 +5,6 @@ import {
   Dimensions,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -34,6 +33,7 @@ import {
   Search,
   SlidersHorizontal,
   Star,
+  UserPlus,
   Utensils,
   X,
   Zap,
@@ -54,7 +54,6 @@ import { toast } from '@/shared/stores/toastStore';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
 import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { imageUrl } from '@/shared/utils/images';
-import { getBranding } from '@/shared/utils/branding';
 import { discountPercent, formatINR } from '@/shared/utils/utils';
 import { colors } from '@/modules/food/styles/theme';
 import type { Product } from '@/shared/types/catalog';
@@ -87,6 +86,7 @@ import {
   productDiscountPercent,
   ratingCountLabel,
   ratingValue,
+  restaurantFssai,
   restaurantIsOpen,
   restaurantOffers,
   restaurantPhotos,
@@ -99,8 +99,10 @@ import {
 } from '@/modules/food/components/restaurant-detail/model';
 import {
   FiltersSheet,
+  InviteSheet,
   MenuIndexSheet,
   MoreSheet,
+  OffersSheet,
   RestaurantInfoSheet,
   ScheduleSheet,
 } from '@/modules/food/components/restaurant-detail/sheets';
@@ -207,8 +209,7 @@ export default function RestaurantScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [filters, setFilters] = useState<MenuFilters>(EMPTY_FILTERS);
   const [toggled, setToggled] = useState<Set<string>>(new Set());
-  const [offersOpen, setOffersOpen] = useState(false);
-  const [sheet, setSheet] = useState<null | 'info' | 'schedule' | 'filters' | 'menu' | 'more'>(null);
+  const [sheet, setSheet] = useState<null | 'info' | 'schedule' | 'filters' | 'menu' | 'more' | 'offers' | 'invite'>(null);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [showName, setShowName] = useState(false);
   const [docked, setDocked] = useState(false);
@@ -392,11 +393,8 @@ export default function RestaurantScreen() {
     scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true });
   };
 
-  // "View coupon details": open the restaurant's offer list in the header.
-  const showCouponDetails = () => {
-    setOffersOpen(true);
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-  };
+  // "View coupon details": open the restaurant's "Offers" sheet.
+  const showCouponDetails = () => setSheet('offers');
 
   const scrollToMenuTop = () => {
     scrollRef.current?.scrollTo({ y: Math.max(0, filterY.current - headerBlockH), animated: false });
@@ -503,11 +501,9 @@ export default function RestaurantScreen() {
     }
   };
 
-  const shareRestaurant = () => {
-    setSheet(null);
-    if (!r) return;
-    void Share.share({ message: `${r.name} on ${getBranding().name}` }).catch(() => undefined);
-  };
+  // "Invite friends": the restaurant's web link over WhatsApp, the clipboard
+  // or any other app.
+  const shareRestaurant = () => setSheet('invite');
 
   const closeSearch = () => {
     setSearchOpen(false);
@@ -592,6 +588,9 @@ export default function RestaurantScreen() {
                     <Search size={20} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.2} />
                     <Text style={[styles.searchPillText, !solidTop && { color: '#fff' }]}>Search</Text>
                   </Pressable>
+                  <CircleButton onPress={shareRestaurant} label={`Invite friends to ${r.name}`} dark={!solidTop}>
+                    <UserPlus size={19} color={solidTop ? colors.ink[900] : '#fff'} strokeWidth={2.2} />
+                  </CircleButton>
                   <CircleButton
                     onPress={onBookmark}
                     label={saved ? `Remove ${r.name} from saved restaurants` : `Save ${r.name}`}
@@ -698,8 +697,7 @@ export default function RestaurantScreen() {
                 sheetStyle={heroMode}
                 canSchedule={canSchedule}
                 scheduledLabel={scheduled?.label ?? null}
-                offersOpen={offersOpen}
-                onToggleOffers={() => setOffersOpen((v) => !v)}
+                onOpenOffers={() => setSheet('offers')}
                 onInfo={() => setSheet('info')}
                 onSchedule={openSchedule}
                 onLocation={() => openLocationSelector()}
@@ -803,6 +801,8 @@ export default function RestaurantScreen() {
                   )}
                 </View>
               )}
+
+              {!menu.isLoading && <MenuFooter fssai={restaurantFssai(r)} />}
             </View>
           )}
 
@@ -841,6 +841,8 @@ export default function RestaurantScreen() {
       {r && (
         <>
           <RestaurantInfoSheet restaurant={r} visible={sheet === 'info'} onClose={() => setSheet(null)} />
+          <OffersSheet visible={sheet === 'offers'} onClose={() => setSheet(null)} offers={restaurantOffers(r).list} />
+          <InviteSheet restaurant={r} visible={sheet === 'invite'} onClose={() => setSheet(null)} />
           <ScheduleSheet
             visible={sheet === 'schedule'}
             onClose={() => setSheet(null)}
@@ -1020,8 +1022,7 @@ function RestaurantHeader({
   sheetStyle,
   canSchedule,
   scheduledLabel,
-  offersOpen,
-  onToggleOffers,
+  onOpenOffers,
   onInfo,
   onSchedule,
   onLocation,
@@ -1031,8 +1032,7 @@ function RestaurantHeader({
   sheetStyle: boolean;
   canSchedule: boolean;
   scheduledLabel: string | null;
-  offersOpen: boolean;
-  onToggleOffers: () => void;
+  onOpenOffers: () => void;
   onInfo: () => void;
   onSchedule: () => void;
   onLocation: () => void;
@@ -1045,6 +1045,7 @@ function RestaurantHeader({
   const soon = open ? closingSoonMinutes(r) : null;
   const notDelivering = open && r.delivering === false;
   const offers = restaurantOffers(r);
+  const fssai = restaurantFssai(r);
 
   return (
     <View style={[styles.panel, sheetStyle && styles.panelSheet]}>
@@ -1084,6 +1085,12 @@ function RestaurantHeader({
           )}
         </View>
       </View>
+
+      {fssai ? (
+        <Text style={styles.fssaiLine} testID="restaurant-fssai">
+          FSSAI Lic. No. {fssai}
+        </Text>
+      ) : null}
 
       {place ? (
         <Pressable onPress={onLocation} style={styles.metaRow} accessibilityRole="button" accessibilityLabel="Change delivery location">
@@ -1136,11 +1143,11 @@ function RestaurantHeader({
         <View style={styles.offersBlock}>
           <View style={styles.hairline} />
           <Pressable
-            onPress={offers.list.length > 0 ? onToggleOffers : undefined}
+            onPress={offers.list.length > 0 ? onOpenOffers : undefined}
             disabled={offers.list.length === 0}
             style={styles.offerRow}
             accessibilityRole="button"
-            accessibilityState={{ expanded: offersOpen }}
+            accessibilityLabel={offers.list.length > 0 ? `${offers.best}. View ${offers.list.length} offers` : undefined}
           >
             <OfferBadge size={20} />
             <Text style={styles.offerText} numberOfLines={1}>
@@ -1151,23 +1158,43 @@ function RestaurantHeader({
                 <Text style={styles.offerCountText}>
                   {offers.count} offer{offers.count === 1 ? '' : 's'}
                 </Text>
-                <ChevronDown size={16} color={colors.neutral[500]} style={offersOpen ? styles.flip : undefined} />
+                <ChevronDown size={16} color={colors.neutral[500]} />
               </View>
             )}
           </Pressable>
-          {offersOpen &&
-            offers.list.map((o, i) => (
-              <View key={`${o.title}-${i}`} style={styles.offerCard}>
-                <OfferBadge size={16} />
-                <View style={styles.flex}>
-                  <Text style={styles.offerCardTitle}>{o.title}</Text>
-                  {o.description ? <Text style={styles.offerCardDesc}>{o.description}</Text> : null}
-                  {o.code ? <Text style={styles.offerCode}>Use code {o.code}</Text> : null}
-                </View>
-              </View>
-            ))}
         </View>
       )}
+    </View>
+  );
+}
+
+/** Standard menu disclaimers shown under every restaurant menu. */
+const MENU_DISCLAIMERS = [
+  'Menu items, nutritional information and prices are set directly by the restaurant.',
+  'Nutritional information values are indicative, per serving, and may vary with ingredients, portion size and customisations.',
+  'Additional taxes and charges, including platform fee, delivery and packaging charges, may apply on the cart.',
+  'Packaging charges are decided and charged by the restaurant.',
+];
+
+/**
+ * End of the menu: the standard disclaimers and, when the restaurant has one
+ * on file, its FSSAI licence ("fssai" set as text, not the official logo).
+ */
+function MenuFooter({ fssai }: { fssai: string | null }) {
+  return (
+    <View style={styles.footer} testID="menu-footer">
+      {MENU_DISCLAIMERS.map((line) => (
+        <View key={line} style={styles.footerItem}>
+          <Text style={styles.footerBullet}>•</Text>
+          <Text style={styles.footerText}>{line}</Text>
+        </View>
+      ))}
+      {fssai ? (
+        <View style={styles.fssaiBlock} accessibilityLabel={`FSSAI licence number ${fssai}`}>
+          <Text style={styles.fssaiMark}>fssai</Text>
+          <Text style={styles.fssaiNo}>Lic. No. {fssai}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1559,19 +1586,16 @@ const styles = StyleSheet.create({
   offerText: { flex: 1, fontFamily: 'Outfit_500Medium', fontSize: 15, color: colors.ink[800] },
   offerCount: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   offerCountText: { fontFamily: 'Outfit_500Medium', fontSize: 14, color: colors.neutral[500] },
-  flip: { transform: [{ rotate: '180deg' }] },
-  offerCard: {
-    flexDirection: 'row',
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.ink[100],
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
-  },
-  offerCardTitle: { fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: colors.ink[900] },
-  offerCardDesc: { marginTop: 2, fontFamily: 'Outfit_400Regular', fontSize: 13, color: colors.neutral[500] },
-  offerCode: { marginTop: 4, fontFamily: 'Outfit_700Bold', fontSize: 12, letterSpacing: 0.3, color: colors.zInfo },
+  fssaiLine: { marginTop: 4, fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: colors.neutral[500] },
+
+  /* menu footer: disclaimers + FSSAI licence */
+  footer: { backgroundColor: colors.ink[50], paddingHorizontal: 16, paddingTop: 18, paddingBottom: 24, gap: 8 },
+  footerItem: { flexDirection: 'row', gap: 8 },
+  footerBullet: { fontFamily: 'Outfit_700Bold', fontSize: 13, lineHeight: 19, color: colors.neutral[500] },
+  footerText: { flex: 1, fontFamily: 'Outfit_400Regular', fontSize: 13, lineHeight: 19, color: colors.neutral[700] },
+  fssaiBlock: { marginTop: 14 },
+  fssaiMark: { fontFamily: 'Outfit_700Bold', fontStyle: 'italic', fontSize: 22, letterSpacing: 0.5, color: colors.neutral[500] },
+  fssaiNo: { marginTop: 2, fontFamily: 'Outfit_500Medium', fontSize: 13, color: colors.neutral[500] },
 
   /* filters + section tabs (docked together under the top bar) */
   stickyBlock: {

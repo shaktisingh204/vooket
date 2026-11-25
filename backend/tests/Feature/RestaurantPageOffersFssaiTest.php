@@ -149,7 +149,8 @@ class RestaurantPageOffersFssaiTest extends TestCase
             ->assertOk()
             ->json('data.data'))->keyBy('id');
 
-        $this->assertSame('House biryani · ₹250', $rows[$flagged->id]['signature_dish']['label']);
+        // Whole rupees with the client rule (50 paise rounds down).
+        $this->assertSame('House biryani · ₹249', $rows[$flagged->id]['signature_dish']['label']);
         $this->assertNull($rows[$plain->id]['signature_dish']);
     }
 

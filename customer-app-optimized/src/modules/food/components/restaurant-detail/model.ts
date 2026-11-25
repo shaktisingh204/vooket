@@ -15,6 +15,15 @@ export interface RestaurantOfferInfo {
   title: string;
   description?: string | null;
   code?: string | null;
+  /** "50% OFF up to ₹100" — the title without the minimum order. */
+  headline?: string | null;
+  /** The coupon's own description ("You will get 50% flat discount"). */
+  subtitle?: string | null;
+  /** "On orders above ₹100 · valid till 28 Dec 2028". */
+  terms?: string | null;
+  min_order_amount?: number | null;
+  valid_till_label?: string | null;
+  expires_at?: string | null;
 }
 
 /** Restaurant detail payload with the restaurant-page contract fields. */
@@ -41,6 +50,8 @@ export type DetailRestaurant = Restaurant & {
   /** Saved (bookmarked) by the signed-in customer. */
   is_favourite?: boolean | null;
   fssai_number?: string | null;
+  /** The outlet's 14-digit FSSAI licence number (null when not on file). */
+  fssai_license_number?: string | null;
 };
 
 /** Menu item with the restaurant-page contract fields. */
@@ -153,6 +164,25 @@ export function restaurantOffers(r: DetailRestaurant): { best: string | null; li
   const best = r.best_offer_label?.trim() || list[0]?.title || fallback;
   const count = num(r.offers_count) ?? list.length;
   return { best, list, count: Math.max(0, Math.round(count)) };
+}
+
+/** The FSSAI licence number to print, or null to hide the line. */
+export function restaurantFssai(r: DetailRestaurant): string | null {
+  const value = (r.fssai_license_number ?? r.fssai_number ?? '').replace(/\s+/g, '');
+  return value.length > 0 ? value : null;
+}
+
+/** Offers sheet card: headline, subtitle and the terms line. */
+export function offerCardText(o: RestaurantOfferInfo): { headline: string; subtitle: string | null; terms: string | null } {
+  const headline = o.headline?.trim() || o.title;
+  const subtitle = o.subtitle?.trim() || (o.headline ? null : o.description?.trim() || null);
+  let terms = o.terms?.trim() || null;
+  if (!terms) {
+    const min = num(o.min_order_amount);
+    const parts = [min && min > 0 ? `On orders above ${rupees(min)}` : null, o.valid_till_label ? `valid till ${o.valid_till_label}` : null].filter(Boolean);
+    terms = parts.length > 0 ? parts.join(' · ') : null;
+  }
+  return { headline, subtitle, terms };
 }
 
 /** Header photos: the contract list, else the cover image. */

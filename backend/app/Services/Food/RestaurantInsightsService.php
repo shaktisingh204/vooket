@@ -9,6 +9,7 @@ use App\Models\Restaurant;
 use App\Models\RestaurantOpenSubscription;
 use App\Models\Review;
 use App\Models\User;
+use App\Services\Pricing\PlatformMarkupService;
 use App\Services\RestaurantOperatingHoursService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -738,7 +739,7 @@ class RestaurantInsightsService
                 'product_id' => (int) $pick->id,
                 'name' => (string) $pick->name,
                 'price' => $price,
-                'label' => trim((string) $pick->name).' · ₹'.number_format(round($price), 0, '.', ','),
+                'label' => trim((string) $pick->name).' · ₹'.number_format(PlatformMarkupService::roundToRupeePaise((int) round($price * 100)) / 100, 0, '.', ','),
             ];
         }
 
