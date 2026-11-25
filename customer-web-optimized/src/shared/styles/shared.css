@@ -517,3 +517,31 @@
     }
   }
 }
+
+/* Coupon / Gold savings celebration (cart). Each piece sets its own end point
+   and spin through CSS variables; see features/cart/components/coupon-celebration.tsx. */
+@keyframes vk-confetti-fall {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+    opacity: 0;
+  }
+
+  8% {
+    opacity: 1;
+  }
+
+  78% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate3d(var(--confetti-x, 0px), var(--confetti-y, 60vh), 0) rotate(var(--confetti-r, 360deg));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-confetti-layer {
+    display: none;
+  }
+}

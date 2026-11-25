@@ -247,6 +247,8 @@ export interface OrderRepository {
   rateOrder(id: number, rating: number, comment?: string): Promise<void>;
   getOrderTracking(id: number): Promise<OrderTracking>;
   getDeliveryOtp(id: number): Promise<{ otp: string; expires_at: string }>;
+  /** Add, change or remove (0) the delivery-partner tip on a live COD order. */
+  setTip(id: number, amount: number): Promise<Order>;
   getPreparationInstructions(id: number): Promise<PreparationInstructionsPayload>;
   updatePreparationInstructions(id: number, input: UpdatePreparationInstructionsInput): Promise<PreparationInstructionsPayload>;
 }

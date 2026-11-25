@@ -537,6 +537,7 @@ class DeliveryService
             $earning = $this->resolvePartnerEarning($locked);
             // Rank benefit: the partner's rank incentive % on top of the earning.
             $earning = app(DeliveryPartnerRankService::class)->applyIncentive($partner, $earning);
+            $earning = $this->addCustomerTip($locked, $earning);
 
             $locked->update([
                 'status' => 'DELIVERED',
@@ -1216,6 +1217,29 @@ class DeliveryService
      *
      * @return array{amount: float, breakdown: array}
      */
+    /**
+     * The customer's tip goes in full to the delivering partner, on top of
+     * the delivery earning (after any rank incentive, which never applies to
+     * the tip).
+     *
+     * @param  array{amount: float|int|string, breakdown: array<string, mixed>}  $earning
+     * @return array{amount: float, breakdown: array<string, mixed>}
+     */
+    private function addCustomerTip(Order $order, array $earning): array
+    {
+        $tip = round((float) ($order->tip_amount ?? 0), 2);
+
+        if ($tip <= 0) {
+            return $earning;
+        }
+
+        $earning['breakdown']['customer_tip'] = $tip;
+        $earning['breakdown']['earning_before_tip'] = round((float) $earning['amount'], 2);
+        $earning['amount'] = round((float) $earning['amount'] + $tip, 2);
+
+        return $earning;
+    }
+
     private function resolvePartnerEarning(Order $order): array
     {
         $service = $this->serviceTypeResolver->resolve($order);

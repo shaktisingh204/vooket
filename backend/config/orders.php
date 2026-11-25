@@ -105,4 +105,18 @@ return [
 
     'new_order_ring_minutes' => (int) env('VENDOR_NEW_ORDER_RING_MINUTES', 5),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Delivery partner tips
+    |--------------------------------------------------------------------------
+    |
+    | Largest tip a customer may add from the order tracking screen. The tip
+    | goes in full to the delivery partner's earning for the order.
+    |
+    */
+
+    'tips' => [
+        'max_amount' => (float) env('ORDER_TIP_MAX_AMOUNT', 500),
+    ],
+
 ];

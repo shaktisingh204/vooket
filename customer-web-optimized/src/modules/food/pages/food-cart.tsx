@@ -30,6 +30,7 @@ import type { Product, Restaurant } from '@/shared/types/catalog';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useAppStore } from '@/shared/stores/appStore';
 import { useCartStore } from '@/features/cart/store/cartStore';
+import { ConfettiBurst, SavingsBanner, cartSavings, useSavingsCelebration } from '@/features/cart/components/coupon-celebration';
 import {
   useApplyCoupon,
   useCart,
@@ -121,9 +122,13 @@ export function FoodCartPage() {
 
   const restaurant = restaurantQuery.data;
   const menuProducts = useMemo(() => (menuQuery.data ?? []).flatMap((c) => c.products ?? []), [menuQuery.data]);
+  // Coupon / Gold saving: confetti when it goes up, banner while it applies.
+  const savings = cartSavings(cart);
+  const celebrationKey = useSavingsCelebration(savings, hasItems);
 
   return (
     <div className={cn('mx-auto flex max-w-2xl flex-col gap-3', hasItems && 'pb-32')}>
+      <ConfettiBurst burstKey={celebrationKey} />
       {cartQuery.isLoading && (
         <div className="space-y-3 pt-1">
           <Skeleton className="h-24 w-full rounded-2xl" />
@@ -161,12 +166,7 @@ export function FoodCartPage() {
         <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
       )}
 
-      {hasItems && cart && parseFloat(cart.discount) > 0 && (
-        <p className="flex items-center gap-2 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13px] font-bold text-brand-700">
-          <span aria-hidden>🎉</span>
-          You saved {formatCurrency(parseFloat(cart.discount))} on this order
-        </p>
-      )}
+      {hasItems && cart && <SavingsBanner savings={savings} burstKey={celebrationKey} />}
 
       {hasItems && cart && restaurant && restaurant.free_delivery_above && (
         <FreeDeliveryOffer threshold={restaurant.free_delivery_above} subtotal={cart.subtotal} />
@@ -926,55 +926,55 @@ function BillCard({ cart }: { cart: FoodCart }) {
         <div className="space-y-1.5 border-t border-neutral-100 px-4 py-3.5">
           {rows.map((r) => (
             <div key={r.label} className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">{r.label}</span>
-              <span className={cn('font-semibold text-neutral-800', r.tone)}>
-                <Price value={r.value} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">{r.label}</span>
+              <span className={cn('shrink-0 text-right font-medium text-gray-500', r.tone)}>
+                <Price value={r.value} size="sm" className="[&>span]:font-medium" />
               </span>
             </div>
           ))}
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="text-neutral-500">Delivery fee</span>
-            <span className={cn('font-semibold', deliveryFee === 0 ? 'text-success' : 'text-neutral-800')}>
+            <span className="min-w-0 flex-1 text-neutral-500">Delivery fee</span>
+            <span className={cn('shrink-0 text-right font-medium', deliveryFee === 0 ? 'text-success' : 'text-gray-500')}>
               {deliveryFee === 0 ? 'Free' : <Price value={cart.delivery_fee} size="sm" />}
             </span>
           </div>
           {extraDistanceFee > 0 && (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">Extra distance charge</span>
-              <span className="font-semibold text-neutral-800">
-                <Price value={cart.extra_distance_fee ?? '0'} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">Extra distance charge</span>
+              <span className="shrink-0 text-right font-medium text-gray-500">
+                <Price className="[&>span]:font-medium" value={cart.extra_distance_fee ?? '0'} size="sm" />
               </span>
             </div>
           )}
           {packagingFee > 0 && (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">Packaging charge</span>
-              <span className="font-semibold text-neutral-800">
-                <Price value={cart.packaging_fee ?? '0'} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">Packaging charge</span>
+              <span className="shrink-0 text-right font-medium text-gray-500">
+                <Price className="[&>span]:font-medium" value={cart.packaging_fee ?? '0'} size="sm" />
               </span>
             </div>
           )}
           {handlingFee > 0 && (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">Handling fee</span>
-              <span className="font-semibold text-neutral-800">
-                <Price value={cart.handling_fee ?? '0'} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">Handling fee</span>
+              <span className="shrink-0 text-right font-medium text-gray-500">
+                <Price className="[&>span]:font-medium" value={cart.handling_fee ?? '0'} size="sm" />
               </span>
             </div>
           )}
           {parseFloat(cart.weather_surcharge ?? '0') > 0 && (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">Weather surcharge</span>
-              <span className="font-semibold text-neutral-800">
-                <Price value={cart.weather_surcharge ?? '0'} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">Weather surcharge</span>
+              <span className="shrink-0 text-right font-medium text-gray-500">
+                <Price className="[&>span]:font-medium" value={cart.weather_surcharge ?? '0'} size="sm" />
               </span>
             </div>
           )}
           {hasGst && (
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
-              <span className="font-semibold text-neutral-800">
-                <Price value={cart.delivery_gst_amount} size="sm" />
+              <span className="min-w-0 flex-1 text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
+              <span className="shrink-0 text-right font-medium text-gray-500">
+                <Price className="[&>span]:font-medium" value={cart.delivery_gst_amount} size="sm" />
               </span>
             </div>
           )}

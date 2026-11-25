@@ -56,6 +56,43 @@ describe('Customer cart & checkout', () => {
     );
   });
 
+  it('celebrates an applied coupon with confetti and a savings banner', async () => {
+    let couponApplied = false;
+    const routes = {
+      ...cartRoutes(foodCart()),
+      'GET /cart': () => {
+        const cart = couponApplied ? foodCart({ discount: '75.00', coupon_code: 'SAVE75' }) : foodCart();
+        return { cart, items: cart.items };
+      },
+      'POST /cart/coupon': () => {
+        couponApplied = true;
+        return foodCart({ discount: '75.00', coupon_code: 'SAVE75' });
+      },
+    };
+    mockApi(routes);
+    renderScreen(<CartScreen />);
+
+    await screen.findByText('Paneer Butter Masala');
+    expect(screen.queryByText(/You saved/)).toBeNull();
+    expect(screen.queryByTestId('coupon-confetti')).toBeNull();
+
+    fireEvent.press(screen.getByText('Have a coupon code?'));
+    fireEvent.changeText(await screen.findByPlaceholderText('Enter coupon code'), 'SAVE75');
+    const applyButtons = screen.getAllByText('Apply');
+    fireEvent.press(applyButtons[applyButtons.length - 1]);
+
+    expect(await screen.findByText('You saved ₹75 on this order 🎉')).toBeOnTheScreen();
+    expect(screen.getByTestId('coupon-confetti')).toBeOnTheScreen();
+  });
+
+  it('shows the savings banner without confetti for a coupon applied earlier', async () => {
+    mockApi(cartRoutes(foodCart({ discount: '40.00', coupon_code: 'OLD40', gold_discount: '10.00' })));
+    renderScreen(<CartScreen />);
+
+    expect(await screen.findByText('You saved ₹50 on this order 🎉')).toBeOnTheScreen();
+    expect(screen.queryByTestId('coupon-confetti')).toBeNull();
+  });
+
   it('refuses a wallet order the balance cannot cover', async () => {
     const api = mockApi(cartRoutes(foodCart(), '10.00'));
     renderScreen(<CartScreen />);

@@ -1,20 +1,35 @@
 import { useLayoutEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronRight, HelpCircle, Loader2, MapPin, RefreshCw, Star, Truck, X, XCircle } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Headset,
+  Loader2,
+  MapPin,
+  Maximize2,
+  MessageCircle,
+  Minimize2,
+  Phone,
+  Receipt,
+  RefreshCw,
+  Star,
+  Truck,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { repositories } from '@/shared/repositories';
 import { useRealtimeOrder, useRealtimeTracking } from '@/shared/services/realtime';
-import { TrackingHeader } from '@/features/orders/components/tracking-header';
-import { TrackingCard } from '@/features/orders/components/tracking-card';
+import { OrderStatusBand } from '@/features/orders/components/order-status-band';
 import { OrderTrackingPromo } from '@/features/orders/components/order-tracking-promo';
 import { OrderTrackingMap } from '@/features/orders/components/TrackingMap';
-import { DeliveryPartnerPanel } from '@/features/orders/components/delivery-partner-panel';
-import { DeliveryOtpCard } from '@/features/orders/components/delivery-otp-card';
+import { DeliveryPartnerTipCard } from '@/features/orders/components/delivery-partner-tip-card';
 import { DeliveryScheduleCard } from '@/features/orders/components/delivery-schedule-card';
 import { PayNowCard } from '@/features/orders/components/pay-now-card';
 import { CashCollectedCard, PaymentReceivedCard } from '@/features/orders/components/payment-received-card';
-import { isTerminalStatus, orderStatusHeading } from '@/shared/utils/orderStatus';
-import { formatEta, isTrackingActive } from '@/shared/utils/orderTracking';
+import { StatusTracker } from '@/features/orders/components/status-tracker';
+import { buildOrderSteps, orderStatusBand } from '@/shared/utils/orderStatus';
+import { formatEta } from '@/shared/utils/orderTracking';
 import { apiClient } from '@/shared/services/apiClient';
 import { Card } from '@/shared/components/ui/card';
 import { Price } from '@/shared/components/ui/price';
@@ -30,6 +45,11 @@ import type { Order, PreparationInstructionsPayload } from '@/shared/types/model
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/tracking/live-location-sharing';
 import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
+
+/** Terminal order states: no live map, partner card or tip after these. */
+const FINISHED_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'];
+
+type Tone = 'brand' | 'food' | 'grocery';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -51,7 +71,14 @@ export function OrderDetailPage() {
   const { data: liveOrder } = useRealtimeOrder(orderId);
   const { data: tracking } = useRealtimeTracking(orderId);
 
-  const order = liveOrder ?? initial;
+  // A tip lands in the ['order', id] cache first; prefer whichever copy is
+  // newer so the realtime snapshot never hides it.
+  const order =
+    liveOrder && initial
+      ? (initial.updated_at ?? '') > (liveOrder.updated_at ?? '')
+        ? initial
+        : liveOrder
+      : (liveOrder ?? initial);
   const orderServiceType = String(order?.order_type) === 'grocery' ? 'grocery' : String(order?.order_type) === 'ride' ? 'ride' : 'food';
   const getDefaultCategory = (type: string) => {
     if (type === 'grocery') return 'missing_item';
@@ -71,7 +98,7 @@ export function OrderDetailPage() {
   const [supportError, setSupportError] = useState<string | null>(null);
   const [supportSuccess, setSupportSuccess] = useState<string | null>(null);
   const [supportFiles, setSupportFiles] = useState<File[]>([]);
-  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(true);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -142,7 +169,12 @@ export function OrderDetailPage() {
     onError: () => toast('Could not submit rating', 'error'),
   });
 
-  const mapsApiKey: string | null = null;
+  const { data: appConfig } = useQuery({
+    queryKey: ['app-config'],
+    queryFn: () => repositories.user.getAppConfig(),
+    staleTime: 5 * 60 * 1000,
+  });
+  const mapsApiKey = appConfig?.maps?.enabled === true && appConfig?.maps?.public_key ? appConfig.maps.public_key : null;
 
   if (!order) {
     if (isError) {
@@ -174,16 +206,18 @@ export function OrderDetailPage() {
   }
 
   const isCancelled = order.status === 'CANCELLED';
-  const tone: 'brand' | 'food' | 'grocery' = order.order_type === 'grocery' ? 'grocery' : 'food';
+  const tone: Tone = order.order_type === 'grocery' ? 'grocery' : 'food';
   const pastVendorAcceptance = isOrderPastVendorAcceptance(order.status);
   // Only expose Cancel/Reorder once we have a fresh status for this mount, so a
   // cached (stale) status can never briefly show actions the vendor acceptance
   // has since prohibited. `useRealtimeOrder` always fetches on mount.
   const statusFresh = Boolean(liveOrder) || isFetchedAfterMount;
   const cancellable = !isCancelled && !pastVendorAcceptance && statusFresh;
-  const canReorder = !pastVendorAcceptance && statusFresh;
+  const isFinished = FINISHED_ORDER_STATUSES.includes(String(order.status).toUpperCase());
+  const canReorder = statusFresh && (isFinished || !pastVendorAcceptance);
+  const isDeliveryOrder = ['food', 'grocery'].includes(order.order_type);
 
-  const heading = orderStatusHeading(order.status, order.order_type);
+  const band = orderStatusBand(order.status, order.order_type);
   const restaurantName =
     order.restaurant?.name ??
     order.store?.name ??
@@ -195,13 +229,14 @@ export function OrderDetailPage() {
     : order.store
       ? `/store/${order.store.id}`
       : null;
-  const etaLabel = formatEta(tracking?.eta ?? null);
-  const showTracking = Boolean(tracking && isTrackingActive(tracking));
-  // Hide the delivery-partner card once the order is delivered, using the
-  // canonical backend status (never the presence/absence of location data).
-  // Scoped to Food tracking so Grocery behaviour is untouched.
-  const partnerCardVisible =
-    Boolean(tracking?.partner) && !isCancelled && !(tone === 'food' && isTerminalStatus(order.status));
+  const etaLabel = isFinished ? null : formatEta(tracking?.eta ?? null);
+  // The live map shows from the moment the order is placed: restaurant and
+  // home markers are known up front, the partner joins once assigned.
+  const hasMapPoints = Boolean(tracking?.order?.pickup || tracking?.order?.dropoff || tracking?.location);
+  const mapAvailable = Boolean(mapsApiKey && tracking && tracking.tracking?.enabled !== false && hasMapPoints && !isFinished);
+  const showPartnerCard = isDeliveryOrder && !isFinished;
+  const otpActive =
+    isDeliveryOrder && ['OUT_FOR_DELIVERY', 'ARRIVED'].includes(order.status) && !order.delivery_otp_verified_at;
 
   const openSupport = () => {
     setSupportError(null);
@@ -248,151 +283,150 @@ export function OrderDetailPage() {
     }
   };
 
-  const hasPromos = promoBanners.length > 0;
-  const showBanner = hasPromos || bannersLoading;
-  // Expanded-map mode is only reachable when the tracking section actually shows
-  // a live map (active tracking + a browser key); otherwise the expand
-  // affordance is absent and the page always renders the collapsed layout.
-  const mapAvailable = Boolean(showTracking && mapsApiKey);
-  // Single source of truth for the layout: the banner + compact card and the
-  // expanded header + full map are two states of the same `isMapExpanded` value,
-  // so they always switch together.
-  const showExpandedMap = isMapExpanded && mapAvailable;
+  const showBanner = promoBanners.length > 0 || bannersLoading;
+  const accentText = tone === 'food' ? 'text-food-600' : tone === 'grocery' ? 'text-grocery-700' : 'text-brand-600';
 
   return (
     <div data-order-tracking className="pb-2">
-      <div>
-        {showExpandedMap ? (
-          /* Expanded-map mode — a distinct layout state. The promo carousel and
-             the compact tracking card are unmounted, and a single compact themed
-             header + full map takes their place. The block fills the viewport
-             between the app header and the bottom navigation (hidden on
-             desktop), so no blank page surface shows above the map and the map
-             never slides under the nav. Header and map share one continuous
-             themed surface — Food red or Grocery gold — with no nested panel,
-             border, shadow or gap between them. */
-          <div
-            data-map-expanded
-            className="bg-ink-950"
+      <OrderStatusBand
+        tone={tone}
+        restaurantName={restaurantName}
+        title={band.title}
+        subtitle={band.subtitle}
+        etaLabel={etaLabel}
+        refreshing={isFetching}
+        onRefresh={() => refetch()}
+      />
+
+      {mapAvailable && isMapExpanded ? (
+        <div data-map-expanded className="relative h-[clamp(240px,38vh,380px)] w-full overflow-hidden bg-neutral-100">
+          <OrderTrackingMap tracking={tracking!} apiKey={mapsApiKey!} tone={tone} className="absolute inset-0 h-full w-full" />
+          <button
+            type="button"
+            onClick={() => setIsMapExpanded(false)}
+            aria-label="Collapse map"
+            className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-900 shadow-md"
           >
-            {/* Compact themed header: restaurant/store name, live status, ETA,
-                collapse control and refresh — the same real payload as the
-                collapsed card. */}
-            <TrackingHeader
-              orderType={order.order_type}
-              restaurantName={restaurantName}
-              heading={heading}
-              etaLabel={etaLabel}
-              cancelled={isCancelled}
-              refreshing={isFetching}
-              onRefresh={() => refetch()}
-              onCollapse={() => setIsMapExpanded(false)}
-            />
+            <Minimize2 className="h-4.5 w-4.5" />
+          </button>
+        </div>
+      ) : null}
 
-            {/* The real map, directly below the header, at ~45–50% of viewport
-                height so details remain visible below it. Route, markers and
-                controls come from the existing tracking map instance; the map
-                resizes on state changes via its ResizeObserver. */}
-            <div className="relative h-[clamp(320px,48vh,440px)] w-full overflow-hidden bg-ink-950 md:h-[clamp(360px,48vh,460px)]">
-              <OrderTrackingMap tracking={tracking!} apiKey={mapsApiKey!} tone={tone} className="absolute inset-0 h-full w-full" />
+      {mapAvailable && !isMapExpanded ? (
+        <div className="mx-auto w-full max-w-2xl px-[var(--page-gutter)] pt-3">
+          <Card className="flex items-center gap-3 p-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-extrabold text-neutral-900">Live tracking</p>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                {tracking?.partner ? 'Follow your delivery partner on the map' : `${restaurantName} and your address on the map`}
+              </p>
             </div>
-          </div>
-        ) : (
-          <>
-            {/* Admin-managed promo carousel — full-bleed, directly under the app
-                header. Placement is resolved for the order's service, so Food
-                promos never bleed into Grocery and vice versa. */}
-            {showBanner && <OrderTrackingPromo banners={promoBanners} loading={bannersLoading} />}
-
-            {/* Compact Zomato-style tracking card, pulled up to overlap the
-                banner's bottom edge. Its mini-map is the only Google Maps
-                instance in this state, so the two layouts never double-mount the
-                map; the card simply drops the map column when none is available. */}
-            <div
-              className={cn(
-                'relative z-10 mx-auto w-full max-w-2xl px-[var(--page-gutter)]',
-                showBanner && '-mt-5'
-              )}
+            <button
+              type="button"
+              onClick={() => setIsMapExpanded(true)}
+              aria-label="Expand map"
+              className="relative h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-neutral-100"
             >
-              <TrackingCard
-                orderType={order.order_type}
-                restaurantName={restaurantName}
-                restaurantLogo={restaurantLogo}
-                heading={heading}
-                etaLabel={etaLabel}
-                cancelled={isCancelled}
-                map={
-                  mapAvailable ? (
-                    <OrderTrackingMap
-                      tracking={tracking!}
-                      apiKey={mapsApiKey!}
-                      tone={tone}
-                      className="absolute inset-0 h-full w-full"
-                    />
-                  ) : undefined
-                }
-                onExpand={mapAvailable ? () => setIsMapExpanded(true) : undefined}
-              />
-            </div>
-          </>
+              <OrderTrackingMap tracking={tracking!} apiKey={mapsApiKey!} tone={tone} className="pointer-events-none absolute inset-0 h-full w-full" />
+              <span
+                className={cn(
+                  'absolute bottom-1.5 right-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full',
+                  tone === 'grocery' ? 'bg-grocery-500 text-ink-900' : 'bg-food-600 text-white'
+                )}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          </Card>
+        </div>
+      ) : null}
+
+      <div className="mx-auto w-full max-w-2xl space-y-3 px-[var(--page-gutter)] pt-3">
+        {/* Asks once, then shares the customer's live location (with consent) while this order is live. */}
+        <LiveLocationSharing active={isLiveOrderStatus(order.status)} kind="order" id={order.id} />
+
+        {!isCancelled &&
+          (order.delivery_payment_collected_at ? (
+            <CashCollectedCard order={order} />
+          ) : order.payment_method === 'online' || order.payment_method === 'cash_on_delivery' ? (
+            isOrderPaid(order.payment_status) ? (
+              <PaymentReceivedCard order={order} />
+            ) : (
+              <PayNowCard order={order} tone={tone} />
+            )
+          ) : null)}
+
+        {showPartnerCard ? (
+          <DeliveryPartnerTipCard order={order} tracking={tracking} tone={tone} otpActive={otpActive} onChat={openSupport} />
+        ) : null}
+      </div>
+
+      {/* Admin-managed order-tracking promos for the order's service. */}
+      {showBanner && (
+        <div className="pt-3">
+          <OrderTrackingPromo banners={promoBanners} loading={bannersLoading} />
+        </div>
+      )}
+
+      <div className="mx-auto w-full max-w-2xl space-y-3 px-[var(--page-gutter)] pb-2 pt-3">
+        <DeliveryDetailsCard order={order} tone={tone} />
+
+        <RestaurantOrderCard
+          order={order}
+          tone={tone}
+          restaurantName={restaurantName}
+          restaurantLogo={restaurantLogo}
+          restaurantLink={restaurantLink}
+          prep={prep}
+        />
+
+        {order.order_type !== 'grocery' && !['CANCELLED', 'REJECTED', 'FAILED'].includes(String(order.status).toUpperCase()) && (
+          <Card className="p-4">
+            <h2 className="mb-2 text-sm font-bold text-neutral-900">Order progress</h2>
+            <StatusTracker steps={buildOrderSteps(order.status)} tone="food" />
+          </Card>
         )}
 
-        {/* C. Delivery partner panel directly below the tracking card (only while dispatching). */}
-        {partnerCardVisible && <DeliveryPartnerPanel tracking={tracking!} tone={tone} />}
+        {order.order_type === 'grocery' && <DeliveryScheduleCard order={order} />}
 
-        {/* D. Order details. */}
-        <div className="mx-auto w-full max-w-2xl space-y-3 px-[var(--page-gutter)] pb-2 pt-3">
-          {/* Asks once, then shares the customer's live location (with consent) while this order is live. */}
-          <LiveLocationSharing active={isLiveOrderStatus(order.status)} kind="order" id={order.id} />
+        <BillCard order={order} />
 
-          {/* Payment card sits immediately before the Delivery OTP card. */}
-          {!isCancelled &&
-            (order.delivery_payment_collected_at ? (
-              <CashCollectedCard order={order} />
-            ) : order.payment_method === 'online' || order.payment_method === 'cash_on_delivery' ? (
-              isOrderPaid(order.payment_status) ? (
-                <PaymentReceivedCard order={order} />
-              ) : (
-                <PayNowCard order={order} tone={tone} />
-              )
-            ) : null)}
+        {order.help_available !== false && (
+          <Card className="space-y-3 p-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-700">
+                <Headset className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-neutral-900">Need help with this order?</p>
+                <p className="text-xs text-neutral-500">Order #{order.order_number}</p>
+              </div>
+            </div>
+            {/* Restaurant numbers stay masked: the customer reaches the outlet through support. */}
+            <button
+              type="button"
+              onClick={openSupport}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 text-sm font-bold text-neutral-900 transition-colors hover:bg-neutral-50"
+            >
+              <MessageCircle className={cn('h-4 w-4', accentText)} /> Get help
+            </button>
+          </Card>
+        )}
 
-          <DeliveryOtpCard
-            orderId={orderId}
-            tone={tone}
-            active={
-              ['food', 'grocery'].includes(order.order_type) &&
-              ['OUT_FOR_DELIVERY', 'ARRIVED'].includes(order.status) &&
-              !order.delivery_otp_verified_at
-            }
-          />
+        {cancellable && (
+          <button
+            type="button"
+            onClick={() => setConfirmCancelOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-neutral-100 bg-white px-4 py-3.5 text-left transition-colors hover:bg-neutral-50"
+          >
+            <XCircle className="h-4.5 w-4.5 text-neutral-500" />
+            <span className="flex-1 text-sm font-semibold text-neutral-900">Cancel order</span>
+            <ChevronRight className="h-4 w-4 text-neutral-400" />
+          </button>
+        )}
 
-          <RestaurantSummary
-            order={order}
-            tone={tone}
-            restaurantName={restaurantName}
-            restaurantLogo={restaurantLogo}
-            restaurantLink={restaurantLink}
-            prep={prep}
-          />
-
-          {order.order_type === 'grocery' && <DeliveryScheduleCard order={order} />}
-
-          <AddressCard order={order} tone={tone} />
-
-          <BillCard order={order} />
-
+        {(canReorder || (!isCancelled && order.status === 'DELIVERED')) && (
           <div className="flex flex-wrap gap-2 pt-1">
-            {order.help_available !== false && (
-              <Button variant="outline" size="sm" onClick={openSupport}>
-                <HelpCircle className="h-4 w-4" /> Get help
-              </Button>
-            )}
-            {cancellable && (
-              <Button variant="danger" size="sm" onClick={() => setConfirmCancelOpen(true)}>
-                <XCircle className="h-4 w-4" /> Cancel order
-              </Button>
-            )}
             {canReorder && (
               <Button variant="outline" size="sm" onClick={() => reorder.mutate()} disabled={reorder.isPending}>
                 {reorder.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -405,7 +439,7 @@ export function OrderDetailPage() {
               </Button>
             )}
           </div>
-        </div>
+        )}
       </div>
 
       <BottomSheet title="Cancel this order?" open={confirmCancelOpen} onOpenChange={setConfirmCancelOpen}>
@@ -609,7 +643,73 @@ export function OrderDetailPage() {
   );
 }
 
-function RestaurantSummary({
+/** Customer-facing payment mode for the restaurant card footer. */
+function paymentModeLabel(order: Order): string {
+  if (order.delivery_payment_collected_at) return 'Paid in cash';
+  switch (order.payment_method) {
+    case 'cash_on_delivery':
+      return isOrderPaid(order.payment_status) ? 'Paid online' : 'Cash on delivery';
+    case 'wallet':
+      return 'Vooket wallet';
+    case 'online':
+    case 'upi':
+    case 'card':
+      return isOrderPaid(order.payment_status) ? 'Paid online' : 'Online payment';
+    default:
+      return 'Payment';
+  }
+}
+
+/**
+ * "All your delivery details in one place": the number the delivery partner
+ * may call (the customer's own contact on the address) and the drop address.
+ */
+function DeliveryDetailsCard({ order, tone }: { order: Order; tone: Tone }) {
+  const address = order.delivery_address_snapshot;
+  const line = address
+    ? [address.address_line_1, address.address_line_2, address.city, address.postal_code].filter(Boolean).join(', ')
+    : 'Address on file';
+  const contact = [address?.contact_name, address?.contact_phone].filter(Boolean).join(', ');
+  const surface =
+    tone === 'grocery' ? 'border-grocery-200 bg-grocery-50' : tone === 'food' ? 'border-food-100 bg-food-50' : 'border-brand-100 bg-brand-50';
+  const head = tone === 'grocery' ? 'text-grocery-800' : tone === 'food' ? 'text-food-700' : 'text-brand-700';
+  const divider = tone === 'grocery' ? 'border-grocery-200' : tone === 'food' ? 'border-food-100' : 'border-brand-100';
+
+  return (
+    <section className={cn('overflow-hidden rounded-2xl border', surface)}>
+      <p className={cn('px-4 py-3 text-sm font-bold', head)}>All your delivery details in one place 👇</p>
+      {address?.contact_phone ? (
+        <div className={cn('flex items-start gap-3 border-t px-4 py-3', divider)}>
+          <Phone className="mt-0.5 h-4 w-4 shrink-0 text-neutral-700" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-neutral-900">{contact}</p>
+            <p className="text-[13px] text-neutral-500">Delivery partner may call this number</p>
+          </div>
+        </div>
+      ) : null}
+      <div className={cn('flex items-start gap-3 border-t px-4 py-3', divider)}>
+        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-neutral-700" />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-neutral-900">
+            {address?.contact_name ? `Delivery to ${address.contact_name}` : 'Delivery address'}
+          </p>
+          <p className="text-[13px] text-neutral-500">{line}</p>
+          {order.customer_note && (
+            <p className="mt-1.5 rounded-xl bg-white/70 px-2.5 py-1.5 text-xs text-neutral-600">Delivery note: {order.customer_note}</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Restaurant/store card: outlet, order number with the items summary (click
+ * for every line and the preparation notes), payment mode and total. There is
+ * deliberately no call button: outlet numbers stay masked and the customer
+ * reaches the outlet through "Get help".
+ */
+function RestaurantOrderCard({
   order,
   tone,
   restaurantName,
@@ -618,18 +718,20 @@ function RestaurantSummary({
   prep,
 }: {
   order: Order;
-  tone: 'brand' | 'food' | 'grocery';
+  tone: Tone;
   restaurantName: string;
   restaurantLogo: string | null;
   restaurantLink: string | null;
   prep?: PreparationInstructionsPayload;
 }) {
-  const linkTone =
-    tone === 'food' ? 'text-food-600' : tone === 'grocery' ? 'text-grocery-700' : 'text-brand-600';
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const linkTone = tone === 'food' ? 'text-food-600' : tone === 'grocery' ? 'text-grocery-700' : 'text-brand-600';
   const instructions = prep?.instructions;
   const hasInstructions =
     !!instructions &&
     (instructions.selected.length > 0 || !!instructions.restaurant_note || instructions.send_cutlery === false);
+  const items = order.items ?? [];
+  const area = order.restaurant?.address ?? order.store?.address ?? null;
 
   return (
     <Card className="p-4">
@@ -643,9 +745,7 @@ function RestaurantSummary({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-neutral-900">{restaurantName}</p>
-          <p className="text-xs text-neutral-500">
-            Order {order.order_number} · {new Date(order.created_at).toLocaleString('en-IN')}
-          </p>
+          {area ? <p className="truncate text-xs text-neutral-500">{area}</p> : null}
         </div>
         {restaurantLink && (
           <Link to={restaurantLink} className={cn('flex items-center gap-0.5 text-xs font-bold', linkTone)}>
@@ -654,82 +754,85 @@ function RestaurantSummary({
         )}
       </div>
 
-      <div className="mt-3 space-y-3 border-t border-neutral-100 pt-3">
-        {order.items?.map((i) => (
-          <div key={i.id} className="flex items-center gap-3">
-            {i.product_image ? (
-              <img src={i.product_image} alt={i.product_name} className="h-11 w-11 rounded-xl object-cover" />
-            ) : (
-              <span className="h-11 w-11 shrink-0 rounded-xl bg-neutral-100" />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-neutral-900">{i.product_name}</p>
-              <SelectedOptionsList options={i.selected_options} className="mt-0.5" />
-              <p className="text-xs text-neutral-500">
-                {i.quantity} × <Price value={i.unit_price} size="sm" />
-              </p>
-            </div>
-            <span className="text-sm font-bold text-neutral-900">
-              <Price value={i.line_total} size="sm" />
-            </span>
-          </div>
-        ))}
-      </div>
+      <button
+        type="button"
+        aria-expanded={itemsOpen}
+        onClick={() => setItemsOpen((v) => !v)}
+        className="mt-3 flex w-full items-start gap-2.5 border-t border-neutral-100 pt-3 text-left"
+      >
+        <Receipt className="mt-0.5 h-4 w-4 shrink-0 text-neutral-500" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold text-neutral-900">Order #{order.order_number}</span>
+          {!itemsOpen &&
+            items.slice(0, 3).map((i) => (
+              <span key={i.id} className="mt-0.5 block truncate text-[13px] text-neutral-500">
+                {i.quantity} × {i.product_name}
+              </span>
+            ))}
+          {!itemsOpen && items.length > 3 ? (
+            <span className="mt-0.5 block text-xs font-semibold text-neutral-400">+{items.length - 3} more</span>
+          ) : null}
+        </span>
+        {itemsOpen ? <ChevronDown className="h-4 w-4 text-neutral-400" /> : <ChevronRight className="h-4 w-4 text-neutral-400" />}
+      </button>
 
-      {hasInstructions && instructions && (
-        <div className="mt-3 rounded-2xl bg-neutral-50 p-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-neutral-400">Preparation notes</p>
-          {instructions.selected.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {instructions.selected.map((s) => (
-                <span key={s.key} className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-700">
-                  {s.emoji} {s.label}
-                </span>
-              ))}
+      {itemsOpen && (
+        <div className="mt-3 space-y-3">
+          {items.map((i) => (
+            <div key={i.id} className="flex items-center gap-3">
+              {i.product_image ? (
+                <img src={i.product_image} alt={i.product_name} className="h-11 w-11 rounded-xl object-cover" />
+              ) : (
+                <span className="h-11 w-11 shrink-0 rounded-xl bg-neutral-100" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-neutral-900">{i.product_name}</p>
+                <SelectedOptionsList options={i.selected_options} className="mt-0.5" />
+                <p className="text-xs text-neutral-500">
+                  {i.quantity} × {formatCurrency(i.unit_price)}
+                </p>
+              </div>
+              <span className="text-sm font-bold text-neutral-900">{formatCurrency(i.line_total)}</span>
+            </div>
+          ))}
+          {hasInstructions && instructions && (
+            <div className="rounded-2xl bg-neutral-50 p-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-neutral-400">Preparation notes</p>
+              {instructions.selected.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {instructions.selected.map((s) => (
+                    <span key={s.key} className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-700">
+                      {s.emoji} {s.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {instructions.restaurant_note && <p className="mt-1.5 text-xs text-neutral-600">“{instructions.restaurant_note}”</p>}
+              {instructions.send_cutlery === false && <p className="mt-1.5 text-xs text-neutral-500">Don't send cutlery</p>}
             </div>
           )}
-          {instructions.restaurant_note && (
-            <p className="mt-1.5 text-xs text-neutral-600">“{instructions.restaurant_note}”</p>
-          )}
-          {instructions.send_cutlery === false && <p className="mt-1.5 text-xs text-neutral-500">Don't send cutlery</p>}
         </div>
       )}
-    </Card>
-  );
-}
 
-function AddressCard({ order, tone }: { order: Order; tone: 'brand' | 'food' | 'grocery' }) {
-  const address = order.delivery_address_snapshot;
-  const line = address
-    ? [address.address_line_1, address.address_line_2, address.city, address.postal_code].filter(Boolean).join(', ')
-    : 'Address on file';
-
-  return (
-    <Card className="p-4">
-      <div className="flex items-start gap-3 text-sm">
-        <MapPin className={cn('mt-0.5 h-4 w-4 shrink-0', tone === 'food' ? 'text-food-600' : tone === 'grocery' ? 'text-grocery-700' : 'text-brand-600')} />
-        <div className="min-w-0">
-          <p className="font-semibold text-neutral-900">
-            {address?.contact_name ? `Delivery to ${address.contact_name}` : 'Delivery address'}
-          </p>
-          <p className="text-neutral-500">{line}</p>
-          {order.customer_note && (
-            <p className="mt-1.5 rounded-xl bg-neutral-50 px-2.5 py-1.5 text-xs text-neutral-600">
-              Delivery note: {order.customer_note}
-            </p>
-          )}
-        </div>
+      <div className="mt-3 flex items-center justify-between border-t border-neutral-100 pt-3">
+        <span className="text-[13px] font-medium text-neutral-500">{paymentModeLabel(order)}</span>
+        <span className="text-[15px] font-extrabold text-neutral-900">{formatCurrency(order.total_amount)}</span>
       </div>
     </Card>
   );
 }
 
-function BillRow({ label, value, tone }: { label: string; value: string; tone?: string }) {
+/**
+ * One bill line. The label takes the free width and wraps instead of being
+ * clipped; the amount never shrinks and is drawn in a lighter grey so the
+ * charges read softer than the bold Total.
+ */
+function BillRow({ label, value, discount }: { label: string; value: string; discount?: boolean }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-neutral-500">{label}</span>
-      <span className={cn('font-medium text-neutral-800', tone)}>
-        <Price value={value} size="sm" />
+    <div className="flex items-start justify-between gap-3">
+      <span className="min-w-0 flex-1 text-neutral-500">{label}</span>
+      <span className={cn('shrink-0 text-right font-medium', discount ? 'text-success' : 'text-gray-500')}>
+        {discount ? `-${formatCurrency(value)}` : formatCurrency(value)}
       </span>
     </div>
   );
@@ -743,6 +846,7 @@ function BillCard({ order }: { order: Order }) {
         ? 'Cash on delivery · paid online'
         : 'Cash on delivery'
       : `Paid via ${order.payment_method?.replace(/_/g, ' ') ?? '—'}`;
+  const amount = (v: string | null | undefined) => parseFloat(v ?? '0') || 0;
 
   return (
     <Card className="p-4">
@@ -753,35 +857,31 @@ function BillCard({ order }: { order: Order }) {
         </Badge>
       </div>
       <div className="space-y-1.5 text-sm">
-        <BillRow label="Subtotal" value={order.subtotal} />
-        {parseFloat(order.discount_amount) > 0 && (
-          <BillRow label="Discount" value={`-${order.discount_amount}`} tone="text-success" />
+        <BillRow label="Item subtotal" value={order.subtotal} />
+        {amount(order.discount_amount) > 0 && (
+          <BillRow label={`Coupon discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`} value={order.discount_amount} discount />
         )}
-        {parseFloat(order.gold_discount ?? '0') > 0 && (
-          <BillRow label="Vooket Gold discount" value={`-${order.gold_discount}`} tone="text-success" />
-        )}
-        {parseFloat(order.tax_amount) > 0 && <BillRow label="Taxes (included)" value={order.tax_amount} />}
-        {parseFloat(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-500">Delivery fee</span>
-            <span className="font-semibold text-success">FREE</span>
+        {amount(order.gold_discount) > 0 && <BillRow label="Vooket Gold discount" value={order.gold_discount ?? '0'} discount />}
+        {amount(order.tax_amount) > 0 && <BillRow label="Taxes (included)" value={order.tax_amount} />}
+        {amount(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0 flex-1 text-neutral-500">Delivery fee</span>
+            <span className="shrink-0 font-semibold text-success">FREE</span>
           </div>
         ) : (
           <BillRow label="Delivery fee" value={order.delivery_fee} />
         )}
-        {parseFloat(order.extra_distance_fee ?? '0') > 0 && <BillRow label="Extra distance charge" value={order.extra_distance_fee ?? '0'} />}
-        {parseFloat(order.packaging_fee) > 0 && <BillRow label="Packaging charge" value={order.packaging_fee} />}
-        {parseFloat(order.handling_fee) > 0 && <BillRow label="Handling fee" value={order.handling_fee} />}
-        {parseFloat(order.weather_surcharge ?? '0') > 0 && (
-          <BillRow label="Weather surcharge" value={order.weather_surcharge ?? '0'} />
-        )}
-        {parseFloat(order.delivery_gst_amount) > 0 && (
+        {amount(order.extra_distance_fee) > 0 && <BillRow label="Extra distance charge" value={order.extra_distance_fee ?? '0'} />}
+        {amount(order.packaging_fee) > 0 && <BillRow label="Packaging charge" value={order.packaging_fee} />}
+        {amount(order.handling_fee) > 0 && <BillRow label="Handling fee" value={order.handling_fee} />}
+        {amount(order.weather_surcharge) > 0 && <BillRow label="Weather surcharge" value={order.weather_surcharge ?? '0'} />}
+        {amount(order.delivery_gst_amount) > 0 && (
           <BillRow label={deliveryGstLabel(order.delivery_gst_percent, orderGstCoversWeather(order.meta))} value={order.delivery_gst_amount} />
         )}
-        {parseFloat(order.tip_amount) > 0 && <BillRow label="Delivery partner tip" value={order.tip_amount} />}
-        <div className="flex items-center justify-between pt-1">
-          <span className="font-bold text-neutral-900">Total</span>
-          <span className="text-base font-extrabold text-neutral-900">
+        {amount(order.tip_amount) > 0 && <BillRow label="Delivery partner tip" value={order.tip_amount} />}
+        <div className="flex items-center justify-between gap-3 border-t border-neutral-100 pt-2">
+          <span className="font-extrabold text-neutral-900">Total</span>
+          <span className="shrink-0 text-base font-extrabold text-neutral-900">
             <Price value={order.total_amount} />
           </span>
         </div>
@@ -789,7 +889,7 @@ function BillCard({ order }: { order: Order }) {
         {order.refund_status && (
           <p className="text-xs font-semibold text-danger">
             Refund: {order.refund_status.replace(/_/g, ' ')}
-            {order.refund_amount && parseFloat(order.refund_amount) > 0 ? ` · ${order.refund_amount}` : ''}
+            {order.refund_amount && parseFloat(order.refund_amount) > 0 ? ` · ${formatCurrency(order.refund_amount)}` : ''}
           </p>
         )}
       </div>

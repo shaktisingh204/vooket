@@ -450,16 +450,16 @@ function BillSummary({
         {parseFloat(cart.discount) > 0 && <Row label="Coupon discount" value={`-${cart.discount}`} tone="text-success" />}
         {parseFloat(cart.gold_discount ?? '0') > 0 && <Row label="Vooket Gold discount" value={`-${cart.gold_discount}`} tone="text-success" />}
         {parseFloat(cart.tax) > 0 && <Row label="Taxes" value={cart.tax} />}
-        <div className="flex items-center justify-between">
-          <span className="text-neutral-500">Delivery fee</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="min-w-0 flex-1 text-neutral-500">Delivery fee</span>
           {feePending ? (
             <span className="font-medium text-neutral-400">Calculating...</span>
           ) : (
-            <span className="font-medium text-neutral-800">
+            <span className="shrink-0 text-right font-medium text-gray-500">
               {deliveryIsFree && scheduledDelivery ? (
                 <span className="font-semibold text-success">FREE</span>
               ) : (
-                <Price value={cart.delivery_fee} size="sm" />
+                <Price className="[&>span]:font-medium" value={cart.delivery_fee} size="sm" />
               )}
             </span>
           )}
@@ -471,10 +471,10 @@ function BillSummary({
           <Row label="Weather surcharge" value={cart.weather_surcharge ?? '0'} />
         )}
         {!feePending && parseFloat(cart.delivery_gst_amount) > 0 && (
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
-            <span className="font-medium text-neutral-800">
-              <Price value={cart.delivery_gst_amount} size="sm" />
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 flex-1 text-neutral-500">{deliveryGstLabel(cart.delivery_gst_percent, cart.pricing_quote?.weather_surcharge_gst_included === true)}</span>
+            <span className="shrink-0 text-right font-medium text-gray-500">
+              <Price className="[&>span]:font-medium" value={cart.delivery_gst_amount} size="sm" />
             </span>
           </div>
         )}
@@ -495,10 +495,10 @@ function BillSummary({
 
 function Row({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-neutral-500">{label}</span>
-      <span className={cn('font-medium text-neutral-800', tone)}>
-        <Price value={value} size="sm" />
+    <div className="flex items-center justify-between gap-3">
+      <span className="min-w-0 flex-1 text-neutral-500">{label}</span>
+      <span className={cn('shrink-0 text-right font-medium text-gray-500', tone)}>
+        <Price className="[&>span]:font-medium" value={value} size="sm" />
       </span>
     </div>
   );

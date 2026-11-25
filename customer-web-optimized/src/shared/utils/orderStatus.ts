@@ -173,3 +173,63 @@ export function isTerminalStatus(status: OrderStatus | string): boolean {
   const normalized = String(status).toUpperCase();
   return normalized === 'DELIVERED' || normalized === 'CANCELLED';
 }
+
+export interface OrderStatusBand {
+  /** Short headline for the tracking header band ("Preparing your order", "On the way"…). */
+  title: string;
+  /** One-line explanation under the headline. Never repeats the title. */
+  subtitle: string;
+}
+
+/**
+ * Copy for the brand-coloured status band at the top of the order tracking
+ * screen. Derived only from the backend status; the ETA is shown separately.
+ */
+export function orderStatusBand(status: OrderStatus | string, orderType: OrderType | string): OrderStatusBand {
+  const grocery = orderType === 'grocery';
+  const store = grocery ? 'store' : 'restaurant';
+  switch (String(status).toUpperCase()) {
+    case 'CANCELLED':
+      return { title: 'Order cancelled', subtitle: 'Any eligible refund is on its way' };
+    case 'REJECTED':
+      return { title: 'Order not accepted', subtitle: `The ${store} could not take this order` };
+    case 'FAILED':
+      return { title: 'Order failed', subtitle: 'Something went wrong with this order' };
+    case 'SCHEDULED':
+      return { title: 'Order scheduled', subtitle: 'We will start preparing it in time for your slot' };
+    case 'PENDING':
+    case 'PLACED':
+      return { title: 'Order placed', subtitle: `Waiting for ${store} confirmation` };
+    case 'ACCEPTED':
+    case 'CONFIRMED':
+      return { title: 'Order confirmed', subtitle: `${grocery ? 'Store' : 'Restaurant'} has accepted your order` };
+    case 'PICKING':
+    case 'PROCESSING':
+      return grocery
+        ? { title: 'Picking your items', subtitle: 'The store is collecting your items' }
+        : { title: 'Preparing your order', subtitle: 'Your food is being prepared' };
+    case 'PACKING':
+      return { title: 'Packing your order', subtitle: 'Your items are being packed' };
+    case 'PACKED':
+      return grocery
+        ? { title: 'Your order is packed', subtitle: 'Waiting for the delivery partner' }
+        : { title: 'Preparing your order', subtitle: 'Your food is being prepared' };
+    case 'PREPARING':
+      return { title: 'Preparing your order', subtitle: grocery ? 'Your items are being prepared' : 'Your food is being prepared' };
+    case 'READY':
+      return { title: 'Order ready', subtitle: 'Waiting for the delivery partner to pick it up' };
+    case 'PARTNER_ASSIGNED':
+      return { title: 'Partner on the way to pickup', subtitle: `Your delivery partner is heading to the ${store}` };
+    case 'PICKED_UP':
+      return { title: 'Order picked up', subtitle: 'Your order has been picked up' };
+    case 'OUT_FOR_DELIVERY':
+      return { title: 'On the way', subtitle: 'Your order is on its way' };
+    case 'ARRIVED':
+      return { title: 'Arriving', subtitle: 'Your delivery partner has arrived' };
+    case 'DELIVERED':
+    case 'COMPLETED':
+      return { title: 'Delivered', subtitle: grocery ? 'Your order was delivered' : 'Enjoy your meal!' };
+    default:
+      return { title: 'Tracking your order', subtitle: 'We will update this as your order moves' };
+  }
+}

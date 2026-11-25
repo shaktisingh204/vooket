@@ -13,7 +13,6 @@ interface OrderTrackingMapProps {
 }
 
 const FALLBACK_CENTER = { lat: 21.284, lng: 86.692 };
-const MARKER_COLORS = { pickup: '#16a34a', dropoff: '#ea580c' };
 // Service accent used for the partner marker and the route line, chosen dark
 // enough to stay legible on the map surface.
 const ACCENT_COLORS: Record<'brand' | 'food' | 'grocery', string> = {
@@ -22,14 +21,26 @@ const ACCENT_COLORS: Record<'brand' | 'food' | 'grocery', string> = {
   grocery: '#e0a008',
 };
 
-function circleIcon(color: string): google.maps.Symbol {
+const GLYPHS: Record<'store' | 'home' | 'partner', string> = {
+  store: '<path d="M4 9.5 5.5 5h13L20 9.5M5 9.5V19h14V9.5M4 9.5h16M10 19v-5h4v5"/>',
+  home: '<path d="M4 11 12 4.5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  partner: '<circle cx="6.5" cy="16" r="3"/><circle cx="17.5" cy="16" r="3"/><path d="M6.5 16 10 9h5l2.5 7M10 9 8.5 6H7M15 9l1-3h2"/>',
+};
+
+/** Rounded marker badge with a restaurant / home / partner glyph (inline SVG, no assets). */
+function badgeIcon(kind: 'store' | 'home' | 'partner', color: string): google.maps.Icon {
+  const filled = kind === 'partner';
+  const bg = filled ? color : '#ffffff';
+  const fg = filled ? '#ffffff' : '#17140f';
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">` +
+    `<rect x="2" y="2" width="36" height="36" rx="12" fill="${bg}" stroke="${filled ? '#ffffff' : '#d6d3cc'}" stroke-width="2"/>` +
+    `<g transform="translate(8 8)" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[kind]}</g>` +
+    `</svg>`;
   return {
-    path: google.maps.SymbolPath.CIRCLE,
-    scale: 9,
-    fillColor: color,
-    fillOpacity: 1,
-    strokeColor: '#ffffff',
-    strokeWeight: 2,
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: new google.maps.Size(36, 36),
+    anchor: new google.maps.Point(18, 18),
   };
 }
 
@@ -118,19 +129,21 @@ export function OrderTrackingMap({ tracking, apiKey, tone = 'brand', className }
         : null;
 
     const bounds = new google.maps.LatLngBounds();
-    const addMarker = (lat: number, lng: number, color: string) => {
+    const addMarker = (lat: number, lng: number, kind: 'store' | 'home' | 'partner', title: string) => {
       const marker = new google.maps.Marker({
         map,
         position: { lat, lng },
-        icon: circleIcon(color),
+        icon: badgeIcon(kind, accent),
+        title,
+        zIndex: kind === 'partner' ? 3 : 1,
       });
       markersRef.current.push(marker);
       bounds.extend({ lat, lng });
     };
 
-    if (pickupPoint) addMarker(pickupPoint.lat, pickupPoint.lng, MARKER_COLORS.pickup);
-    if (partnerPoint) addMarker(partnerPoint.lat, partnerPoint.lng, accent);
-    if (dropoffPoint) addMarker(dropoffPoint.lat, dropoffPoint.lng, MARKER_COLORS.dropoff);
+    if (pickupPoint) addMarker(pickupPoint.lat, pickupPoint.lng, 'store', pickup?.name || 'Restaurant');
+    if (partnerPoint) addMarker(partnerPoint.lat, partnerPoint.lng, 'partner', 'Delivery partner');
+    if (dropoffPoint) addMarker(dropoffPoint.lat, dropoffPoint.lng, 'home', 'Your location');
 
     if (route) {
       const path = google.maps.geometry.encoding.decodePath(route);
@@ -142,6 +155,16 @@ export function OrderTrackingMap({ tracking, apiKey, tone = 'brand', className }
         strokeWeight: 4,
       });
       path.forEach((p) => bounds.extend(p));
+    }
+
+    if (!route && pickupPoint && dropoffPoint) {
+      // No server route yet (before dispatch): a dashed straight leg shows where the order travels.
+      routeRef.current = new google.maps.Polyline({
+        map,
+        path: [pickupPoint, dropoffPoint],
+        strokeOpacity: 0,
+        icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: accent, scale: 3 }, offset: '0', repeat: '14px' }],
+      });
     }
 
     if (!bounds.isEmpty()) {
