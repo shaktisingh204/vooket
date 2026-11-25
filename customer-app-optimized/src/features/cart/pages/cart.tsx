@@ -72,6 +72,7 @@ import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { colors, withAlpha } from '@/shared/theme';
 import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from '@/features/ai/components/AiCartSurfaces';
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
+import { ConfettiBurst, SavingsBanner, cartSavings, useSavingsCelebration } from '@/features/cart/components/CouponCelebration';
 
 /** Identifies the cart contents and total so AI cart surfaces refresh on change. */
 function aiCartKey(cart: Cart): string {
@@ -132,6 +133,9 @@ function FoodCartPage() {
   const hasItems = !cartQuery.isLoading && !cartQuery.isError && !!cart && items.length > 0;
   const restaurant = restaurantQuery.data;
   const menuProducts = useMemo(() => (menuQuery.data ?? []).flatMap((c) => c.products ?? []), [menuQuery.data]);
+  // Coupon / Gold saving: confetti when it goes up, banner while it applies.
+  const savings = cartSavings(cart);
+  const celebrationKey = useSavingsCelebration(savings, hasItems);
 
   if (cartQuery.isLoading) return <Screen header={<AppHeader variant="dark" title="Cart" />}><Loader label="Loading cart…" /></Screen>;
 
@@ -152,8 +156,6 @@ function FoodCartPage() {
 
   if (!cart) return null;
 
-  const savedAmount = parseFloat(cart.discount);
-
   return (
     <Screen
       header={
@@ -164,15 +166,11 @@ function FoodCartPage() {
         )
       }
       bottomBar={<FoodPaymentBar cart={cart} isAuthenticated={isAuthenticated} onChooseAddress={() => openLocationSelector('food-cart')} />}
+      overlay={<ConfettiBurst burstKey={celebrationKey} />}
     >
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ServiceClosureNotice closure={cart.pricing_quote?.service_closure} variant="banner" />
-        {savedAmount > 0 && (
-          <View style={styles.savedBanner}>
-            <Text style={styles.savedEmoji}>🎉</Text>
-            <Text style={styles.savedText}>You saved {formatCurrency(savedAmount)} on this order</Text>
-          </View>
-        )}
+        <SavingsBanner savings={savings} burstKey={celebrationKey} />
 
         {cartQuery.isError && (
           <EmptyState title="Couldn't load your cart" message="Something went wrong while fetching your cart." actionLabel="Retry" onAction={retryCart} />
@@ -1069,6 +1067,9 @@ function GroceryCartPage() {
 
   const items = cart?.items ?? [];
   const hasItems = !cartQuery.isLoading && !cartQuery.isError && !!cart && items.length > 0;
+  // Coupon / Gold saving: confetti when it goes up, banner while it applies.
+  const grocerySavings = cartSavings(cart);
+  const groceryCelebrationKey = useSavingsCelebration(grocerySavings, hasItems);
   const storeId = items.find((item) => item.product?.store_id)?.product?.store_id ?? null;
 
   /**
@@ -1289,6 +1290,7 @@ function GroceryCartPage() {
   return (
     <Screen
       background={colors.grocery[50]}
+      overlay={<ConfettiBurst burstKey={groceryCelebrationKey} />}
       header={
         <View style={[styles.groceryHeader, { paddingTop: insets.top }]}>
           <View style={styles.groceryHeaderRow}>
@@ -1380,6 +1382,7 @@ function GroceryCartPage() {
     >
       <ScrollView contentContainerStyle={[styles.content, { backgroundColor: colors.grocery[50] }]} showsVerticalScrollIndicator={false}>
         <ServiceClosureNotice closure={cart?.pricing_quote?.service_closure} variant="banner" />
+        <SavingsBanner savings={grocerySavings} burstKey={groceryCelebrationKey} />
         {cartQuery.isError && (
           <EmptyState title="Couldn't load your cart" message="Something went wrong while fetching your cart." actionLabel="Retry" onAction={retryCart} />
         )}
@@ -2540,8 +2543,9 @@ const styles = StyleSheet.create({
   },
   billRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
+    gap: 12,
   },
   /** Delivery distance rule: the outlet is beyond the maximum delivery distance. */
   distanceBlockedText: {
@@ -2552,15 +2556,23 @@ const styles = StyleSheet.create({
     color: colors.danger,
     textAlign: 'center',
   },
+  /* The label takes the free width and wraps instead of being clipped. */
   billLabel: {
+    flex: 1,
+    flexShrink: 1,
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
+    lineHeight: 18,
     color: colors.neutral[500],
   },
+  /* Charge amounts in a light grey so they read softer than the bold Total. */
   billValue: {
-    fontFamily: 'Outfit_700Bold',
+    flexShrink: 0,
+    fontFamily: 'Outfit_500Medium',
     fontSize: 13,
-    color: colors.ink[800],
+    lineHeight: 18,
+    color: '#6B7280',
+    textAlign: 'right',
   },
   billTotalRow: {
     flexDirection: 'row',
