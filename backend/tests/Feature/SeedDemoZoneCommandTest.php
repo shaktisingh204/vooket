@@ -168,6 +168,29 @@ class SeedDemoZoneCommandTest extends TestCase
         $this->assertSame($passwordHash, User::where('email', 'ravi@demo.vooket.sabnode.com')->value('password'));
     }
 
+    public function test_rerun_never_overwrites_a_vendor_or_admin_upload(): void
+    {
+        Storage::fake('public');
+        File::ensureDirectoryExists($this->directory.'/images/banners');
+        File::put($this->directory.'/images/banners/odia-thali.webp', 'banner-bytes');
+        $this->runCommand($this->catalog())->assertSuccessful();
+
+        $dalma = Product::where('slug', 'dalma')->sole();
+        $vendor = Vendor::where('email', $this->catalog()['restaurants'][0]['email'])->sole();
+        $banner = Banner::where('title', 'Odia thalis near you')->sole();
+        $this->assertSame('/storage/demo/BLS-TEST/dishes/dalma.webp', $dalma->getRawOriginal('image'));
+
+        $dalma->forceFill(['image' => '/storage/products/our-dalma.jpg'])->save();
+        $vendor->forceFill(['logo' => 'https://api.example.test/storage/vendor-images/our-logo.png'])->save();
+        $banner->forceFill(['image' => 'https://api.example.test/storage/banner-images/admin.jpg'])->save();
+
+        $this->runCommand($this->catalog())->assertSuccessful();
+
+        $this->assertSame('/storage/products/our-dalma.jpg', $dalma->fresh()->getRawOriginal('image'));
+        $this->assertSame('https://api.example.test/storage/vendor-images/our-logo.png', $vendor->fresh()->getRawOriginal('logo'));
+        $this->assertSame('https://api.example.test/storage/banner-images/admin.jpg', $banner->fresh()->getRawOriginal('image'));
+    }
+
     public function test_production_is_refused_without_force(): void
     {
         Storage::fake('public');
