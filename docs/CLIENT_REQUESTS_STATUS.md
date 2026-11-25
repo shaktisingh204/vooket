@@ -187,9 +187,33 @@ Every request in the four client PDFs, audited against the code at commit 49e8e3
 | X9 | Delivery distance rules have on/off switches in Admin → Settings → Delivery distance rules, and each zone can follow the global rule, set its own value, or switch a rule off | Done |
 | X10 | Delivery-partner rank incentive % and dispatch priority editable per rank in Admin → Ranks (0 = no bonus) | Done (verified) |
 
+## Round 4 — WhatsApp chat (25 Nov), live at accb30e
+
+| # | Request | Status |
+|---|---|---|
+| W1 | Restaurant "Offers" sheet: each coupon with headline, terms, valid-till and a Copy code button (app + web) | Done |
+| W2 | "Invite friends" share sheet on the restaurant page: WhatsApp, Copy link, More options (app + web) | Done |
+| W3 | Unserved area: Vooket screen with logo, "Made in India / Crafted in Odisha", served-zone map, vote counter (food, grocery, rides) | Done |
+| W4 | Admin → Area requests: areas ranked by votes, map, filters, CSV export, "create zone here" | Done |
+| W5 | FSSAI licence number under the restaurant name, plus the menu footer with the licence; vendors and admin edit it (14-digit check) | Done; shows only where a licence is filled in (1 of 10 demo restaurants today) |
+| W6 | Delivery partner / rider penalty system: admin-managed reasons (10 suggested, custom "Other"), apply, waive, wallet recovery, partner sees a Penalties tab | Done; automatic penalties are off until switched on |
+| W7 | Dish chip on listing cards, e.g. "Chicken noodles · ₹240" | Done (large feed cards) |
+| W8 | Day / night mode: Light, Dark, Use device setting (customer app + web) | Done |
+| W9 | Cut-out category images (transparent, all 46 live food categories) | Done |
+| W10 | Restaurant suggestions: "Recommended for you" personalised for signed-in customers (it was not running before) | Done |
+| W11 | Coupon congratulations: confetti and "You saved ₹X" banner | Done |
+| W12 | Order tracking redesign: status band, live map with mini-map, partner card with tip chips and OTP, delivery details, help, cancel | Done |
+| W13 | Bill amounts in lighter grey | Done |
+| W14 | Roles & permissions: select all per group, search box, designation edit fixed | Done |
+| W15 | Customer Refer & Earn: share code/link, sign-up code, first-order wallet rewards, fraud checks, admin rules and review | Done; live with ₹100 / ₹50 defaults, pause in Admin → Customer Refer & Earn |
+| W16 | Rank benefits explained for customers, delivery partners and riders; customer member discount on the bill; rider ranks | Done; see docs/RANK_BENEFITS.md |
+| W17 | Cart pages work after the next order round ("Job Order karte he uske baad Cart pages pe thoda kaam hoga") | Later, waiting for the client |
+
 ## Client decisions still open
 
 - Support email address (currently the placeholder support@superapp.com; set in Admin → Settings → General).
 - GST on the weather surcharge, Gold before/after coupon, rank bonuses and distance limits: owner said "let admin choose"; the controls are in place (X8 to X10), values are the admin's to set.
 - Grocery MRP cap on the 20% markup (on by default for Legal Metrology).
 - Real-device testing of vibration, vendor-app printing and the 5-minute ring.
+- Customer rank member discounts are live at the suggested values (Silver 2%, Gold 3%, Platinum 5%, capped); set them to 0 in Admin → Ranks to hold them back.
+- FSSAI licence numbers for the demo restaurants (only real licences should be entered).
