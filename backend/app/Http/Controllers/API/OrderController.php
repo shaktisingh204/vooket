@@ -22,6 +22,7 @@ use App\Services\CustomerPaymentPermissionService;
 use App\Services\DeliveryOtpService;
 use App\Services\Integration\GoLiveChecker;
 use App\Services\OrderService;
+use App\Services\OrderTipService;
 use App\Services\PreparationInstructionService;
 use App\Services\RefundService;
 use App\Services\Ride\CustomerRidePresenter;
@@ -260,8 +261,45 @@ class OrderController extends BaseController
         });
 
         $snapshot['help_available'] = ! $resolvedRefunded;
+        $snapshot['tip_allowed'] = app(OrderTipService::class)->canTip($order);
+        $snapshot['tip_max_amount'] = app(OrderTipService::class)->maxTip();
 
         return $this->success($snapshot);
+    }
+
+    /**
+     * Add, change or remove (amount 0) the delivery-partner tip on a live
+     * order from the tracking screen. See OrderTipService for the rules.
+     */
+    public function tip(Request $request, OrderTipService $tipService, $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'amount' => 'required|numeric|min:0|max:'.$tipService->maxTip(),
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $order = Order::where('user_id', $request->user()->id)->find($id);
+
+        if (! $order) {
+            return $this->error('Order not found', null, 404);
+        }
+
+        try {
+            $order = $tipService->setTip($order, (float) $request->input('amount'));
+        } catch (OrderRuleException $e) {
+            return $this->error($e->getMessage(), ['reason' => [$e->reason]], 422);
+        }
+
+        $snapshot = $order->hideInternalPricingSnapshot()->toArray();
+        $snapshot['tip_allowed'] = $tipService->canTip($order);
+        $snapshot['tip_max_amount'] = $tipService->maxTip();
+
+        $message = (float) $order->tip_amount > 0 ? 'Thanks! Your tip goes fully to your delivery partner.' : 'Tip removed';
+
+        return $this->success($snapshot, $message);
     }
 
     /**

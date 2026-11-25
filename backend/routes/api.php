@@ -310,6 +310,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
             Route::post('/{id}/reorder', [OrderController::class, 'reorder']);
             Route::post('/{id}/rate', [OrderController::class, 'rate']);
+            Route::post('/{id}/tip', [OrderController::class, 'tip'])->whereNumber('id')->middleware('throttle:20,1');
             Route::get('/{id}/invoice', [OrderController::class, 'invoice']);
             Route::post('/{id}/refund-request', [OrderController::class, 'refundRequest']);
             Route::get('/{id}/tracking', [OrderController::class, 'tracking'])->middleware('throttle:tracking');
