@@ -8,6 +8,9 @@ use App\Models\LedgerEntry;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Services\CustomerReferralService;
+use App\Services\PartnerPenaltyService;
+use App\Services\VendorPenaltyService;
 use App\Services\WalletService;
 use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +56,27 @@ class WalletServiceTest extends TestCase
         $this->assertNotNull($journal);
         $this->assertSame((string) $journal->total_debit, (string) $journal->total_credit);
         $this->assertSame(0, LedgerEntry::count());
+    }
+
+    /**
+     * wallet_transactions.type is an ENUM on MySQL: every type the app
+     * writes must be one of its values or the insert is refused.
+     */
+    public function test_penalty_waiver_and_referral_types_can_be_stored(): void
+    {
+        $user = $this->makeUser();
+
+        $this->walletService->credit($user, 'customer', 100, CustomerReferralService::WALLET_TYPE);
+        $this->walletService->debit($user, 'customer', 30, VendorPenaltyService::WALLET_DEBIT_TYPE);
+        $this->walletService->credit($user, 'customer', 30, VendorPenaltyService::WALLET_CREDIT_TYPE);
+        $this->walletService->debit($user, 'customer', 10, PartnerPenaltyService::WALLET_DEBIT_TYPE);
+        $this->walletService->credit($user, 'customer', 10, PartnerPenaltyService::WALLET_CREDIT_TYPE);
+
+        $this->assertSame(
+            ['REFERRAL', 'PENALTY', 'PENALTY_REVERSAL', 'PENALTY', 'PENALTY_REVERSAL'],
+            WalletTransaction::where('user_id', $user->id)->orderBy('id')->pluck('type')->all(),
+        );
+        $this->assertSame('100.00', $this->walletBalance($user));
     }
 
     public function test_debit_lowers_balance_and_rejects_overdraw(): void
