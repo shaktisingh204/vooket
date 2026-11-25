@@ -41,6 +41,9 @@ export interface RegisterPayload {
   password: string;
   password_confirmation: string;
   country_code?: string;
+  /** Refer & Earn: a friend's referral code and this browser's install id. */
+  referral_code?: string;
+  device_id?: string;
 }
 
 export interface ResetPasswordPayload {

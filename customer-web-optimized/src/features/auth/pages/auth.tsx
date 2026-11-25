@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Loader2, Smartphone } from 'lucide-react';
+import { Gift, Loader2, Smartphone } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useAppConfig } from '@/shared/hooks/useBranding';
 import { BrandLogo } from '@/shared/components/brand/brand-logo';
@@ -13,6 +13,18 @@ import {
   GoogleSignInDivider,
 } from '@/features/auth/components/google-sign-in-button';
 import { cn } from '@/shared/utils/utils';
+import { ApiError } from '@/shared/services/apiClient';
+import {
+  applyPendingReferralCode,
+  clearPendingReferralCode,
+  getDeviceId,
+  normalizeCode,
+  pendingReferralCode,
+  referralApi,
+  rememberReferralCode,
+  rupees,
+  type ReferralCodeLookup,
+} from '@/features/referral/services/referral-api';
 
 type Mode = 'login' | 'register' | 'otp';
 
@@ -20,6 +32,7 @@ export function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = new URLSearchParams(location.search).get('redirect') || '/';
+  const linkCode = normalizeCode(new URLSearchParams(location.search).get('ref'));
 
   const [mode, setMode] = useState<Mode>(() => (location.pathname === '/auth/register' ? 'register' : 'login'));
   const [identifier, setIdentifier] = useState('');
@@ -31,6 +44,37 @@ export function AuthPage() {
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [pending, setPending] = useState(false);
+  // Refer & Earn: the code from the link (?ref=CODE) or one parked earlier.
+  const [referralCode, setReferralCode] = useState(() => linkCode || pendingReferralCode() || '');
+  const [referralInfo, setReferralInfo] = useState<ReferralCodeLookup | null>(null);
+  const cleanReferral = normalizeCode(referralCode);
+
+  useEffect(() => {
+    if (linkCode) rememberReferralCode(linkCode);
+  }, [linkCode]);
+
+  // Tell the friend whose code it is and what they get, while they type.
+  useEffect(() => {
+    if (mode !== 'register' || cleanReferral.length < 4) {
+      setReferralInfo(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      referralApi
+        .lookup(cleanReferral)
+        .then((info) => {
+          if (!cancelled) setReferralInfo(info);
+        })
+        .catch(() => {
+          if (!cancelled) setReferralInfo(null);
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cleanReferral, mode]);
 
   const loginWithEmail = useAuthStore((s) => s.loginWithEmail);
   const loginWithPhone = useAuthStore((s) => s.loginWithPhone);
@@ -52,6 +96,7 @@ export function AuthPage() {
     setPending(true);
     try {
       await loginWithGoogle(credential);
+      void applyPendingReferralCode();
       finish();
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Google sign-in failed. Please try again.', 'error');
@@ -110,13 +155,19 @@ export function AuthPage() {
           email: email || undefined,
           password,
           password_confirmation: passwordConfirm,
+          ...(cleanReferral ? { referral_code: cleanReferral, device_id: getDeviceId() } : {}),
         });
+        clearPendingReferralCode();
       } else {
         await loginWithOtp(phone, otp);
+        // A phone-OTP sign-up from a referral link still earns the reward.
+        void applyPendingReferralCode();
       }
       finish();
-    } catch {
-      toast('Authentication failed. Please try again.', 'error');
+    } catch (error) {
+      // Show a referral-code problem as is; anything else stays generic.
+      const referralError = error instanceof ApiError ? error.errors?.referral_code?.[0] : undefined;
+      toast(referralError ?? 'Authentication failed. Please try again.', 'error');
     } finally {
       setPending(false);
     }
@@ -233,6 +284,24 @@ export function AuthPage() {
               <Input label="Full name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Sharma" />
               <Input label="Phone" required type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" />
               <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com (optional)" />
+              <Input
+                label="Referral code"
+                value={referralCode}
+                maxLength={20}
+                autoComplete="off"
+                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                placeholder="Friend's code (optional)"
+              />
+              {referralInfo && (
+                <p className={cn('-mt-1 flex items-center gap-1.5 text-xs font-semibold', referralInfo.valid ? 'text-success' : 'text-danger')}>
+                  <Gift className="h-3.5 w-3.5" />
+                  {!referralInfo.valid
+                    ? 'This referral code is not valid.'
+                    : referralInfo.referee_reward > 0
+                      ? `${referralInfo.referrer_name ?? 'Your friend'} invited you. Get ${rupees(referralInfo.referee_reward)} after your first order.`
+                      : `${referralInfo.referrer_name ?? 'Your friend'} invited you.`}
+                </p>
+              )}
               <Input
                 label="Password"
                 type="password"

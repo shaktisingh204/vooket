@@ -7,6 +7,7 @@ import {
   CircleUser,
   CreditCard,
   FileText,
+  Gift,
   LifeBuoy,
   LogOut,
   ShoppingBasket,
@@ -17,6 +18,7 @@ import {
 import { Avatar } from '@/shared/components/ui/avatar';
 import { toast } from '@/shared/components/ui/toast';
 import { formatCurrency } from '@/shared/utils/utils';
+import { ReferEarnBanner } from '@/features/referral/components/refer-earn-banner';
 
 /** Shared shape the profile page hands every module variant. */
 export interface ProfileVariantProps {
@@ -161,6 +163,8 @@ export function GroceryProfile({
         </Link>
       </div>
 
+      <ReferEarnBanner />
+
       <Group title="Your information">
         <GRow icon={BookOpen} label="Address book" to="/grocery/profile/addresses" />
         <GRow
@@ -190,6 +194,7 @@ export function GroceryProfile({
         />
         <GRow icon={CreditCard} label="Payment settings" to="/profile/payments" />
         <GRow icon={Ticket} label="Your coupons" onClick={onOpenCoupons} />
+        <GRow icon={Gift} label="Refer & earn" to="/refer" />
       </Group>
 
       <Group title="Other">

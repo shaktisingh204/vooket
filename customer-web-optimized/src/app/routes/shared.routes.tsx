@@ -36,6 +36,9 @@ const WalletPage = lazy(() =>
 const MembershipPage = lazy(() =>
   import('@/features/membership/pages/membership').then((m) => ({ default: m.MembershipPage }))
 );
+const ReferEarnPage = lazy(() =>
+  import('@/features/referral/pages/refer-earn').then((m) => ({ default: m.ReferEarnPage }))
+);
 const ProfilePage = lazy(() =>
   import('@/features/profile/pages/profile').then((m) => ({ default: m.ProfilePage }))
 );
@@ -71,6 +74,7 @@ export const sharedRoutes = (
     <Route path="order/:id" element={protectedPage(<OrderDetailPage />)} />
     <Route path="wallet" element={protectedPage(<WalletPage />)} />
     <Route path="membership" element={protectedPage(<MembershipPage />)} />
+    <Route path="refer" element={protectedPage(<ReferEarnPage />)} />
     <Route path="profile" element={protectedPage(<ProfilePage />)} />
     <Route path="profile/edit" element={protectedPage(<EditProfilePage />)} />
     <Route path="profile/addresses" element={protectedPage(<AddressesPage />)} />

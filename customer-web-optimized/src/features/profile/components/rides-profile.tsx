@@ -124,12 +124,7 @@ export function RidesProfile({
           label="Safety"
           onClick={() => toast('Safety features coming soon')}
         />
-        <RRow
-          icon={Award}
-          label="Refer and Earn"
-          subtitle="Get ₹50"
-          onClick={() => toast('Refer & earn coming soon')}
-        />
+        <RRow icon={Award} label="Refer and Earn" subtitle="Invite friends, earn wallet cash" to="/refer" />
         <RRow icon={Ticket} label="My Rewards" onClick={onOpenCoupons} />
         <RRow icon={Award} label={`${brand} Pass`} onClick={() => toast(`${brand} Pass coming soon`)} iconClass="text-amber-500" />
         <RRow
