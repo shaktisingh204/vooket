@@ -17,7 +17,11 @@ import { deliveryDistanceKm, deliveryEtaText } from '@/shared/utils/deliveryEta'
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { VegMark } from '@/shared/components/ui/primitives';
 import { colors, notch } from '@/modules/food/styles/theme';
-import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import {
+  restaurantOffer,
+  restaurantRating,
+  signatureDishLabel,
+} from '@/modules/food/components/restaurant/restaurantCardParts';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { isRestaurantDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
 import { fg, themedStyles } from '@/shared/theme/adapt';
@@ -123,6 +127,7 @@ export function NotchRestaurantCard({
 
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
+  const dish = signatureDishLabel(restaurant);
 
   // ETA and route distance come from the backend estimate for the customer's
   // delivery location; the client-side distance is only a fallback for when
@@ -172,20 +177,34 @@ export function NotchRestaurantCard({
           </Desaturate>
           <View style={styles.shade} pointerEvents="none" />
 
-          {offer ? (
-            <View
-              style={[
-                styles.offer,
-                {
-                  paddingHorizontal: cfg.offerPadX,
-                  paddingVertical: cfg.offerPadY,
-                },
-              ]}
-              pointerEvents="none"
-            >
-              <Text style={[styles.offerText, { fontSize: cfg.offerSize, lineHeight: cfg.offerSize + 2 }]} numberOfLines={1}>
-                {offer}
-              </Text>
+          {/* Top-left chips: the offer, then the signature dish under it
+              ("Chicken noodles · ₹240"). Each one truncates on its own. */}
+          {offer || dish ? (
+            <View style={styles.chips} pointerEvents="none">
+              {offer ? (
+                <View style={[styles.offer, { paddingHorizontal: cfg.offerPadX, paddingVertical: cfg.offerPadY }]}>
+                  <Text
+                    style={[styles.offerText, { fontSize: cfg.offerSize, lineHeight: cfg.offerSize + 2 }]}
+                    numberOfLines={1}
+                  >
+                    {offer}
+                  </Text>
+                </View>
+              ) : null}
+              {dish ? (
+                <View
+                  style={[styles.offer, { paddingHorizontal: cfg.offerPadX, paddingVertical: cfg.offerPadY }]}
+                  testID={`signature-dish-${restaurant.id}`}
+                >
+                  <Text
+                    style={[styles.dishText, { fontSize: cfg.offerSize + 1, lineHeight: cfg.offerSize + 3 }]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {dish}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -297,16 +316,27 @@ const styles = themedStyles({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(16,14,10,0.18)',
   },
-  offer: {
+  chips: {
     position: 'absolute',
     left: 8,
     top: 8,
-    maxWidth: '92%',
+    right: 8,
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  // A photo scrim: the dark-mode adapter keeps translucent dark fills and
+  // white text as they are, so the chips read the same on both themes.
+  offer: {
+    maxWidth: '100%',
     backgroundColor: 'rgba(16,14,10,0.72)',
     borderRadius: 6,
   },
   offerText: {
     fontFamily: 'Outfit_800ExtraBold',
+    color: '#fff',
+  },
+  dishText: {
+    fontFamily: 'Outfit_600SemiBold',
     color: '#fff',
   },
   notch: {

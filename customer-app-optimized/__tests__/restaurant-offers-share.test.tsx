@@ -1,7 +1,10 @@
-import { Clipboard, Linking } from 'react-native';
+import { Clipboard, Linking, StyleSheet } from 'react-native';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import RestaurantScreen from '../app/restaurant/[id]';
 import { FeaturedRestaurantCard, signatureDishLabel } from '../src/modules/food/components/restaurant/FeaturedRestaurantCard';
+import { NotchRestaurantCard } from '../src/modules/food/components/restaurant/NotchRestaurantCard';
+import { FoodRecommendedCard } from '../src/modules/food/components/food';
+import { __resetAppearanceForTests, contrastRatio } from '../src/shared/theme';
 import { offerCardText } from '@/modules/food/components/restaurant-detail/model';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { useCartStore } from '@/features/cart/store/cartStore';
@@ -143,5 +146,54 @@ describe('Listing card signature dish chip', () => {
   it('formats a label when the server sent none and shows nothing without a dish', () => {
     expect(signatureDishLabel(asRestaurant({ ...restaurant, signature_dish: { name: 'Veg thali', price: '1249.00' } }))).toBe('Veg thali · ₹1,249');
     expect(signatureDishLabel(asRestaurant({ ...restaurant, signature_dish: null }))).toBeNull();
+  });
+
+  const withDish = asRestaurant({
+    ...restaurant,
+    id: 32,
+    delivering: true,
+    free_delivery_above: '199.00',
+    signature_dish: { product_id: 9, name: 'Chicken noodles', price: 240, label: 'Chicken noodles · ₹240' },
+  });
+  const withoutDish = asRestaurant({ ...restaurant, id: 33, delivering: true, signature_dish: null });
+
+  it('shows the dish chip under the offer on the compact grid card, and nothing without a dish', () => {
+    mockApi({});
+    const { unmount } = renderScreen(<NotchRestaurantCard restaurant={withDish} />);
+    expect(screen.getByTestId('signature-dish-32')).toBeOnTheScreen();
+    expect(screen.getByText('Chicken noodles · ₹240')).toBeOnTheScreen();
+    expect(screen.getByText(/^Free above/)).toBeOnTheScreen();
+    // One line, truncated with an ellipsis on a narrow card.
+    expect(screen.getByText('Chicken noodles · ₹240').props.numberOfLines).toBe(1);
+    unmount();
+
+    renderScreen(<NotchRestaurantCard restaurant={withoutDish} />);
+    expect(screen.queryByTestId('signature-dish-33')).toBeNull();
+  });
+
+  it('shows the dish chip on the 3-across "Recommended for you" card', () => {
+    mockApi({});
+    const { unmount } = renderScreen(<FoodRecommendedCard restaurant={withDish} width={110} />);
+    expect(screen.getByTestId('signature-dish-32')).toBeOnTheScreen();
+    expect(screen.getByText('Chicken noodles · ₹240').props.numberOfLines).toBe(1);
+    unmount();
+
+    renderScreen(<FoodRecommendedCard restaurant={withoutDish} width={110} />);
+    expect(screen.queryByTestId('signature-dish-33')).toBeNull();
+  });
+
+  it('keeps the chip a dark scrim with white text in dark mode', () => {
+    __resetAppearanceForTests('dark');
+    try {
+      mockApi({});
+      renderScreen(<NotchRestaurantCard restaurant={withDish} />);
+      const chip = StyleSheet.flatten(screen.getByTestId('signature-dish-32').props.style);
+      const text = StyleSheet.flatten(screen.getByText('Chicken noodles · ₹240').props.style);
+      expect(chip.backgroundColor).toBe('rgba(16,14,10,0.72)');
+      expect(text.color).toBe('#fff');
+      expect(contrastRatio('#fff', '#100e0a')).toBeGreaterThanOrEqual(4.5);
+    } finally {
+      __resetAppearanceForTests('system', 'light');
+    }
   });
 });

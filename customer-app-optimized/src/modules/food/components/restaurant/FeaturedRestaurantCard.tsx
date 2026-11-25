@@ -20,7 +20,7 @@ import { formatDistanceKm } from '@/shared/utils/geo';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { colors, featured } from '@/modules/food/styles/theme';
-import { restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import { restaurantRating, signatureDishLabel } from '@/modules/food/components/restaurant/restaurantCardParts';
 import {
   freeDeliveryLabel,
   hasPhotoList,
@@ -33,7 +33,6 @@ import {
 } from '@/modules/food/components/restaurant/restaurantStatus';
 import { useFavouritesStore, useIsFavouriteRestaurant } from '@/shared/stores/favouritesStore';
 import { toast } from '@/shared/stores/toastStore';
-import { roundRupees } from '@/shared/utils/utils';
 import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 
 /** How many photos the header carousel shows at most. */
@@ -45,17 +44,8 @@ const AUTOPLAY_MS = 3000;
 /** Grey used for the rating pill of a restaurant that is not delivering. */
 const PILL_GREY = colors.neutral[400];
 
-/**
- * "Chicken noodles · ₹240": the restaurant's signature dish (server pick:
- * most ordered, else bestseller / featured), shown over the photo's top-left.
- */
-export function signatureDishLabel(restaurant: Restaurant): string | null {
-  const dish = restaurant.signature_dish;
-  if (!dish || !dish.name?.trim()) return null;
-  if (dish.label?.trim()) return dish.label.trim();
-  const price = typeof dish.price === 'string' ? parseFloat(dish.price) : dish.price;
-  return Number.isFinite(price) ? `${dish.name.trim()} · ₹${roundRupees(price).toLocaleString('en-IN')}` : dish.name.trim();
-}
+// Shared with the compact cards; re-exported for callers that import it here.
+export { signatureDishLabel };
 
 /**
  * The large, full-width restaurant card of the Food home feed and the

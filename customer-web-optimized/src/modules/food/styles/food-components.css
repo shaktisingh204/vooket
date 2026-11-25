@@ -39,14 +39,26 @@
     border-radius: var(--notch-radius) var(--notch-radius) 0 0;
   }
 
-  /* Offer chip, top-left. It keeps the same inset from the media's edges, so
-     it never runs into the closed overlay. */
-  [data-module='food'] .notch-offer {
+  /* Top-left chip stack: the offer, then the signature dish. It keeps the
+     same inset from the media's edges, so it never runs into the closed
+     overlay. */
+  [data-module='food'] .notch-chips {
     position: absolute;
     left: 8px;
     top: 8px;
     z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
     max-width: calc(100% - 16px);
+  }
+
+  /* One dark translucent chip over the photo. It is a photo scrim, so it
+     stays dark (with white text) in dark mode too. */
+  [data-module='food'] .notch-offer {
+    display: block;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -58,6 +70,12 @@
     padding: 5px 7px;
     border-radius: 6px;
     backdrop-filter: blur(4px);
+  }
+
+  /* The signature dish names a product, so it reads lighter than the offer. */
+  [data-module='food'] .notch-dish {
+    font-size: 11px;
+    font-weight: 600;
   }
 
   [data-module='food'] .notch-closed {
@@ -220,10 +238,19 @@
     padding: 4px 7px;
   }
 
-  [data-module='food'] .notch-card-sm .notch-offer {
+  [data-module='food'] .notch-card-sm .notch-chips {
     left: 6px;
     top: 6px;
+    gap: 3px;
+    max-width: calc(100% - 12px);
+  }
+
+  [data-module='food'] .notch-card-sm .notch-offer {
     font-size: 9px;
     padding: 4px 6px;
+  }
+
+  [data-module='food'] .notch-card-sm .notch-dish {
+    font-size: 10px;
   }
 }

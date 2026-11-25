@@ -42,6 +42,20 @@ export function restaurantOffer(restaurant: Restaurant): string | null {
 }
 
 /**
+ * "Chicken noodles · ₹240": the restaurant's signature dish (server pick:
+ * most ordered, else bestseller / featured), shown as a dark chip over the
+ * photo of the compact grid and recommendation cards. Null when the kitchen
+ * has none, so the chip is simply left out.
+ */
+export function signatureDishLabel(restaurant: Restaurant): string | null {
+  const dish = restaurant.signature_dish;
+  if (!dish || !dish.name?.trim()) return null;
+  if (dish.label?.trim()) return dish.label.trim();
+  const price = typeof dish.price === 'string' ? parseFloat(dish.price) : dish.price;
+  return Number.isFinite(price) ? `${dish.name.trim()} · ${formatCurrency(price)}` : dish.name.trim();
+}
+
+/**
  * Pure-veg kitchen: the backend's `is_pure_veg` contract flag, else the
  * restaurant's own `is_veg` flag. A mixed menu is never badged pure veg.
  */

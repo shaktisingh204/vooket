@@ -272,6 +272,15 @@
 /* ------------------------------------------------------------------ */
 /* Hand-written component CSS                                          */
 /* ------------------------------------------------------------------ */
+/* Chips over restaurant photos (offer, signature dish) are photo scrims: they
+   stay a dark translucent fill with white text, plus a faint ring so they
+   still lift off a dark photo. */
+:root[data-theme='dark'] [data-module='food'] :is(.notch-offer, .dish-chip) {
+  background-color: rgb(16 14 10 / 0.78);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
 :root[data-theme='dark'] .time-badge {
   color: var(--app-text);
   background: var(--app-surface-raised);

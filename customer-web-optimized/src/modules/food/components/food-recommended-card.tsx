@@ -4,7 +4,11 @@ import type { Restaurant } from '@/shared/types/catalog';
 import { Image } from '@/shared/components/ui/image';
 import { deliveryEtaText } from '@/modules/food/utils/delivery-eta';
 import { cn } from '@/shared/utils/utils';
-import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurant-card-parts';
+import {
+  restaurantOffer,
+  restaurantRating,
+  signatureDishLabel,
+} from '@/modules/food/components/restaurant/restaurant-card-parts';
 
 /** Suggestion signals that come from the customer's own behaviour. */
 const PERSONAL_SUGGESTIONS = new Set(['ordered', 'favourite', 'cuisine', 'taste']);
@@ -30,6 +34,7 @@ export function FoodRecommendedCard({
 }) {
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
+  const dish = signatureDishLabel(restaurant);
   // Fast kitchens get the reference's green "Near & Fast" treatment; everyone
   // else shows the backend ETA line.
   const etaMinutes = restaurant.delivery_eta?.max_minutes ?? null;
@@ -62,9 +67,23 @@ export function FoodRecommendedCard({
           )}
         </div>
 
-        {offer && (
-          <span className="absolute left-1.5 top-1.5 max-w-[calc(100%-12px)] truncate rounded bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white">
-            {offer}
+        {/* Top-left chips: the offer, then the signature dish under it. The
+            tile is narrow, so each chip truncates with an ellipsis. */}
+        {(offer || dish) && (
+          <span className="absolute left-1.5 top-1.5 flex max-w-[calc(100%-12px)] flex-col items-start gap-[3px]">
+            {offer && (
+              <span className="block max-w-full truncate rounded bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white">
+                {offer}
+              </span>
+            )}
+            {dish && (
+              <span
+                className="dish-chip block max-w-full truncate rounded bg-ink-950/75 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white"
+                title={dish}
+              >
+                {dish}
+              </span>
+            )}
           </span>
         )}
 

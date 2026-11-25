@@ -47,7 +47,11 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { AddToCartControl } from '@/shared/components/product/AddToCart';
 import { NotchRestaurantCard } from '@/modules/food/components/restaurant/NotchRestaurantCard';
 import { FeaturedRestaurantCard } from '@/modules/food/components/restaurant/FeaturedRestaurantCard';
-import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurantCardParts';
+import {
+  restaurantOffer,
+  restaurantRating,
+  signatureDishLabel,
+} from '@/modules/food/components/restaurant/restaurantCardParts';
 import { useToastStore } from '@/shared/stores/toastStore';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { restaurantListingStatus } from '@/modules/food/components/restaurant/restaurantStatus';
@@ -1295,6 +1299,7 @@ export function FoodRecommendedCard({
   const router = useRouter();
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
+  const dish = signatureDishLabel(restaurant);
   // Fast kitchens get the reference's green "Near & Fast" treatment; everyone
   // else shows the backend ETA line.
   const status = restaurantListingStatus(restaurant);
@@ -1326,11 +1331,24 @@ export function FoodRecommendedCard({
           </Desaturate>
         </View>
 
-        {offer ? (
-          <View style={[styles.recOffer, { maxWidth: width - 12 }]} pointerEvents="none">
-            <Text style={styles.recOfferText} numberOfLines={1}>
-              {offer}
-            </Text>
+        {/* Top-left chips: the offer, then the signature dish under it.
+            The tile is narrow, so each chip truncates with an ellipsis. */}
+        {offer || dish ? (
+          <View style={[styles.recChips, { maxWidth: width - 12 }]} pointerEvents="none">
+            {offer ? (
+              <View style={styles.recOffer}>
+                <Text style={styles.recOfferText} numberOfLines={1}>
+                  {offer}
+                </Text>
+              </View>
+            ) : null}
+            {dish ? (
+              <View style={styles.recOffer} testID={`signature-dish-${restaurant.id}`}>
+                <Text style={styles.recOfferText} numberOfLines={1} ellipsizeMode="tail">
+                  {dish}
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -2465,10 +2483,17 @@ const styles = themedStyles({
     width: '100%',
     height: '100%',
   },
-  recOffer: {
+  recChips: {
     position: 'absolute',
     left: 6,
     top: 6,
+    alignItems: 'flex-start',
+    gap: 3,
+  },
+  /* Photo scrim: kept as-is by the dark-mode adapter (translucent dark fill,
+     white text), so the chips read identically on both themes. */
+  recOffer: {
+    maxWidth: '100%',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,

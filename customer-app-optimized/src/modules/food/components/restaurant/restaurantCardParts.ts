@@ -1,5 +1,5 @@
 import type { Restaurant } from '@/shared/types/catalog';
-import { formatCurrency } from '@/shared/utils/utils';
+import { formatCurrency, roundRupees } from '@/shared/utils/utils';
 
 /**
  * The bits every restaurant card shares, no matter which layout it uses.
@@ -39,4 +39,18 @@ export function restaurantOffer(restaurant: Restaurant): string | null {
   }
   if (parseFloat(restaurant.delivery_fee) === 0) return 'Free delivery';
   return null;
+}
+
+/**
+ * "Chicken noodles · ₹240": the restaurant's signature dish (server pick:
+ * most ordered, else bestseller / featured), shown as a dark chip over the
+ * photo on the large feed card and on the compact grid / recommendation
+ * cards. Null when the kitchen has none, so the chip is simply left out.
+ */
+export function signatureDishLabel(restaurant: Restaurant): string | null {
+  const dish = restaurant.signature_dish;
+  if (!dish || !dish.name?.trim()) return null;
+  if (dish.label?.trim()) return dish.label.trim();
+  const price = typeof dish.price === 'string' ? parseFloat(dish.price) : dish.price;
+  return Number.isFinite(price) ? `${dish.name.trim()} · ₹${roundRupees(price).toLocaleString('en-IN')}` : dish.name.trim();
 }

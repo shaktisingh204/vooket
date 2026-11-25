@@ -10,6 +10,7 @@ import {
   RestaurantVegMark,
   restaurantOffer,
   restaurantRating,
+  signatureDishLabel,
 } from '@/modules/food/components/restaurant/restaurant-card-parts';
 
 // The shared bits live in their own module so the large "featured" card can
@@ -58,6 +59,7 @@ export function NotchRestaurantCard({
 }: NotchRestaurantCardProps) {
   const rating = restaurantRating(restaurant);
   const offer = restaurantOffer(restaurant);
+  const dish = signatureDishLabel(restaurant);
 
   // ETA and route distance come from the backend estimate for the customer's
   // delivery location; the client-side distance is only a fallback for when the
@@ -82,7 +84,18 @@ export function NotchRestaurantCard({
           />
           <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/30 via-transparent to-transparent" />
 
-          {offer && <span className="notch-offer">{offer}</span>}
+          {/* Top-left chips: the offer, then the signature dish under it
+              ("Chicken noodles · ₹240"). Each truncates on its own. */}
+          {(offer || dish) && (
+            <span className="notch-chips">
+              {offer && <span className="notch-offer">{offer}</span>}
+              {dish && (
+                <span className="notch-offer notch-dish dish-chip" title={dish}>
+                  {dish}
+                </span>
+              )}
+            </span>
+          )}
 
           {!restaurant.is_open && <span className="notch-closed">Closed</span>}
         </div>
