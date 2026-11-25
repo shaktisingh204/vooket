@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Infrastructure\Providers\Payments\MockPaymentProvider;
+use App\Infrastructure\Providers\Webhook\OutboundWebhookProvider;
+use App\Jobs\WebhookDeliverRequest;
 use App\Models\DeliveryPartner;
 use App\Models\DispatchLog;
 use App\Models\Driver;
@@ -21,7 +23,9 @@ use App\Services\Integration\WebhookUrlGuard;
 use App\Services\RideService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -518,6 +522,40 @@ class WebhookDispatchTest extends TestCase
         $this->assertSame(hash_hmac('sha256', $captured->body(), 's3cret'), $signature);
 
         $this->assertSame('delivered', WebhookDelivery::where('event', 'order.created')->first()->status);
+    }
+
+    public function test_signature_matches_the_sent_body_when_the_stored_payload_comes_back_reordered(): void
+    {
+        $captured = null;
+        Http::fake(function ($request) use (&$captured) {
+            $captured = $request;
+
+            return Http::response('ok', 200);
+        });
+        Queue::fake();
+
+        $subscription = WebhookSubscription::create([
+            'user_id' => $this->platformAdminId(),
+            'target_url' => 'https://merchant.example.com/hook',
+            'events' => ['order.created'],
+            'status' => true,
+            'secret' => 's3cret',
+        ]);
+
+        $delivery = app(OutboundWebhookProvider::class)
+            ->dispatchToSubscription($subscription, 'order.created', ['order_number' => 'ORD_1', 'amount' => 120, 'id' => 7]);
+
+        // A MySQL JSON column hands keys back in its own order, not the
+        // order the payload was signed in.
+        DB::table('webhook_deliveries')->where('id', $delivery->id)
+            ->update(['payload' => json_encode(['id' => 7, 'amount' => 120, 'order_number' => 'ORD_1'])]);
+
+        app()->call([new WebhookDeliverRequest($delivery->id), 'handle']);
+
+        $this->assertNotNull($captured);
+        $this->assertSame('{"id":7,"amount":120,"order_number":"ORD_1"}', $captured->body());
+        $this->assertSame(hash_hmac('sha256', $captured->body(), 's3cret'), $captured->header('X-SuperApp-Signature')[0] ?? null);
+        $this->assertSame('delivered', $delivery->fresh()->status);
     }
 
     public function test_admin_owned_subscription_receives_events_for_every_owner(): void

@@ -489,7 +489,7 @@ class IdentitySecurityHardeningTest extends TestCase
 
     public function test_phone_and_password_login_succeeds(): void
     {
-        User::factory()->create([
+        $user = User::factory()->create([
             'name' => 'Password User',
             'phone' => '9000001201',
             'email' => 'password.login@example.com',
@@ -505,7 +505,7 @@ class IdentitySecurityHardeningTest extends TestCase
         $response->assertOk()->assertJsonPath('success', true);
         $response->assertJsonStructure(['data' => ['token', 'user' => ['id']]]);
         $this->assertNotEmpty($response->json('data.token'));
-        $this->assertSame(1, User::where('phone', '9000001201')->first()->id);
+        $this->assertSame($user->id, (int) $response->json('data.user.id'));
     }
 
     public function test_disabled_account_cannot_login(): void

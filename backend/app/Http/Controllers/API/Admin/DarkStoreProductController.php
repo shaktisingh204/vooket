@@ -322,7 +322,8 @@ class DarkStoreProductController extends BaseController
             'image' => 'sometimes|nullable|string|max:500',
             'sku' => 'sometimes|nullable|string|max:100',
             'barcode' => 'sometimes|nullable|string|max:100',
-            'unit_type' => 'sometimes|nullable|string|max:30',
+            // products.unit_type is an ENUM: anything else fails the insert.
+            'unit_type' => ['sometimes', 'nullable', Rule::in(Product::UNIT_TYPES)],
             'unit_value' => 'sometimes|nullable|numeric|min:0',
             'unit_label' => 'sometimes|nullable|string|max:30',
             'min_order_qty' => 'sometimes|integer|min:1|max:1000',
@@ -369,6 +370,11 @@ class DarkStoreProductController extends BaseController
             'name', 'category_id', 'price', 'compare_at_price', 'cost_price', 'description', 'image',
             'sku', 'barcode', 'unit_type', 'unit_value', 'unit_label', 'min_order_qty', 'max_order_qty', 'is_featured',
         ]));
+
+        // unit_type is a non-null column: clearing it resets it to the default.
+        if (array_key_exists('unit_type', $attributes) && $attributes['unit_type'] === null) {
+            $attributes['unit_type'] = 'item';
+        }
 
         if (array_key_exists('is_available', $data)) {
             $attributes['manual_available'] = (bool) $data['is_available'];

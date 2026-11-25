@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\UnsafeWebhookUrlException;
 use App\Models\WebhookDelivery;
+use App\Models\WebhookSubscription;
 use App\Services\Integration\WebhookUrlGuard;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -78,13 +79,25 @@ class WebhookDeliverRequest extends BaseRequest
         $payload = is_array($delivery->payload)
             ? $delivery->payload
             : (json_decode((string) $delivery->payload, true) ?: []);
+        $body = (string) json_encode($payload);
+
+        // Sign the exact bytes being sent. The payload comes back from a JSON
+        // column, and MySQL does not keep the key order it was written with,
+        // so a signature taken when the delivery was queued would not match
+        // this body and the receiver would reject it.
+        $secret = $delivery->subscription_id
+            ? WebhookSubscription::withTrashed()->whereKey($delivery->subscription_id)->value('secret')
+            : null;
+        if (is_string($secret) && $secret !== '') {
+            $headers['X-SuperApp-Signature'] = hash_hmac('sha256', $body, $secret);
+        }
 
         $response = Http::connectTimeout(10)
             ->timeout(30)
             ->withoutRedirecting()
             ->withOptions($this->pinnedConnectionOptions($target))
             ->withHeaders(array_merge($headers, ['Content-Type' => 'application/json', 'Accept' => 'application/json']))
-            ->withBody(json_encode($payload), 'application/json')
+            ->withBody($body, 'application/json')
             ->post($delivery->url);
 
         Log::info("WEBHOOK {$this->service}:{$this->operation}", [

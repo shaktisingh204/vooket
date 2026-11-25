@@ -156,8 +156,10 @@ class CommerceSeamsTest extends TestCase
         $this->putJson('/api/v1/vendor/hours', ['hours' => $hours])->assertOk();
         $this->approvePendingVendorChange($vendor);
 
-        $saved = $store->fresh()->opening_hours;
-        $this->assertSame(['day' => 3, 'open' => null, 'close' => null, 'closed' => true, 'slots' => []], $saved[3]);
+        // A MySQL JSON column does not keep key order: compare by key.
+        $closedDay = $store->fresh()->opening_hours[3];
+        ksort($closedDay);
+        $this->assertSame(['close' => null, 'closed' => true, 'day' => 3, 'open' => null, 'slots' => []], $closedDay);
 
         // 2026-11-18 is a Wednesday: closed all day.
         Carbon::setTestNow(Carbon::parse('2026-11-18 12:00:00', 'UTC'));

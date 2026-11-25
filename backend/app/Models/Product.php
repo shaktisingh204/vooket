@@ -14,6 +14,13 @@ class Product extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /**
+     * Values accepted by the products.unit_type column (a MySQL ENUM).
+     *
+     * @var list<string>
+     */
+    public const UNIT_TYPES = ['item', 'kg', 'g', 'l', 'ml', 'pack', 'dozen', 'piece'];
+
     protected $fillable = [
         'vendor_id',
         'store_id',

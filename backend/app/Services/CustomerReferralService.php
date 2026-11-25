@@ -42,6 +42,11 @@ class CustomerReferralService
 
     public const APP_DEEP_LINK = 'vooket://auth/register';
 
+    /**
+     * wallet_transactions.type of a refer & earn reward credit.
+     */
+    public const WALLET_TYPE = 'REFERRAL';
+
     public function __construct(
         private WalletService $walletService,
         private AuditService $auditService,
@@ -347,7 +352,7 @@ class CustomerReferralService
                     user: $referee,
                     walletType: 'customer',
                     amount: $refereeAmount->major(),
-                    type: 'REFERRAL',
+                    type: self::WALLET_TYPE,
                     referenceType: Referral::class,
                     referenceId: $locked->id,
                     description: 'Referral reward for joining with '.$this->firstName($referrer).'\'s code',
@@ -361,7 +366,7 @@ class CustomerReferralService
                     user: $referrer,
                     walletType: 'customer',
                     amount: $referrerAmount->major(),
-                    type: 'REFERRAL',
+                    type: self::WALLET_TYPE,
                     referenceType: Referral::class,
                     referenceId: $locked->id,
                     description: 'Referral reward for inviting '.$this->firstName($referee),

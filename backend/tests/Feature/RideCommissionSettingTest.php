@@ -112,7 +112,8 @@ class RideCommissionSettingTest extends TestCase
     public function test_repeat_finalization_creates_single_earning_and_single_wallet_credit(): void
     {
         $ride = $this->inProgressRide(79);
-        $earned = $this->service()->completeRide($ride);
+        $this->service()->completeRide($ride);
+        $firstEarningId = DriverEarning::where('ride_id', $ride->id)->sole()->id;
 
         $this->service()->completeRide(Ride::find($ride->id));
 
@@ -121,7 +122,8 @@ class RideCommissionSettingTest extends TestCase
 
         $wallet = Wallet::where('user_id', $ride->driver->user_id)->where('wallet_type', 'driver')->firstOrFail();
         $this->assertSame(1, WalletTransaction::where('wallet_id', $wallet->id)->where('type', 'EARNING')->where('direction', 'credit')->count());
-        $this->assertSame(1, DriverEarning::where('ride_id', $ride->id)->where('id', $earned->id)->count());
+        // The repeat reused the row booked by the first completion.
+        $this->assertSame($firstEarningId, $earnings->first()->id);
     }
 
     public function test_food_and_grocery_commission_settings_are_not_altered_by_ride_commission(): void
