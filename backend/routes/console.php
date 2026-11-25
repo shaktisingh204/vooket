@@ -15,6 +15,7 @@ Schedule::command('food:release-scheduled-orders')->everyMinute()->withoutOverla
 Schedule::command('food:notify-opened-restaurants')->everyMinute()->withoutOverlapping();
 Schedule::command('orders:expire-unpaid')->everyMinute()->withoutOverlapping();
 Schedule::command('orders:expire-unaccepted')->everyMinute()->withoutOverlapping();
+Schedule::command('payments:expire-stale')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('settlements:generate')->dailyAt('00:15')->withoutOverlapping();
 Schedule::command('referrals:expire-vendor')->dailyAt('01:30')->withoutOverlapping();
 Schedule::command('referrals:expire-fleet')->dailyAt('01:40')->withoutOverlapping();

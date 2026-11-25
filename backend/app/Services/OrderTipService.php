@@ -23,6 +23,18 @@ use Illuminate\Support\Facades\DB;
  * an unpaid cash-on-delivery food/grocery order that is still live, whose
  * cash has not been collected and that has no online checkout open. A prepaid order would need a second payment,
  * which this flow does not take.
+ *
+ * An open "Pay now" checkout untouched for `orders.tips.payment_lock_minutes`
+ * stops blocking the tip. A late capture of such a checkout is reconciled by
+ * PaymentService::capturePayment against the order's current total:
+ *  - tip raised since: the capture part-pays the order (`partial_paid`) and
+ *    the partner collects the difference in cash at the door;
+ *  - the customer already paid the new total online: the late capture is a
+ *    double payment and is refunded automatically;
+ *  - the late capture landed first and a second checkout for the new total
+ *    captures afterwards: that second capture is refunded in full.
+ * Lowering the total below an abandoned checkout's amount is refused, since
+ * its capture would over-pay the order.
  */
 class OrderTipService
 {
@@ -57,16 +69,49 @@ class OrderTipService
             return 'Payment for this order has already been collected.';
         }
 
-        // An open "Pay now" checkout was priced at the current total; a tip
+        // A live "Pay now" checkout was priced at the current total; a tip
         // change now would make that capture over- or under-pay the order.
+        // One left untouched past the lock window is treated as abandoned
+        // (see setTip for how a late capture of it is still kept whole).
         if (Payment::where('payable_type', Order::class)
             ->where('payable_id', $order->id)
-            ->whereIn('status', ['INITIATED', 'PENDING'])
+            ->whereIn('status', PaymentService::OPEN_STATUSES)
+            ->where('updated_at', '>', now()->subMinutes($this->paymentLockMinutes()))
             ->exists()) {
             return 'An online payment for this order is in progress, so the tip can no longer be changed.';
         }
 
         return null;
+    }
+
+    /** Minutes an open online checkout keeps the tip frozen. */
+    public function paymentLockMinutes(): int
+    {
+        return max(1, (int) config('orders.tips.payment_lock_minutes', 30));
+    }
+
+    /**
+     * The largest amount an abandoned checkout of this order could still
+     * capture: open (INITIATED / PENDING) ones of any age and ones closed by
+     * `payments:expire-stale`, which the gateway may still complete. Checkouts
+     * that never reached the gateway cannot be captured and are ignored.
+     */
+    public function largestCapturableCheckout(Order $order): Money
+    {
+        $paise = Payment::where('payable_type', Order::class)
+            ->where('payable_id', $order->id)
+            ->whereNull('duplicate_of_payment_id')
+            ->where(function ($query) {
+                $query->whereIn('status', PaymentService::OPEN_STATUSES)
+                    ->orWhere(function ($expired) {
+                        $expired->where('status', 'FAILED')
+                            ->where('failure_reason', PaymentService::STALE_CHECKOUT_REASON)
+                            ->whereNotNull('provider_order_id');
+                    });
+            })
+            ->max('amount_paise');
+
+        return Money::fromPaise((int) ($paise ?? 0));
     }
 
     public function canTip(Order $order): bool
@@ -99,6 +144,19 @@ class OrderTipService
             $oldTip = Money::fromMajor($locked->tip_amount ?? 0);
             $newTip = Money::fromMajor($amount);
             $total = Money::fromMajor($locked->total_amount ?? 0)->sub($oldTip)->add($newTip);
+
+            // An abandoned checkout can still be captured late at the total
+            // it was priced at. Raising the tip is safe (the order becomes
+            // part-paid and the partner collects the difference in cash), but
+            // lowering the total below that checkout would make its capture
+            // over-pay the order, so that is refused.
+            $capturable = $this->largestCapturableCheckout($locked);
+            if ($capturable->paise() > 0 && $total->paise() < $capturable->paise()) {
+                throw new OrderRuleException(
+                    'An earlier online payment of ₹'.$capturable->major().' for this order could still go through, so the tip cannot be lowered right now.',
+                    'tip_below_open_payment'
+                );
+            }
 
             $meta = is_array($locked->meta) ? $locked->meta : [];
             $meta['tip'] = [

@@ -32,6 +32,15 @@ class PaymentService
 
     private const CURRENCY = 'INR';
 
+    /** An INITIATED checkout younger than this is reused for the same amount. */
+    public const OPEN_CHECKOUT_REUSE_MINUTES = 30;
+
+    /** Statuses of a checkout that the gateway may still capture. */
+    public const OPEN_STATUSES = ['INITIATED', 'PENDING'];
+
+    /** failure_reason of a checkout closed by `payments:expire-stale`. */
+    public const STALE_CHECKOUT_REASON = 'Checkout expired without a completed payment';
+
     /** A webhook event stuck in `processing` this long is re-claimable. */
     private const WEBHOOK_STALE_SECONDS = 300;
 
@@ -119,7 +128,7 @@ class PaymentService
                     ->where('method', $method)
                     ->where('amount_paise', $remainingPaise)
                     ->whereNotNull('provider_order_id')
-                    ->where('created_at', '>=', now()->subMinutes(30))
+                    ->where('created_at', '>=', now()->subMinutes(self::OPEN_CHECKOUT_REUSE_MINUTES))
                     ->latest('id')
                     ->first();
 
@@ -387,15 +396,32 @@ class PaymentService
 
             if ($payable) {
                 $totalPaise = Money::fromMajor($payable->total_amount ?? ($payable->final_fare ?? $payable->estimated_fare ?? null))->paise();
+                $paidPaise = $this->paidAmountForPayable($payable)->paise();
+                $alreadyCovered = $totalPaise > 0 && $paidPaise >= $totalPaise;
 
-                if ($totalPaise > 0 && $this->paidAmountForPayable($payable)->paise() >= $totalPaise) {
-                    $duplicateOf = Payment::where('payable_type', $locked->payable_type)
+                // A cash-on-delivery order whose total moved (a tip change)
+                // can hold two "Pay now" checkouts priced at different totals.
+                // When one of them was already captured, a second capture
+                // that would push the order above its total is refunded in
+                // full like a double capture; the rest stays due in cash.
+                $overpaysCashOrder = ! $alreadyCovered
+                    && $payable instanceof Order
+                    && strtolower((string) $payable->payment_method) === 'cash_on_delivery'
+                    && $paidPaise > 0
+                    && $paidPaise + $amountPaise > $totalPaise;
+
+                $earlierCapture = ($alreadyCovered || $overpaysCashOrder)
+                    ? Payment::where('payable_type', $locked->payable_type)
                         ->where('payable_id', $locked->payable_id)
                         ->where('id', '!=', $locked->id)
                         ->whereIn('status', self::TERMINAL_SUCCESS)
                         ->whereNull('duplicate_of_payment_id')
                         ->orderBy('id')
-                        ->value('id');
+                        ->value('id')
+                    : null;
+
+                if ($alreadyCovered || ($overpaysCashOrder && $earlierCapture)) {
+                    $duplicateOf = $earlierCapture;
                     $refundReason = 'duplicate';
                 } else {
                     try {

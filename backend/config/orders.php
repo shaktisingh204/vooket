@@ -117,6 +117,15 @@ return [
 
     'tips' => [
         'max_amount' => (float) env('ORDER_TIP_MAX_AMOUNT', 500),
+
+        /*
+         * An open online "Pay now" checkout (INITIATED / PENDING) freezes the
+         * tip, because it was priced at the current total. One untouched for
+         * longer than this many minutes is treated as abandoned and no longer
+         * blocks raising the tip; a late capture of it is still reconciled
+         * (see OrderTipService::setTip and PaymentService::capturePayment).
+         */
+        'payment_lock_minutes' => (int) env('ORDER_TIP_PAYMENT_LOCK_MINUTES', 30),
     ],
 
 ];

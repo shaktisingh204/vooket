@@ -10,11 +10,14 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\DeliveryService;
 use App\Services\OrderService;
+use App\Services\PaymentService;
+use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -115,6 +118,137 @@ class OrderTipTest extends TestCase
         $this->getJson("/api/v1/orders/{$prepaid->id}")->assertJsonPath('data.tip_allowed', false);
     }
 
+    public function test_an_abandoned_checkout_stops_freezing_the_tip_after_the_lock_window(): void
+    {
+        config(['orders.tips.payment_lock_minutes' => 45]);
+        $customer = $this->makeCustomer('9100000511');
+        $order = $this->placeOrder($customer);
+        $checkout = app(PaymentService::class)->initiatePayable($customer, $order, 'upi');
+        $this->assertSame('INITIATED', $checkout->status);
+
+        Sanctum::actingAs($customer);
+
+        $this->travel(44)->minutes();
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'tip_not_allowed');
+
+        $this->travel(2)->minutes();
+        $this->getJson("/api/v1/orders/{$order->id}")->assertJsonPath('data.tip_allowed', true);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])
+            ->assertOk()
+            ->assertJsonPath('data.tip_amount', '20.00');
+
+        // Back down to the amount the abandoned checkout was priced at is fine.
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 0])->assertOk();
+        $this->assertSame((int) $checkout->amount_paise, Money::fromMajor($order->fresh()->total_amount)->paise());
+    }
+
+    public function test_the_tip_cannot_drop_the_total_below_an_abandoned_checkout(): void
+    {
+        $customer = $this->makeCustomer('9100000512');
+        $order = $this->placeOrder($customer);
+
+        Sanctum::actingAs($customer);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 30])->assertOk();
+
+        // "Pay now" opened at the tipped total, then abandoned.
+        $checkout = app(PaymentService::class)->initiatePayable($customer, $order->fresh(), 'upi');
+        $this->travel(31)->minutes();
+
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 10])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'tip_below_open_payment');
+        $this->assertSame('30.00', (string) $order->fresh()->tip_amount);
+
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 40])->assertOk();
+
+        // Expired by `payments:expire-stale`, it could still be captured late,
+        // so the floor stays.
+        $checkout->transitionStatus('FAILED', ['failure_reason' => PaymentService::STALE_CHECKOUT_REASON, 'failed_at' => now()]);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 0])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'tip_below_open_payment');
+    }
+
+    public function test_a_late_capture_of_the_pre_tip_checkout_part_pays_and_the_partner_collects_the_tip_in_cash(): void
+    {
+        $customer = $this->makeCustomer('9100000513');
+        $order = $this->placeOrder($customer);
+        $preTipPaise = Money::fromMajor($order->total_amount)->paise();
+        $checkout = app(PaymentService::class)->initiatePayable($customer, $order, 'upi');
+
+        $this->travel(31)->minutes();
+        Sanctum::actingAs($customer);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])->assertOk();
+
+        $this->captureWebhook('pay_late_pre_tip', $checkout->provider_order_id, $preTipPaise);
+
+        $order = $order->fresh();
+        $this->assertSame('SUCCESS', $checkout->fresh()->status);
+        $this->assertSame('partial_paid', $order->payment_status);
+        $this->assertSame('cash_on_delivery', $order->payment_method);
+        $due = Money::fromMajor($order->total_amount)->sub(app(PaymentService::class)->paidForPayable($order));
+        $this->assertSame('20.00', $due->major());
+
+        // Money has been taken, so the tip is now fixed.
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 0])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'tip_not_allowed');
+    }
+
+    public function test_a_late_capture_of_the_pre_tip_checkout_after_the_new_total_was_paid_is_refunded(): void
+    {
+        $customer = $this->makeCustomer('9100000514');
+        $order = $this->placeOrder($customer);
+        $payments = app(PaymentService::class);
+        $stale = $payments->initiatePayable($customer, $order, 'upi');
+
+        $this->travel(31)->minutes();
+        Sanctum::actingAs($customer);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])->assertOk();
+
+        $fresh = $payments->initiatePayable($customer, $order->fresh(), 'upi');
+        $this->assertNotSame($stale->id, $fresh->id);
+        $this->captureWebhook('pay_new_total', $fresh->provider_order_id, (int) $fresh->amount_paise);
+        $this->assertSame('paid', $order->fresh()->payment_status);
+
+        $this->captureWebhook('pay_old_total', $stale->provider_order_id, (int) $stale->amount_paise);
+
+        $this->assertSame($fresh->id, (int) $stale->fresh()->duplicate_of_payment_id);
+        $this->assertTrue(Refund::where('payment_id', $stale->id)->exists());
+        $order = $order->fresh();
+        $this->assertSame('paid', $order->payment_status);
+        $this->assertSame((int) $fresh->amount_paise, $payments->paidForPayable($order)->paise());
+    }
+
+    public function test_a_new_total_checkout_captured_after_the_late_pre_tip_capture_is_refunded(): void
+    {
+        $customer = $this->makeCustomer('9100000515');
+        $order = $this->placeOrder($customer);
+        $payments = app(PaymentService::class);
+        $stale = $payments->initiatePayable($customer, $order, 'upi');
+
+        $this->travel(31)->minutes();
+        Sanctum::actingAs($customer);
+        $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])->assertOk();
+        $fresh = $payments->initiatePayable($customer, $order->fresh(), 'upi');
+
+        // The old checkout lands first and part-pays the order...
+        $this->captureWebhook('pay_old_first', $stale->provider_order_id, (int) $stale->amount_paise);
+        $this->assertSame('partial_paid', $order->fresh()->payment_status);
+
+        // ...so the checkout for the whole new total would over-pay it.
+        $this->captureWebhook('pay_new_second', $fresh->provider_order_id, (int) $fresh->amount_paise);
+
+        $this->assertSame($stale->id, (int) $fresh->fresh()->duplicate_of_payment_id);
+        $this->assertTrue(Refund::where('payment_id', $fresh->id)->exists());
+        $order = $order->fresh();
+        $this->assertSame('partial_paid', $order->payment_status);
+        $this->assertSame('cash_on_delivery', $order->payment_method);
+        $this->assertSame((int) $stale->amount_paise, $payments->paidForPayable($order)->paise());
+    }
+
     public function test_tip_is_validated_and_scoped_to_the_owner(): void
     {
         $owner = $this->makeCustomer('9100000503');
@@ -173,6 +307,24 @@ class OrderTipTest extends TestCase
         $this->assertEqualsWithDelta(50.0, (float) $earning->amount, 0.001);
         $this->assertEqualsWithDelta(50.0, (float) $order->fresh()->partner_payout, 0.001);
         $this->assertEqualsWithDelta(30.0, (float) ($earning->meta['earning_breakdown']['customer_tip'] ?? 0), 0.001);
+    }
+
+    private function captureWebhook(string $providerPaymentId, string $providerOrderId, int $amountPaise): void
+    {
+        $this->call('POST', '/api/v1/webhooks/razorpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_RAZORPAY_SIGNATURE' => 'sig_test',
+        ], json_encode([
+            'event' => 'payment.captured',
+            'created_at' => now()->timestamp,
+            'payload' => ['payment' => ['entity' => [
+                'id' => $providerPaymentId,
+                'order_id' => $providerOrderId,
+                'amount' => $amountPaise,
+                'currency' => 'INR',
+                'status' => 'captured',
+            ]]],
+        ]))->assertOk();
     }
 
     private function makeCustomer(string $phone): User
