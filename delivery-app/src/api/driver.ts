@@ -3,6 +3,7 @@ import { buildDocumentsForm } from './auth';
 import type {
   Availability,
   Driver,
+  DriverRank,
   EarningPeriod,
   EarningsSummary,
   DocumentList,
@@ -28,6 +29,8 @@ export const driverApi = {
   profile: () => api<Driver>('/driver/profile'),
   /** An admin pause of Ride in the driver's zone. */
   zoneClosure: () => api<ZoneClosureStatus>('/driver/zone-closure'),
+  /** Own rider rank: tier, stats, benefits, progress to the next tier and the rank chart. */
+  rank: () => api<DriverRank>('/driver/rank'),
   update: (body: Record<string, unknown>) => api<Driver>('/driver/profile', { method: 'PUT', body }),
   updateBank: (body: Record<string, unknown>) => api<Driver>('/driver/bank-details', { method: 'POST', body }),
   uploadDocuments: (documents: { type: string; file: LocalFile }[]) =>

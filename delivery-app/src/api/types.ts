@@ -880,3 +880,49 @@ export interface PartnerRank {
   on_time_minutes: number;
   tiers: PartnerRankTier[];
 }
+
+/** Ride driver (rider) rank (GET /driver/rank). */
+export interface DriverRankTier {
+  slug: string;
+  name: string;
+  color?: string | null;
+  min_rides: number;
+  min_rating: number;
+  min_acceptance_percent: number;
+  /** 100 = no limit. */
+  max_cancellation_percent: number;
+  incentive_percent: number;
+  benefits: string[];
+  is_current: boolean;
+}
+
+export interface DriverRank {
+  rank: {
+    slug: string | null;
+    name: string | null;
+    color?: string | null;
+    incentive_percent: number;
+    dispatch_priority: number;
+    benefits: string[];
+    stats: {
+      rides: number;
+      rating: number;
+      rating_count: number;
+      answered_requests: number;
+      accepted_requests: number;
+      released_rides: number;
+      acceptance_percent: number | null;
+      cancellation_percent: number | null;
+    };
+    next: {
+      slug: string;
+      name: string;
+      min_rides: number;
+      min_rating: number;
+      min_acceptance_percent: number;
+      max_cancellation_percent: number;
+      remaining_rides: number;
+    } | null;
+  };
+  tiers: DriverRankTier[];
+}
