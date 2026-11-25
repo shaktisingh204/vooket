@@ -54,11 +54,11 @@ return new class extends Migration
     private function currentValues(): array
     {
         $column = DB::selectOne(
-            'SELECT column_type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?',
+            'SELECT column_type AS column_type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?',
             ['wallet_transactions', 'type'],
         );
 
-        $type = (string) ($column->column_type ?? $column->COLUMN_TYPE ?? '');
+        $type = (string) ($column->column_type ?? '');
 
         if (! preg_match('/^enum\((.*)\)$/i', $type, $matches)) {
             return [];
