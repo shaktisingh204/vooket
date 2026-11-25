@@ -17,6 +17,7 @@ use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
 use App\Services\Delivery\GroceryServiceabilityService;
 use App\Services\Food\RestaurantInsightsService;
+use App\Services\Food\RestaurantSuggestionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -29,11 +30,15 @@ class DiscoveryController extends BaseController
         private FoodRestaurantEtaService $eta,
         private FoodServiceabilityService $serviceability,
         private GroceryServiceabilityService $groceryServiceability,
+        private RestaurantSuggestionService $suggestions,
     ) {}
 
     public function home(Request $request)
     {
-        $user = $request->user();
+        // The route is public, so the customer is read from the Sanctum guard
+        // explicitly: the default (web) guard never sees a Bearer token, which
+        // silently turned every personalised rail into the guest version.
+        $user = $request->user('sanctum');
 
         // Zone-based visibility: every Food rail on this endpoint draws from the
         // same serviceable set, so no section can expose an out-of-zone outlet.
@@ -88,7 +93,7 @@ class DiscoveryController extends BaseController
         $top = $restaurants->sortByDesc('avg_rating')->values()->take(8);
         $fast = $restaurants->sortBy('avg_delivery_time_min')->values()->take(8);
         $offers = $restaurants->sortByDesc('id')->values()->take(6);
-        $recommended = $popular;
+        $tastePickRestaurantIds = [];
 
         $recentlyOrdered = collect();
         $buyAgain = collect();
@@ -145,21 +150,14 @@ class DiscoveryController extends BaseController
                 ->values()
                 ->all();
 
-            // Personalised food rail: restaurants behind the engine's top food
-            // picks (serviceable only), topped up with the popular rail.
-            $foodPickRestaurantIds = collect($this->ai->recommend($user, 'food', 20, matchMeal: false)['items'])
+            // Restaurants behind the engine's top food picks feed the
+            // personalised "Recommended for you" ranking below.
+            $tastePickRestaurantIds = collect($this->ai->recommend($user, 'food', 20, matchMeal: false)['items'])
                 ->pluck('restaurant_id')
                 ->filter()
                 ->unique()
-                ->values();
-            $personalised = $foodPickRestaurantIds
-                ->map(fn ($id) => $restaurants->firstWhere('id', $id))
-                ->filter()
-                ->values();
-            $recommended = $personalised
-                ->concat($popular->whereNotIn('id', $personalised->pluck('id')))
-                ->take(8)
-                ->values();
+                ->values()
+                ->all();
 
             $groceryPicks = collect($this->ai->recommend($user, 'grocery', 16)['items'])
                 ->filter(fn ($product) => $this->groceryServiceability->productIsServiceable($product, $groceryResolved))
@@ -179,6 +177,11 @@ class DiscoveryController extends BaseController
                     ->all()
                 : [];
         }
+
+        // "Recommended for you": personal history, favourites, cuisine
+        // affinity and the current meal first, topped up with popular, near
+        // and rated kitchens so the grid always fills (guests included).
+        $recommended = $this->suggestions->suggest($restaurants, $user, $tastePickRestaurantIds);
 
         $groceryDealsQuery = Product::where('is_active', true)
             ->where('is_available', true)
