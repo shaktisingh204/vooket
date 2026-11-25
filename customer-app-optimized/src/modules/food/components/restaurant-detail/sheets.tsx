@@ -98,7 +98,7 @@ export function OffersSheet({ visible, onClose, offers }: { visible: boolean; on
       onClose={onClose}
       title={`Offers (${offers.length})`}
       scrollable
-      footer={<Text style={s.offerFoot}>Apply a code in your cart under "Apply a coupon".</Text>}
+      footer={<Text style={s.offerFoot}>{'Apply a code in your cart under "Apply a coupon".'}</Text>}
     >
       {offers.map((o, i) => {
         const text = offerCardText(o);
