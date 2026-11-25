@@ -482,7 +482,10 @@ class FoodController extends BaseController
             $meta['serviceability'] = $this->serviceability->payload($resolved);
         }
 
-        $cuisines = $query->pluck('cuisine_type')
+        // Ordered so the spelling shown for a cuisine listed with different
+        // casing ("North Indian" / "north indian") is stable: the oldest
+        // restaurant's wins.
+        $cuisines = $query->orderBy('restaurants.id')->pluck('cuisine_type')
             ->flatMap(fn ($value) => explode(',', (string) $value))
             ->map(fn ($cuisine) => trim($cuisine))
             ->filter()
