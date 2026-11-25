@@ -8,25 +8,33 @@ import { cn } from '@/shared/utils/utils';
 import allCategoryImg from '@/assets/all-category.png';
 
 /**
- * Round category artwork (food-reference strip): every tile is the same
- * circle. An uploaded image fills it; a category without one (or a broken
- * image) shows a soft tinted circle with a dish icon and its initial, never a
- * grey placeholder.
+ * Cut-out category artwork (food-reference strip): the dish image is shown
+ * whole (`object-contain`) straight on the strip's plain background, with no
+ * circle crop and no photo backdrop, so transparent PNG/WebP cut-outs read
+ * like the reference's tea cup / biryani bowl / breads. A category without an
+ * image (or a broken one) shows a soft tinted tile with a dish icon and its
+ * initial, never a grey placeholder.
  */
-function CategoryCircle({ name, image }: { name: string; image?: string | null }) {
+function CategoryArt({ name, image }: { name: string; image?: string | null }) {
   const [failed, setFailed] = useState(false);
   const src = image ? imageUrl(image) : '';
 
   if (src && !failed) {
     return (
-      <span className="flex h-[68px] w-[68px] overflow-hidden rounded-full bg-food-50">
-        <img src={src} alt="" loading="eager" onError={() => setFailed(true)} className="h-full w-full object-cover" />
-      </span>
+      <img
+        src={src}
+        alt=""
+        loading="eager"
+        decoding="async"
+        draggable={false}
+        onError={() => setFailed(true)}
+        className="h-[66px] w-[76px] object-contain drop-shadow-[0_3px_4px_rgb(16_14_10/0.14)]"
+      />
     );
   }
 
   return (
-    <span className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full bg-food-50 text-food-600">
+    <span className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-2xl bg-food-50 text-food-600">
       <UtensilsCrossed className="h-6 w-6" strokeWidth={1.8} />
       <span className="text-xs font-extrabold leading-none">{name.trim().slice(0, 1).toUpperCase()}</span>
     </span>
@@ -52,14 +60,14 @@ function CategoryChip({
       aria-label={`${name} food`}
       className="group flex h-[104px] w-[84px] shrink-0 snap-start flex-col items-center gap-1 pt-1"
     >
-      {/* Round cut-out artwork, the same circle for every category. */}
+      {/* Uncropped cut-out artwork on the strip's plain background. */}
       <span
         className={cn(
-          'relative flex h-[70px] w-[70px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
+          'relative flex h-[70px] w-[78px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
           active && 'scale-105'
         )}
       >
-        <CategoryCircle name={name} image={image} />
+        <CategoryArt name={name} image={image} />
       </span>
       <span
         className={cn(
@@ -107,7 +115,7 @@ export function FoodCategories({
         <div className={scrollerClass}>
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex h-[104px] w-[84px] shrink-0 flex-col items-center gap-1 pt-1">
-              <Skeleton className="h-[68px] w-[68px] rounded-full" />
+              <Skeleton className="h-[62px] w-[62px] rounded-2xl" />
               <Skeleton className="h-3.5 w-16 rounded-full" />
               <span className="mt-auto h-[3px] w-8 rounded-full" />
             </div>
@@ -132,13 +140,16 @@ export function FoodCategories({
         >
           <span
             className={cn(
-              'relative flex h-[70px] w-[70px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
+              'relative flex h-[70px] w-[78px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
               selectedId === null && 'scale-105'
             )}
           >
-            <span className="flex h-[68px] w-[68px] items-center justify-center overflow-hidden rounded-full bg-ink-50">
-              <Image src={allCategoryImg} eager alt="" className="h-[58px] w-[58px] object-contain" />
-            </span>
+            <Image
+              src={allCategoryImg}
+              eager
+              alt=""
+              className="h-[66px] w-[76px] object-contain drop-shadow-[0_3px_4px_rgb(16_14_10/0.14)]"
+            />
           </span>
           <span
             className={cn(

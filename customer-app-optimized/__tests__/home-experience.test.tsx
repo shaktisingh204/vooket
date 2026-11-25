@@ -178,7 +178,7 @@ describe('Animated search placeholder', () => {
 });
 
 describe('Category strip', () => {
-  it('shows a round fallback instead of a grey box for a category without an image', () => {
+  it('shows a tinted fallback instead of a grey box for a category without an image', () => {
     renderScreen(
       <FoodCategories
         categories={[{ id: 2, name: 'Rasagola', slug: 'rasagola', image: null } as never]}

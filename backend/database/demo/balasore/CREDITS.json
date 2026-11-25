@@ -2440,5 +2440,465 @@
   "source_url": "https://commons.wikimedia.org/wiki/File:Hot_and_spicy_hakka_noodles_in_West_Bengal,_India,_photographed_on_December_5,_2023.jpg",
   "query": "Hakka noodles",
   "modifications": "Cropped to a centred square and resized to 400x400 WebP."
+ },
+ {
+  "file": "images/categories/cutout/starters.webp",
+  "title": "File:Hara bhara kabab-.JPG",
+  "creator": "Kanikatwl",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Hara_bhara_kabab-.JPG",
+  "derived_from": "images/dishes/hara-bhara-kabab.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/main-course.webp",
+  "title": "File:Kadai chicken by usamah.jpg",
+  "creator": "Shiek md usamah",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Kadai_chicken_by_usamah.jpg",
+  "derived_from": "images/dishes/kadai-chicken.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/biryani.webp",
+  "title": "File:Kolkata mutton biryani.jpg",
+  "creator": "DeepanjanGhosh",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Kolkata_mutton_biryani.jpg",
+  "derived_from": "images/dishes/kolkata-chicken-biryani.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/breads.webp",
+  "title": "File:Naan shiva.jpg",
+  "creator": "OpenCage",
+  "license": "CC BY-SA 2.5",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Naan_shiva.jpg",
+  "derived_from": "images/categories/breads.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/desserts.webp",
+  "title": "File:Phirni at Cool Point, Chandni Chawk.jpg",
+  "creator": "Anwesha394",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Phirni_at_Cool_Point,_Chandni_Chawk.jpg",
+  "derived_from": "images/dishes/phirni.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/beverages.webp",
+  "title": "File:Masala Chai.JPG",
+  "creator": "Miansari66",
+  "license": "Public domain",
+  "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Masala_Chai.JPG",
+  "derived_from": "images/categories/beverages.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/food-pizza.webp",
+  "title": "File:Margherita Originale.JPG",
+  "creator": "Mario56",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Margherita_Originale.JPG",
+  "derived_from": "images/categories/food-pizza.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/food-burgers-sandwiches.webp",
+  "title": "File:NCI Visuals Food Hamburger.jpg",
+  "creator": "Len Rizzi (photographer)",
+  "license": "Public domain",
+  "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "source_url": "https://commons.wikimedia.org/wiki/File:NCI_Visuals_Food_Hamburger.jpg",
+  "derived_from": "images/categories/food-burgers-sandwiches.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/food-south-indian.webp",
+  "title": "File:Idli Sambar Food by Ms Ujwala Kasambe DSCN9744 (2).jpg",
+  "creator": "Dr. Raju Kasambe",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Idli_Sambar_Food_by_Ms_Ujwala_Kasambe_DSCN9744_(2).jpg",
+  "derived_from": "images/dishes/idli-sambar.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/food-chinese.webp",
+  "title": "File:Hot and spicy hakka noodles in West Bengal, India, photographed on December 5, 2023.jpg",
+  "creator": "Billjones94",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Hot_and_spicy_hakka_noodles_in_West_Bengal,_India,_photographed_on_December_5,_2023.jpg",
+  "derived_from": "images/categories/food-chinese.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/bakery-2.webp",
+  "title": "File:Croissant In Austria.jpg",
+  "creator": "\u05d1\u05e8",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Croissant_In_Austria.jpg",
+  "query": "croissant",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/breads-sides-and-desserts.webp",
+  "title": "File:Shahi Sheermal - The Sweet Bread of India.jpg",
+  "creator": "Rodrick rajive lal",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Shahi_Sheermal_-_The_Sweet_Bread_of_India.jpg",
+  "derived_from": "images/dishes/sheermal.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/burgers.webp",
+  "title": "File:Aloo Tikki Burger.jpg",
+  "creator": "Vikramdewangan22889",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Aloo_Tikki_Burger.jpg",
+  "derived_from": "images/dishes/aloo-tikki-burger.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/coastal-starters.webp",
+  "title": "File:Prawn Pakora - Kolkata 2013-10-11 3290.JPG",
+  "creator": "Biswarup Ganguly",
+  "license": "CC BY 3.0",
+  "license_url": "https://creativecommons.org/licenses/by/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Prawn_Pakora_-_Kolkata_2013-10-11_3290.JPG",
+  "derived_from": "images/dishes/prawn-pakoda.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/coffee-and-sweets.webp",
+  "title": "File:Indian filter coffee in Dabarah.jpg",
+  "creator": "Unknown",
+  "license": "CC BY-SA 3.0",
+  "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Indian_filter_coffee_in_Dabarah.jpg",
+  "derived_from": "images/dishes/filter-coffee.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/combos.webp",
+  "title": "File:Manchurian balls with dip.jpg",
+  "creator": "Sarath prudhvi",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Manchurian_balls_with_dip.jpg",
+  "derived_from": "images/dishes/manchurian-noodles-combo.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/curries.webp",
+  "title": "File:Chicken Korma.JPG",
+  "creator": "Miansari66",
+  "license": "CC0",
+  "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_Korma.JPG",
+  "derived_from": "images/dishes/mutton-korma.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/dal-and-tarkari.webp",
+  "title": "File:Gai Choi Mustard Greens - J K Asian Grocery (5050526668).jpg",
+  "creator": "Alpha from Melbourne, Australia",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Gai_Choi_Mustard_Greens_-_J_K_Asian_Grocery_(5050526668).jpg",
+  "derived_from": "images/dishes/besara.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/dosa.webp",
+  "title": "File:Masala Dosa and Vada.jpg",
+  "creator": "Gannu03",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Masala_Dosa_and_Vada.jpg",
+  "derived_from": "images/dishes/masala-dosa.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/dum-biryani.webp",
+  "title": "File:Hyderabadi egg biryani.jpg",
+  "creator": "Ravi Dwivedi",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Hyderabadi_egg_biryani.jpg",
+  "derived_from": "images/dishes/egg-biryani.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/fish-and-non-veg.webp",
+  "title": "File:Mutton Kosha.jpg",
+  "creator": "Sumit Surai",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Mutton_Kosha.jpg",
+  "derived_from": "images/dishes/mutton-kassa.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/fried-rice.webp",
+  "title": "File:Fried rice with chicken (17234644521).jpg",
+  "creator": "Vee Satayamas from Bangkok, Thailand",
+  "license": "CC BY 2.0",
+  "license_url": "https://creativecommons.org/licenses/by/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Fried_rice_with_chicken_(17234644521).jpg",
+  "query": "fried rice plate",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/fries-and-shakes.webp",
+  "title": "File:Fries (Peri Peri) 2026.jpg",
+  "creator": "Gpkp",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Fries_(Peri_Peri)_2026.jpg",
+  "derived_from": "images/dishes/peri-peri-fries.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/idli-and-vada.webp",
+  "title": "File:COMBO OF SAMBAR VADA WITH GULAB JAMUN.jpg",
+  "creator": "Trishahitk2012",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:COMBO_OF_SAMBAR_VADA_WITH_GULAB_JAMUN.jpg",
+  "derived_from": "images/dishes/sambar-vada.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/indian-sweets.webp",
+  "title": "File:Motichur ka laddu.JPG",
+  "creator": "Nikhilsai10",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Motichur_ka_laddu.JPG",
+  "derived_from": "images/dishes/motichoor-ladoo.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/kebabs-and-starters.webp",
+  "title": "File:Chicken tikka in Araku Valley, Andhra Pradesh 01.jpg",
+  "creator": "Satdeep Gill",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_tikka_in_Araku_Valley,_Andhra_Pradesh_01.jpg",
+  "derived_from": "images/dishes/chicken-tikka.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/momos.webp",
+  "title": "File:Chicken Momo - Howrah 2013-10-10 3254.JPG",
+  "creator": "Biswarup Ganguly",
+  "license": "CC BY 3.0",
+  "license_url": "https://creativecommons.org/licenses/by/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_Momo_-_Howrah_2013-10-10_3254.JPG",
+  "derived_from": "images/dishes/chicken-momos.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/namkeen-and-snacks.webp",
+  "title": "File:Aloo Fritters - Howrah 2015-04-26 8540.JPG",
+  "creator": "Biswarup Ganguly",
+  "license": "CC BY 3.0",
+  "license_url": "https://creativecommons.org/licenses/by/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Aloo_Fritters_-_Howrah_2015-04-26_8540.JPG",
+  "derived_from": "images/dishes/aloo-chop.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/non-veg-main-course.webp",
+  "title": "File:Mutton Rogan Josh curry.jpg",
+  "creator": "Kajori.p",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Mutton_Rogan_Josh_curry.jpg",
+  "derived_from": "images/dishes/mutton-rogan-josh.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/noodles.webp",
+  "title": "File:Hakka Noodles Veg.jpg",
+  "creator": "Farhana Sayyed",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Hakka_Noodles_Veg.jpg",
+  "derived_from": "images/dishes/veg-hakka-noodles.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/odia-mishtanna.webp",
+  "title": "File:Rasmalai Secretlondon 09.jpg",
+  "creator": "Secretlondon",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Rasmalai_Secretlondon_09.jpg",
+  "derived_from": "images/dishes/rasamalai.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/odia-street-food.webp",
+  "title": "File:Crispy Pani Puri.jpg",
+  "creator": "Teena Sometimes",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Crispy_Pani_Puri.jpg",
+  "derived_from": "images/dishes/gupchup.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/odia-thalis.webp",
+  "title": "File:The Catholic Church of Our Lady of Perpetual Help and St Cumin - geograph.org.uk - 2614157.jpg",
+  "creator": "Dave Napier",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:The_Catholic_Church_of_Our_Lady_of_Perpetual_Help_and_St_Cumin_-_geograph.org.uk_-_2614157.jpg",
+  "derived_from": "images/dishes/jeera-pakhala.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/pakhala-special.webp",
+  "title": "File:Fried Fish, Lamb Curry, French Beans with Basmatic Rice - Tastes of Singapore (2144887899).jpg",
+  "creator": "Alpha from Melbourne, Australia",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Fried_Fish,_Lamb_Curry,_French_Beans_with_Basmatic_Rice_-_Tastes_of_Singapore_(2144887899).jpg",
+  "derived_from": "images/dishes/pakhala-machha-bhaja.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/rice-and-desserts.webp",
+  "title": "File:Curd rice in ICH Bhopal.jpg",
+  "creator": "Suyash Dwivedi",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Curd_rice_in_ICH_Bhopal.jpg",
+  "derived_from": "images/dishes/curd-rice.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/rice-and-meals.webp",
+  "title": "File:Lemon Rice in Kerala.jpg",
+  "creator": "Ganesh Gore",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Lemon_Rice_in_Kerala.jpg",
+  "derived_from": "images/dishes/lemon-rice.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/rice-breads-and-desserts.webp",
+  "title": "File:Fried Indian Bread - Puri.jpg",
+  "creator": "Nivedita Walunj",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Fried_Indian_Bread_-_Puri.jpg",
+  "derived_from": "images/dishes/puri-4-pcs.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/rolls.webp",
+  "title": "File:Chicken Kathi Roll (5646735923).jpg",
+  "creator": "Andy Mitchell from Glasgow, UK",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Chicken_Kathi_Roll_(5646735923).jpg",
+  "derived_from": "images/dishes/chicken-roll.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/sandwiches-and-pizza.webp",
+  "title": "File:Corn veg sandwich (2026).jpg",
+  "creator": "Gpkp",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Corn_veg_sandwich_(2026).jpg",
+  "derived_from": "images/dishes/veg-grilled-sandwich.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/seafood-curries.webp",
+  "title": "File:Machha-Aloo Curry.jpg",
+  "creator": "Sangram Keshari Senapati",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Machha-Aloo_Curry.jpg",
+  "derived_from": "images/dishes/machha-jhola-curry.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/soups.webp",
+  "title": "File:Manchow soup - Indo-Chinese cuisine.jpg",
+  "creator": "Sarkar Sayantan",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Manchow_soup_-_Indo-Chinese_cuisine.jpg",
+  "derived_from": "images/dishes/veg-manchow-soup.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/tandoor-starters.webp",
+  "title": "File:Tandoori chicken Indian.jpg",
+  "creator": "pelican",
+  "license": "CC BY-SA 2.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Tandoori_chicken_Indian.jpg",
+  "derived_from": "images/dishes/tandoori-chicken.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/tawa-fry.webp",
+  "title": "File:Prawn Fry.JPG",
+  "creator": "Rekhashastry",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Prawn_Fry.JPG",
+  "derived_from": "images/dishes/prawn-tawa-fry.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/thalis-and-rice.webp",
+  "title": "File:Konkan Style Fish Thali.jpg",
+  "creator": "Parnaval",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Konkan_Style_Fish_Thali.jpg",
+  "derived_from": "images/dishes/fish-thali-coastal.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/uttapam-and-more.webp",
+  "title": "File:Upma South India.JPG",
+  "creator": "Intodustin",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Upma_South_India.JPG",
+  "derived_from": "images/dishes/upma.webp",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
+ },
+ {
+  "file": "images/categories/cutout/veg-main-course.webp",
+  "title": "File:Paneer butter masala 2.jpg",
+  "creator": "Gannu03",
+  "license": "CC BY-SA 4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Paneer_butter_masala_2.jpg",
+  "query": "paneer butter masala",
+  "modification": "Background removed (subject cut-out on a transparent background) for the Vooket food category strip."
  }
 ]

@@ -301,6 +301,31 @@ class CategoryTest extends TestCase
         $invalid->assertStatus(422);
     }
 
+    public function test_admin_category_image_upload_keeps_transparent_png_and_webp_cutouts_intact(): void
+    {
+        Storage::fake('public');
+        Sanctum::actingAs($this->makeAdmin(), ['*']);
+
+        foreach (['png', 'webp'] as $format) {
+            $canvas = imagecreatetruecolor(64, 64);
+            imagesavealpha($canvas, true);
+            imagefill($canvas, 0, 0, imagecolorallocatealpha($canvas, 0, 0, 0, 127));
+            imagefilledellipse($canvas, 32, 32, 40, 40, imagecolorallocate($canvas, 200, 120, 40));
+            ob_start();
+            $format === 'png' ? imagepng($canvas) : imagewebp($canvas);
+            $bytes = (string) ob_get_clean();
+
+            $response = $this->postJson('/api/v1/admin/categories/upload-image', [
+                'image' => UploadedFile::fake()->createWithContent("biryani-cutout.{$format}", $bytes),
+            ])->assertOk();
+
+            $path = Str::after($response->json('data.image'), '/storage/');
+            $this->assertStringStartsWith('category-images/', $path);
+            // Stored byte-for-byte: no re-encode that would flatten the alpha.
+            $this->assertSame($bytes, Storage::disk('public')->get($path));
+        }
+    }
+
     public function test_vendor_categories_are_isolated_between_vendors(): void
     {
         $vendorA = $this->makeVendor('restaurant');

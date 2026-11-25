@@ -6,12 +6,15 @@ import { deliveryEtaText } from '@/modules/food/utils/delivery-eta';
 import { cn } from '@/shared/utils/utils';
 import { restaurantOffer, restaurantRating } from '@/modules/food/components/restaurant/restaurant-card-parts';
 
+/** Suggestion signals that come from the customer's own behaviour. */
+const PERSONAL_SUGGESTIONS = new Set(['ordered', 'favourite', 'cuisine', 'taste']);
+
 /**
  * The compact recommendation card from the reference's "RECOMMENDED FOR YOU"
  * grid: a square photo with rounded corners, the offer chip over the top-left
  * of the photo, a green rating pill that straddles the photo's bottom-left
  * edge (white ring, no notch cut-out), the restaurant name below, and the
- * delivery estimate on the last line.
+ * delivery estimate, plus why it was suggested when that reason is personal.
  *
  * Deliberately distinct from `NotchRestaurantCard` (the notch belongs to the
  * restaurant grids) and from `FeaturedRestaurantCard` (the large feed card).
@@ -32,6 +35,11 @@ export function FoodRecommendedCard({
   const etaMinutes = restaurant.delivery_eta?.max_minutes ?? null;
   const fast = etaMinutes !== null && etaMinutes <= 30;
   const etaText = deliveryEtaText(restaurant) ?? '—';
+  // A personal suggestion says why it is there ("You ordered here before").
+  const personalReason =
+    restaurant.suggestion_type && PERSONAL_SUGGESTIONS.has(restaurant.suggestion_type)
+      ? restaurant.suggestion_reason ?? null
+      : null;
 
   return (
     <Link
@@ -85,6 +93,10 @@ export function FoodRecommendedCard({
         )}
         <span className="truncate">{fast ? 'Near & Fast' : etaText}</span>
       </p>
+
+      {personalReason && (
+        <p className="mt-0.5 truncate text-[11px] font-semibold leading-tight text-food-600">{personalReason}</p>
+      )}
     </Link>
   );
 }

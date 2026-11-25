@@ -4,52 +4,232 @@
     {
       "name": "Starters",
       "slug": "starters",
-      "image": "images/categories/starters.webp"
+      "image": "images/categories/cutout/starters.webp"
     },
     {
       "name": "Main Course",
       "slug": "main-course",
-      "image": "images/categories/main-course.webp"
+      "image": "images/categories/cutout/main-course.webp"
     },
     {
       "name": "Biryani",
       "slug": "biryani",
-      "image": "images/categories/biryani.webp"
+      "image": "images/categories/cutout/biryani.webp"
     },
     {
       "name": "Breads",
       "slug": "breads",
-      "image": "images/categories/breads.webp"
+      "image": "images/categories/cutout/breads.webp"
     },
     {
       "name": "Desserts",
       "slug": "desserts",
-      "image": "images/categories/desserts.webp"
+      "image": "images/categories/cutout/desserts.webp"
     },
     {
       "name": "Beverages",
       "slug": "beverages",
-      "image": "images/categories/beverages.webp"
+      "image": "images/categories/cutout/beverages.webp"
     },
     {
       "name": "Pizza",
       "slug": "food-pizza",
-      "image": "images/categories/food-pizza.webp"
+      "image": "images/categories/cutout/food-pizza.webp"
     },
     {
       "name": "Burgers & Sandwiches",
       "slug": "food-burgers-sandwiches",
-      "image": "images/categories/food-burgers-sandwiches.webp"
+      "image": "images/categories/cutout/food-burgers-sandwiches.webp"
     },
     {
       "name": "South Indian",
       "slug": "food-south-indian",
-      "image": "images/categories/food-south-indian.webp"
+      "image": "images/categories/cutout/food-south-indian.webp"
     },
     {
       "name": "Chinese",
       "slug": "food-chinese",
-      "image": "images/categories/food-chinese.webp"
+      "image": "images/categories/cutout/food-chinese.webp"
+    },
+    {
+      "name": "Bakery",
+      "slug": "bakery-2",
+      "image": "images/categories/cutout/bakery-2.webp"
+    },
+    {
+      "name": "Breads, Sides and Desserts",
+      "slug": "breads-sides-and-desserts",
+      "image": "images/categories/cutout/breads-sides-and-desserts.webp"
+    },
+    {
+      "name": "Burgers",
+      "slug": "burgers",
+      "image": "images/categories/cutout/burgers.webp"
+    },
+    {
+      "name": "Coastal Starters",
+      "slug": "coastal-starters",
+      "image": "images/categories/cutout/coastal-starters.webp"
+    },
+    {
+      "name": "Coffee and Sweets",
+      "slug": "coffee-and-sweets",
+      "image": "images/categories/cutout/coffee-and-sweets.webp"
+    },
+    {
+      "name": "Combos",
+      "slug": "combos",
+      "image": "images/categories/cutout/combos.webp"
+    },
+    {
+      "name": "Curries",
+      "slug": "curries",
+      "image": "images/categories/cutout/curries.webp"
+    },
+    {
+      "name": "Dal and Tarkari",
+      "slug": "dal-and-tarkari",
+      "image": "images/categories/cutout/dal-and-tarkari.webp"
+    },
+    {
+      "name": "Dosa",
+      "slug": "dosa",
+      "image": "images/categories/cutout/dosa.webp"
+    },
+    {
+      "name": "Dum Biryani",
+      "slug": "dum-biryani",
+      "image": "images/categories/cutout/dum-biryani.webp"
+    },
+    {
+      "name": "Fish and Non-Veg",
+      "slug": "fish-and-non-veg",
+      "image": "images/categories/cutout/fish-and-non-veg.webp"
+    },
+    {
+      "name": "Fried Rice",
+      "slug": "fried-rice",
+      "image": "images/categories/cutout/fried-rice.webp"
+    },
+    {
+      "name": "Fries and Shakes",
+      "slug": "fries-and-shakes",
+      "image": "images/categories/cutout/fries-and-shakes.webp"
+    },
+    {
+      "name": "Idli and Vada",
+      "slug": "idli-and-vada",
+      "image": "images/categories/cutout/idli-and-vada.webp"
+    },
+    {
+      "name": "Indian Sweets",
+      "slug": "indian-sweets",
+      "image": "images/categories/cutout/indian-sweets.webp"
+    },
+    {
+      "name": "Kebabs and Starters",
+      "slug": "kebabs-and-starters",
+      "image": "images/categories/cutout/kebabs-and-starters.webp"
+    },
+    {
+      "name": "Momos",
+      "slug": "momos",
+      "image": "images/categories/cutout/momos.webp"
+    },
+    {
+      "name": "Namkeen and Snacks",
+      "slug": "namkeen-and-snacks",
+      "image": "images/categories/cutout/namkeen-and-snacks.webp"
+    },
+    {
+      "name": "Non-Veg Main Course",
+      "slug": "non-veg-main-course",
+      "image": "images/categories/cutout/non-veg-main-course.webp"
+    },
+    {
+      "name": "Noodles",
+      "slug": "noodles",
+      "image": "images/categories/cutout/noodles.webp"
+    },
+    {
+      "name": "Odia Mishtanna",
+      "slug": "odia-mishtanna",
+      "image": "images/categories/cutout/odia-mishtanna.webp"
+    },
+    {
+      "name": "Odia Street Food",
+      "slug": "odia-street-food",
+      "image": "images/categories/cutout/odia-street-food.webp"
+    },
+    {
+      "name": "Odia Thalis",
+      "slug": "odia-thalis",
+      "image": "images/categories/cutout/odia-thalis.webp"
+    },
+    {
+      "name": "Pakhala Special",
+      "slug": "pakhala-special",
+      "image": "images/categories/cutout/pakhala-special.webp"
+    },
+    {
+      "name": "Rice and Desserts",
+      "slug": "rice-and-desserts",
+      "image": "images/categories/cutout/rice-and-desserts.webp"
+    },
+    {
+      "name": "Rice and Meals",
+      "slug": "rice-and-meals",
+      "image": "images/categories/cutout/rice-and-meals.webp"
+    },
+    {
+      "name": "Rice, Breads and Desserts",
+      "slug": "rice-breads-and-desserts",
+      "image": "images/categories/cutout/rice-breads-and-desserts.webp"
+    },
+    {
+      "name": "Rolls",
+      "slug": "rolls",
+      "image": "images/categories/cutout/rolls.webp"
+    },
+    {
+      "name": "Sandwiches and Pizza",
+      "slug": "sandwiches-and-pizza",
+      "image": "images/categories/cutout/sandwiches-and-pizza.webp"
+    },
+    {
+      "name": "Seafood Curries",
+      "slug": "seafood-curries",
+      "image": "images/categories/cutout/seafood-curries.webp"
+    },
+    {
+      "name": "Soups",
+      "slug": "soups",
+      "image": "images/categories/cutout/soups.webp"
+    },
+    {
+      "name": "Tandoor Starters",
+      "slug": "tandoor-starters",
+      "image": "images/categories/cutout/tandoor-starters.webp"
+    },
+    {
+      "name": "Tawa Fry",
+      "slug": "tawa-fry",
+      "image": "images/categories/cutout/tawa-fry.webp"
+    },
+    {
+      "name": "Thalis and Rice",
+      "slug": "thalis-and-rice",
+      "image": "images/categories/cutout/thalis-and-rice.webp"
+    },
+    {
+      "name": "Uttapam and More",
+      "slug": "uttapam-and-more",
+      "image": "images/categories/cutout/uttapam-and-more.webp"
+    },
+    {
+      "name": "Veg Main Course",
+      "slug": "veg-main-course",
+      "image": "images/categories/cutout/veg-main-course.webp"
     }
   ],
   "restaurants": [

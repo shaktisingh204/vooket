@@ -24,7 +24,11 @@ import {
 import { FoodFilterSheet } from '@/modules/food/components/food-filter-sheet';
 import { useStickyFoodHeader } from '@/modules/food/hooks/useStickyFoodHeader';
 import { ServiceabilityNotice } from '@/modules/food/components/serviceability-notice';
-import { FoodRecommendedGrid, FoodRecommendedGridSkeleton } from '@/modules/food/components/food-recommended-grid';
+import {
+  FoodRecommendedGrid,
+  FoodRecommendedGridSkeleton,
+  RECOMMENDED_LIMIT,
+} from '@/modules/food/components/food-recommended-grid';
 import { FoodRestaurantListCard } from '@/modules/food/components/food-restaurant-list-card';
 import { FoodMealPicks } from '@/modules/food/components/food-meal-picks';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -161,14 +165,15 @@ export function FoodPage() {
   );
 
   // "Recommended for you" mirrors the active selection: with no category it is
-  // the curated discovery set; with a category it is the top matches from the
-  // filtered feed, so the rail never shows restaurants the category excludes.
+  // the backend's ranked suggestions (history, favourites, cuisine, time of
+  // day, then popular/near); with a category it is the top matches from the
+  // filtered feed, so the grid never shows restaurants the category excludes.
   const recommendedLoading = selectedCategoryId != null ? restaurants.isLoading : home.isLoading;
   const recommended = useMemo(() => {
     const source = selectedCategoryId != null ? allRestaurants : (home.data?.recommended ?? []);
     const filtered = applyFoodFilters(source, filters);
     const list = vegMode ? filtered.filter((r) => r.is_veg === true) : filtered;
-    return selectedCategoryId != null ? list.slice(0, 8) : list;
+    return list.slice(0, RECOMMENDED_LIMIT);
   }, [allRestaurants, home.data, filters, vegMode, selectedCategoryId]);
 
   const visibleList = useMemo(() => {

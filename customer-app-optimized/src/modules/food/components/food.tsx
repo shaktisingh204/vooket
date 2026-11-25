@@ -204,35 +204,34 @@ function CategoryPressable({
 }
 
 /**
- * Round category artwork (food-reference strip). Every tile is the same
- * circle: an uploaded image fills it (`cover`), and a category without an
- * image — or one that fails to load — shows a soft tinted circle with a dish
- * icon and the category initial instead of a grey placeholder.
+ * Cut-out category artwork (food-reference strip): the dish image is shown
+ * whole (`contain`) straight on the strip's plain background — no circle crop
+ * and no photo backdrop — so transparent PNG/WebP cut-outs read like the
+ * reference's tea cup / biryani bowl / breads. A category without an image (or
+ * one that fails to load) shows a soft tinted tile with a dish icon and the
+ * category initial instead of a grey placeholder.
  */
-export function CategoryCircle({ name, image, size = 68 }: { name: string; image?: string | null; size?: number }) {
+export function CategoryArt({ name, image }: { name: string; image?: string | null }) {
   const uri = imageUrl(image);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const showImage = Boolean(uri) && failedUri !== uri;
-  const circle = { width: size, height: size, borderRadius: size / 2 };
 
   if (showImage) {
     return (
-      <View style={[styles.catCircle, circle]}>
-        <Image
-          source={{ uri }}
-          style={styles.catCircleImg}
-          resizeMode="cover"
-          onError={() => setFailedUri(uri)}
-          accessibilityIgnoresInvertColors
-        />
-      </View>
+      <Image
+        source={{ uri }}
+        style={styles.catArtImg}
+        resizeMode="contain"
+        onError={() => setFailedUri(uri)}
+        accessibilityIgnoresInvertColors
+      />
     );
   }
 
   return (
-    <View style={[styles.catCircle, styles.catCircleFallback, circle]} testID="category-fallback">
-      <UtensilsCrossed size={Math.round(size * 0.34)} color={colors.food[600]} strokeWidth={1.8} />
-      <Text style={styles.catCircleInitial}>{name.trim().slice(0, 1).toUpperCase()}</Text>
+    <View style={styles.catArtFallback} testID="category-fallback">
+      <UtensilsCrossed size={21} color={colors.food[600]} strokeWidth={1.8} />
+      <Text style={styles.catArtInitial}>{name.trim().slice(0, 1).toUpperCase()}</Text>
     </View>
   );
 }
@@ -255,9 +254,9 @@ function CategoryChip({
       style={({ pressed }) => [styles.catChip, pressed && { opacity: 0.9 }]}
       accessibilityLabel={`${name} food`}
     >
-      {/* Round cut-out artwork, the same circle for every category. */}
+      {/* Uncropped cut-out artwork on the strip's plain background. */}
       <View style={[styles.catImgWrap, active && styles.catImgWrapActive]}>
-        <CategoryCircle name={name} image={image} />
+        <CategoryArt name={name} image={image} />
       </View>
       <Text style={[styles.catName, active && styles.catNameActive]} numberOfLines={1}>
         {name}
@@ -304,9 +303,7 @@ export function FoodCategories({
         accessibilityLabel="All restaurants"
       >
         <View style={[styles.catImgWrap, selectedId === null && styles.catImgWrapActive]}>
-          <View style={[styles.catCircle, styles.catCircleAll]}>
-            <Image source={ALL_CATEGORY_IMG} style={styles.catImgAll} resizeMode="contain" />
-          </View>
+          <Image source={ALL_CATEGORY_IMG} style={styles.catArtImg} resizeMode="contain" />
         </View>
         <Text style={[styles.catName, selectedId === null && styles.catNameActive]} numberOfLines={1}>
           All
@@ -1256,28 +1253,29 @@ export function FoodExplore({
 }
 
 /* ------------------------------------------------------------------ */
-/* Recommended rail: 2-row horizontally scrollable grid, 3 per row      */
+/* Recommended for you: compact 3-across grid (up to 9 suggestions)     */
 /* ------------------------------------------------------------------ */
 
 const REC_GRID_GAP = 12;
-/* Three columns fit the visible row, so each card is exactly a third of the
-   content width — the rail scrolls sideways to reveal further columns. */
+/* Three columns fill the content width, so each card is exactly a third of
+   it; the grid wraps into rows (3 x 3 at most). */
 const REC_CARD_W = Math.floor((SCREEN_WIDTH - CONTENT_PAD * 2 - REC_GRID_GAP * 2) / 3);
-
-/** Split a list into fixed-size chunks (used to pair restaurants into the
-    rail's two-row columns). */
-function chunk<T>(list: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
+/* Under 360pt three columns get too cramped to read, so the suggestions
+   become one horizontally scrollable row of wider cards instead. */
+const REC_NARROW = SCREEN_WIDTH < 360;
+const REC_RAIL_CARD_W = Math.floor((SCREEN_WIDTH - CONTENT_PAD * 2) * 0.42);
+/** The grid shows at most three rows of three. */
+export const RECOMMENDED_LIMIT = 9;
+/** Suggestion signals that come from the customer's own behaviour. */
+const PERSONAL_SUGGESTIONS = new Set(['ordered', 'favourite', 'cuisine', 'taste']);
 
 /**
  * The compact recommendation card from the reference's "RECOMMENDED FOR
  * YOU" grid: a square photo with rounded corners, the offer chip over the
  * top-left of the photo, a green rating pill that straddles the photo's
  * bottom-left edge (white ring, no notch cut-out), the restaurant name below,
- * and the delivery estimate on the last line.
+ * the delivery estimate, and why it was suggested when that reason is
+ * personal ("You ordered here before").
  *
  * Deliberately distinct from `NotchRestaurantCard` (the notch belongs to the
  * restaurant grids) and `FeaturedRestaurantCard` (the large feed card).
@@ -1287,9 +1285,11 @@ function chunk<T>(list: T[], size: number): T[][] {
 export function FoodRecommendedCard({
   restaurant,
   distanceKm: _distanceKm,
+  width = REC_CARD_W,
 }: {
   restaurant: Restaurant;
   distanceKm?: number | null;
+  width?: number;
 }) {
   const router = useRouter();
   const rating = restaurantRating(restaurant);
@@ -1301,11 +1301,15 @@ export function FoodRecommendedCard({
   const etaMinutes = restaurant.delivery_eta?.max_minutes ?? null;
   const fast = !inactive && etaMinutes !== null && etaMinutes <= 30;
   const etaText = inactive ? status.label ?? '—' : deliveryEtaText(restaurant) ?? '—';
+  const personalReason =
+    restaurant.suggestion_type && PERSONAL_SUGGESTIONS.has(restaurant.suggestion_type)
+      ? restaurant.suggestion_reason ?? null
+      : null;
 
   return (
     <Pressable
       onPress={() => router.push(`/restaurant/${restaurant.id}` as never)}
-      style={({ pressed }) => [{ width: REC_CARD_W }, pressed && { opacity: 0.95 }]}
+      style={({ pressed }) => [{ width }, pressed && { opacity: 0.95 }]}
       accessibilityLabel={restaurant.name}
     >
       <View>
@@ -1322,7 +1326,7 @@ export function FoodRecommendedCard({
         </View>
 
         {offer ? (
-          <View style={styles.recOffer} pointerEvents="none">
+          <View style={[styles.recOffer, { maxWidth: width - 12 }]} pointerEvents="none">
             <Text style={styles.recOfferText} numberOfLines={1}>
               {offer}
             </Text>
@@ -1354,16 +1358,22 @@ export function FoodRecommendedCard({
           {fast ? 'Near & Fast' : etaText}
         </Text>
       </View>
+
+      {personalReason ? (
+        <Text style={styles.recReason} numberOfLines={1}>
+          {personalReason}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
 
 /**
- * The Food home's recommendation block, laid out like the reference: a
- * horizontally scrollable rail of two fixed rows, filled column-by-column
- * (restaurants 1&2 form the first column, 3&4 the second, …) with three
- * restaurants visible per row. The trailing column is reached by scrolling the
- * rail sideways — never by growing a third row.
+ * The Food home's "Recommended for you" suggestions, laid out like the
+ * reference: a compact 3-across grid that wraps into rows (up to nine
+ * restaurants). The backend ranks the list (order history, favourites,
+ * cuisine, time of day, then popular / near kitchens), so the order is kept
+ * as received. On very narrow phones it becomes one scrollable row.
  */
 export function FoodRecommendedGrid({
   restaurants,
@@ -1372,51 +1382,45 @@ export function FoodRecommendedGrid({
   restaurants: Restaurant[];
   distanceFor: (restaurant: Restaurant) => number | null;
 }) {
-  const columns = chunk(restaurants, 2);
+  const items = restaurants.slice(0, RECOMMENDED_LIMIT);
+
+  if (REC_NARROW) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recRail}>
+        {items.map((restaurant) => (
+          <FoodRecommendedCard
+            key={restaurant.id}
+            restaurant={restaurant}
+            distanceKm={distanceFor(restaurant)}
+            width={REC_RAIL_CARD_W}
+          />
+        ))}
+      </ScrollView>
+    );
+  }
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.recRail}
-    >
-      {columns.map((column, index) => (
-        <View key={index} style={styles.recColumn}>
-          {column.map((restaurant) => (
-            <FoodRecommendedCard
-              key={restaurant.id}
-              restaurant={restaurant}
-              distanceKm={distanceFor(restaurant)}
-            />
-          ))}
-        </View>
+    <View style={styles.recGrid} testID="recommended-grid">
+      {items.map((restaurant) => (
+        <FoodRecommendedCard key={restaurant.id} restaurant={restaurant} distanceKm={distanceFor(restaurant)} />
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
 export function FoodRecommendedGridSkeleton() {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.recRail}
-      accessibilityElementsHidden
-    >
-      {chunk([0, 1, 2, 3, 4, 5], 2).map((column, index) => (
-        <View key={index} style={styles.recColumn}>
-          {column.map((i) => (
-            <View key={i}>
-              <View style={styles.recSkeletonImg} />
-              <View style={{ paddingTop: 12, gap: 6 }}>
-                <View style={[styles.skeletonBar, { width: '80%', height: 10 }]} />
-                <View style={[styles.skeletonBar, { width: '50%', height: 10 }]} />
-              </View>
-            </View>
-          ))}
+    <View style={styles.recGrid} accessibilityElementsHidden>
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <View key={i} style={{ width: REC_NARROW ? REC_RAIL_CARD_W : REC_CARD_W }}>
+          <View style={styles.recSkeletonImg} />
+          <View style={{ paddingTop: 12, gap: 6 }}>
+            <View style={[styles.skeletonBar, { width: '80%', height: 10 }]} />
+            <View style={[styles.skeletonBar, { width: '50%', height: 10 }]} />
+          </View>
         </View>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -1920,52 +1924,30 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   catImgWrap: {
-    /* Matches the web chip's 70x70 artwork box exactly — the image used to be
-       76px inside this 70px wrap, overflowing by 3px on each side and eating
-       the whole image-to-label gap. */
-    width: 70,
+    /* Matches the web chip's 78x70 artwork box. */
+    width: 78,
     height: 70,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  /* The "All" chip carries the larger 76px artwork, as on the web strip. */
-  catImgWrapAll: {
-    width: 76,
-    height: 76,
     alignItems: 'center',
     justifyContent: 'center',
   },
   catImgWrapActive: {
     transform: [{ scale: 1.05 }],
   },
-  catImg: {
-    width: '100%',
-    height: '100%',
+  /* The cut-out is drawn whole on the plain strip: no circle, no backdrop. */
+  catArtImg: {
+    width: 76,
+    height: 66,
   },
-  catImgAll: {
-    width: 58,
-    height: 58,
-  },
-  catCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    overflow: 'hidden',
+  catArtFallback: {
+    width: 62,
+    height: 62,
+    borderRadius: 16,
+    gap: 1,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.food[50],
   },
-  catCircleImg: {
-    width: '100%',
-    height: '100%',
-  },
-  catCircleAll: {
-    backgroundColor: colors.ink[50],
-  },
-  catCircleFallback: {
-    gap: 1,
-  },
-  catCircleInitial: {
+  catArtInitial: {
     fontFamily: 'Outfit_800ExtraBold',
     fontSize: 12,
     color: colors.food[700],
@@ -1994,9 +1976,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.food[600],
   },
   skeletonCat: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 62,
+    height: 62,
+    borderRadius: 16,
     backgroundColor: colors.neutral[200],
   },
   skeletonCatLabel: {
@@ -2449,6 +2431,22 @@ const styles = StyleSheet.create({
     gap: REC_GRID_GAP,
     paddingVertical: 4,
   },
+  recGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: REC_GRID_GAP,
+    /* Row gap clears the rating pill that overhangs each photo. */
+    rowGap: 18,
+    paddingHorizontal: CONTENT_PAD,
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
+  recReason: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11,
+    color: colors.food[600],
+    marginTop: 2,
+  },
   recColumn: {
     width: REC_CARD_W,
     gap: REC_GRID_GAP,
@@ -2470,7 +2468,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 6,
     top: 6,
-    maxWidth: REC_CARD_W - 12,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
