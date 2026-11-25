@@ -16,6 +16,7 @@ import { BackLink, InfoGrid, OrderHistory } from '@/components/people/history';
 import { approvalStatus } from '@/components/people/status';
 import { PersonalDetailsCard } from '@/components/people/personal-details-card';
 import { PartnerRankCard, partnerRankOf } from '@/components/ranks/partner-rank';
+import { PartnerPenaltyPanel } from '@/components/partner-penalties/partner-penalty-panel';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
@@ -137,6 +138,8 @@ export function DeliveryPartnerDetailPage() {
           onChanged={() => void qc.invalidateQueries({ queryKey: ['admin-delivery-partner', partnerId] })}
         />
       </Card>
+
+      <PartnerPenaltyPanel party={{ type: 'delivery_partner', id: partner.id, name: partner.user?.name ?? `Partner #${partner.id}` }} />
 
       <OrderHistory
         title="Recent deliveries"

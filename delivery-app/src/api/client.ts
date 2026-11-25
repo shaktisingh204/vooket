@@ -77,7 +77,7 @@ export function refreshToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<Envelope<T> | null> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<Envelope<T> | null> {
   const { method = 'GET', body, headers } = options;
   const token = getCachedToken() ?? (await loadToken());
   const multipart = isFormData(body);

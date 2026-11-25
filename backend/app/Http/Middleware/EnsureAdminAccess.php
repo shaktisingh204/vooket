@@ -39,6 +39,9 @@ class EnsureAdminAccess
         'vendors' => 'vendors',
         'vendor-penalties' => 'vendor_penalties',
         'vendor-penalty-rules' => 'vendor_penalties',
+        'partner-penalties' => 'partner_penalties',
+        'partner-penalty-reasons' => 'partner_penalties',
+        'partner-penalty-settings' => 'partner_penalties',
         'vendor-change-requests' => 'vendors',
         'restaurants' => 'restaurants',
         'stores' => 'stores',
@@ -188,6 +191,11 @@ class EnsureAdminAccess
         // penalty right, not a general vendor-management one.
         if ($first === 'vendors' && in_array('penalties', $segments, true)) {
             $module = 'vendor_penalties';
+        }
+
+        // Same for a delivery partner or rider (POST delivery-partners/{id}/penalties).
+        if (in_array($first, ['delivery-partners', 'drivers'], true) && in_array('penalties', $segments, true)) {
+            $module = 'partner_penalties';
         }
 
         foreach ($this->requiredActions($request, $segments) as $action) {

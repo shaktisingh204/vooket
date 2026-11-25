@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Settlement;
+use App\Services\PartnerPenaltyService;
 use App\Services\SettlementService;
 use App\Services\VendorPenaltyService;
 use App\Support\SettlementCycle;
@@ -65,6 +66,14 @@ class GenerateSettlements extends Command
             $vendorOpen,
             $penaltyVendors,
         ));
+
+        // Partner / rider penalties carried forward are recovered from the
+        // wallet balance earned since (PartnerPenaltyService).
+        $penaltyPartners = app(PartnerPenaltyService::class)->recoverAllOutstanding();
+
+        if ($penaltyPartners > 0) {
+            $this->info(sprintf('Partner penalties recovered for %d delivery partner(s) / rider(s).', $penaltyPartners));
+        }
 
         return self::SUCCESS;
     }

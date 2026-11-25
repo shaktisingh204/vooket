@@ -9,9 +9,14 @@ import { Button, Empty, ErrorText, Loading, Muted, colors, styles } from '@/comp
 import { formatDate } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 
-/** Where a notification leads inside this app. Job events open Home, where the active job and offers live. */
-function destination(n: AppNotification): '/home' | null {
+/**
+ * Where a notification leads inside this app. Penalty notices open the
+ * Penalties view of Earnings; other job events open Home, where the active
+ * job and offers live.
+ */
+export function destination(n: AppNotification): '/home' | { pathname: '/earnings'; params: { view: 'penalties' } } | null {
   const event = String(n.data?.event ?? '');
+  if (n.data?.screen === 'penalties' || /^(partner|driver)\.penalty_/.test(event)) return { pathname: '/earnings', params: { view: 'penalties' } };
   return event.startsWith('partner.') || event.startsWith('driver.') ? '/home' : null;
 }
 

@@ -31,6 +31,8 @@ class StaffActivityService
         'DispatchLog' => 'orders',
         'VendorPenalty' => 'vendor-penalties',
         'VendorPenaltyRule' => 'vendor-penalties',
+        'PartnerPenalty' => 'partner-penalties',
+        'PartnerPenaltyReason' => 'partner-penalties',
         'VendorDocument' => 'vendors',
         'Driver' => 'riders',
         'VehicleDocument' => 'riders',

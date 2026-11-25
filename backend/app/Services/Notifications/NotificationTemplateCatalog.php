@@ -81,6 +81,9 @@ class NotificationTemplateCatalog
         'partner.delivery_cancelled' => ['name' => 'Partner: delivery cancelled', 'type' => 'order', 'title' => 'Delivery cancelled', 'body' => 'Order #{order_number} has been cancelled. No pickup needed.'],
         'partner.delivery_unassigned' => ['name' => 'Partner: delivery unassigned', 'type' => 'order', 'title' => 'Delivery reassigned', 'body' => 'Order #{order_number} is no longer assigned to you. No pickup needed.'],
 
+        'partner.penalty_applied' => ['name' => 'Partner: penalty charged', 'type' => 'penalty', 'title' => 'Penalty of ₹{amount} charged', 'body' => '{reason_label}{job_suffix}: ₹{amount} will be deducted from your earnings. Contact support if you think this is wrong.'],
+        'partner.penalty_waived' => ['name' => 'Partner: penalty waived', 'type' => 'penalty', 'title' => 'Penalty waived', 'body' => 'Your penalty of ₹{amount}{job_suffix} has been waived. {waived_reason}'],
+
         'partner.zone_service_paused' => ['name' => 'Partner: zone service paused', 'type' => 'system', 'title' => '{service_label} paused in {zone_name}', 'body' => 'Vooket has paused {service_name} in your zone: {reason}. {reopens_text} You will not get new jobs here until then.'],
         'partner.zone_service_resumed' => ['name' => 'Partner: zone service resumed', 'type' => 'system', 'title' => '{service_label} back on in {zone_name}', 'body' => '{service_label} in your zone have reopened. New jobs can come in again.'],
 
@@ -91,6 +94,8 @@ class NotificationTemplateCatalog
         'driver.trip_completed' => ['name' => 'Driver: trip completed', 'type' => 'ride', 'title' => 'Trip completed', 'body' => 'Trip #{ride_number} completed. Fare: ₹{fare}.'],
         'driver.zone_service_paused' => ['name' => 'Driver: zone service paused', 'type' => 'system', 'title' => '{service_label} paused in {zone_name}', 'body' => 'Vooket has paused {service_name} in your zone: {reason}. {reopens_text} You will not get new ride requests here until then.'],
         'driver.zone_service_resumed' => ['name' => 'Driver: zone service resumed', 'type' => 'system', 'title' => '{service_label} back on in {zone_name}', 'body' => '{service_label} in your zone have reopened. New ride requests can come in again.'],
+        'driver.penalty_applied' => ['name' => 'Driver: penalty charged', 'type' => 'penalty', 'title' => 'Penalty of ₹{amount} charged', 'body' => '{reason_label}{job_suffix}: ₹{amount} will be deducted from your earnings. Contact support if you think this is wrong.'],
+        'driver.penalty_waived' => ['name' => 'Driver: penalty waived', 'type' => 'penalty', 'title' => 'Penalty waived', 'body' => 'Your penalty of ₹{amount}{job_suffix} has been waived. {waived_reason}'],
         'driver.trip_cancelled' => ['name' => 'Driver: trip cancelled', 'type' => 'ride', 'title' => 'Trip cancelled', 'body' => 'Trip #{ride_number} has been cancelled.'],
 
         // Account security

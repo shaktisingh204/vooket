@@ -52,6 +52,8 @@ import { VendorDetailPage } from '@/pages/vendor-detail';
 import { VendorApprovalsPage } from '@/pages/vendor-approvals';
 import { VendorPenaltiesPage } from '@/pages/vendor-penalties';
 import { VendorPenaltyRulesPage } from '@/pages/vendor-penalty-rules';
+import { PartnerPenaltiesPage } from '@/pages/partner-penalties';
+import { PartnerPenaltyReasonsPage } from '@/pages/partner-penalty-reasons';
 import { ReferralsPage } from '@/pages/referrals';
 import { PartnerReferralsPage } from '@/pages/partner-referrals';
 import { RanksPage } from '@/pages/ranks';
@@ -75,6 +77,8 @@ export default function App() {
         <Route path="/vendor-approvals" element={<VendorApprovalsPage />} />
         <Route path="/vendor-penalties" element={<VendorPenaltiesPage />} />
         <Route path="/vendor-penalty-rules" element={<VendorPenaltyRulesPage />} />
+        <Route path="/partner-penalties" element={<PartnerPenaltiesPage />} />
+        <Route path="/partner-penalty-reasons" element={<PartnerPenaltyReasonsPage />} />
         <Route path="/referrals" element={<ReferralsPage />} />
         <Route path="/partner-referrals" element={<PartnerReferralsPage />} />
         <Route path="/ranks" element={<RanksPage />} />

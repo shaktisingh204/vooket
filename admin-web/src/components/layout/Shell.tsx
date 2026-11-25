@@ -108,6 +108,8 @@ const navSections = [
       { to: '/pricing-markup', label: 'Vendor pricing & markup', icon: Percent },
       { to: '/vendor-penalties', label: 'Vendor penalties', icon: Gavel },
       { to: '/vendor-penalty-rules', label: 'Penalty rules', icon: SlidersHorizontal },
+      { to: '/partner-penalties', label: 'Partner penalties', icon: Gavel },
+      { to: '/partner-penalty-reasons', label: 'Partner penalty reasons', icon: SlidersHorizontal },
       { to: '/payments', label: 'Payments', icon: CreditCard },
       { to: '/refunds', label: 'Refunds', icon: Undo2 },
     ],

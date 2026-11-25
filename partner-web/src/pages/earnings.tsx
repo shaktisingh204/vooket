@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/authStore';
 import { driverApi } from '@/repositories/driver';
 import { partnerApi } from '@/repositories/partner';
 import { RideEarningsTable } from '@/components/operations/RideEarningsTable';
+import { PenaltiesTable } from '@/components/operations/PenaltiesTable';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -47,7 +48,7 @@ import type {
 } from '@/typings/models';
 import type { Paginated } from '@/typings/api';
 
-const TABS = ['overview', 'rides', 'transactions', 'payouts'] as const;
+const TABS = ['overview', 'rides', 'transactions', 'payouts', 'penalties'] as const;
 type Tab = (typeof TABS)[number];
 
 const SERVICE_OPTIONS: { value: WalletService | ''; label: string }[] = [
@@ -194,6 +195,8 @@ export function EarningsPage() {
           onTxPage={setTxPage}
         />
       )}
+
+      {tab === 'penalties' && role && <PenaltiesTable role={role} />}
 
       {tab === 'payouts' && (
         <PayoutsTab

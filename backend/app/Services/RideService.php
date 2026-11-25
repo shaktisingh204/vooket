@@ -829,6 +829,7 @@ class RideService
 
             $meta = $ride->meta ?? [];
             unset($meta['arrival']);
+            $assignedAt = $ride->driver_assigned_at?->toIso8601String();
 
             $ride->update([
                 'meta' => $meta,
@@ -850,6 +851,11 @@ class RideService
             ]);
 
             $this->dispatch->dispatchForRide($ride->fresh());
+
+            // Released after accepting: an automatic penalty when the admin
+            // has switched it on (PartnerPenaltyService; off by default).
+            $releasedRide = $ride;
+            DB::afterCommit(fn () => app(PartnerPenaltyService::class)->chargeForRideRelease($releasedRide->fresh() ?? $releasedRide, $driver, $assignedAt));
 
             return $ride->fresh('vehicleType');
         });
@@ -1338,6 +1344,10 @@ class RideService
                     'earning_id' => $earned->id,
                 ],
             );
+
+            // New earnings: recover any rider penalty carried forward.
+            $earningDriverId = (int) $ride->driver_id;
+            DB::afterCommit(fn () => app(PartnerPenaltyService::class)->recoverOutstandingSafely('driver', $earningDriverId));
 
             if ($commission->paise() > 0) {
                 Commission::firstOrCreate(

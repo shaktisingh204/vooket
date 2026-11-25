@@ -60,7 +60,8 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'driver'))->sub($withdrawn);
+            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'driver'))->sub($withdrawn)
+                ->sub($this->penaltiesWithheld('driver', $driver->id));
 
             $this->guardPartnerWalletFloor($user, 'driver', $amount, $available);
 
@@ -103,7 +104,8 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'delivery_partner'))->sub($withdrawn);
+            $available = $earnings->add($this->referralIncentivesCredited($user->id, 'delivery_partner'))->sub($withdrawn)
+                ->sub($this->penaltiesWithheld('delivery_partner', $partner->id));
 
             $this->guardPartnerWalletFloor($user, 'delivery_partner', $amount, $available);
 
@@ -188,7 +190,18 @@ class WithdrawalService
                 ->whereIn('status', ['PENDING', 'PROCESSING', 'SUCCESS'])
                 ->sum('amount'));
 
-        return $earnings->add($this->referralIncentivesCredited($user->id, $walletType))->sub($withdrawn);
+        return $earnings->add($this->referralIncentivesCredited($user->id, $walletType))->sub($withdrawn)
+            ->sub($this->penaltiesWithheld($isDriver ? 'driver' : 'delivery_partner', $subject->id));
+    }
+
+    /**
+     * Applied partner / rider penalties (PartnerPenaltyService): withheld from
+     * the withdrawable balance in full, whether or not the wallet has been
+     * debited for them yet, so penalty money is never paid out.
+     */
+    private function penaltiesWithheld(string $partyType, int $subjectId): Money
+    {
+        return app(PartnerPenaltyService::class)->appliedTotal($partyType, $subjectId);
     }
 
     /**

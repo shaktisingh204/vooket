@@ -1166,6 +1166,10 @@ class DeliveryService
 
         $this->creditPartnerEarningWallet($order, $partner, $money, $earning);
 
+        // New earnings: recover any partner penalty carried forward.
+        $partnerId = (int) $partner->id;
+        DB::afterCommit(fn () => app(PartnerPenaltyService::class)->recoverOutstandingSafely('delivery_partner', $partnerId));
+
         return $earning;
     }
 
