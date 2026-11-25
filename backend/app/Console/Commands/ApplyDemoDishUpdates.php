@@ -6,21 +6,28 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\Zone;
+use App\Support\DemoImage;
 use App\Support\MealTimes;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Apply catalog meal tags and replaced dish photos to demo dishes that were
- * already seeded by `demo:seed-zone`, WITHOUT re-seeding: only `meal_times`
- * (and `meal_times_inferred`) and, when the catalog's image file is present
- * in --images, `image` are written. Prices, availability, names, options,
- * stock and everything a vendor changed since stay as they are.
+ * Apply catalog meal tags and replaced photos to demo dishes and grocery
+ * products that were already seeded by `demo:seed-zone`, WITHOUT re-seeding:
+ * only `meal_times` (and `meal_times_inferred`, dishes only) and, when the
+ * catalog's image file is present in --images, `image` are written. Prices,
+ * availability, names, options, stock and everything a vendor changed since
+ * stay as they are.
  *
- * Dishes are found like the seeder finds them: vendor by the restaurant's
- * account email, dish by vendor + catalog key (slug). Safe to re-run: an
- * image already on the public disk with the same contents is not rewritten
- * and a dish already up to date is not saved.
+ * An image is only replaced while the product still shows a demo-managed
+ * image ({@see DemoImage::isReplaceable()}: empty, a placeholder or one demo
+ * tooling stored under `/storage/demo/`); a photo the vendor or an admin
+ * uploaded is never overwritten.
+ *
+ * Products are found like the seeder finds them: vendor by the restaurant's
+ * or store's account email, product by vendor + catalog key (slug). Safe to
+ * re-run: an image already on the public disk with the same contents is not
+ * rewritten and a product already up to date is not saved.
  */
 class ApplyDemoDishUpdates extends Command
 {
@@ -33,7 +40,7 @@ class ApplyDemoDishUpdates extends Command
         {--dry-run : Show what would change without saving}
         {--force : Allow running in production}';
 
-    protected $description = 'Apply catalog meal tags and replaced photos to already-seeded demo dishes without resetting anything else';
+    protected $description = 'Apply catalog meal tags and replaced photos to already-seeded demo dishes and grocery products without resetting anything else';
 
     private const IMAGE_EXTENSIONS = ['webp', 'jpg', 'jpeg', 'png'];
 
@@ -67,14 +74,19 @@ class ApplyDemoDishUpdates extends Command
         $zoneDirectory = preg_replace('/[^A-Za-z0-9_-]+/', '-', $zone->code);
 
         $rows = [];
-        $stats = ['updated' => 0, 'unchanged' => 0, 'missing' => 0];
+        $stats = ['updated' => 0, 'unchanged' => 0, 'missing' => 0, 'kept' => 0];
 
-        foreach ($catalog['restaurants'] ?? [] as $restaurant) {
-            $userId = User::where('email', (string) ($restaurant['email'] ?? ''))->value('id');
+        $outlets = array_merge(
+            array_map(fn (array $restaurant) => [$restaurant, 'items'], (array) ($catalog['restaurants'] ?? [])),
+            array_map(fn (array $store) => [$store, 'products'], (array) ($catalog['stores'] ?? [])),
+        );
+
+        foreach ($outlets as [$outlet, $itemsKey]) {
+            $userId = User::where('email', (string) ($outlet['email'] ?? ''))->value('id');
             $vendor = $userId ? Vendor::where('user_id', $userId)->first() : null;
 
-            foreach ($restaurant['categories'] ?? [] as $category) {
-                foreach ($category['items'] ?? [] as $item) {
+            foreach ($outlet['categories'] ?? [] as $category) {
+                foreach ($category[$itemsKey] ?? [] as $item) {
                     $key = (string) ($item['key'] ?? '');
                     if ($key === '' || ($only !== [] && ! in_array($key, $only, true))) {
                         continue;
@@ -83,7 +95,7 @@ class ApplyDemoDishUpdates extends Command
                     $product = $vendor ? Product::where('vendor_id', $vendor->id)->where('slug', $key)->first() : null;
                     if (! $product) {
                         $stats['missing']++;
-                        $rows[] = [$key, $restaurant['name'] ?? '?', 'not seeded: skipped'];
+                        $rows[] = [$key, $outlet['name'] ?? '?', 'not seeded: skipped'];
 
                         continue;
                     }
@@ -95,15 +107,28 @@ class ApplyDemoDishUpdates extends Command
                         $changes['meal_times_inferred'] = false;
                     }
 
+                    $keptOwnImage = false;
                     if ($withImages) {
+                        $current = $product->getRawOriginal('image');
                         $image = $this->storeImage((string) ($item['image'] ?? ''), $imagesDirectory, $zoneDirectory, $dryRun);
-                        if ($image !== null && $product->getRawOriginal('image') !== $image) {
-                            $changes['image'] = $image;
+                        if ($image !== null && $current !== $image) {
+                            if (DemoImage::isReplaceable($current)) {
+                                $changes['image'] = $image;
+                            } else {
+                                $keptOwnImage = true;
+                            }
                         }
+                    }
+
+                    if ($keptOwnImage) {
+                        $stats['kept']++;
                     }
 
                     if ($changes === []) {
                         $stats['unchanged']++;
+                        if ($keptOwnImage) {
+                            $rows[] = [$key, $outlet['name'] ?? '?', 'kept the vendor/admin image'];
+                        }
 
                         continue;
                     }
@@ -116,7 +141,10 @@ class ApplyDemoDishUpdates extends Command
                     if (isset($changes['image'])) {
                         $summary[] = 'image: '.$changes['image'];
                     }
-                    $rows[] = [$key, $restaurant['name'] ?? '?', implode(', ', $summary)];
+                    if ($keptOwnImage) {
+                        $summary[] = 'kept the vendor/admin image';
+                    }
+                    $rows[] = [$key, $outlet['name'] ?? '?', implode(', ', $summary)];
 
                     if (! $dryRun) {
                         $product->forceFill($changes)->save();
@@ -126,10 +154,13 @@ class ApplyDemoDishUpdates extends Command
         }
 
         if ($rows !== []) {
-            $this->table(['Dish', 'Restaurant', $dryRun ? 'Would change' : 'Changed'], $rows);
+            $this->table(['Product', 'Outlet', $dryRun ? 'Would change' : 'Changed'], $rows);
         }
 
-        $this->info(sprintf('%d dish(es) %s, %d already up to date, %d not found.', $stats['updated'], $dryRun ? 'would change' : 'updated', $stats['unchanged'], $stats['missing']));
+        $this->info(sprintf(
+            '%d dish(es) %s, %d already up to date, %d not found, %d vendor/admin image(s) kept.',
+            $stats['updated'], $dryRun ? 'would change' : 'updated', $stats['unchanged'], $stats['missing'], $stats['kept'],
+        ));
 
         return self::SUCCESS;
     }

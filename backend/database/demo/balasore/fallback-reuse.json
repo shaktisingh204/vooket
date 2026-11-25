@@ -4,10 +4,6 @@
   "reuses": "images/dishes/jeera-pakhala.webp"
  },
  {
-  "file": "images/dishes/odia-fish-thali.webp",
-  "reuses": "images/dishes/pakhala-machha-bhaja.webp"
- },
- {
   "file": "images/dishes/odia-chingudi-thali.webp",
   "reuses": "images/dishes/aloo-potala-rasa.webp"
  },
@@ -22,10 +18,6 @@
  {
   "file": "images/dishes/pakhala-bhata-combo.webp",
   "reuses": "images/dishes/jeera-pakhala.webp"
- },
- {
-  "file": "images/dishes/dahi-pakhala.webp",
-  "reuses": "images/dishes/pakhala-machha-bhaja.webp"
  },
  {
   "file": "images/dishes/dalma.webp",
@@ -52,10 +44,6 @@
   "reuses": "images/dishes/puri-4-pcs.webp"
  },
  {
-  "file": "images/dishes/chhena-poda-slice.webp",
-  "reuses": "images/dishes/chapati.webp"
- },
- {
   "file": "images/dishes/crab-lollipop.webp",
   "reuses": "images/dishes/garlic-butter-prawns.webp"
  },
@@ -68,24 +56,8 @@
   "reuses": "images/dishes/fish-fingers.webp"
  },
  {
-  "file": "images/dishes/kankada-jhola.webp",
-  "reuses": "images/dishes/crab-masala.webp"
- },
- {
-  "file": "images/dishes/rohu-kalia.webp",
-  "reuses": "images/dishes/crab-masala.webp"
- },
- {
-  "file": "images/dishes/prawn-biryani.webp",
-  "reuses": "images/dishes/seafood-thali.webp"
- },
- {
   "file": "images/dishes/fish-biryani.webp",
   "reuses": "images/dishes/fish-thali-coastal.webp"
- },
- {
-  "file": "images/dishes/steamed-rice.webp",
-  "reuses": "images/dishes/seafood-thali.webp"
  },
  {
   "file": "images/restaurants/tide-and-tawa-chandipur-cover.webp",
@@ -100,10 +72,6 @@
   "reuses": "images/dishes/hara-bhara-kabab.webp"
  },
  {
-  "file": "images/dishes/paneer-butter-masala.webp",
-  "reuses": "images/dishes/mix-veg.webp"
- },
- {
   "file": "images/dishes/kadai-paneer.webp",
   "reuses": "images/dishes/chana-masala.webp"
  },
@@ -112,28 +80,12 @@
   "reuses": "images/dishes/malai-kofta.webp"
  },
  {
-  "file": "images/dishes/dal-tadka.webp",
-  "reuses": "images/dishes/mix-veg.webp"
- },
- {
-  "file": "images/dishes/butter-naan.webp",
-  "reuses": "images/dishes/garlic-naan.webp"
- },
- {
-  "file": "images/dishes/lachha-paratha.webp",
-  "reuses": "images/dishes/garlic-naan.webp"
- },
- {
   "file": "images/dishes/stuffed-kulcha.webp",
   "reuses": "images/dishes/tandoori-roti.webp"
  },
  {
   "file": "images/dishes/veg-pulao.webp",
   "reuses": "images/dishes/steamed-basmati-rice.webp"
- },
- {
-  "file": "images/dishes/gulab-jamun.webp",
-  "reuses": "images/dishes/jeera-rice.webp"
  },
  {
   "file": "images/restaurants/angithi-tandoor-house-cover.webp",
@@ -152,24 +104,12 @@
   "reuses": "images/dishes/kolkata-chicken-biryani.webp"
  },
  {
-  "file": "images/dishes/dragon-chicken.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
- },
- {
   "file": "images/dishes/egg-fried-rice.webp",
   "reuses": "images/dishes/egg-masala.webp"
  },
  {
   "file": "images/dishes/schezwan-fried-rice.webp",
   "reuses": "images/dishes/butter-chicken.webp"
- },
- {
-  "file": "images/dishes/mixed-fried-rice.webp",
-  "reuses": "images/dishes/badi-chura.webp"
- },
- {
-  "file": "images/dishes/paper-roast-dosa.webp",
-  "reuses": "images/dishes/badi-chura.webp"
  },
  {
   "file": "images/dishes/set-dosa.webp",
@@ -180,10 +120,6 @@
   "reuses": "images/dishes/saga-bhaja.webp"
  },
  {
-  "file": "images/dishes/mango-lassi.webp",
-  "reuses": "images/dishes/egg-biryani.webp"
- },
- {
   "file": "images/restaurants/arjunpur-roll-adda-cover.webp",
   "reuses": "images/dishes/chicken-chaap.webp"
  },
@@ -192,64 +128,8 @@
   "reuses": "images/dishes/egg-masala.webp"
  },
  {
-  "file": "images/dishes/rasagola.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/chhena-poda.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/chhena-jhili.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/rasabali.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/khaja.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/kachori.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/mixture-namkeen.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/nimki.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/black-forest-cake.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/plum-cake.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/chocolate-pastry.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
-  "file": "images/dishes/pineapple-pastry.webp",
-  "reuses": "images/dishes/gulab-jamun.webp"
- },
- {
   "file": "images/products/wheat-atta.webp",
   "reuses": "images/products/boiled-rice.webp"
- },
- {
-  "file": "images/products/sunflower-oil.webp",
-  "reuses": "images/products/turmeric-powder.webp"
- },
- {
-  "file": "images/products/panch-phoron.webp",
-  "reuses": "images/products/turmeric-powder.webp"
  },
  {
   "file": "images/products/aloo-bhujia.webp",

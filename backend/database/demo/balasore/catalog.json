@@ -304,7 +304,7 @@
               "price": 170,
               "is_veg": false,
               "is_bestseller": true,
-              "image": "images/dishes/odia-fish-thali.webp",
+              "image": "images/dishes/odia-fish-thali-photo.webp",
               "image_query": "indian fish curry thali rice",
               "addons": [],
               "meal_times": [
@@ -383,7 +383,7 @@
               "price": 100,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/dahi-pakhala.webp",
+              "image": "images/dishes/dahi-pakhala-photo.webp",
               "image_query": "dahi pakhala curd rice odia",
               "addons": [],
               "meal_times": [
@@ -771,7 +771,7 @@
               "price": 40,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/chhena-poda-slice.webp",
+              "image": "images/dishes/chhena-poda-slice-photo.webp",
               "image_query": "chhena poda cake",
               "addons": [],
               "meal_times": [
@@ -913,7 +913,7 @@
               "price": 300,
               "is_veg": false,
               "is_bestseller": true,
-              "image": "images/dishes/kankada-jhola.webp",
+              "image": "images/dishes/kankada-jhola-photo.webp",
               "image_query": "indian crab curry",
               "addons": [
                 {
@@ -1048,7 +1048,7 @@
               "price": 180,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/rohu-kalia.webp",
+              "image": "images/dishes/rohu-kalia-photo.webp",
               "image_query": "fish kalia curry",
               "addons": [],
               "meal_times": [
@@ -1213,7 +1213,7 @@
               "price": 280,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/prawn-biryani.webp",
+              "image": "images/dishes/prawn-biryani-photo.webp",
               "image_query": "prawn biryani",
               "addons": [
                 {
@@ -1263,7 +1263,7 @@
               "price": 40,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/steamed-rice.webp",
+              "image": "images/dishes/steamed-rice-photo.webp",
               "image_query": "steamed white rice bowl",
               "addons": [],
               "meal_times": [
@@ -1456,7 +1456,7 @@
               "price": 210,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/paneer-butter-masala.webp",
+              "image": "images/dishes/paneer-butter-masala-photo.webp",
               "image_query": "paneer butter masala",
               "addons": [],
               "meal_times": [
@@ -1537,7 +1537,7 @@
               "price": 130,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/dal-tadka.webp",
+              "image": "images/dishes/dal-tadka-photo.webp",
               "image_query": "dal tadka",
               "addons": [],
               "meal_times": [
@@ -1733,7 +1733,7 @@
               "price": 40,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/butter-naan.webp",
+              "image": "images/dishes/butter-naan-photo.webp",
               "image_query": "butter naan",
               "addons": [],
               "meal_times": [
@@ -1763,7 +1763,7 @@
               "price": 45,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/lachha-paratha.webp",
+              "image": "images/dishes/lachha-paratha-photo.webp",
               "image_query": "lachha paratha",
               "addons": [],
               "meal_times": [
@@ -1863,7 +1863,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/gulab-jamun.webp",
+              "image": "images/dishes/gulab-jamun-photo.webp",
               "image_query": "gulab jamun",
               "addons": [],
               "meal_times": [
@@ -2235,7 +2235,7 @@
               "price": 280,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/prawn-biryani.webp",
+              "image": "images/dishes/prawn-biryani-photo.webp",
               "image_query": "prawn biryani",
               "addons": [],
               "meal_times": [
@@ -2729,7 +2729,7 @@
               "price": 220,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/dragon-chicken.webp",
+              "image": "images/dishes/dragon-chicken-photo.webp",
               "image_query": "dragon chicken",
               "addons": [],
               "meal_times": [
@@ -3014,7 +3014,7 @@
               "price": 180,
               "is_veg": false,
               "is_bestseller": false,
-              "image": "images/dishes/mixed-fried-rice.webp",
+              "image": "images/dishes/mixed-fried-rice-photo.webp",
               "image_query": "mixed fried rice",
               "addons": [],
               "meal_times": [
@@ -3289,7 +3289,7 @@
               "price": 110,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/paper-roast-dosa.webp",
+              "image": "images/dishes/paper-roast-dosa-photo.webp",
               "image_query": "paper roast dosa",
               "addons": [],
               "meal_times": [
@@ -4017,7 +4017,7 @@
               "price": 60,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/mango-lassi.webp",
+              "image": "images/dishes/mango-lassi-photo.webp",
               "image_query": "mango lassi",
               "addons": [],
               "meal_times": [
@@ -4065,7 +4065,7 @@
               "price": 40,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/rasagola.webp",
+              "image": "images/dishes/rasagola-photo.webp",
               "image_query": "rasgulla sweet bowl",
               "addons": [
                 {
@@ -4095,7 +4095,7 @@
               "price": 80,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/chhena-poda.webp",
+              "image": "images/dishes/chhena-poda-photo.webp",
               "image_query": "chhena poda cake",
               "addons": [
                 {
@@ -4125,7 +4125,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/chhena-jhili.webp",
+              "image": "images/dishes/chhena-jhili-photo.webp",
               "image_query": "chhena jhili sweet",
               "addons": [],
               "meal_times": [
@@ -4139,7 +4139,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/rasabali.webp",
+              "image": "images/dishes/rasabali-photo.webp",
               "image_query": "rasabali sweet",
               "addons": [],
               "meal_times": [
@@ -4153,7 +4153,7 @@
               "price": 60,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/khaja.webp",
+              "image": "images/dishes/khaja-photo.webp",
               "image_query": "khaja sweet layered",
               "addons": [],
               "meal_times": [
@@ -4242,7 +4242,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/gulab-jamun.webp",
+              "image": "images/dishes/gulab-jamun-photo.webp",
               "image_query": "gulab jamun",
               "addons": [],
               "meal_times": [
@@ -4331,7 +4331,7 @@
               "price": 30,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/kachori.webp",
+              "image": "images/dishes/kachori-photo.webp",
               "image_query": "kachori",
               "addons": [],
               "meal_times": [
@@ -4346,7 +4346,7 @@
               "price": 60,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/mixture-namkeen.webp",
+              "image": "images/dishes/mixture-namkeen-photo.webp",
               "image_query": "indian mixture namkeen",
               "addons": [],
               "meal_times": [
@@ -4361,7 +4361,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/nimki.webp",
+              "image": "images/dishes/nimki-photo.webp",
               "image_query": "nimki snack",
               "addons": [],
               "meal_times": [
@@ -4381,7 +4381,7 @@
               "price": 350,
               "is_veg": true,
               "is_bestseller": true,
-              "image": "images/dishes/black-forest-cake.webp",
+              "image": "images/dishes/black-forest-cake-photo.webp",
               "image_query": "black forest cake",
               "addons": [
                 {
@@ -4416,7 +4416,7 @@
               "price": 180,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/plum-cake.webp",
+              "image": "images/dishes/plum-cake-photo.webp",
               "image_query": "plum cake sliced",
               "addons": [],
               "meal_times": [
@@ -4431,7 +4431,7 @@
               "price": 50,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/chocolate-pastry.webp",
+              "image": "images/dishes/chocolate-pastry-photo.webp",
               "image_query": "chocolate pastry",
               "addons": [],
               "meal_times": [
@@ -4445,7 +4445,7 @@
               "price": 45,
               "is_veg": true,
               "is_bestseller": false,
-              "image": "images/dishes/pineapple-pastry.webp",
+              "image": "images/dishes/pineapple-pastry-photo.webp",
               "image_query": "pineapple pastry",
               "addons": [],
               "meal_times": [
@@ -4921,7 +4921,7 @@
               "mrp": 155,
               "price": 138,
               "stock": 23,
-              "image": "images/products/sunflower-oil.webp",
+              "image": "images/products/sunflower-oil-photo.webp",
               "image_query": "sunflower oil bottle"
             },
             {
@@ -4981,7 +4981,7 @@
               "mrp": 30,
               "price": 29,
               "stock": 127,
-              "image": "images/products/panch-phoron.webp",
+              "image": "images/products/panch-phoron-photo.webp",
               "image_query": "panch phoron five spice"
             }
           ]
@@ -5689,7 +5689,7 @@
               "mrp": 155,
               "price": 147,
               "stock": 104,
-              "image": "images/products/sunflower-oil.webp",
+              "image": "images/products/sunflower-oil-photo.webp",
               "image_query": "sunflower oil bottle"
             },
             {
@@ -5749,7 +5749,7 @@
               "mrp": 30,
               "price": 28,
               "stock": 94,
-              "image": "images/products/panch-phoron.webp",
+              "image": "images/products/panch-phoron-photo.webp",
               "image_query": "panch phoron five spice"
             },
             {
@@ -6467,7 +6467,7 @@
               "mrp": 155,
               "price": 150,
               "stock": 170,
-              "image": "images/products/sunflower-oil.webp",
+              "image": "images/products/sunflower-oil-photo.webp",
               "image_query": "sunflower oil bottle"
             },
             {
@@ -7195,7 +7195,7 @@
               "mrp": 155,
               "price": 152,
               "stock": 35,
-              "image": "images/products/sunflower-oil.webp",
+              "image": "images/products/sunflower-oil-photo.webp",
               "image_query": "sunflower oil bottle"
             },
             {
@@ -7255,7 +7255,7 @@
               "mrp": 30,
               "price": 29,
               "stock": 65,
-              "image": "images/products/panch-phoron.webp",
+              "image": "images/products/panch-phoron-photo.webp",
               "image_query": "panch phoron five spice"
             },
             {
