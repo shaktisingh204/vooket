@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Services\DeliveryPartnerRankService;
+use App\Services\DriverRankService;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,7 @@ class PartnerStatusController extends BaseController
     public function __construct(
         private DeliveryPartnerRankService $ranks,
         private ZoneClosureService $closures,
+        private DriverRankService $driverRanks,
     ) {}
 
     /**
@@ -49,6 +51,40 @@ class PartnerStatusController extends BaseController
                 'min_deliveries' => (int) $tier->min_deliveries,
                 'min_rating' => (float) $tier->min_rating,
                 'min_on_time_percent' => (float) $tier->min_on_time_percent,
+                'incentive_percent' => (float) $tier->incentive_percent,
+                'benefits' => $tier->benefits ?? [],
+                'is_current' => $tier->slug === $rank['slug'],
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * GET /driver/rank: the ride driver's own rank, stats, benefits,
+     * progress to the next rank and the rank chart.
+     */
+    public function driverRank(Request $request): JsonResponse
+    {
+        $driver = Driver::where('user_id', $request->user()->id)->first();
+
+        if (! $driver) {
+            return $this->error('Driver profile not found', null, 404);
+        }
+
+        $rank = $this->driverRanks->rankOf($driver);
+        // Whether an admin pinned it and what it would otherwise be stay
+        // admin-only.
+        unset($rank['is_override'], $rank['computed_slug'], $rank['computed_name']);
+
+        return $this->success([
+            'rank' => $rank,
+            'tiers' => $this->driverRanks->tiers()->map(fn ($tier) => [
+                'slug' => $tier->slug,
+                'name' => $tier->name,
+                'color' => $tier->color,
+                'min_rides' => (int) $tier->min_rides,
+                'min_rating' => (float) $tier->min_rating,
+                'min_acceptance_percent' => (float) $tier->min_acceptance_percent,
+                'max_cancellation_percent' => (float) $tier->max_cancellation_percent,
                 'incentive_percent' => (float) $tier->incentive_percent,
                 'benefits' => $tier->benefits ?? [],
                 'is_current' => $tier->slug === $rank['slug'],

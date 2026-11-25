@@ -45,6 +45,7 @@ class RoleController extends BaseController
     {
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:100',
+            'description' => 'sometimes|nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -54,7 +55,8 @@ class RoleController extends BaseController
         $slug = Str::slug($request->input('name'));
 
         $role = Role::create([
-            'name' => $request->input('name'),
+            'name' => trim((string) $request->input('name')),
+            'description' => filled($request->input('description')) ? trim((string) $request->input('description')) : null,
             'slug' => $slug,
             'is_system' => false,
         ]);
@@ -62,6 +64,53 @@ class RoleController extends BaseController
         $this->auditService->created($role, $role->only(['name', 'slug', 'is_system']));
 
         return $this->success($role, 'Role created', 201);
+    }
+
+    /**
+     * Rename a role (its display name / designation) and edit its
+     * description. The slug never changes: access checks and staff
+     * accounts refer to it.
+     */
+    public function update(Request $request, int $id)
+    {
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:100',
+            'description' => 'sometimes|nullable|string|max:255',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $role = Role::find($id);
+        if (! $role) {
+            return $this->error('Role not found', null, 404);
+        }
+
+        $name = trim((string) $request->input('name'));
+        if ($name === '') {
+            return $this->error('Validation failed', ['name' => ['The role name is required.']], 422);
+        }
+
+        $before = $role->only(['name', 'description']);
+        $role->name = $name;
+        if ($request->has('description')) {
+            $description = trim((string) $request->input('description'));
+            $role->description = $description === '' ? null : $description;
+        }
+        $role->save();
+
+        $this->auditService->log(
+            'role_renamed',
+            Role::class,
+            $role->id,
+            $before,
+            $role->only(['name', 'description']),
+            "Role {$role->slug} renamed",
+            'info',
+        );
+
+        return $this->success($role->fresh('permissions'), 'Role updated');
     }
 
     public function updatePermissions(Request $request, int $id)

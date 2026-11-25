@@ -18,6 +18,7 @@ use App\Models\VehicleType;
 use App\Models\Zone;
 use App\Services\AuditService;
 use App\Services\DeliveryPartnerRankService;
+use App\Services\DriverRankService;
 use App\Services\DriverVehicleService;
 use App\Services\PartnerPersonalDetailsService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
@@ -397,9 +398,11 @@ class SettingsController extends BaseController
         // The list only needs the licence number and the personal details
         // card; bank and KYC data stay on the detail view.
         $personalDetails = app(PartnerPersonalDetailsService::class);
-        $drivers->getCollection()->each(function (Driver $driver) use ($personalDetails) {
+        $ranks = app(DriverRankService::class)->rankMany($drivers->getCollection());
+        $drivers->getCollection()->each(function (Driver $driver) use ($personalDetails, $ranks) {
             $driver->makeVisible('license_number');
             $driver->setAttribute('personal_details', $personalDetails->forPartner($driver));
+            $driver->setAttribute('rank', $ranks[$driver->id] ?? null);
             $driver->unsetRelation('vehicleDocuments');
         });
 
@@ -438,6 +441,9 @@ class SettingsController extends BaseController
             'cancelled_rides' => Ride::where('driver_id', $driver->id)->where('status', Ride::STATUS_CANCELLED)->count(),
         ]);
         $driver->setAttribute('personal_details', app(PartnerPersonalDetailsService::class)->forPartner($driver));
+        $rankService = app(DriverRankService::class);
+        $driver->setAttribute('rank', $rankService->rankOf($driver));
+        $driver->setAttribute('rank_options', $rankService->tiers()->map(fn ($tier) => ['slug' => $tier->slug, 'name' => $tier->name])->values());
 
         return $this->success($driver->revealSensitive());
     }
