@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleUser,
   Coins,
+  Gift,
   HelpCircle,
   LogOut,
   MapPin,
@@ -105,9 +106,9 @@ export function RidesProfile({
         <RRow icon={MapPin} label="Saved addresses" to="/profile/addresses" />
         <RRow icon={WalletIcon} label="Payment" to="/profile/payments" />
         <RRow icon={CircleUser} label="My Rides" to="/orders" />
-        {/* Safety, Refer & earn, Pass and the Captain signup strip are not
-            built yet, so they stay off the menu instead of showing a
-            "coming soon" toast. */}
+        {/* Safety, Pass and the Captain signup strip are not built yet, so
+            they stay off the menu instead of showing a "coming soon" toast. */}
+        <RRow icon={Gift} label="Refer & earn" to="/refer" />
         <RRow icon={Ticket} label="My Rewards" onClick={onOpenCoupons} />
         <RRow
           icon={Coins}

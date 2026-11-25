@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleUser,
   FileText,
+  Gift,
   Leaf,
   LifeBuoy,
   LogOut,
@@ -35,6 +36,7 @@ import { RidesProfile } from '@/features/profile/components/RidesProfile';
 import { DeleteAccountSheet } from '@/features/profile/components/DeleteAccountSheet';
 import { avatarSource } from '@/features/profile/services/accountApi';
 import { GoldJoinCard } from '@/features/membership/components/GoldJoinCard';
+import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
 
 interface MenuItem {
   icon: typeof CircleUser;
@@ -136,6 +138,9 @@ function FoodProfile({
         {/* Membership card — black and gold; opens the Vooket Gold screen. */}
         <GoldJoinCard />
 
+        {/* Refer & earn: share the customer's code with friends. */}
+        <ReferEarnBanner />
+
 
         {/* Money + coupons mini-cards. */}
         <View style={styles.miniRow}>
@@ -186,6 +191,7 @@ function FoodProfile({
           <Row icon={CircleUser} label="Your orders" to="/orders" />
           <Row icon={Bookmark} label="Saved restaurants" to="/profile/saved-restaurants" />
           <Row icon={WalletIcon} label="Wallet" to="/wallet" />
+          <Row icon={Gift} label="Refer & earn" to="/refer" />
           <Row icon={Bell} label="Notifications" onClick={onOpenNotifications} />
         </SectionCard>
 

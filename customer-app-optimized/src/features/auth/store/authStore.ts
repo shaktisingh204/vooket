@@ -49,6 +49,10 @@ export interface RegisterPayload {
   otp?: string;
   /** Client-only flag, never sent. False when the server says sign-up needs no OTP. */
   otpRequired?: boolean;
+  /** Refer & Earn: a friend's referral code (optional). */
+  referral_code?: string;
+  /** Random id of this install, sent with a referral code for fraud checks. */
+  device_id?: string;
 }
 
 export interface ResetPasswordPayload {

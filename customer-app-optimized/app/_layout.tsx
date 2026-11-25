@@ -17,6 +17,7 @@ import {
 import { ToastProvider } from '@/shared/components/ui/ToastProvider';
 import { CartConflictDialog } from '@/features/cart/components/CartConflictDialog';
 import { PushNotificationsBridge } from '@/shared/components/PushNotificationsBridge';
+import { ReferralLinkCapture } from '@/features/referral/components/ReferralLinkCapture';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { queryClient } from '@/shared/query/queryClient';
 
@@ -78,6 +79,7 @@ export default function RootLayout() {
           <Stack.Screen name="ride/receipt/[id]" />
           <Stack.Screen name="wallet" />
           <Stack.Screen name="membership" />
+          <Stack.Screen name="refer" />
           <Stack.Screen name="profile/index" />
           <Stack.Screen name="profile/edit" />
           <Stack.Screen name="profile/payments" />
@@ -95,6 +97,7 @@ export default function RootLayout() {
         <ToastProvider />
         <CartConflictDialog />
         <PushNotificationsBridge />
+        <ReferralLinkCapture />
       </SafeAreaProvider>
     </QueryClientProvider>
   );

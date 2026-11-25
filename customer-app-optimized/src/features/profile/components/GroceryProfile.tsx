@@ -8,6 +8,7 @@ import {
   CircleUser,
   CreditCard,
   FileText,
+  Gift,
   LifeBuoy,
   LogOut,
   MapPin,
@@ -22,6 +23,7 @@ import { Avatar } from '@/shared/components/ui/Avatar';
 import { avatarSource } from '@/features/profile/services/accountApi';
 import { formatCurrency } from '@/shared/utils/utils';
 import { colors, withAlpha } from '@/shared/theme';
+import { ReferEarnBanner } from '@/features/referral/components/ReferEarnBanner';
 
 /** Shared shape the profile screen hands every module variant. */
 export interface ProfileVariantProps {
@@ -143,6 +145,8 @@ export function GroceryProfile({
         </Pressable>
       </View>
 
+      <ReferEarnBanner />
+
       <Group title="Your information">
         <GRow icon={MapPin} label="Address book" to="/grocery/profile/addresses" />
         <GRow
@@ -172,6 +176,7 @@ export function GroceryProfile({
         />
         <GRow icon={CreditCard} label="Payment settings" to="/profile/payments" />
         <GRow icon={Ticket} label="Your coupons" onClick={onOpenCoupons} />
+        <GRow icon={Gift} label="Refer & earn" to="/refer" />
       </Group>
 
       <Group title="Other">
