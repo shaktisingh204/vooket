@@ -8,6 +8,7 @@ import { ErrorState } from '@/shared/components/ui/state';
 import { toast } from '@/shared/components/ui/toast';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/utils';
+import { describeRankPerks } from '@/shared/utils/rankDiscount';
 import {
   GOLD_BRAND,
   membershipApi,
@@ -144,6 +145,9 @@ function RankRow({ row, plans }: { row: RankChartRow; plans: GoldPlan[] }) {
         <p className="text-[13px] text-neutral-500">
           {row.min_completed === 0 && row.min_spend === 0 ? 'Everyone starts here' : `${row.min_completed} completed orders · ${rupees(row.min_spend)} spent`}
         </p>
+        {describeRankPerks(row.perks).map((perk) => (
+          <p key={perk} className="text-[13px] font-semibold text-success">✓ {perk}</p>
+        ))}
         {row.benefits.map((b) => (
           <p key={b} className="text-[13px] text-neutral-700">• {b}</p>
         ))}

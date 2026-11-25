@@ -6,6 +6,7 @@
  */
 import { apiClient } from '@/shared/services/apiClient';
 import { formatCurrency } from '@/shared/utils/utils';
+import type { RankPerks } from '@/shared/utils/rankDiscount';
 
 export const GOLD_BRAND = 'Vooket Gold';
 
@@ -40,6 +41,8 @@ export interface RankChartRow {
   min_completed: number;
   min_spend: number;
   benefits: string[];
+  /** What the rank gives on every order, applied automatically (older backends omit it). */
+  perks?: RankPerks;
   is_current: boolean;
   is_reached: boolean;
   gold: { plan_id: number; included: boolean; extra_discount_percent: number }[];

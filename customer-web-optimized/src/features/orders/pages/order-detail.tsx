@@ -30,6 +30,7 @@ import type { Order, PreparationInstructionsPayload } from '@/shared/types/model
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/tracking/live-location-sharing';
 import { deliveryGstLabel, orderGstCoversWeather } from '@/shared/utils/deliveryGst';
+import { orderRankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -759,6 +760,9 @@ function BillCard({ order }: { order: Order }) {
         )}
         {parseFloat(order.gold_discount ?? '0') > 0 && (
           <BillRow label="Vooket Gold discount" value={`-${order.gold_discount}`} tone="text-success" />
+        )}
+        {parseFloat(order.rank_discount ?? '0') > 0 && (
+          <BillRow label={orderRankDiscountLabel(order.meta)} value={`-${order.rank_discount}`} tone="text-success" />
         )}
         {parseFloat(order.tax_amount) > 0 && <BillRow label="Taxes (included)" value={order.tax_amount} />}
         {parseFloat(order.delivery_fee) === 0 && order.timing_type === 'scheduled' ? (

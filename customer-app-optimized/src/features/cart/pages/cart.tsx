@@ -72,6 +72,7 @@ import { useStoreCatalogue } from '@/modules/grocery/hooks/useStoreCatalogue';
 import { colors, withAlpha } from '@/shared/theme';
 import { AiCartSuggestionsRail, AiDeliveryTimingHint, AiOfferSuggestions } from '@/features/ai/components/AiCartSurfaces';
 import { deliveryGstLabel } from '@/shared/utils/deliveryGst';
+import { rankDiscountLabel } from '@/shared/utils/rankDiscount';
 
 /** Identifies the cart contents and total so AI cart surfaces refresh on change. */
 function aiCartKey(cart: Cart): string {
@@ -1945,6 +1946,9 @@ function BillCard({ cart, tone = 'food' }: { cart: Cart; tone?: OrderType }) {
   }
   if (parseFloat(cart.gold_discount ?? '0') > 0) {
     rows.push({ label: 'Vooket Gold discount', value: -Number(cart.gold_discount), tone: 'success' });
+  }
+  if (parseFloat(cart.rank_discount ?? '0') > 0) {
+    rows.push({ label: rankDiscountLabel(cart.pricing_quote?.rank_benefit), value: -Number(cart.rank_discount), tone: 'success' });
   }
   if (parseFloat(cart.tax) > 0) rows.push({ label: 'Taxes', value: Number(cart.tax) });
 

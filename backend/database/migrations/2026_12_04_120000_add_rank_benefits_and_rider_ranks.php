@@ -146,26 +146,28 @@ return new class extends Migration
 
     /**
      * Suggested customer rank benefits. Bronze (everyone) gets nothing extra,
-     * so a new customer's prices do not change.
+     * so a new customer's prices do not change. The discount, cap, free
+     * delivery and priority support values are shown on the rank chart on
+     * their own; the benefit lines add what those values do not say.
      */
     private function seedCustomerBenefits(mixed $now): void
     {
         $suggested = [
             'bronze' => [
                 'values' => ['discount_percent' => 0, 'max_discount' => null, 'free_delivery_min_order' => null, 'priority_support' => false],
-                'benefits' => ['Every completed order and ride counts towards Silver', 'All regular Vooket offers and coupons'],
+                'benefits' => ['Every completed order and ride counts towards your next rank', 'All regular Vooket offers and coupons'],
             ],
             'silver' => [
                 'values' => ['discount_percent' => 2, 'max_discount' => 20, 'free_delivery_min_order' => null, 'priority_support' => false],
-                'benefits' => ['2% member discount on every order (up to ₹20)'],
+                'benefits' => ['Member discount is applied automatically at checkout, no code needed', 'Works together with coupons and Vooket Gold'],
             ],
             'gold' => [
                 'values' => ['discount_percent' => 3, 'max_discount' => 40, 'free_delivery_min_order' => 499, 'priority_support' => false],
-                'benefits' => ['3% member discount on every order (up to ₹40)', 'Free delivery on orders above ₹499'],
+                'benefits' => ['Member discount and free delivery are applied automatically at checkout', 'Works together with coupons and Vooket Gold'],
             ],
             'platinum' => [
                 'values' => ['discount_percent' => 5, 'max_discount' => 60, 'free_delivery_min_order' => 299, 'priority_support' => true],
-                'benefits' => ['5% member discount on every order (up to ₹60)', 'Free delivery on orders above ₹299', 'Priority support: your tickets are answered first'],
+                'benefits' => ['Member discount and free delivery are applied automatically at checkout', 'Your support tickets are answered first'],
             ],
         ];
 
