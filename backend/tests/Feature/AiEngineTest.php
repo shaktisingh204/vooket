@@ -156,6 +156,10 @@ class AiEngineTest extends TestCase
 
     public function test_food_recommendations_no_longer_500_and_rank_repeat_items_first(): void
     {
+        // Biryani is a lunch/dinner dish; outside those windows the meal rail
+        // (correctly) swaps it for popular evening/breakfast picks. Pin lunch.
+        $this->travelTo(now(config('app.business_timezone', 'Asia/Kolkata'))->setTime(13, 0));
+
         $biryani = $this->food('Chicken Biryani');
         $this->food('Veg Thali');
         $this->orderOf($this->customer, $biryani, 3);
