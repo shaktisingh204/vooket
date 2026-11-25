@@ -198,6 +198,11 @@ class OrderBillService
             // Vooket Gold is its own platform-funded line, kept out of
             // discount_amount (which holds only the coupon).
             ['label' => 'Gold discount', 'amount' => -abs((float) $order->gold_discount)],
+            // The customer rank's member discount, also platform-funded.
+            [
+                'label' => CustomerRankBenefitService::label($order->meta['rank_benefit']['rank_name'] ?? null),
+                'amount' => -abs((float) $order->rank_discount),
+            ],
             [
                 'label' => 'Discount'.(filled($order->coupon_code) ? ' ('.$order->coupon_code.')' : ''),
                 'amount' => -abs($discount),

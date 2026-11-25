@@ -234,7 +234,8 @@ class GroceryAdjustmentService
         // Gold order (Settings > Pricing options): items_discount is the Gold
         // amount actually taken off the items, before or after the coupon.
         $discountPaise = Money::fromMajor($order->discount_amount)->paise()
-            + $this->goldItemsDiscountPaise($order);
+            + $this->goldItemsDiscountPaise($order)
+            + $this->rankItemsDiscountPaise($order);
         if ($discountPaise <= 0) {
             return $lineShare;
         }
@@ -258,6 +259,23 @@ class GroceryAdjustmentService
 
         $items = Money::fromMajor((float) $gold['items_discount'])->paise();
         $stored = Money::fromMajor((float) $order->gold_discount)->paise();
+
+        return max(0, min($items, $stored));
+    }
+
+    /**
+     * Item part of the order's rank member discount, as priced at checkout
+     * (meta.rank_benefit.items_discount), never more than the stored line.
+     */
+    private function rankItemsDiscountPaise(Order $order): int
+    {
+        $rank = $order->meta['rank_benefit'] ?? null;
+        if (! is_array($rank) || ! isset($rank['items_discount'])) {
+            return 0;
+        }
+
+        $items = Money::fromMajor((float) $rank['items_discount'])->paise();
+        $stored = Money::fromMajor((float) $order->rank_discount)->paise();
 
         return max(0, min($items, $stored));
     }

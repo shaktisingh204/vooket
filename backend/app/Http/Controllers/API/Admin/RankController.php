@@ -49,6 +49,11 @@ class RankController extends BaseController
             'tiers.*.benefits' => 'sometimes|nullable|array|max:10',
             'tiers.*.benefits.*' => 'nullable|string|max:120',
             'tiers.*.color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            // Rank benefits applied in pricing and support.
+            'tiers.*.discount_percent' => 'sometimes|numeric|min:0|max:50',
+            'tiers.*.max_discount' => 'sometimes|nullable|numeric|min:0|max:100000',
+            'tiers.*.free_delivery_min_order' => 'sometimes|nullable|numeric|min:0|max:1000000',
+            'tiers.*.priority_support' => 'sometimes|boolean',
         ]);
 
         if ($validator->fails()) {

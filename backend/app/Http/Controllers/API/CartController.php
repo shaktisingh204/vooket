@@ -13,6 +13,7 @@ use App\Models\Restaurant;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\CouponService;
+use App\Services\CustomerRankBenefitService;
 use App\Services\Delivery\CartDeliveryEtaService;
 use App\Services\Delivery\ZoneWeatherService;
 use App\Services\Food\ScheduledFoodOrderService;
@@ -349,6 +350,7 @@ class CartController extends BaseController
                     'tax' => 0,
                     'discount' => 0,
                     'gold_discount' => 0,
+                    'rank_discount' => 0,
                     'delivery_gst_amount' => 0,
                     'total' => 0,
                     'items_count' => 0,
@@ -866,7 +868,20 @@ class CartController extends BaseController
         );
         $goldDiscount = (float) ($gold['amount'] ?? 0);
 
-        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee - $goldDiscount - $discount, 2);
+        // Customer rank: one separate "<Rank> member discount" line after
+        // Gold and before the coupon, on the same base as Gold (admin
+        // option). It never double-waives a delivery Gold already waived.
+        $rankBenefit = app(CustomerRankBenefitService::class)->quote(
+            $cart->user,
+            $subtotal,
+            $discount,
+            $gold,
+            $deliveryFee + $extraDistanceFee,
+            $deliveryGst['on_delivery_charges'],
+        );
+        $rankDiscount = (float) ($rankBenefit['amount'] ?? 0);
+
+        $total = round($subtotal + $tax + $deliveryFee + $extraDistanceFee + $weatherSurcharge + $deliveryGstAmount + $packagingFee + $handlingFee - $goldDiscount - $rankDiscount - $discount, 2);
 
         // Freeze the quote the customer is looking at. Order creation resolves
         // the zone and configuration again; if either moved, the order is
@@ -952,6 +967,8 @@ class CartController extends BaseController
             'weather_surcharge_gst_amount' => $deliveryGst['on_weather_surcharge'],
             'gold_discount' => $goldDiscount,
             'gold' => $gold,
+            'rank_discount' => $rankDiscount,
+            'rank_benefit' => $rankBenefit,
             'total' => max(0, $total),
             'free_delivery_applied' => ! $pricingUnavailable && $deliveryFee <= 0.0,
             'free_delivery_reason' => $freeReason,
@@ -976,6 +993,7 @@ class CartController extends BaseController
             'tax' => $tax,
             'discount' => round($discount, 2),
             'gold_discount' => $goldDiscount,
+            'rank_discount' => $rankDiscount,
             'coupon_code' => $couponCode,
             'delivery_fee' => $deliveryFee,
             'delivery_gst_percent' => $deliveryGstPercent,

@@ -19,6 +19,7 @@ use App\Models\Ride;
 use App\Models\Store;
 use App\Models\SupportTicket;
 use App\Services\CustomerPaymentPermissionService;
+use App\Services\CustomerRankBenefitService;
 use App\Services\DeliveryOtpService;
 use App\Services\Integration\GoLiveChecker;
 use App\Services\OrderService;
@@ -584,6 +585,8 @@ class OrderController extends BaseController
             'discount_amount' => $order->discount_amount,
             'coupon_discount' => $order->coupon_discount,
             'gold_discount' => $order->gold_discount,
+            'rank_discount' => $order->rank_discount,
+            'rank_discount_label' => CustomerRankBenefitService::label($order->meta['rank_benefit']['rank_name'] ?? null),
             'tip_amount' => $order->tip_amount,
             'total_amount' => $order->total_amount,
             'payment_method' => $order->payment_method,

@@ -8,6 +8,7 @@ use App\Models\Ride;
 use App\Models\SupportMessage;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketAttachment;
+use App\Services\CustomerRankBenefitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -296,13 +297,21 @@ class SupportTicketController extends BaseController
                 'internal_notes' => [],
             ];
 
+            // Rank benefit: a customer whose rank gives priority support
+            // opens tickets at high priority or above.
+            $priority = (string) $request->input('priority', 'medium');
+            if (! in_array($priority, ['high', 'urgent'], true) && app(CustomerRankBenefitService::class)->hasPrioritySupport($user)) {
+                $priority = 'high';
+                $meta['priority_support'] = true;
+            }
+
             $ticket = SupportTicket::create([
                 'ticket_number' => 'TKT_'.strtoupper(Str::random(10)),
                 'user_id' => $user->id,
                 'ticket_type' => $ticketType,
                 'subject' => $request->input('subject', ($module === self::MODULE_RIDE ? 'Ride support request' : 'Order support request')),
                 'description' => $request->description,
-                'priority' => $request->input('priority', 'medium'),
+                'priority' => $priority,
                 'status' => 'open',
                 'reference_id' => $referenceId,
                 'reference_type' => $referenceType ?: null,
