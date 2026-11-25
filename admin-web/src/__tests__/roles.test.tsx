@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mockApi, type ApiCall } from '@/test/mockApi';
+import { mockApi, respond, type ApiCall } from '@/test/mockApi';
 import { renderApp, signInAs } from '@/test/render';
 import { page } from '@/test/fixtures';
 import { filterPermissions, groupState, moduleLabel } from '@/pages/roles';
@@ -134,6 +134,64 @@ describe('Roles & permissions page', () => {
     expect(post.body).toEqual({ name: 'Store Auditor' });
     const perms = await waitForCall(api.calls, 'PUT', '/admin/roles/10/permissions');
     expect(perms.body).toEqual({ permissions: [3] });
+  });
+});
+
+describe('Roles editor when the permission catalog fails', () => {
+  beforeEach(() => signInAs());
+
+  it('shows a retry and never saves an empty permission list over the role', async () => {
+    let fail = true;
+    const api = mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/roles': roles,
+      'GET /admin/roles/9': () => (fail ? respond(500, { success: false, message: 'Server down' }) : detail(9)),
+      'PUT /admin/roles/9/permissions': (c: ApiCall) => ({ ...roles[1], permissions: c.body }),
+    });
+    renderApp('/roles');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Office Cordinatior' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/Could not load permissions/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save role' })).toBeDisabled();
+
+    fail = false;
+    await userEvent.click(within(dialog).getByRole('button', { name: /Retry/ }));
+    const payoutsAll = await within(dialog).findByRole('checkbox', { name: 'Select all Payouts' });
+    expect(payoutsAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(within(dialog).getByText('1 of 5 permissions selected')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save role' }));
+
+    const perms = await waitForCall(api.calls, 'PUT', '/admin/roles/9/permissions');
+    expect(perms.body).toEqual({ permissions: [4] });
+  });
+
+  it('drops a late catalog response for a role that is no longer open', async () => {
+    let releaseFirst: () => void = () => {};
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    mockApi({
+      'GET /admin/orders': page([]),
+      'GET /admin/roles': roles,
+      'GET /admin/roles/1': async () => {
+        await firstGate;
+        return detail(1);
+      },
+      'GET /admin/roles/9': detail(9),
+    });
+    renderApp('/roles');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Super Admin' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Office Cordinatior' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('1 of 5 permissions selected')).toBeInTheDocument();
+
+    releaseFirst();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(dialog).getByRole('heading', { name: 'Edit role · Office Cordinatior' })).toBeInTheDocument();
+    expect(within(dialog).getByText('1 of 5 permissions selected')).toBeInTheDocument();
   });
 });
 

@@ -34,8 +34,10 @@ const coordsKey = (p: ZonePoint | null) => (p ? `${p.latitude.toFixed(4)},${p.lo
  * (one vote per customer/device per area — the backend enforces it).
  */
 export function UnservedAreaScreen({ location, service, onChangeLocation, className }: UnservedAreaScreenProps) {
-  const { name } = useBranding();
+  const { name, logo } = useBranding();
   const brand = name || 'Vooket';
+  const [logoFailed, setLogoFailed] = useState(false);
+  const showLogo = Boolean(logo) && !logoFailed;
   const qc = useQueryClient();
   const key = ['area-votes', coordsKey(location)];
   const [later, setLater] = useState(false);
@@ -69,7 +71,17 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
     <div className={cn('mx-auto flex w-full max-w-xl flex-col gap-4 py-4 animate-fade-in', className)} data-testid="unserved-area-screen">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[var(--vk-pink-soft)] via-[var(--vk-pink-wash)] to-white px-5 pb-5 pt-6">
         <OdishaSkyline className="pointer-events-none absolute -right-2 top-2 w-64 text-[var(--vk-pink-text)]" opacity={0.4} />
-        <h2 className="text-4xl font-black italic tracking-tight text-[var(--vk-pink-text)]">{brand}</h2>
+        <div className="relative flex items-center gap-3">
+          {showLogo && (
+            <img
+              src={logo ?? undefined}
+              alt={`${brand} logo`}
+              onError={() => setLogoFailed(true)}
+              className="h-12 w-12 shrink-0 rounded-xl bg-transparent object-contain"
+            />
+          )}
+          <h2 className="text-4xl font-black italic tracking-tight text-[var(--vk-pink-text)]">{brand}</h2>
+        </div>
         <p className="mt-2 flex items-center gap-2 text-[15px] font-bold text-neutral-900">
           <span aria-hidden="true">🇮🇳</span> Made in India
         </p>
@@ -119,7 +131,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation, classN
 
           <div className="mt-3 flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--vk-pink-line)] bg-[var(--vk-pink-wash)] p-3">
             <p className="flex items-center gap-1.5 text-center text-sm font-bold text-[var(--vk-pink-deep)]">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vk-pink-text)]" /> Vote now to bring Vooket to your area quickly!
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--vk-pink-text)]" /> Vote now to bring {brand} to your area quickly!
             </p>
             <div className="flex gap-2" aria-label={`${count} votes so far`} role="img">
               {voteDigits(count).map((d, i) => (

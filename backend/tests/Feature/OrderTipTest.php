@@ -8,6 +8,7 @@ use App\Models\DeliveryPartner;
 use App\Models\DeliveryPartnerEarning;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
@@ -15,6 +16,7 @@ use App\Models\Vendor;
 use App\Services\DeliveryService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -73,7 +75,40 @@ class OrderTipTest extends TestCase
         $collected->update(['delivery_payment_collected_at' => now()]);
         $this->postJson("/api/v1/orders/{$collected->id}/tip", ['amount' => 10])->assertStatus(422);
 
-        foreach ([$prepaid, $delivered, $collected] as $order) {
+        // Part of a COD bill already paid online ("Pay now" for less than the total).
+        $partial = $this->placeOrder($customer);
+        $partial->update(['payment_status' => 'partial_paid']);
+        $this->postJson("/api/v1/orders/{$partial->id}/tip", ['amount' => 10])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.reason.0', 'tip_not_allowed');
+
+        // A "Pay now" checkout is open for the current total: the tip is frozen
+        // so that capture cannot over- or under-pay the bill.
+        $checkout = $this->placeOrder($customer);
+        $payment = Payment::create([
+            'payment_number' => 'PAY_'.Str::upper(Str::random(10)),
+            'user_id' => $customer->id,
+            'payable_type' => Order::class,
+            'payable_id' => $checkout->id,
+            'amount' => $checkout->total_amount,
+            'amount_paise' => (int) round((float) $checkout->total_amount * 100),
+            'currency' => 'INR',
+            'method' => 'upi',
+            'gateway' => 'mock',
+            'status' => 'INITIATED',
+        ]);
+        $this->postJson("/api/v1/orders/{$checkout->id}/tip", ['amount' => 10])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'An online payment for this order is in progress, so the tip can no longer be changed.');
+        $this->getJson("/api/v1/orders/{$checkout->id}")->assertJsonPath('data.tip_allowed', false);
+
+        // Once that checkout fails the tip can change again.
+        $payment->transitionStatus('FAILED', ['failure_reason' => 'cancelled', 'failed_at' => now()]);
+        $this->postJson("/api/v1/orders/{$checkout->id}/tip", ['amount' => 10])
+            ->assertOk()
+            ->assertJsonPath('data.tip_amount', '10.00');
+
+        foreach ([$prepaid, $delivered, $collected, $partial] as $order) {
             $this->assertSame('0.00', (string) $order->fresh()->tip_amount);
         }
 
@@ -94,6 +129,18 @@ class OrderTipTest extends TestCase
         $this->postJson("/api/v1/orders/{$order->id}/tip", ['amount' => 20])->assertNotFound();
 
         $this->assertSame('0.00', (string) $order->fresh()->tip_amount);
+    }
+
+    public function test_a_checkout_tip_above_the_tip_cap_is_refused(): void
+    {
+        config(['orders.tips.max_amount' => 500]);
+        Sanctum::actingAs($this->makeCustomer('9100000506'));
+
+        $this->postJson('/api/v1/orders', ['order_type' => 'food', 'payment_method' => 'wallet', 'tip_amount' => 500.01])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('tip_amount');
+
+        $this->assertSame(0, Order::count());
     }
 
     public function test_the_whole_tip_is_added_to_the_partner_earning_on_delivery(): void

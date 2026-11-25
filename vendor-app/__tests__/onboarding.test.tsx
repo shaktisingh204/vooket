@@ -71,6 +71,11 @@ describe('onboarding rules', () => {
       ['avg_prep_time_min', 'business_name', 'closes_at', 'email', 'fssai_number', 'otp', 'owner_name', 'password', 'phone'].sort(),
     );
     expect(validateRegistration({ ...filledRestaurant, otp: '12' }).otp).toBe('Enter the 6-digit OTP.');
+    // FSSAI: exactly 14 digits once spaces are removed, the same rule the server applies.
+    expect(validateRegistration({ ...filledRestaurant, fssai_number: '1234-5678-90123' }).fssai_number).toBe('Enter the 14-digit FSSAI licence number.');
+    expect(validateRegistration({ ...filledRestaurant, fssai_number: '1234567890123' }).fssai_number).toBe('Enter the 14-digit FSSAI licence number.');
+    expect(validateRegistration({ ...filledRestaurant, fssai_number: '1234 5678 901234' }).fssai_number).toBeUndefined();
+    expect(buildRegistrationPayload({ ...filledRestaurant, fssai_number: ' 1234 5678 901234 ' }).fssai_number).toBe('12345678901234');
     expect(validateRegistration({ ...filledRestaurant, opens_at: '25:00' }).opens_at).toBeDefined();
     // Grocery stores need no FSSAI or hours.
     expect(validateRegistration({ ...filledRestaurant, vendor_type: 'grocery', fssai_number: '', opens_at: '', closes_at: '' })).toEqual({});
@@ -110,7 +115,7 @@ describe('onboarding rules', () => {
 
     const initial = reapplyFormFrom(pendingUser.vendor as never);
     expect(initial.fssai_number).toBe('12345678901234');
-    const changes = reapplyChanges(initial, { ...initial, business_name: '', pan_number: '', gst_number: 'gst99', fssai_number: '99999999999999' });
+    const changes = reapplyChanges(initial, { ...initial, business_name: '', pan_number: '', gst_number: 'gst99', fssai_number: '9999 9999 999999' });
     // A required name is never cleared; optional fields may be.
     expect(changes).toEqual({ pan_number: null, gst_number: 'GST99', fssai_number: '99999999999999' });
   });

@@ -143,6 +143,28 @@ class CustomerReferralTest extends TestCase
         $this->assertSame(0, WalletTransaction::where('type', 'REFERRAL')->count());
     }
 
+    public function test_two_customers_referring_each_other_only_pay_the_first_referral(): void
+    {
+        $service = app(CustomerReferralService::class);
+        $asha = $this->customer('ASHA09');
+        $ravi = $this->customer('RAVI09');
+
+        $this->assertSame(Referral::STATUS_PENDING, $service->record($ravi, 'ASHA09', Referral::SOURCE_SIGNUP, 'dev-ravi')->status);
+
+        // Asha, still new and without an order, tries Ravi's code back.
+        $back = $service->apply($asha, 'RAVI09', 'dev-asha');
+        $this->assertSame(Referral::STATUS_REJECTED, $back->status);
+        $this->assertSame('The referrer was themselves referred by this customer.', $back->rejection_reason);
+        $this->assertNull($asha->fresh()->referred_by);
+
+        $this->deliver($ravi, 250);
+        $this->deliver($asha, 250);
+
+        $this->assertSame('100.00', $this->balance($asha));
+        $this->assertSame('50.00', $this->balance($ravi));
+        $this->assertSame(2, WalletTransaction::where('type', 'REFERRAL')->count());
+    }
+
     public function test_a_code_can_be_applied_once_soon_after_joining_and_before_ordering(): void
     {
         $this->customer('ASHA04', ['name' => 'Asha Rao']);

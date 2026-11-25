@@ -51,7 +51,8 @@ export function mockApi(routes: Record<string, Handler> = {}) {
       return json(404, { success: false, message: `No mock for ${key}` });
     }
     const handler = routes[key];
-    const result = typeof handler === 'function' ? (handler as (c: ApiCall) => unknown)(call) : handler;
+    // A handler may return a promise, to hold a response back in a test.
+    const result = await (typeof handler === 'function' ? (handler as (c: ApiCall) => unknown)(call) : handler);
     if (isRaw(result)) return json(result.status, result.body);
     return json(200, { success: true, message: 'OK', data: result });
   });

@@ -3,6 +3,7 @@ import { ServiceabilityNotice } from '../src/shared/components/ServiceabilityNot
 import { GroceryServiceabilityNotice } from '../src/shared/components/GroceryServiceabilityNotice';
 import { useAppStore } from '../src/shared/stores/appStore';
 import { voteDigits } from '../src/shared/repositories/serviceAreas';
+import { FALLBACK_BRANDING, setBranding } from '../src/shared/utils/branding';
 import type { Serviceability } from '../src/shared/types/api';
 import { renderScreen } from './support/render';
 
@@ -45,6 +46,8 @@ const zones = {
 };
 
 beforeEach(() => {
+  // Branding is cached at module scope; start each test from the defaults.
+  setBranding(FALLBACK_BRANDING);
   useAppStore.setState({ location: { latitude: 20.2961, longitude: 85.8245, address: 'Bhubaneswar' } as never });
 });
 
@@ -94,6 +97,34 @@ describe('unserved-area vote screen', () => {
 
     expect(await screen.findByText("Thanks! You've voted for Saheed Nagar (751001)")).toBeOnTheScreen();
     await waitFor(() => expect(screen.getByRole('button', { name: /Vote added/ })).toBeDisabled());
+  });
+
+  it('shows the configured brand logo next to the wordmark and uses the brand name in the copy', async () => {
+    mockApi({
+      'GET /app-config': { branding: { name: 'Vooket Express', logo: 'https://cdn.example.com/logo.png' } },
+      'GET /service-areas/zones': zones,
+      'GET /service-area-votes': { area, votes: 2, has_voted: false, is_served: false },
+    });
+
+    renderScreen(<ServiceabilityNotice serviceability={outside} showVote />);
+
+    expect(await screen.findByTestId('unserved-brand-logo')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Vooket Express logo')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Vooket Express' })).toBeOnTheScreen();
+    expect(screen.getByText('Vote now to bring Vooket Express to your area quickly!')).toBeOnTheScreen();
+  });
+
+  it('falls back to the wordmark alone when no logo is configured', async () => {
+    mockApi({
+      'GET /app-config': {},
+      'GET /service-areas/zones': zones,
+      'GET /service-area-votes': { area, votes: 2, has_voted: false, is_served: false },
+    });
+
+    renderScreen(<ServiceabilityNotice serviceability={outside} showVote />);
+
+    expect(await screen.findByText('Made in India')).toBeOnTheScreen();
+    expect(screen.queryByTestId('unserved-brand-logo')).toBeNull();
   });
 
   it('keeps the plain empty state off the home (and inside a zone with the service off)', () => {

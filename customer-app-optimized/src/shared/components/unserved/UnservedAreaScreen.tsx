@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CheckCircle2, Landmark, MapPin, Megaphone, Vote } from 'lucide-react-native';
 import { useBranding } from '@/shared/hooks/useBranding';
+import { imageUrl } from '@/shared/utils/images';
 import { voteDigits, type AreaVoteService, type ZonePoint } from '@/shared/repositories/serviceAreas';
 import { OdishaSkyline } from './OdishaSkyline';
 import { ServedZonesMap } from './ServedZonesMap';
@@ -24,7 +25,11 @@ interface UnservedAreaScreenProps {
  * the served areas with the customer's pin, and a vote to bring Vooket here.
  */
 export function UnservedAreaScreen({ location, service, onChangeLocation }: UnservedAreaScreenProps) {
-  const { name } = useBranding();
+  const { name, logo } = useBranding();
+  const brand = name || 'Vooket';
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logoUri = logo ? imageUrl(logo) : '';
+  const showLogo = Boolean(logoUri) && !logoFailed;
   const { summary, zones, vote, voting, voteError, hasVoted } = useAreaVote(location, service);
   const [later, setLater] = useState(false);
   const areaLabel = summary?.area.label ?? 'your area';
@@ -36,9 +41,21 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
         <View style={styles.heroArt}>
           <OdishaSkyline width={260} height={66} opacity={0.4} />
         </View>
-        <Text style={styles.wordmark} accessibilityRole="header">
-          {name || 'Vooket'}
-        </Text>
+        <View style={styles.brandRow}>
+          {showLogo ? (
+            <Image
+              source={{ uri: logoUri }}
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel={`${brand} logo`}
+              testID="unserved-brand-logo"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : null}
+          <Text style={styles.wordmark} accessibilityRole="header">
+            {brand}
+          </Text>
+        </View>
         <View style={styles.originRow}>
           <Text style={styles.flag}>🇮🇳</Text>
           <Text style={styles.originText}>Made in India</Text>
@@ -72,7 +89,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
       {later ? (
         <Pressable style={styles.laterBar} onPress={() => setLater(false)} accessibilityRole="button">
           <Vote size={16} color={fg(C.pink)} />
-          <Text style={styles.laterText}>{hasVoted ? `You voted for ${areaLabel}` : 'Vote to bring Vooket to your area'}</Text>
+          <Text style={styles.laterText}>{hasVoted ? `You voted for ${areaLabel}` : `Vote to bring ${brand} to your area`}</Text>
         </Pressable>
       ) : (
         <View style={styles.sheet}>
@@ -82,7 +99,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
               <Megaphone size={22} color={fg(C.pink)} />
             </View>
             <Text style={styles.title}>
-              {`${name || 'Vooket'} is currently `}
+              {`${brand} is currently `}
               <Text style={styles.titleAccent}>not available</Text>
               {' in your area'}
             </Text>
@@ -91,7 +108,7 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
           <View style={styles.voteBox}>
             <View style={styles.voteHint}>
               <MapPin size={14} color={fg(C.pink)} />
-              <Text style={styles.voteHintText}>Vote now to bring Vooket to your area quickly!</Text>
+              <Text style={styles.voteHintText}>{`Vote now to bring ${brand} to your area quickly!`}</Text>
             </View>
             <View style={styles.digits} accessibilityLabel={`${summary?.votes ?? 0} votes so far`}>
               {digits.map((d, i) => (
@@ -145,7 +162,9 @@ const styles = themedStyles({
   root: { gap: 14, paddingBottom: 12 },
   hero: { borderRadius: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, overflow: 'hidden' },
   heroArt: { position: 'absolute', right: -10, top: 6 },
-  wordmark: { fontSize: 40, fontWeight: '900', fontStyle: 'italic', color: C.pink, letterSpacing: -1, marginBottom: 6 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
+  logo: { width: 48, height: 48, borderRadius: 12 },
+  wordmark: { fontSize: 40, fontWeight: '900', fontStyle: 'italic', color: C.pink, letterSpacing: -1 },
   originRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   flag: { fontSize: 16 },
   originIcon: { width: 18, height: 18, borderRadius: 4, backgroundColor: C.pinkSoft, alignItems: 'center', justifyContent: 'center' },

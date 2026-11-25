@@ -22,6 +22,11 @@ use Illuminate\Validation\ValidationException;
 
 class VendorAuthController extends BaseController
 {
+    /** An FSSAI licence number is exactly 14 digits (spaces are stripped first). */
+    private const FSSAI_RULE = 'regex:/^\d{14}$/';
+
+    private const FSSAI_MESSAGES = ['fssai_number.regex' => 'The FSSAI licence number must be exactly 14 digits.'];
+
     public function __construct(
         private WalletService $walletService,
         private VendorReferralService $referralService,
@@ -29,6 +34,8 @@ class VendorAuthController extends BaseController
 
     public function register(Request $request)
     {
+        $this->normaliseFssaiInput($request);
+
         $rules = [
             'vendor_type' => 'required|in:restaurant,grocery',
             'business_name' => 'required|string|max:255',
@@ -42,7 +49,9 @@ class VendorAuthController extends BaseController
             'address' => 'sometimes|nullable|string|max:500',
             'gst_number' => 'sometimes|nullable|string|max:50',
             'pan_number' => 'sometimes|nullable|string|max:50',
-            'fssai_number' => 'required_if:vendor_type,restaurant|nullable|string|max:50',
+            // Same 14-digit rule as profile editing: anything else would leave
+            // the outlet without a licence (Restaurant::normaliseFssai).
+            'fssai_number' => ['required_if:vendor_type,restaurant', 'nullable', 'string', self::FSSAI_RULE],
             'bank_account_name' => 'sometimes|nullable|string|max:255',
             'bank_account_number' => 'sometimes|nullable|string|max:50',
             'bank_ifsc' => 'sometimes|nullable|string|max:20',
@@ -62,7 +71,7 @@ class VendorAuthController extends BaseController
             $rules[$field] = array_merge($fieldRules, ['prohibited_unless:vendor_type,restaurant']);
         }
 
-        $validator = Validator::make($request->all(), $rules);
+        $validator = Validator::make($request->all(), $rules, self::FSSAI_MESSAGES);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -189,6 +198,8 @@ class VendorAuthController extends BaseController
 
     public function reapply(Request $request)
     {
+        $this->normaliseFssaiInput($request);
+
         $validator = Validator::make($request->all(), [
             'vendor_type' => 'sometimes|in:restaurant,grocery',
             'business_name' => 'sometimes|string|max:255',
@@ -196,12 +207,12 @@ class VendorAuthController extends BaseController
             'address' => 'sometimes|nullable|string|max:500',
             'gst_number' => 'sometimes|nullable|string|max:50',
             'pan_number' => 'sometimes|nullable|string|max:50',
-            'fssai_number' => 'sometimes|nullable|string|max:50',
+            'fssai_number' => ['sometimes', 'nullable', 'string', self::FSSAI_RULE],
             'bank_account_name' => 'sometimes|nullable|string|max:255',
             'bank_account_number' => 'sometimes|nullable|string|max:50',
             'bank_ifsc' => 'sometimes|nullable|string|max:20',
             'bank_name' => 'sometimes|nullable|string|max:120',
-        ]);
+        ], self::FSSAI_MESSAGES);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
@@ -238,6 +249,19 @@ class VendorAuthController extends BaseController
         }
 
         return $this->success($vendor->fresh(), 'Application resubmitted for review');
+    }
+
+    /**
+     * Strip spaces from a typed FSSAI number ("1234 5678 901234") so it is
+     * validated and stored the way Restaurant::normaliseFssai() reads it.
+     */
+    private function normaliseFssaiInput(Request $request): void
+    {
+        $fssai = $request->input('fssai_number');
+
+        if (is_string($fssai)) {
+            $request->merge(['fssai_number' => preg_replace('/\s+/', '', $fssai) ?: null]);
+        }
     }
 
     private function generateReferralCode(): string

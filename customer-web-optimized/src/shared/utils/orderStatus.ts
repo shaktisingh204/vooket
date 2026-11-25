@@ -81,6 +81,60 @@ export function buildOrderSteps(status: OrderStatus | string, cancelled = false)
   });
 }
 
+/**
+ * The status a grocery order's progress should be shown at. A partner can be
+ * assigned while the store is still working: the backend then keeps the order
+ * PARTNER_ASSIGNED and only stamps `picking_at` / `packing_at` / `packed_at`
+ * (OrderStateMachine::retainsPartnerAssignment), so the bare status would say
+ * the partner is heading to the store before picking and packing happened.
+ * The stamps decide instead. Mirrors the customer app.
+ */
+export function effectiveGroceryStatus(order: {
+  status: OrderStatus | string;
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
+  ready_at?: string | null;
+}): OrderStatus | string {
+  if (String(order.status).toUpperCase() !== 'PARTNER_ASSIGNED') return order.status;
+  if (order.packed_at || order.ready_at) return 'PARTNER_ASSIGNED';
+  if (order.packing_at) return 'PACKING';
+  if (order.picking_at) return 'PICKING';
+  // Partner assigned before the store started picking.
+  return 'ACCEPTED';
+}
+
+/**
+ * Food counterpart of effectiveGroceryStatus(). A partner assigned while the
+ * kitchen is still working keeps the order PARTNER_ASSIGNED, so the bare
+ * status would tick Preparing and Ready before they happened. The
+ * `preparing_at` / `ready_at` stamps decide instead.
+ */
+export function effectiveFoodStatus(order: {
+  status: OrderStatus | string;
+  preparing_at?: string | null;
+  ready_at?: string | null;
+}): OrderStatus | string {
+  if (String(order.status).toUpperCase() !== 'PARTNER_ASSIGNED') return order.status;
+  if (order.ready_at) return 'PARTNER_ASSIGNED';
+  if (order.preparing_at) return 'PREPARING';
+  // Partner assigned before the kitchen started preparing.
+  return 'ACCEPTED';
+}
+
+/** The status the tracking band and stepper should show for this order. */
+export function effectiveOrderStatus(order: {
+  status: OrderStatus | string;
+  order_type: OrderType | string;
+  preparing_at?: string | null;
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
+  ready_at?: string | null;
+}): OrderStatus | string {
+  return order.order_type === 'grocery' ? effectiveGroceryStatus(order) : effectiveFoodStatus(order);
+}
+
 export interface OrderProgress {
   currentKey: FoodTrackingStepKey;
   currentLabel: string;

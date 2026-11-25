@@ -210,4 +210,26 @@ class VendorRegistrationTest extends TestCase
         $this->assertTrue($user->fresh()->is_active);
         $this->assertEquals('12345678901234', $vendor->fssai_number);
     }
+
+    public function test_fssai_number_must_be_a_14_digit_licence_at_sign_up_and_reapply(): void
+    {
+        $this->postJson('/api/v1/auth/vendor/register', ['fssai_number' => 'FSSAI-1234-5678'] + $this->restaurantPayload())
+            ->assertStatus(422)
+            ->assertJsonPath('errors.fssai_number.0', 'The FSSAI licence number must be exactly 14 digits.');
+        $this->assertFalse(User::where('email', 'vendor.restaurant@example.com')->exists());
+
+        // Spaces typed between the digit groups are stripped, not rejected.
+        $this->postJson('/api/v1/auth/vendor/register', ['fssai_number' => ' 1234 5678 901234 '] + $this->restaurantPayload())
+            ->assertCreated();
+        $vendor = Vendor::sole();
+        $this->assertSame('12345678901234', $vendor->fssai_number);
+
+        $vendor->update(['status' => 'rejected']);
+        Sanctum::actingAs($vendor->user, ['*']);
+        $this->postJson('/api/v1/auth/vendor/reapply', ['fssai_number' => '1234567890123'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.fssai_number.0', 'The FSSAI licence number must be exactly 14 digits.');
+        $this->assertSame('rejected', $vendor->fresh()->status);
+        $this->assertSame('12345678901234', $vendor->fresh()->fssai_number);
+    }
 }

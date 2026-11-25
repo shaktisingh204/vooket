@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\OrderRuleException;
 use App\Jobs\BroadcastOrderTracking;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -19,8 +20,8 @@ use Illuminate\Support\Facades\DB;
  * vendor commission base.
  *
  * Only orders whose money has not been taken yet can change their tip:
- * an unpaid cash-on-delivery food/grocery order that is still live and whose
- * cash has not been collected. A prepaid order would need a second payment,
+ * an unpaid cash-on-delivery food/grocery order that is still live, whose
+ * cash has not been collected and that has no online checkout open. A prepaid order would need a second payment,
  * which this flow does not take.
  */
 class OrderTipService
@@ -50,8 +51,19 @@ class OrderTipService
             return 'Tips can be added to cash on delivery orders. Prepaid orders cannot be changed after payment.';
         }
 
-        if ((string) $order->payment_status === 'paid' || $order->delivery_payment_collected_at !== null) {
+        // Any money taken (paid or partial_paid) fixes the bill: changing the
+        // tip afterwards would leave an over- or under-charge nothing settles.
+        if (! in_array((string) $order->payment_status, ['', 'pending'], true) || $order->delivery_payment_collected_at !== null) {
             return 'Payment for this order has already been collected.';
+        }
+
+        // An open "Pay now" checkout was priced at the current total; a tip
+        // change now would make that capture over- or under-pay the order.
+        if (Payment::where('payable_type', Order::class)
+            ->where('payable_id', $order->id)
+            ->whereIn('status', ['INITIATED', 'PENDING'])
+            ->exists()) {
+            return 'An online payment for this order is in progress, so the tip can no longer be changed.';
         }
 
         return null;

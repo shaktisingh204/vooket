@@ -605,6 +605,13 @@ class CustomerReferralService
             return strlen($d) > 10 ? substr($d, -10) : $d;
         };
 
+        // Two customers swapping codes: the referrer was themselves referred
+        // by this referee, so paying again would reward one acquisition twice.
+        if ((int) $referrer->referred_by === (int) $referee->id
+            || Referral::where('referrer_id', $referee->id)->where('referee_id', $referrer->id)->exists()) {
+            return 'The referrer was themselves referred by this customer.';
+        }
+
         if ($digits($referee->phone) !== '' && $digits($referee->phone) === $digits($referrer->phone)) {
             return 'The referred customer has the same phone number as the referrer.';
         }

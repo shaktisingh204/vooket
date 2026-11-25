@@ -5,6 +5,7 @@ import { vendorAuthApi, type VendorRegistrationPayload } from '@/repositories/ve
 import { Input, Field } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
+import { fssaiRegistrationError, normaliseFssai } from '@/lib/fssai';
 import { EMPTY_GEOGRAPHY, GeographyPicker, type GeographyValue } from '@/components/location/GeographyPicker';
 import { cn } from '@/lib/utils';
 import { ApiError } from '@/lib/api';
@@ -55,6 +56,9 @@ export function RegisterPage() {
 
     const next: Record<string, string> = {};
     const minutes = Number(prepTime);
+
+    const fssaiError = fssaiRegistrationError(form.fssai_number);
+    if (fssaiError) next.fssai_number = fssaiError;
 
     if (!prepTime.trim() || !Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
       next.avg_prep_time_min = 'Enter a whole number of minutes between 1 and 180.';
@@ -117,6 +121,7 @@ export function RegisterPage() {
         ...form,
         ...location,
         referral_code: form.referral_code?.trim().toUpperCase() || undefined,
+        fssai_number: vendorType === 'restaurant' ? normaliseFssai(form.fssai_number) : form.fssai_number,
       };
       const payload: VendorRegistrationPayload =
         vendorType === 'restaurant'
@@ -325,7 +330,16 @@ export function RegisterPage() {
               </Field>
               {vendorType === 'restaurant' && (
                 <Field label="FSSAI number" required>
-                  <Input value={form.fssai_number ?? ''} onChange={(e) => set('fssai_number', e.target.value)} placeholder="14-digit FSSAI licence" required />
+                  <Input
+                    value={form.fssai_number ?? ''}
+                    onChange={(e) => set('fssai_number', e.target.value)}
+                    placeholder="14-digit FSSAI licence"
+                    inputMode="numeric"
+                    maxLength={20}
+                    aria-invalid={errors.fssai_number ? true : undefined}
+                    required
+                  />
+                  {errors.fssai_number && <span className="mt-1.5 block text-xs font-medium text-red-500">{errors.fssai_number}</span>}
                 </Field>
               )}
             </div>

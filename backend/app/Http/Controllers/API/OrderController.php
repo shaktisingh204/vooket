@@ -131,7 +131,9 @@ class OrderController extends BaseController
             'idempotency_key' => 'sometimes|string|max:100',
             'address_id' => 'sometimes|exists:addresses,id',
             'payment_method' => 'sometimes|in:cash_on_delivery,wallet,online',
-            'tip_amount' => 'sometimes|numeric|min:0',
+            // Same cap as the tracking-screen tip: the whole tip becomes partner
+            // earnings, so an unbounded one would turn wallet credit into payout.
+            'tip_amount' => 'sometimes|numeric|min:0|max:'.app(OrderTipService::class)->maxTip(),
             'customer_note' => 'sometimes|string|max:500',
             'substitution_preference' => 'sometimes|nullable|in:'.implode(',', OrderService::SUBSTITUTION_PREFERENCES),
             'scheduled_at' => 'sometimes|date|after:now',

@@ -213,6 +213,13 @@ export interface Order {
   timing_type: 'instant' | 'scheduled';
   scheduled_at: string | null;
   refund_amount?: string;
+  /** Food kitchen stamp (kept even while a partner holds the order). */
+  preparing_at?: string | null;
+  /** Grocery preparation stamps (kept even while a partner holds the order). */
+  picking_at?: string | null;
+  packing_at?: string | null;
+  packed_at?: string | null;
+  ready_at?: string | null;
   refund_status?: string | null;
   refunded_at?: string | null;
   created_at: string;

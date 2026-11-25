@@ -28,7 +28,7 @@ import { DeliveryScheduleCard } from '@/features/orders/components/delivery-sche
 import { PayNowCard } from '@/features/orders/components/pay-now-card';
 import { CashCollectedCard, PaymentReceivedCard } from '@/features/orders/components/payment-received-card';
 import { StatusTracker } from '@/features/orders/components/status-tracker';
-import { buildOrderSteps, orderStatusBand } from '@/shared/utils/orderStatus';
+import { buildOrderSteps, effectiveOrderStatus, orderStatusBand } from '@/shared/utils/orderStatus';
 import { formatEta } from '@/shared/utils/orderTracking';
 import { apiClient } from '@/shared/services/apiClient';
 import { Card } from '@/shared/components/ui/card';
@@ -218,7 +218,10 @@ export function OrderDetailPage() {
   const canReorder = statusFresh && (isFinished || !pastVendorAcceptance);
   const isDeliveryOrder = ['food', 'grocery'].includes(order.order_type);
 
-  const band = orderStatusBand(order.status, order.order_type);
+  // A partner assigned mid-preparation keeps the order PARTNER_ASSIGNED, so
+  // progress is read from the preparing/picking/packing/ready stamps.
+  const trackingStatus = effectiveOrderStatus(order);
+  const band = orderStatusBand(trackingStatus, order.order_type);
   const restaurantName =
     order.restaurant?.name ??
     order.store?.name ??
@@ -384,7 +387,7 @@ export function OrderDetailPage() {
         {order.order_type !== 'grocery' && !['CANCELLED', 'REJECTED', 'FAILED'].includes(String(order.status).toUpperCase()) && (
           <Card className="p-4">
             <h2 className="mb-2 text-sm font-bold text-neutral-900">Order progress</h2>
-            <StatusTracker steps={buildOrderSteps(order.status)} tone="food" />
+            <StatusTracker steps={buildOrderSteps(trackingStatus)} tone="food" />
           </Card>
         )}
 

@@ -62,6 +62,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const digitsOnly = (v: string): string => v.replace(/\D/g, '');
 
+/** An FSSAI licence number with the spaces removed ("1234 5678 901234" → "12345678901234"). */
+export const normaliseFssai = (v: string): string => v.replace(/\s+/g, '');
+
+/** Exactly 14 digits once spaces are removed, as the backend requires. */
+export const isValidFssai = (v: string): boolean => /^\d{14}$/.test(normaliseFssai(v));
+
 /** A referral code from a deep link (`?ref=`) or typed by hand: trimmed, upper case, at most 20 characters. */
 export function normaliseReferralCode(raw: unknown): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -90,6 +96,7 @@ export function validateRegistration(form: RegistrationForm): RegistrationErrors
 
   if (form.vendor_type === 'restaurant') {
     if (!form.fssai_number.trim()) e.fssai_number = 'FSSAI number is required for food businesses.';
+    else if (!isValidFssai(form.fssai_number)) e.fssai_number = 'Enter the 14-digit FSSAI licence number.';
     const minutes = Number(form.avg_prep_time_min);
     if (!form.avg_prep_time_min.trim() || !Number.isInteger(minutes) || minutes < 1 || minutes > 180) {
       e.avg_prep_time_min = 'Enter whole minutes between 1 and 180.';
@@ -120,7 +127,7 @@ export function buildRegistrationPayload(form: RegistrationForm): Record<string,
     address: optional(form.address),
     gst_number: optional(form.gst_number)?.toUpperCase(),
     pan_number: optional(form.pan_number)?.toUpperCase(),
-    fssai_number: form.vendor_type === 'restaurant' ? optional(form.fssai_number) : undefined,
+    fssai_number: form.vendor_type === 'restaurant' ? optional(normaliseFssai(form.fssai_number)) : undefined,
     bank_account_name: optional(form.bank_account_name),
     bank_name: optional(form.bank_name),
     bank_account_number: optional(digitsOnly(form.bank_account_number)),
@@ -196,7 +203,8 @@ export function reapplyChanges(initial: ReapplyForm, current: ReapplyForm): Part
     if (next === initial[f].trim()) continue;
     if (!next && (f === 'business_name' || f === 'owner_name')) continue;
     const upper = f === 'gst_number' || f === 'pan_number' || f === 'bank_ifsc';
-    out[f] = next ? (upper ? next.toUpperCase() : next) : null;
+    const value = f === 'fssai_number' ? normaliseFssai(next) : upper ? next.toUpperCase() : next;
+    out[f] = next ? value : null;
   }
   return out;
 }

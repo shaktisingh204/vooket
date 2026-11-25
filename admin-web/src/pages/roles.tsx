@@ -22,6 +22,8 @@ type EditorState = {
   assigned: Set<number>;
 };
 
+type RoleSummary = { id: number; name: string; description?: string | null };
+
 const EMPTY_EDITOR: EditorState = { id: null, savedName: '', savedDescription: '', name: '', description: '', catalog: [], assigned: new Set() };
 
 /** "audit_logs" → "Audit logs" for group headings. */
@@ -74,12 +76,19 @@ export function RolesPage() {
 
   const [open, setOpen] = useState(false);
   const [loadingEditor, setLoadingEditor] = useState(false);
+  /** Set when the permission catalog could not be loaded: Save stays off so it cannot wipe the role's permissions. */
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR);
   const [search, setSearch] = useState('');
+  /** Bumped on every open/close so a late catalog response for an earlier role is dropped. */
+  const loadSeq = useRef(0);
 
   const close = () => {
+    loadSeq.current += 1;
     setOpen(false);
     setSearch('');
+    setLoadingEditor(false);
+    setCatalogError(null);
   };
 
   const createMutation = useMutation({
@@ -104,7 +113,10 @@ export function RolesPage() {
       if (name !== editor.savedName || description !== editor.savedDescription) {
         await rolesApi.update(id, { name, description: description || null });
       }
-      await rolesApi.updatePermissions(id, [...editor.assigned]);
+      // Without the catalog the ticks were never loaded; sending them would remove every permission.
+      if (editor.catalog.length > 0) {
+        await rolesApi.updatePermissions(id, [...editor.assigned]);
+      }
     },
     onSuccess: () => {
       toast('Role saved');
@@ -114,8 +126,32 @@ export function RolesPage() {
     onError: (err) => toast(err instanceof Error ? err.message : 'Update failed', 'error'),
   });
 
-  const openEditor = async (role: { id: number; name: string; description?: string | null } | null) => {
+  /** Load the permission catalog (and the role's ticks) into the open editor. */
+  const loadCatalog = async (role: RoleSummary | null, base: EditorState) => {
+    const seq = ++loadSeq.current;
     setLoadingEditor(true);
+    setCatalogError(null);
+    try {
+      // The catalog comes with any role's detail; a new role starts with nothing ticked.
+      const seedId = role?.id ?? data?.[0]?.id;
+      if (seedId) {
+        const detail = await rolesApi.get(seedId);
+        if (seq !== loadSeq.current) return;
+        setEditor((prev) => ({
+          ...prev,
+          catalog: detail.permissions,
+          assigned: role ? new Set((detail.role.permissions ?? []).map((p) => p.id)) : base.assigned,
+        }));
+      }
+    } catch (err) {
+      if (seq !== loadSeq.current) return;
+      setCatalogError(err instanceof Error ? err.message : 'Failed to load permissions');
+    } finally {
+      if (seq === loadSeq.current) setLoadingEditor(false);
+    }
+  };
+
+  const openEditor = (role: RoleSummary | null) => {
     setOpen(true);
     setSearch('');
     const base: EditorState = {
@@ -128,22 +164,12 @@ export function RolesPage() {
       assigned: new Set(),
     };
     setEditor(base);
-    try {
-      // The catalog comes with any role's detail; a new role starts with nothing ticked.
-      const seedId = role?.id ?? data?.[0]?.id;
-      if (seedId) {
-        const detail = await rolesApi.get(seedId);
-        setEditor({
-          ...base,
-          catalog: detail.permissions,
-          assigned: role ? new Set((detail.role.permissions ?? []).map((p) => p.id)) : new Set(),
-        });
-      }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to load permissions', 'error');
-    } finally {
-      setLoadingEditor(false);
-    }
+    void loadCatalog(role, base);
+  };
+
+  const retryCatalog = () => {
+    const role = editor.id === null ? null : { id: editor.id, name: editor.savedName, description: editor.savedDescription };
+    void loadCatalog(role, { ...editor, assigned: new Set() });
   };
 
   const setAssigned = (next: Set<number>) => setEditor((prev) => ({ ...prev, assigned: next }));
@@ -193,7 +219,7 @@ export function RolesPage() {
         title="Roles & Permissions"
         description="Admin roles and access control"
         actions={
-          <Button size="sm" onClick={() => void openEditor(null)}>
+          <Button size="sm" onClick={() => openEditor(null)}>
             <Plus className="h-4 w-4" /> New role
           </Button>
         }
@@ -219,7 +245,7 @@ export function RolesPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {role.is_system && <StatusBadge status="system" />}
-                  <Button size="sm" variant="ghost" aria-label={`Edit ${role.name}`} onClick={() => void openEditor(role)}>
+                  <Button size="sm" variant="ghost" aria-label={`Edit ${role.name}`} onClick={() => openEditor(role)}>
                     <Pencil className="h-4 w-4" />
                   </Button>
                 </div>
@@ -300,6 +326,8 @@ export function RolesPage() {
             <div className="min-h-0 flex-1 overflow-y-auto p-6 pt-4">
               {loadingEditor ? (
                 <Skeleton rows={4} />
+              ) : catalogError ? (
+                <ErrorState message={`Could not load permissions: ${catalogError}`} onRetry={retryCatalog} className="py-8" />
               ) : editor.catalog.length === 0 ? (
                 <p className="rounded-lg bg-ink-50 px-3 py-4 text-sm text-neutral-500">
                   No permission catalog available. Assign roles via the seeded permissions in the database.
@@ -347,7 +375,7 @@ export function RolesPage() {
               <Button variant="outline" onClick={close}>
                 Cancel
               </Button>
-              <Button onClick={save} loading={saving} disabled={!nameValid || loadingEditor || saving}>
+              <Button onClick={save} loading={saving} disabled={!nameValid || loadingEditor || catalogError !== null || saving}>
                 Save role
               </Button>
             </div>

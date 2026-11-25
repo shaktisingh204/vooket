@@ -195,7 +195,7 @@ export default function RegisterScreen() {
                 ? 'FSSAI number is required for food businesses. You will upload the licence and other documents after submitting.'
                 : 'GST and PAN help us process payouts faster. You will upload documents after submitting.'}
             </Text>
-            {restaurant ? field('fssai_number', 'FSSAI number', { placeholder: '14-digit FSSAI licence', keyboardType: 'number-pad', maxLength: 50 }) : null}
+            {restaurant ? field('fssai_number', 'FSSAI number', { placeholder: '14-digit FSSAI licence', keyboardType: 'number-pad', maxLength: 20 }) : null}
             {field('gst_number', 'GST number (optional)', { autoCapitalize: 'characters', maxLength: 50 })}
             {field('pan_number', 'PAN number (optional)', { autoCapitalize: 'characters', maxLength: 50 })}
           </Card>
