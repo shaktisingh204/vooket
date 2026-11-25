@@ -2,6 +2,8 @@ import { EmptyState } from '@/shared/components/ui/primitives';
 import { useAppStore } from '@/shared/stores/appStore';
 import { ServiceClosureNotice } from '@/shared/components/ServiceClosureNotice';
 import { SERVICE_TEMPORARILY_CLOSED, type Serviceability } from '@/shared/types/api';
+import { UnservedAreaScreen } from '@/shared/components/unserved/UnservedAreaScreen';
+import { isOutsideEveryZone } from '@/shared/repositories/serviceAreas';
 
 interface GroceryServiceabilityNoticeProps {
   /**
@@ -10,6 +12,12 @@ interface GroceryServiceabilityNoticeProps {
    * serviceable, the notice renders nothing.
    */
   serviceability?: Serviceability | null;
+  /**
+   * Home screens: when the location is outside every service zone, show the
+   * Vooket-branded "vote to bring Vooket to your area" screen instead of the
+   * plain empty state.
+   */
+  showVote?: boolean;
 }
 
 /**
@@ -26,8 +34,9 @@ interface GroceryServiceabilityNoticeProps {
  * twin of `ServiceabilityNotice`, with its own copy so Food surfaces keep
  * rendering exactly what they always have.
  */
-export function GroceryServiceabilityNotice({ serviceability }: GroceryServiceabilityNoticeProps) {
+export function GroceryServiceabilityNotice({ serviceability, showVote = false }: GroceryServiceabilityNoticeProps) {
   const openLocationSelector = useAppStore((s) => s.openLocationSelector);
+  const location = useAppStore((s) => s.location);
 
   if (!serviceability || serviceability.is_serviceable) return null;
 
@@ -35,6 +44,16 @@ export function GroceryServiceabilityNotice({ serviceability }: GroceryServiceab
   // expected back instead of the "not serving your location" copy.
   if (serviceability.reason === SERVICE_TEMPORARILY_CLOSED && serviceability.closure) {
     return <ServiceClosureNotice closure={serviceability.closure} onChangeLocation={openLocationSelector} />;
+  }
+
+  if (showVote && isOutsideEveryZone(serviceability.reason)) {
+    return (
+      <UnservedAreaScreen
+        service="grocery"
+        location={location ? { latitude: location.latitude, longitude: location.longitude } : null}
+        onChangeLocation={() => openLocationSelector()}
+      />
+    );
   }
 
   const groceryDisabled = serviceability.reason === 'SERVICE_NOT_AVAILABLE_IN_ZONE';
