@@ -28,7 +28,7 @@ class ProductController extends BaseController
      *
      * @var list<string>
      */
-    private const UNIT_TYPES = ['item', 'kg', 'g', 'l', 'ml', 'pack', 'dozen', 'piece'];
+    private const UNIT_TYPES = Product::UNIT_TYPES;
 
     public function index(Request $request)
     {

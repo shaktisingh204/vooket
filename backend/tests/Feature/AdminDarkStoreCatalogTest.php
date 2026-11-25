@@ -75,6 +75,23 @@ class AdminDarkStoreCatalogTest extends TestCase
             ->assertJsonPath('data.0.inventory.quantity', 40);
     }
 
+    public function test_unit_type_is_limited_to_the_values_the_column_accepts(): void
+    {
+        $this->postJson("/api/v1/admin/dark-stores/{$this->darkStore->id}/products", [
+            'name' => 'Loose Rice',
+            'category_id' => $this->grocery->id,
+            'price' => 60,
+            'unit_type' => 'bag',
+        ])->assertStatus(422)->assertJsonValidationErrors('unit_type', 'errors');
+
+        $product = $this->createProduct(['unit_type' => 'ml']);
+        $this->assertSame('ml', $product->unit_type);
+
+        $this->putJson("/api/v1/admin/dark-stores/{$this->darkStore->id}/products/{$product->id}", ['unit_type' => null])
+            ->assertOk();
+        $this->assertSame('item', $product->fresh()->unit_type);
+    }
+
     public function test_admin_updates_price_and_stock_and_rejects_mrp_below_price(): void
     {
         $product = $this->createProduct();
