@@ -31,6 +31,8 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/vendor-approvals': 'vendors',
   '/vendor-penalties': 'vendor_penalties',
   '/vendor-penalty-rules': 'vendor_penalties',
+  '/partner-penalties': 'partner_penalties',
+  '/partner-penalty-reasons': 'partner_penalties',
   '/payouts': 'payouts',
   '/settlements': 'settlements',
   '/payments': 'transactions',

@@ -17,6 +17,7 @@ import { BackLink, InfoGrid, RideHistory } from '@/components/people/history';
 import { DriverVehicleModal } from '@/components/people/driver-vehicle-modal';
 import { PersonalDetailsCard } from '@/components/people/personal-details-card';
 import { approvalStatus } from '@/components/people/status';
+import { PartnerPenaltyPanel } from '@/components/partner-penalties/partner-penalty-panel';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import { useAuthStore } from '@/store/authStore';
@@ -152,6 +153,8 @@ export function DriverDetailPage() {
           onChanged={() => void qc.invalidateQueries({ queryKey: ['admin-driver', driverId] })}
         />
       </Card>
+
+      <PartnerPenaltyPanel party={{ type: 'driver', id: driver.id, name: driver.user?.name ?? `Rider #${driver.id}` }} />
 
       <RideHistory
         title="Recent rides"
