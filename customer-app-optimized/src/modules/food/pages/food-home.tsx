@@ -24,6 +24,7 @@ import {
   FoodRestaurantListCard,
   FoodSectionTitle,
   FoodSpotlight,
+  RECOMMENDED_LIMIT,
   RestaurantSkeleton,
   VegModeToggle,
   type FoodFilters,
@@ -126,8 +127,9 @@ export default function FoodHomeScreen() {
   );
 
   // "Recommended for you" mirrors the active selection: with no category it is
-  // the curated discovery set; with a category it is the top matches from the
-  // filtered feed, so the rail never shows restaurants the category excludes.
+  // the backend's ranked suggestions (history, favourites, cuisine, time of
+  // day, then popular/near); with a category it is the top matches from the
+  // filtered feed, so the grid never shows restaurants the category excludes.
   const recommendedLoading = categoryId != null ? restaurants.isLoading : home.isLoading;
   const recommended = useMemo(() => {
     const source = categoryId != null ? allRestaurants : ((home.data?.recommended ?? []) as Restaurant[]);
@@ -136,7 +138,7 @@ export default function FoodHomeScreen() {
     // Delivering restaurants lead the rail; closed ones (greyed out) follow.
     const { delivering, notDelivering } = partitionByDelivering(list);
     const ordered = [...delivering, ...notDelivering];
-    return categoryId != null ? ordered.slice(0, 8) : ordered;
+    return ordered.slice(0, RECOMMENDED_LIMIT);
   }, [allRestaurants, home.data, filters, vegMode, categoryId]);
 
   const visibleList = useMemo(() => {
