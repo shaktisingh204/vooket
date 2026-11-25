@@ -20,6 +20,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   '/categories': 'categories',
   '/zones': 'zones',
   '/zone-delivery-configurations': 'zones',
+  '/area-requests': 'area_requests',
   '/fare-rules': 'pricing',
   '/tax-rules': 'taxes',
   '/commission-rules': 'commissions',

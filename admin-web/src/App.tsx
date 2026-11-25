@@ -24,6 +24,7 @@ import { RolesPage } from '@/pages/roles';
 import { SettingsPage } from '@/pages/settings';
 import { FareRulesPage } from '@/pages/fare-rules';
 import { ZonesPage } from '@/pages/zones';
+import { AreaRequestsPage } from '@/pages/area-requests';
 import { ZoneDeliveryConfigurationsPage } from '@/pages/zone-delivery-configurations';
 import { IntegrationsPage } from '@/pages/integrations';
 import { WebhooksPage } from '@/pages/webhooks';
@@ -101,6 +102,7 @@ export default function App() {
         <Route path="/roles" element={<RolesPage />} />
         <Route path="/fare-rules" element={<FareRulesPage />} />
         <Route path="/zones" element={<ZonesPage />} />
+        <Route path="/area-requests" element={<AreaRequestsPage />} />
         <Route path="/zone-delivery-configurations" element={<ZoneDeliveryConfigurationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />

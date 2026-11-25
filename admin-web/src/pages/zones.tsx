@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudRain, ListChecks, MapPin, MoreHorizontal, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
@@ -219,20 +220,23 @@ function ZoneFormModal({
   onOpenChange,
   editing,
   publicKey,
+  prefill,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: AdminZone | null;
   publicKey: string | null;
+  /** Starting values for a new zone (e.g. "Create zone here" from Area requests). */
+  prefill?: Partial<ZoneDraft> | null;
 }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<ZoneDraft>(() => (editing ? draftFromZone(editing) : emptyDraft()));
+  const [draft, setDraft] = useState<ZoneDraft>(() => (editing ? draftFromZone(editing) : { ...emptyDraft(), ...prefill }));
   const [activeTab, setActiveTab] = useState<'basics' | 'coverage' | 'boundary'>('basics');
 
   useEffect(() => {
-    setDraft(editing ? draftFromZone(editing) : emptyDraft());
+    setDraft(editing ? draftFromZone(editing) : { ...emptyDraft(), ...prefill });
     setActiveTab('basics');
-  }, [editing, open]);
+  }, [editing, open, prefill]);
 
   const saveMutation = useMutation({
     mutationFn: (body: Record<string, unknown>) => (editing ? zonesApi.update(editing.id, body) : zonesApi.create(body)),
@@ -428,6 +432,28 @@ export function ZonesPage() {
   const [pausingZoneId, setPausingZoneId] = useState<number | null>(null);
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const [weatherZone, setWeatherZone] = useState<AdminZone | null>(null);
+  const [prefill, setPrefill] = useState<Partial<ZoneDraft> | null>(null);
+  const [params, setParams] = useSearchParams();
+
+  // "Create zone here" from Area requests: /zones?new=1&lat=..&lng=..&name=..
+  // opens the new-zone form centred on the requested area.
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    const lat = Number(params.get('lat'));
+    const lng = Number(params.get('lng'));
+    const located = params.get('lat') !== null && params.get('lng') !== null && Number.isFinite(lat) && Number.isFinite(lng);
+    setPrefill({
+      name: params.get('name') ?? '',
+      city: params.get('city') ?? '',
+      state: params.get('state') ?? '',
+      center_latitude: located ? lat.toFixed(6) : '',
+      center_longitude: located ? lng.toFixed(6) : '',
+      radius_km: '5',
+    });
+    setEditing(null);
+    setFormOpen(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const mapsQuery = useQuery({
     queryKey: ['maps-config'],
@@ -464,6 +490,7 @@ export function ZonesPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setPrefill(null);
     setFormOpen(true);
   };
 
@@ -644,6 +671,7 @@ export function ZonesPage() {
         open={formOpen}
         editing={editing}
         publicKey={publicKey}
+        prefill={prefill}
         onOpenChange={(open) => {
           if (!open) setFormOpen(false);
         }}
