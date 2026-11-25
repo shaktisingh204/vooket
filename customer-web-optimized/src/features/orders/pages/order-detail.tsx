@@ -40,7 +40,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { SelectedOptionsList } from '@/shared/components/product/selected-options';
 import { toast } from '@/shared/components/ui/toast';
 import { useTrackingHeaderStore } from '@/features/orders/store/trackingHeaderStore';
-import { cn, isOrderPaid, isOrderPastVendorAcceptance, formatCurrency } from '@/shared/utils/utils';
+import { cn, isOrderPaid, isOrderPastVendorAcceptance, formatCurrency, orderPaymentBadge } from '@/shared/utils/utils';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
 import { isLiveOrderStatus } from '@/shared/hooks/useShareLiveLocation';
 import { LiveLocationSharing } from '@/shared/components/tracking/live-location-sharing';
@@ -851,14 +851,14 @@ function BillCard({ order }: { order: Order }) {
         : 'Cash on delivery'
       : `Paid via ${order.payment_method?.replace(/_/g, ' ') ?? '—'}`;
   const amount = (v: string | null | undefined) => parseFloat(v ?? '0') || 0;
+  // Cancelled orders read "Not charged" / "Refunded" / "Refund in progress".
+  const badge = orderPaymentBadge(order);
 
   return (
     <Card className="p-4">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-bold text-neutral-900">Bill details</h2>
-        <Badge variant={isOrderPaid(order.payment_status) ? 'success' : 'neutral'}>
-          {(order.payment_status ?? 'pending').replace(/_/g, ' ')}
-        </Badge>
+        <Badge variant={badge.tone}>{badge.label}</Badge>
       </div>
       <div className="space-y-1.5 text-sm">
         <BillRow label="Item subtotal" value={order.subtotal} />

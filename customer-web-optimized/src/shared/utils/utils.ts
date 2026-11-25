@@ -68,6 +68,41 @@ export function isOrderPaid(paymentStatus: string | null | undefined): boolean {
   return s === 'paid' || s === 'success' || s === 'refunded' || s === 'partially_refunded';
 }
 
+export type OrderPaymentBadgeTone = 'success' | 'neutral' | 'warning';
+
+/**
+ * The payment badge of an order's "Bill details" card.
+ *
+ * A cancelled or rejected order that was never paid reads "Not charged"
+ * (not "pending", which sounds like money is still owed). One that was paid
+ * reads "Refunded" / "Refund in progress" from the backend's refund fields
+ * (`payment_status` REFUNDED, `refund_status` completed / pending / partial).
+ * Every other case keeps the raw payment status.
+ */
+export function orderPaymentBadge(order: {
+  status?: string | null;
+  payment_status?: string | null;
+  refund_status?: string | null;
+}): { label: string; tone: OrderPaymentBadgeTone } {
+  const payment = (order.payment_status ?? '').toLowerCase();
+  const fallback = {
+    label: (order.payment_status ?? 'pending').replace(/_/g, ' '),
+    tone: (isOrderPaid(order.payment_status) ? 'success' : 'neutral') as OrderPaymentBadgeTone,
+  };
+  const status = (order.status ?? '').toUpperCase();
+  if (!status.includes('CANCEL') && status !== 'REJECTED') return fallback;
+
+  if (payment === '' || payment === 'pending' || payment === 'unpaid') {
+    return { label: 'Not charged', tone: 'neutral' };
+  }
+  const refund = (order.refund_status ?? '').toLowerCase();
+  if (payment === 'refunded' || refund === 'completed') return { label: 'Refunded', tone: 'success' };
+  if (refund === 'pending' || refund === 'partial' || payment === 'partially_refunded') {
+    return { label: 'Refund in progress', tone: 'warning' };
+  }
+  return fallback;
+}
+
 /**
  * Order statuses at or after vendor acceptance.
  *

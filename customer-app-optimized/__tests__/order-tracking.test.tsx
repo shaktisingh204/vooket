@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import OrderDetailScreen from '../app/order/[id]';
 import { useToastStore } from '@/shared/stores/toastStore';
 import { mockApi, respond } from './support/mockApi';
@@ -283,5 +283,24 @@ describe('Customer order tracking', () => {
     expect(await screen.findByText('Order not found')).toBeOnTheScreen();
     fireEvent.press(screen.getByText('Back to orders'));
     expect(router.push).toHaveBeenCalledWith('/orders');
+  });
+});
+
+describe('Bill details payment badge', () => {
+  beforeEach(() => setParams({ id: '4401' }));
+
+  it.each([
+    ['a cancelled cash order that was never paid', { status: 'CANCELLED', payment_method: 'cash_on_delivery', payment_status: 'pending' }, 'Not charged'],
+    ['a rejected unpaid order', { status: 'REJECTED', payment_method: 'cash_on_delivery', payment_status: 'pending' }, 'Not charged'],
+    ['a cancelled paid order with its refund pending', { status: 'CANCELLED', payment_method: 'online', payment_status: 'paid', refund_status: 'pending', refund_amount: '533.50' }, 'Refund in progress'],
+    ['a cancelled order that was refunded', { status: 'CANCELLED', payment_method: 'online', payment_status: 'REFUNDED', refund_status: 'completed', refund_amount: '533.50' }, 'Refunded'],
+    ['a live cash order', { status: 'PREPARING', payment_method: 'cash_on_delivery', payment_status: 'pending' }, 'pending'],
+    ['a live paid order', { status: 'PREPARING', payment_status: 'partial_paid' }, 'partial paid'],
+  ])('labels %s', async (_name, overrides, label) => {
+    mockApi(routes(order(overrides)));
+    renderScreen(<OrderDetailScreen />);
+
+    const badge = await screen.findByTestId('bill-payment-badge');
+    expect(within(badge).getByText(label)).toBeOnTheScreen();
   });
 });

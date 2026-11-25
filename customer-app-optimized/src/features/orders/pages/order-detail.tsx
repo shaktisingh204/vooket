@@ -49,7 +49,7 @@ import { BottomSheet } from '@/shared/components/ui/BottomSheet';
 import { SupportRequestSheet } from '@/features/support/components/SupportRequestSheet';
 import { Loader as Spinner } from '@/shared/components/ui/primitives';
 import { toast } from '@/shared/stores/toastStore';
-import { formatCurrency, isOrderPaid, isOrderPastVendorAcceptance } from '@/shared/utils/utils';
+import { formatCurrency, isOrderPaid, isOrderPastVendorAcceptance, orderPaymentBadge } from '@/shared/utils/utils';
 import { resolveOrderSupportModule } from '@/shared/utils/support';
 import { colors, withAlpha } from '@/shared/theme';
 import type { Order, PreparationInstructionsPayload } from '@/shared/types/models';
@@ -694,8 +694,17 @@ function BillRow({ label, value, discount }: { label: string; value: string; dis
   );
 }
 
+/** Badge colours per tone; `neutral` is the grey the pending badge always used. */
+const PAYMENT_BADGE_COLORS = {
+  success: { fill: colors.success, text: colors.success },
+  neutral: { fill: colors.neutral[400], text: colors.neutral[500] },
+  warning: { fill: colors.warning, text: colors.amber[700] },
+} as const;
+
 function BillCard({ order }: { order: Order }) {
   const paid = isOrderPaid(order.payment_status);
+  const badge = orderPaymentBadge(order);
+  const badgeColors = PAYMENT_BADGE_COLORS[badge.tone];
   const payNote = order.delivery_payment_collected_at
     ? 'Paid in cash to your delivery partner'
     : order.payment_method === 'cash_on_delivery'
@@ -709,10 +718,11 @@ function BillCard({ order }: { order: Order }) {
     <View style={styles.card}>
       <View style={styles.billHead}>
         <Text style={styles.cardTitle}>Bill details</Text>
-        <View style={[styles.badge, { backgroundColor: bg(withAlpha(paid ? colors.success : colors.neutral[400], 0.12)) }]}>
-          <Text style={[styles.badgeText, { color: fg(paid ? colors.success : colors.neutral[500]) }]}>
-            {(order.payment_status ?? 'pending').replace(/_/g, ' ')}
-          </Text>
+        <View
+          style={[styles.badge, { backgroundColor: bg(withAlpha(badgeColors.fill, 0.12)) }]}
+          testID="bill-payment-badge"
+        >
+          <Text style={[styles.badgeText, { color: fg(badgeColors.text) }]}>{badge.label}</Text>
         </View>
       </View>
       <View style={styles.bill}>
