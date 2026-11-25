@@ -162,11 +162,13 @@ Every request in the four client PDFs, audited against the code at commit 49e8e3
 
 ## Needs action outside the code
 
-- **R2a**: The code is done for the Food and Grocery homes in web and app, but the strip will not show on the live site yet. GET https://newapi.vooket.com/api/v1/membership/strip?latitude=21.4942&longitude=86.9317 (Balasore) still returns data:null because no active Gold plan with free delivery covers that zone. An admin has to create one under Ranks > Gold plans. I could not do this: the live API is read-only for this task.
-- **K1 / r3-11b / K1(doc4)**: Built and switched on by default (CUSTOMER_LIVE_LOCATION_ENABLED=true). The client still needs to confirm the privacy and consent wording, or turn it off if the delivery-address pin is enough.
-- **K7 / known-rides-card / K6(doc4)**: Fixed in code: the live order card moved into the booking sheet under the destination field. I did not render it at 360x640 or 375x667 in a browser to confirm it looks right on screen.
-- **K3 (doc1, optional part)**: ZoneClosureService::close() does not send a push notification to partners. The banners in the delivery app and partner web check for pauses on a timer instead. The gap marked the push as optional.
-- **R6d** (client decision): Pricing: grocery MRP cap overrides the automatic 20% markup. Confirm with the client that capping grocery prices at MRP (Legal Metrology) is acceptable; the setting can be switched off in admin if they insist.
+- **Live keys (go-live check):** online payments (Razorpay), SMS/OTP (MSG91), push notifications (Firebase) and email (SMTP) are not configured, so the server runs them on mock providers. Add them under Admin → Integrations. Until then OTPs and pushes are not delivered and online payment is refused.
+- **Support email:** still the placeholder support@superapp.com (Admin → Settings → General).
+- **Live location of customers (K1 / r3-11b):** on by default with a consent prompt; the client should confirm the wording or switch it off.
+- **Grocery MRP cap (R6d):** confirm that capping grocery prices at MRP is acceptable (switch in admin).
+- **Delivery charges on the client's test orders:** the ₹161 delivery fee plus ₹169 extra distance on ORD_20261125_873XDJZD come from zone 4's settings (per-km beyond 2 km, plus extra ₹10/km after 8 km). Turn the extra-distance rule off or lower it in Admin → Settings → Delivery distance rules.
+- **FSSAI numbers:** only restaurants with a real licence on file show the line; vendors or admin add the rest.
+- **Physical-device checks:** vendor printing and the 5-minute ring on a real phone and printer.
 
 ## Later requests and completion work (live at 8b095c0)
 
@@ -208,6 +210,18 @@ Every request in the four client PDFs, audited against the code at commit 49e8e3
 | W15 | Customer Refer & Earn: share code/link, sign-up code, first-order wallet rewards, fraud checks, admin rules and review | Done; live with ₹100 / ₹50 defaults, pause in Admin → Customer Refer & Earn |
 | W16 | Rank benefits explained for customers, delivery partners and riders; customer member discount on the bill; rider ranks | Done; see docs/RANK_BENEFITS.md |
 | W17 | Cart pages work after the next order round ("Job Order karte he uske baad Cart pages pe thoda kaam hoga") | Later, waiting for the client |
+
+## Completion pass (25 Nov), live at 4d74924
+
+| # | Item | Status |
+|---|---|---|
+| P1 | Dish chip ("Chicken noodles · ₹240") also on the compact restaurant cards and "Recommended for you" cards | Done |
+| P2 | An abandoned online checkout no longer locks the COD tip; stale checkouts expire every 15 minutes (only ones that never reached or failed at the gateway) | Done |
+| P3 | Cancelled orders' bill shows "Not charged" / "Refunded" / "Refund in progress" instead of "PENDING" | Done |
+| P4 | Live bug: penalty deductions, penalty waivers and Refer & Earn rewards could not be saved on MySQL (wallet type list); fixed and verified | Done |
+| P5 | Live bug: outgoing webhook signatures did not match the body sent on MySQL | Done |
+| P6 | Database-level write-once protection for money records and penalties switched on (39 triggers), after the full test suite passed on MySQL with them | Done |
+| P7 | Every demo dish, product, logo, cover and banner has its own correct, credited photo (was: 12 sweets showing one puri photo, and more); check command added | Done |
 
 ## Client decisions still open
 
