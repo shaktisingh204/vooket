@@ -105,6 +105,20 @@ return [
         'sender_id' => env('FCM_SENDER_ID'),
     ],
 
+    // R4-11: masked IVR calls. `provider` picks the driver; `exotel`
+    // forwards to Exotel Connect API, anything else (default `stub`) falls
+    // through to the deterministic stub driver used in dev / CI.
+    'masked_call' => [
+        'provider' => env('MASKED_CALL_PROVIDER', 'stub'),
+    ],
+
+    'exotel' => [
+        'sid' => env('EXOTEL_SID'),
+        'api_key' => env('EXOTEL_API_KEY'),
+        'api_token' => env('EXOTEL_API_TOKEN'),
+        'caller_id' => env('EXOTEL_CALLER_ID'),
+    ],
+
     'geocoding' => [
         'enabled' => env('GEOCODING_ENABLED', true),
 
