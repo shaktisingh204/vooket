@@ -50,6 +50,11 @@ class PartnerPenaltyService
 
     public const SETTING_AUTO = 'auto_penalties_enabled';
 
+    /** R4-9d: how many same-day cancellations a partner is allowed before a cap penalty fires. */
+    public const SETTING_DAILY_CANCEL_CAP = 'daily_cancel_cap';
+
+    public const DEFAULT_DAILY_CANCEL_CAP = 3;
+
     public const WALLET_DEBIT_TYPE = 'PENALTY';
 
     public const WALLET_CREDIT_TYPE = 'PENALTY_REVERSAL';
@@ -203,7 +208,7 @@ class PartnerPenaltyService
         // releasing the ride again is a new event.
         $assignment = $assignedAt !== null ? (string) strtotime($assignedAt) : 'na';
 
-        return $this->chargeAutomatically(
+        $penalty = $this->chargeAutomatically(
             PartnerPenaltyReason::TRIGGER_REJECTED_AFTER_ACCEPT,
             PartnerPenalty::PARTY_DRIVER,
             $driver,
@@ -212,6 +217,62 @@ class PartnerPenaltyService
             $ride,
             "Ride #{$ride->ride_number} released after accepting".($ride->cancel_reason ? " ({$ride->cancel_reason})" : ''),
         );
+
+        // R4-9d: fire the daily-cap penalty if this release pushed the
+        // partner's same-day count above the admin-set threshold.
+        $this->evaluateDailyCancelCap(PartnerPenalty::PARTY_DRIVER, $driver);
+
+        return $penalty;
+    }
+
+    /**
+     * R4-9d: once the partner has crossed the configured cap for same-day
+     * cancellations, fire the `daily_cancel_cap` auto-rule (one charge per
+     * party per day).
+     */
+    public function evaluateDailyCancelCap(string $partyType, DeliveryPartner|Driver $subject): ?PartnerPenalty
+    {
+        $cap = $this->dailyCancelCap();
+
+        if ($cap <= 0) {
+            return null;
+        }
+
+        $today = now()->timezone(config('app.timezone', 'Asia/Kolkata'))->toDateString();
+
+        $cancelCount = PartnerPenalty::query()
+            ->where('party_type', $partyType)
+            ->where($partyType === PartnerPenalty::PARTY_DRIVER ? 'driver_id' : 'delivery_partner_id', $subject->id)
+            ->whereIn('trigger', [
+                PartnerPenaltyReason::TRIGGER_REJECTED_AFTER_ACCEPT,
+                PartnerPenaltyReason::TRIGGER_OFFLINE_WITH_ACTIVE_ORDER,
+            ])
+            ->whereDate('created_at', $today)
+            ->count();
+
+        if ($cancelCount < $cap) {
+            return null;
+        }
+
+        return $this->chargeAutomatically(
+            PartnerPenaltyReason::TRIGGER_DAILY_CANCEL_CAP,
+            $partyType,
+            $subject,
+            "daily_cancel_cap:{$partyType}:{$subject->id}:{$today}",
+            null,
+            null,
+            "Daily cancellation cap exceeded ({$cancelCount} cancels on {$today})",
+        );
+    }
+
+    private function dailyCancelCap(): int
+    {
+        $value = AppSetting::query()
+            ->where('group', self::SETTING_GROUP)
+            ->where('key', self::SETTING_DAILY_CANCEL_CAP)
+            ->value('value');
+
+        return (int) ($value ?? self::DEFAULT_DAILY_CANCEL_CAP);
     }
 
     /**

@@ -31,7 +31,14 @@ class PartnerPenaltyReason extends Model
      */
     public const TRIGGER_OFFLINE_WITH_ACTIVE_ORDER = 'offline_with_active_order';
 
-    public const TRIGGERS = [self::TRIGGER_REJECTED_AFTER_ACCEPT, self::TRIGGER_OFFLINE_WITH_ACTIVE_ORDER];
+    /** R4-9d: fires when the partner's same-day cancellation count crosses the admin-set cap. */
+    public const TRIGGER_DAILY_CANCEL_CAP = 'daily_cancel_cap';
+
+    public const TRIGGERS = [
+        self::TRIGGER_REJECTED_AFTER_ACCEPT,
+        self::TRIGGER_OFFLINE_WITH_ACTIVE_ORDER,
+        self::TRIGGER_DAILY_CANCEL_CAP,
+    ];
 
     protected $fillable = [
         'code',

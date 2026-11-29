@@ -45,7 +45,7 @@ class PartnerPenaltyTest extends TestCase
 
         $this->assertSame([
             'late_pickup', 'late_delivery', 'rejected_after_accept', 'offline_with_active_order', 'rude_behaviour',
-            'food_damaged', 'fake_delivery', 'cod_not_deposited', 'no_uniform', 'other',
+            'food_damaged', 'fake_delivery', 'cod_not_deposited', 'no_uniform', 'daily_cancel_cap', 'other',
         ], $codes);
         $this->assertTrue(PartnerPenaltyReason::where('code', 'other')->value('requires_note'));
         $this->assertSame(0, PartnerPenaltyReason::where('auto_apply', true)->count());
