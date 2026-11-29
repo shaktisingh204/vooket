@@ -53,6 +53,7 @@ use App\Http\Controllers\API\Admin\VendorReferralController as AdminVendorReferr
 use App\Http\Controllers\API\Admin\ZoneClosureController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
+use App\Http\Controllers\API\Admin\ZoneTimeBandController;
 use App\Http\Controllers\API\AiController;
 use App\Http\Controllers\API\AppConfigController;
 use App\Http\Controllers\API\AuthController;
@@ -104,6 +105,7 @@ use App\Http\Controllers\API\Vendor\OrderBillController;
 use App\Http\Controllers\API\Vendor\OrderFulfilmentController;
 use App\Http\Controllers\API\Vendor\OutletController;
 use App\Http\Controllers\API\Vendor\PenaltyController as VendorPenaltyListController;
+use App\Http\Controllers\API\Vendor\ProductAvailabilityController;
 use App\Http\Controllers\API\Vendor\ProductController;
 use App\Http\Controllers\API\Vendor\VendorController;
 use App\Http\Controllers\API\Vendor\VendorOperationsController;
@@ -813,6 +815,12 @@ Route::prefix('v1')->group(function () {
             Route::put('/{zone}/weather', [App\Http\Controllers\API\Admin\ZoneWeatherController::class, 'update']);
             Route::put('/{zone}/delivery-configs', [ZoneDeliveryConfigController::class, 'upsert']);
             Route::delete('/{zone}/delivery-configs', [ZoneDeliveryConfigController::class, 'destroy']);
+            // Time-of-day bands that shrink the delivery radius and restrict
+            // payment methods for a service in this zone (R4-1).
+            Route::get('/{zone}/time-bands', [ZoneTimeBandController::class, 'index'])->whereNumber('zone');
+            Route::post('/{zone}/time-bands', [ZoneTimeBandController::class, 'store'])->whereNumber('zone');
+            Route::put('/{zone}/time-bands/{band}', [ZoneTimeBandController::class, 'update'])->whereNumber(['zone', 'band']);
+            Route::delete('/{zone}/time-bands/{band}', [ZoneTimeBandController::class, 'destroy'])->whereNumber(['zone', 'band']);
         });
 
         Route::get('/vehicle-types', [SettingsController::class, 'vehicleTypes']);
@@ -955,6 +963,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/products/{id}/toggle-availability', [ProductController::class, 'toggleAvailability']);
         Route::put('/products/{id}/inventory', [ProductController::class, 'updateInventory']);
         Route::delete('/products/{id}/image', [ProductController::class, 'deleteImage']);
+        // Scheduled availability windows (R4-5): "only Sundays", "back on 15 Dec",
+        // weekend breakfast etc.
+        Route::get('/products/{productId}/availability-windows', [ProductAvailabilityController::class, 'index'])->whereNumber('productId');
+        Route::post('/products/{productId}/availability-windows', [ProductAvailabilityController::class, 'store'])->whereNumber('productId');
+        Route::put('/products/{productId}/availability-windows/{windowId}', [ProductAvailabilityController::class, 'update'])->whereNumber(['productId', 'windowId']);
+        Route::delete('/products/{productId}/availability-windows/{windowId}', [ProductAvailabilityController::class, 'destroy'])->whereNumber(['productId', 'windowId']);
 
         Route::get('/orders', [App\Http\Controllers\API\Vendor\OrderController::class, 'index']);
         Route::get('/orders/{id}', [App\Http\Controllers\API\Vendor\OrderController::class, 'show']);

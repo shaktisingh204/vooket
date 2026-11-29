@@ -8,6 +8,7 @@ use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
+use App\Services\Maps\ZoneTimeBandService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -59,6 +60,7 @@ class GroceryServiceabilityService
     public function __construct(
         private ZoneService $zones,
         private DeliveryDistanceRuleService $distanceRules,
+        private ZoneTimeBandService $timeBands,
     ) {}
 
     /**
@@ -103,6 +105,7 @@ class GroceryServiceabilityService
             'paused_zone_ids' => $zone->allow_cross_zone_grocery_delivery
                 ? app(ZoneClosureService::class)->closedZoneIds(ZoneService::SERVICE_GROCERY)
                 : [],
+            'time_band' => $this->timeBands->payload($zone, ZoneService::SERVICE_GROCERY),
             'closure' => null,
             'latitude' => $latitude,
             'longitude' => $longitude,
@@ -139,6 +142,7 @@ class GroceryServiceabilityService
             'search_radius_km' => $resolved['search_radius_km'] ?? null,
             'allows_cross_zone_grocery_delivery' => (bool) ($resolved['allows_cross_zone_grocery_delivery'] ?? false),
             'closure' => $resolved['closure'] ?? null,
+            'time_band' => $resolved['time_band'] ?? null,
             'zone_version' => $this->zones->configurationVersion(),
         ];
     }
@@ -276,11 +280,11 @@ class GroceryServiceabilityService
             ZoneDeliveryConfig::MODE_INSTANT
         )['max_delivery_distance_km'];
 
-        if ($maxDistance === null) {
-            return $radius;
-        }
+        $baseline = $maxDistance === null
+            ? $radius
+            : ($radius === null ? $maxDistance : min($radius, $maxDistance));
 
-        return $radius === null ? $maxDistance : min($radius, $maxDistance);
+        return $this->timeBands->effectiveRadiusKm($zone, ZoneService::SERVICE_GROCERY, $baseline);
     }
 
     /**

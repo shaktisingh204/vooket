@@ -16,6 +16,7 @@ use App\Services\CouponService;
 use App\Services\CustomerRankBenefitService;
 use App\Services\Delivery\CartDeliveryEtaService;
 use App\Services\Delivery\ZoneWeatherService;
+use App\Services\Food\ProductAvailabilityService;
 use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\GoldMembershipService;
 use App\Services\Maps\ZoneClosureService;
@@ -115,6 +116,18 @@ class CartController extends BaseController
 
             if (! $product->is_active || ! $product->is_available) {
                 return $this->error('Product is not available', null, 400);
+            }
+
+            // Scheduled availability windows (R4-5) — refuse an item that is
+            // currently outside its weekly/date-range/one-off window.
+            $availability = app(ProductAvailabilityService::class)->evaluate($product);
+            if (! $availability['available']) {
+                $message = $availability['note'] ?: 'This item is not available right now.';
+
+                return $this->error($message, [
+                    'reason' => [$availability['reason']],
+                    'next_available_at' => [$availability['next_available_at']],
+                ], 400);
             }
 
             $cartType = $request->cart_type ?? 'food';

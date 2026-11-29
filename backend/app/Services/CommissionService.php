@@ -35,6 +35,7 @@ class CommissionService
         private OrderServiceTypeResolver $serviceTypeResolver,
         private WalletService $walletService,
         private JournalService $journalService,
+        private PaymentGatewayRecoveryService $pgRecovery,
     ) {}
 
     /**
@@ -263,6 +264,17 @@ class CommissionService
         $result = $this->calculateForOrder($order);
         $order = $order->fresh() ?? $order;
 
+        // R4-2a: withhold the configured percentage of the vendor's gross so
+        // the Razorpay / UPI fee we pay on their behalf is recovered.
+        $pgRecovery = $this->pgRecovery->compute($order, (float) $result['gross_amount']);
+
+        if ($pgRecovery !== null && $pgRecovery['amount'] > 0) {
+            $result['pg_recovery_amount'] = $pgRecovery['amount'];
+            $result['pg_recovery_percent'] = $pgRecovery['percent'];
+            $result['net_amount'] = max(0.0, (float) $result['net_amount'] - $pgRecovery['amount']);
+            $result['breakdown']['pg_recovery'] = $pgRecovery;
+        }
+
         $order->update([
             'commission_fee' => $result['commission_amount'],
             'net_vendor_payout' => $result['net_amount'],
@@ -299,7 +311,41 @@ class CommissionService
 
         $this->postCommissionJournal($order, $result);
 
+        if (($result['pg_recovery_amount'] ?? 0) > 0) {
+            $this->postPaymentGatewayRecoveryJournal($order, $result);
+        }
+
         return $result;
+    }
+
+    /**
+     * Separate ledger entry for the PG recovery line so finance can reconcile
+     * what was withheld from vendors versus what Razorpay actually charged.
+     */
+    private function postPaymentGatewayRecoveryJournal(Order $order, array $result): void
+    {
+        $amount = (float) ($result['pg_recovery_amount'] ?? 0);
+
+        if ($amount <= 0) {
+            return;
+        }
+
+        $this->journalService->post(
+            sourceType: Order::class,
+            sourceId: $order->id,
+            entryType: 'pg_recovery_withheld',
+            lines: [
+                ['account' => 'order_revenue_clearing', 'direction' => 'debit', 'amount' => $amount, 'memo' => 'PG recovery for order #'.$order->order_number],
+                ['account' => 'platform_pg_recovery', 'direction' => 'credit', 'amount' => $amount, 'party_type' => 'platform', 'memo' => 'PG recovery for order #'.$order->order_number],
+            ],
+            idempotencyKey: 'pg-recovery:order:'.$order->id,
+            description: 'Payment gateway recovery on order #'.$order->order_number,
+            meta: [
+                'percent' => $result['pg_recovery_percent'] ?? null,
+                'applies_to' => $result['breakdown']['pg_recovery']['applies_to'] ?? null,
+                'payment_method' => $order->payment_method,
+            ]
+        );
     }
 
     /**

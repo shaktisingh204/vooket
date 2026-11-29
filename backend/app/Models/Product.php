@@ -291,4 +291,14 @@ class Product extends Model
     {
         return $this->morphMany(Review::class, 'reviewable');
     }
+
+    /**
+     * Scheduled availability windows (weekly recurrence, date range, one-off)
+     * that further restrict when this product is sold. A product with no
+     * windows falls through to its `is_available` flag.
+     */
+    public function availabilityWindows()
+    {
+        return $this->hasMany(ProductAvailabilityWindow::class);
+    }
 }

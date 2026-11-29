@@ -7,6 +7,7 @@ use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
+use App\Services\Maps\ZoneTimeBandService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class FoodServiceabilityService
     public function __construct(
         private ZoneService $zones,
         private DeliveryDistanceRuleService $distanceRules,
+        private ZoneTimeBandService $timeBands,
     ) {}
 
     /**
@@ -91,6 +93,7 @@ class FoodServiceabilityService
             'paused_zone_ids' => $zone->allow_cross_zone_food_delivery
                 ? app(ZoneClosureService::class)->closedZoneIds(ZoneService::SERVICE_FOOD)
                 : [],
+            'time_band' => $this->timeBands->payload($zone, ZoneService::SERVICE_FOOD),
             'closure' => null,
             'latitude' => $latitude,
             'longitude' => $longitude,
@@ -127,6 +130,7 @@ class FoodServiceabilityService
             'search_radius_km' => $resolved['search_radius_km'] ?? null,
             'allows_cross_zone_food_delivery' => (bool) ($resolved['allows_cross_zone_food_delivery'] ?? false),
             'closure' => $resolved['closure'] ?? null,
+            'time_band' => $resolved['time_band'] ?? null,
             'zone_version' => $this->zones->configurationVersion(),
         ];
     }
@@ -209,8 +213,10 @@ class FoodServiceabilityService
 
     /**
      * The zone's search radius, capped by the maximum delivery distance
-     * (delivery distance rules), so an outlet that could never deliver to the
-     * customer is not listed.
+     * (delivery distance rules) and then by any active time band, so an
+     * outlet that could never deliver to the customer is not listed and a
+     * late-evening shrinking band drops out-of-range outlets from the
+     * discovery list immediately.
      */
     private function deliverableRadiusKm(Zone $zone): ?float
     {
@@ -221,11 +227,11 @@ class FoodServiceabilityService
             ZoneDeliveryConfig::MODE_STANDARD
         )['max_delivery_distance_km'];
 
-        if ($maxDistance === null) {
-            return $radius;
-        }
+        $baseline = $maxDistance === null
+            ? $radius
+            : ($radius === null ? $maxDistance : min($radius, $maxDistance));
 
-        return $radius === null ? $maxDistance : min($radius, $maxDistance);
+        return $this->timeBands->effectiveRadiusKm($zone, ZoneService::SERVICE_FOOD, $baseline);
     }
 
     /**

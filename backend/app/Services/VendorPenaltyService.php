@@ -648,11 +648,15 @@ class VendorPenaltyService
      * Penalty a rule charges on an order value: fixed rupees, or a percentage
      * clamped to the rule's min and max.
      */
-    public function computeAmount(VendorPenaltyRule $rule, Money $base): Money
+    public function computeAmount(VendorPenaltyRule $rule, Money $base, ?Vendor $vendor = null): Money
     {
+        // R4-2b: an active per-state override overrides the rule's own amount
+        // for vendors registered in that state.
+        $ruleAmount = $rule->effectiveAmountForVendor($vendor);
+
         $amount = $rule->charge_type === 'percent'
-            ? ($base->isPositive() ? $base->percent((string) $rule->amount) : Money::zero())
-            : Money::fromMajor((string) $rule->amount);
+            ? ($base->isPositive() ? $base->percent($ruleAmount) : Money::zero())
+            : Money::fromMajor($ruleAmount);
 
         if ($rule->min_amount !== null && Money::fromMajor((string) $rule->min_amount)->isPositive() && $amount->compareTo(Money::fromMajor((string) $rule->min_amount)) < 0) {
             $amount = Money::fromMajor((string) $rule->min_amount);
@@ -730,7 +734,7 @@ class VendorPenaltyService
                 }
 
                 $base = $this->baseAmount($order);
-                $amount = $this->computeAmount($rule, $base);
+                $amount = $this->computeAmount($rule, $base, $vendor);
 
                 if (! $amount->isPositive()) {
                     return null;

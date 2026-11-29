@@ -47,6 +47,35 @@ class VendorPenaltyRule extends Model
         'updated_by',
     ];
 
+    /**
+     * Per-state overrides of this rule's `amount` (R4-2b). An active override
+     * whose `state_id` matches the charged vendor's registered state wins.
+     */
+    public function stateOverrides()
+    {
+        return $this->hasMany(VendorPenaltyRuleStateOverride::class, 'rule_id');
+    }
+
+    /**
+     * The effective base amount for `$vendor`: either the active state
+     * override for the vendor's `state_id`, or this rule's own `amount`.
+     */
+    public function effectiveAmountForVendor(?Vendor $vendor): string
+    {
+        if ($vendor?->state_id !== null) {
+            $override = $this->stateOverrides()
+                ->where('state_id', $vendor->state_id)
+                ->where('is_active', true)
+                ->first();
+
+            if ($override !== null) {
+                return (string) $override->amount;
+            }
+        }
+
+        return (string) $this->amount;
+    }
+
     protected function casts(): array
     {
         return [

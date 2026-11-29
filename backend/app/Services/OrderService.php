@@ -23,6 +23,7 @@ use App\Services\Food\ScheduledFoodOrderService;
 use App\Services\Integration\WebhookNotifier;
 use App\Services\Maps\ZoneClosureService;
 use App\Services\Maps\ZoneService;
+use App\Services\Maps\ZoneTimeBandService;
 use App\Services\Pricing\DeliveryDistanceRuleService;
 use App\Services\Pricing\DeliveryFeeService;
 use App\Services\Pricing\GroceryDeliveryConfigService;
@@ -327,6 +328,20 @@ class OrderService
 
             if (($data['payment_method'] ?? 'cash_on_delivery') === 'cash_on_delivery') {
                 $this->distanceRules->assertCodAllowed($distanceRules, $distanceKm);
+            }
+
+            // An active time band (R4-1) can block the chosen payment method for
+            // this zone/service right now — e.g. late-evening online-only bands.
+            if ($dropZone instanceof Zone) {
+                $bandService = $orderType === 'grocery'
+                    ? ZoneService::SERVICE_GROCERY
+                    : ZoneService::SERVICE_FOOD;
+
+                app(ZoneTimeBandService::class)->assertPaymentAllowed(
+                    $dropZone,
+                    $bandService,
+                    $data['payment_method'] ?? 'cash_on_delivery'
+                );
             }
 
             $extraDistanceFee = ($pricing['config']['scheduled_delivery_type'] ?? null) === 'free'
