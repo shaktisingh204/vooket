@@ -58,6 +58,7 @@ import { ReferralsPage } from '@/pages/referrals';
 import { PartnerReferralsPage } from '@/pages/partner-referrals';
 import { CustomerReferralsPage } from '@/pages/customer-referrals';
 import { RanksPage } from '@/pages/ranks';
+import { Round4ConsolePage } from '@/pages/round4-console';
 
 export default function App() {
   return (
@@ -125,6 +126,7 @@ export default function App() {
         <Route path="/staff-tasks" element={<StaffTasksPage />} />
         <Route path="/staff-reports" element={<StaffReportsPage />} />
         <Route path="/my-tasks" element={<MyTasksPage />} />
+        <Route path="/round4" element={<Round4ConsolePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

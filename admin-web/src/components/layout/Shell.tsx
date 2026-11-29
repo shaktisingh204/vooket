@@ -144,6 +144,7 @@ const navSections = [
   {
     label: 'System',
     items: [
+      { to: '/round4', label: 'Round 4 console', icon: SlidersHorizontal },
       { to: '/integrations', label: 'Integrations', icon: PlugZap },
       { to: '/webhooks', label: 'Webhooks', icon: RadioTower },
       { to: '/audit-logs', label: 'Audit logs', icon: ScrollText },

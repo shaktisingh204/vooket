@@ -5,6 +5,7 @@ use App\Http\Controllers\API\AddressController;
 use App\Http\Controllers\API\Admin\AdminController;
 use App\Http\Controllers\API\Admin\AreaRequestController;
 use App\Http\Controllers\API\Admin\AuditLogController;
+use App\Http\Controllers\API\Admin\CanonicalDishController;
 use App\Http\Controllers\API\Admin\CatalogController;
 use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\API\Admin\CommissionRuleController;
@@ -17,19 +18,24 @@ use App\Http\Controllers\API\Admin\DispatchLogController;
 use App\Http\Controllers\API\Admin\FareRuleController;
 use App\Http\Controllers\API\Admin\FleetReferralController as AdminFleetReferralController;
 use App\Http\Controllers\API\Admin\GeographyController as AdminGeographyController;
+use App\Http\Controllers\API\Admin\IncentiveRuleController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\LiveMapController;
+use App\Http\Controllers\API\Admin\MaskedCallController;
 use App\Http\Controllers\API\Admin\MembershipPlanController;
+use App\Http\Controllers\API\Admin\MerchController;
 use App\Http\Controllers\API\Admin\MyStaffWorkController;
 use App\Http\Controllers\API\Admin\OrderManagementController;
 use App\Http\Controllers\API\Admin\OutletManagementController;
 use App\Http\Controllers\API\Admin\PartnerCredentialController;
 use App\Http\Controllers\API\Admin\PartnerOnboardingController;
 use App\Http\Controllers\API\Admin\PartnerPenaltyController as AdminPartnerPenaltyController;
+use App\Http\Controllers\API\Admin\PartnerShiftSlotController;
 use App\Http\Controllers\API\Admin\PaymentManagementController;
 use App\Http\Controllers\API\Admin\PayoutController;
 use App\Http\Controllers\API\Admin\PricingMarkupController;
 use App\Http\Controllers\API\Admin\PromotionController;
+use App\Http\Controllers\API\Admin\PushTestController;
 use App\Http\Controllers\API\Admin\RankController;
 use App\Http\Controllers\API\Admin\RefundController;
 use App\Http\Controllers\API\Admin\ReportController;
@@ -44,12 +50,16 @@ use App\Http\Controllers\API\Admin\StaffDepartmentController;
 use App\Http\Controllers\API\Admin\StaffReportController;
 use App\Http\Controllers\API\Admin\StaffTaskController;
 use App\Http\Controllers\API\Admin\TaxRuleController;
+use App\Http\Controllers\API\Admin\TranslationController;
 use App\Http\Controllers\API\Admin\UserManagementController;
+use App\Http\Controllers\API\Admin\VendorAdCampaignController;
 use App\Http\Controllers\API\Admin\VendorChangeRequestController;
 use App\Http\Controllers\API\Admin\VendorImpersonationController;
 use App\Http\Controllers\API\Admin\VendorManagementController;
 use App\Http\Controllers\API\Admin\VendorPenaltyController;
+use App\Http\Controllers\API\Admin\VendorPenaltyRuleStateOverrideController;
 use App\Http\Controllers\API\Admin\VendorReferralController as AdminVendorReferralController;
+use App\Http\Controllers\API\Admin\VendorSubscriptionController;
 use App\Http\Controllers\API\Admin\ZoneClosureController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
@@ -914,6 +924,58 @@ Route::prefix('v1')->group(function () {
         Route::post('/roles', [RoleController::class, 'store']);
         Route::put('/roles/{id}/permissions', [RoleController::class, 'updatePermissions']);
         Route::put('/roles/{id}', [RoleController::class, 'update'])->whereNumber('id');
+
+        // R4-3: Vooket merch marketplace.
+        Route::get('/merch/products', [MerchController::class, 'products']);
+        Route::post('/merch/products', [MerchController::class, 'storeProduct']);
+        Route::put('/merch/products/{product}', [MerchController::class, 'updateProduct'])->whereNumber('product');
+        Route::delete('/merch/products/{product}', [MerchController::class, 'destroyProduct'])->whereNumber('product');
+        Route::get('/merch/orders', [MerchController::class, 'orders']);
+        Route::put('/merch/orders/{order}', [MerchController::class, 'updateOrder'])->whereNumber('order');
+
+        // R4-4: vendor subscription plans + ad campaign review.
+        Route::get('/vendor-subscription-plans', [VendorSubscriptionController::class, 'plans']);
+        Route::post('/vendor-subscription-plans', [VendorSubscriptionController::class, 'storePlan']);
+        Route::put('/vendor-subscription-plans/{plan}', [VendorSubscriptionController::class, 'updatePlan'])->whereNumber('plan');
+        Route::delete('/vendor-subscription-plans/{plan}', [VendorSubscriptionController::class, 'destroyPlan'])->whereNumber('plan');
+        Route::get('/vendor-subscriptions', [VendorSubscriptionController::class, 'subscriptions']);
+        Route::get('/vendor-ad-campaigns', [VendorAdCampaignController::class, 'index']);
+        Route::post('/vendor-ad-campaigns/{campaign}/review', [VendorAdCampaignController::class, 'review'])->whereNumber('campaign');
+
+        // R4-9c: partner incentive rules.
+        Route::get('/incentive-rules', [IncentiveRuleController::class, 'index']);
+        Route::post('/incentive-rules', [IncentiveRuleController::class, 'store']);
+        Route::put('/incentive-rules/{rule}', [IncentiveRuleController::class, 'update'])->whereNumber('rule');
+        Route::delete('/incentive-rules/{rule}', [IncentiveRuleController::class, 'destroy'])->whereNumber('rule');
+
+        // R4-9a: partner shift slots.
+        Route::get('/partner-shift-slots', [PartnerShiftSlotController::class, 'index']);
+        Route::post('/partner-shift-slots', [PartnerShiftSlotController::class, 'store']);
+        Route::put('/partner-shift-slots/{slot}', [PartnerShiftSlotController::class, 'update'])->whereNumber('slot');
+        Route::delete('/partner-shift-slots/{slot}', [PartnerShiftSlotController::class, 'destroy'])->whereNumber('slot');
+
+        // R4-7: canonical dish dictionary for reroute matching.
+        Route::get('/canonical-dishes', [CanonicalDishController::class, 'index']);
+        Route::post('/canonical-dishes', [CanonicalDishController::class, 'store']);
+        Route::put('/canonical-dishes/{dish}', [CanonicalDishController::class, 'update'])->whereNumber('dish');
+        Route::delete('/canonical-dishes/{dish}', [CanonicalDishController::class, 'destroy'])->whereNumber('dish');
+
+        // R4-10: translation catalog.
+        Route::get('/translations', [TranslationController::class, 'index']);
+        Route::post('/translations', [TranslationController::class, 'upsert']);
+        Route::delete('/translations/{translation}', [TranslationController::class, 'destroy'])->whereNumber('translation');
+
+        // R4-11: masked IVR session log (read-only).
+        Route::get('/masked-calls', [MaskedCallController::class, 'index']);
+
+        // R4-6: send a test push so admin can verify a user's devices are
+        // registered and the configured push provider is reachable.
+        Route::post('/push-test', [PushTestController::class, 'send'])->middleware('throttle:10,1');
+
+        // R4-2b: per-state overrides for a vendor penalty rule's amount.
+        Route::get('/vendor-penalty-rules/{rule}/state-overrides', [VendorPenaltyRuleStateOverrideController::class, 'index'])->whereNumber('rule');
+        Route::post('/vendor-penalty-rules/{rule}/state-overrides', [VendorPenaltyRuleStateOverrideController::class, 'upsert'])->whereNumber('rule');
+        Route::delete('/vendor-penalty-rules/{rule}/state-overrides/{override}', [VendorPenaltyRuleStateOverrideController::class, 'destroy'])->whereNumber(['rule', 'override']);
     });
 
     // ================= Vendor panel (vendor role) =================
