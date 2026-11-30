@@ -60,6 +60,7 @@ use App\Http\Controllers\API\Admin\VendorPenaltyController;
 use App\Http\Controllers\API\Admin\VendorPenaltyRuleStateOverrideController;
 use App\Http\Controllers\API\Admin\VendorReferralController as AdminVendorReferralController;
 use App\Http\Controllers\API\Admin\VendorSubscriptionController;
+use App\Http\Controllers\API\Admin\VoicePromptAudioController;
 use App\Http\Controllers\API\Admin\ZoneClosureController;
 use App\Http\Controllers\API\Admin\ZoneController;
 use App\Http\Controllers\API\Admin\ZoneDeliveryConfigController;
@@ -257,6 +258,11 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/device', [AuthController::class, 'registerDevice']);
+
+        // R4-6: lookup voice-prompt clips for a given lifecycle event + audience
+        // so the vendor/partner app can show the user the clips they can pick
+        // from. Read-only; management lives under admin.
+        Route::get('/voice-prompts', [VoicePromptAudioController::class, 'index']);
         Route::post('/auth/partner/reapply', [PartnerAuthController::class, 'reapply']);
         // Same account registering for the other fleet role (driver <-> delivery partner).
         Route::post('/auth/partner/add-role', [PartnerOperationsController::class, 'addRole'])->middleware('throttle:10,1');
@@ -971,6 +977,13 @@ Route::prefix('v1')->group(function () {
         // R4-6: send a test push so admin can verify a user's devices are
         // registered and the configured push provider is reachable.
         Route::post('/push-test', [PushTestController::class, 'send'])->middleware('throttle:10,1');
+
+        // R4-6: voice-prompt audio library (upload multiple clips per event so
+        // vendor/partner apps can let the user pick which one plays).
+        Route::get('/voice-prompts', [VoicePromptAudioController::class, 'index']);
+        Route::post('/voice-prompts', [VoicePromptAudioController::class, 'store']);
+        Route::put('/voice-prompts/{audio}', [VoicePromptAudioController::class, 'update'])->whereNumber('audio');
+        Route::delete('/voice-prompts/{audio}', [VoicePromptAudioController::class, 'destroy'])->whereNumber('audio');
 
         // R4-2b: per-state overrides for a vendor penalty rule's amount.
         Route::get('/vendor-penalty-rules/{rule}/state-overrides', [VendorPenaltyRuleStateOverrideController::class, 'index'])->whereNumber('rule');

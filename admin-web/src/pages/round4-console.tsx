@@ -11,6 +11,7 @@ import type {
   Paginated,
   Translation,
   VendorAdCampaign,
+  VoicePromptAudio,
 } from '@/repositories/round4';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
@@ -36,10 +37,12 @@ type Tab =
   | 'dishes'
   | 'translations'
   | 'calls'
-  | 'push';
+  | 'push'
+  | 'voice';
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'push', label: 'Push test (R4-6)', hint: 'Send a test push to any user' },
+  { id: 'voice', label: 'Voice prompts (R4-6)', hint: 'Upload multiple notification clips per event' },
   { id: 'merch', label: 'Merch (R4-3)', hint: 'Vooket Tape + branded SKUs' },
   { id: 'subscriptions', label: 'Subscriptions (R4-4)', hint: 'Vendor plans' },
   { id: 'ads', label: 'Ad campaigns (R4-4)', hint: 'Approve / reject vendor ads' },
@@ -97,7 +100,232 @@ export function Round4ConsolePage() {
       {tab === 'translations' && <TranslationsTab />}
       {tab === 'calls' && <MaskedCallsTab />}
       {tab === 'push' && <PushTestTab />}
+      {tab === 'voice' && <VoicePromptsTab />}
     </div>
+  );
+}
+
+// ============================= Voice prompts =============================
+function VoicePromptsTab() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [filterAudience, setFilterAudience] = useState<string>('');
+
+  const audios = useQuery({
+    queryKey: ['r4', 'voice-prompts', filterAudience],
+    queryFn: () => round4Api.listVoicePrompts({
+      audience: filterAudience || undefined,
+      include_inactive: true,
+    }),
+  });
+
+  const toggle = useMutation({
+    mutationFn: (audio: VoicePromptAudio) =>
+      round4Api.updateVoicePrompt(audio.id, { is_active: !audio.is_active }),
+    onSuccess: () => {
+      toastOk('Updated');
+      qc.invalidateQueries({ queryKey: ['r4', 'voice-prompts'] });
+    },
+    onError: (err) => toastErr(errorText(err, 'Could not update')),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: number) => round4Api.deleteVoicePrompt(id),
+    onSuccess: () => {
+      toastOk('Deleted');
+      qc.invalidateQueries({ queryKey: ['r4', 'voice-prompts'] });
+    },
+    onError: (err) => toastErr(errorText(err, 'Could not delete')),
+  });
+
+  // Group by (event, audience) so the admin sees how many clips each
+  // vendor/partner event has — the point of this feature is to see "order
+  // placed, vendor" with 3 options to pick from.
+  const grouped = (audios.data?.audios ?? []).reduce<Record<string, VoicePromptAudio[]>>((acc, a) => {
+    const key = `${a.event}|${a.audience}|${a.locale ?? ''}`;
+    (acc[key] = acc[key] || []).push(a);
+    return acc;
+  }, {});
+
+  return (
+    <>
+      <Card className="p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Voice prompt library</h3>
+          <div className="flex items-center gap-2">
+            <Select
+              value={filterAudience}
+              onChange={(e) => setFilterAudience(e.target.value)}
+              className="text-sm"
+            >
+              <option value="">All audiences</option>
+              {(audios.data?.audiences ?? []).map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </Select>
+            <Button onClick={() => setOpen(true)}>
+              <Plus className="h-4 w-4" /> Upload clips
+            </Button>
+          </div>
+        </div>
+
+        {audios.isLoading && <Skeleton className="h-32" />}
+        {audios.isError && <ErrorState message="Could not load voice prompts" />}
+
+        {audios.data && Object.keys(grouped).length === 0 && (
+          <p className="rounded-md bg-slate-50 p-4 text-sm text-slate-600">
+            No clips uploaded yet. Click <strong>Upload clips</strong> and pick several files at once — the vendor
+            and delivery partner apps will offer them as a choice on this event.
+          </p>
+        )}
+
+        <div className="space-y-4">
+          {Object.entries(grouped).map(([key, group]) => {
+            const [event, audience, locale] = key.split('|');
+            return (
+              <div key={key} className="rounded-lg border border-slate-200 p-3">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <Badge tone="info">{event}</Badge>
+                  <Badge tone="violet">{audience}</Badge>
+                  {locale && <Badge tone="slate">{locale}</Badge>}
+                  <span className="text-xs text-slate-500">{group.length} clip{group.length === 1 ? '' : 's'}</span>
+                </div>
+                <Table>
+                  <THead>
+                    <THeadRow>
+                      <THeadCell>Label</THeadCell>
+                      <THeadCell>Preview</THeadCell>
+                      <THeadCell>Active</THeadCell>
+                      <THeadCell className="w-10" />
+                    </THeadRow>
+                  </THead>
+                  <TBody>
+                    {group.map((a) => (
+                      <TRow key={a.id}>
+                        <TCell className="text-sm">{a.label}</TCell>
+                        <TCell>
+                          <audio controls src={a.audio_url} className="h-8" preload="none" />
+                        </TCell>
+                        <TCell>
+                          <Switch checked={a.is_active} onChange={() => toggle.mutate(a)} />
+                        </TCell>
+                        <TCell>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Delete "${a.label}"?`)) remove.mutate(a.id);
+                            }}
+                            className="text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </TCell>
+                      </TRow>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {open && (
+        <VoicePromptUploadModal
+          audiences={audios.data?.audiences ?? ['all', 'vendor', 'delivery_partner', 'customer', 'driver']}
+          onClose={() => setOpen(false)}
+          onUploaded={() => {
+            setOpen(false);
+            qc.invalidateQueries({ queryKey: ['r4', 'voice-prompts'] });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function VoicePromptUploadModal({
+  audiences,
+  onClose,
+  onUploaded,
+}: {
+  audiences: string[];
+  onClose: () => void;
+  onUploaded: () => void;
+}) {
+  const [event, setEvent] = useState('order.placed');
+  const [audience, setAudience] = useState('vendor');
+  const [locale, setLocale] = useState('');
+  const [label, setLabel] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+
+  const upload = useMutation({
+    mutationFn: () => round4Api.uploadVoicePrompts({
+      event,
+      audience,
+      locale: locale || undefined,
+      label,
+      files,
+    }),
+    onSuccess: (r) => {
+      toastOk(`${r.audios.length} clip${r.audios.length === 1 ? '' : 's'} uploaded`);
+      onUploaded();
+    },
+    onError: (err) => toastErr(errorText(err, 'Upload failed')),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (files.length === 0) {
+      toastErr('Pick at least one audio file');
+      return;
+    }
+    upload.mutate();
+  };
+
+  return (
+    <Modal open onOpenChange={(v) => { if (!v) onClose(); }} title="Upload voice prompt clips">
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Event (lifecycle hook, e.g. order.placed, order.ready, ride.arriving)">
+          <Input value={event} onChange={(e) => setEvent(e.target.value)} required />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Audience">
+            <Select value={audience} onChange={(e) => setAudience(e.target.value)}>
+              {audiences.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Locale (optional, e.g. hi, en, or)">
+            <Input value={locale} onChange={(e) => setLocale(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Label shown in the vendor/partner picker">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="New order chime" required />
+        </Field>
+        <Field label="Audio files (hold Ctrl / Shift to pick several at once — up to 10)">
+          <input
+            type="file"
+            accept="audio/*"
+            multiple
+            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+            className="block w-full text-sm"
+          />
+        </Field>
+        {files.length > 0 && (
+          <ul className="rounded-md bg-slate-50 p-2 text-xs text-slate-600">
+            {files.map((f) => (
+              <li key={f.name}>{f.name} — {Math.round(f.size / 1024)} KB</li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={upload.isPending}>Upload {files.length || ''}</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

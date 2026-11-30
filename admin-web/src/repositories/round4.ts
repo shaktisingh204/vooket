@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, upload } from '@/lib/api';
 
 export type MerchProduct = {
   id: number;
@@ -92,6 +92,18 @@ export type Translation = {
   body: string | null;
 };
 
+export type VoicePromptAudio = {
+  id: number;
+  event: string;
+  audience: 'all' | 'vendor' | 'delivery_partner' | 'customer' | 'driver';
+  locale: string | null;
+  label: string;
+  audio_url: string;
+  duration_ms: number | null;
+  sort_order: number;
+  is_active: boolean;
+};
+
 export type MaskedCallSession = {
   id: number;
   order_id: number | null;
@@ -171,6 +183,30 @@ export const round4Api = {
 
   // masked calls
   listMaskedCalls: () => api<{ sessions: Paginated<MaskedCallSession> }>('/admin/masked-calls'),
+
+  // voice prompts (R4-6 audio library — upload multiple clips per event)
+  listVoicePrompts: (params: { event?: string; audience?: string; include_inactive?: boolean } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.event) qs.set('event', params.event);
+    if (params.audience) qs.set('audience', params.audience);
+    if (params.include_inactive) qs.set('include_inactive', '1');
+    const suffix = qs.toString();
+    return api<{ audios: VoicePromptAudio[]; audiences: string[] }>(
+      `/admin/voice-prompts${suffix ? `?${suffix}` : ''}`,
+    );
+  },
+  uploadVoicePrompts: (fields: { event: string; audience: string; locale?: string; label: string; files: File[] }) => {
+    const form = new FormData();
+    form.append('event', fields.event);
+    form.append('audience', fields.audience);
+    if (fields.locale) form.append('locale', fields.locale);
+    form.append('label', fields.label);
+    fields.files.forEach((f) => form.append('files[]', f));
+    return upload<{ audios: VoicePromptAudio[] }>('/admin/voice-prompts', form);
+  },
+  updateVoicePrompt: (id: number, body: Partial<VoicePromptAudio>) =>
+    api<{ audio: VoicePromptAudio }>(`/admin/voice-prompts/${id}`, { method: 'PUT', body }),
+  deleteVoicePrompt: (id: number) => api(`/admin/voice-prompts/${id}`, { method: 'DELETE' }),
 
   // push test (R4-6 diagnostic)
   sendPushTest: (body: { user_id: number; title?: string; body?: string }) =>
