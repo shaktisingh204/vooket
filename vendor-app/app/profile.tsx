@@ -298,6 +298,19 @@ export default function ProfileScreen() {
             </Card>
           </Pressable>
 
+          <Pressable onPress={() => router.push('/voice-prompts')} accessibilityRole="button">
+            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Ionicons name="musical-notes-outline" size={22} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bold}>Notification sounds</Text>
+                <Text style={styles.muted} numberOfLines={2}>
+                  Pick a voice clip for new orders & lifecycle pushes
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Card>
+          </Pressable>
+
           <Card>
             <Text style={styles.h2}>Tax & licences</Text>
             <Field label="GST number" value={form.gst_number} onChangeText={set('gst_number')} autoCapitalize="characters" />
