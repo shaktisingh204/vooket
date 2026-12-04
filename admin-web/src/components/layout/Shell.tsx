@@ -45,6 +45,16 @@ import {
   SlidersHorizontal,
   BadgeCheck,
   Crown,
+  BellRing,
+  Mic,
+  Boxes,
+  Rocket,
+  Megaphone as MegaphoneIcon,
+  Gift,
+  CalendarClock,
+  Soup,
+  Languages,
+  PhoneCall,
 } from 'lucide-react';
 import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
@@ -68,6 +78,21 @@ const navSections = [
       { to: '/zones', label: 'Service zones', icon: MapPinned },
       { to: '/area-requests', label: 'Area requests', icon: Vote },
       { to: '/zone-delivery-configurations', label: 'Zone delivery configuration', icon: Truck },
+    ],
+  },
+  {
+    label: 'Round 4 features',
+    items: [
+      { to: '/round4#push', label: 'Push test', icon: BellRing },
+      { to: '/round4#voice', label: 'Voice prompts', icon: Mic },
+      { to: '/round4#merch', label: 'Vooket Tape merch', icon: Boxes },
+      { to: '/round4#subscriptions', label: 'Vendor subscriptions', icon: Rocket },
+      { to: '/round4#ads', label: 'Vendor ad campaigns', icon: MegaphoneIcon },
+      { to: '/round4#incentives', label: 'Partner incentives', icon: Gift },
+      { to: '/round4#shifts', label: 'Partner shift slots', icon: CalendarClock },
+      { to: '/round4#dishes', label: 'Canonical dishes', icon: Soup },
+      { to: '/round4#translations', label: 'Translations', icon: Languages },
+      { to: '/round4#calls', label: 'Masked IVR calls', icon: PhoneCall },
     ],
   },
   {
