@@ -2,6 +2,7 @@
 
 use App\Providers\AppServiceProvider;
 use App\Providers\AuditTrailServiceProvider;
+use App\Providers\EventServiceProvider;
 use App\Providers\GoLiveServiceProvider;
 use App\Providers\NotificationServiceProvider;
 use App\Providers\RealtimeServiceProvider;
@@ -14,4 +15,5 @@ return [
     RealtimeServiceProvider::class,
     GoLiveServiceProvider::class,
     AuditTrailServiceProvider::class,
+    EventServiceProvider::class,
 ];

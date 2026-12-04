@@ -8,6 +8,7 @@ use App\Models\Restaurant;
 use App\Models\VendorCategory;
 use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\FoodServiceabilityService;
+use App\Services\Food\ProductAvailabilityService;
 use App\Services\Food\RestaurantInsightsService;
 use App\Services\Food\RestaurantOpenAlertService;
 use App\Services\Food\RestaurantOpeningSchedule;
@@ -355,6 +356,7 @@ class FoodController extends BaseController
             ->where('type', 'food')
             ->where('is_active', true)
             ->where('is_available', true)
+            ->availableNow()
             ->whereNotNull('category_id')
             ->whereIn('restaurant_id', $restaurants->select('restaurants.id'));
 
@@ -439,6 +441,7 @@ class FoodController extends BaseController
                 'category',
                 'addons',
                 'variants',
+                'availabilityWindows',
                 'restaurant:id,vendor_id,name,slug,logo,cover_image,is_open,latitude,longitude,cuisine_type',
             ])
             ->withOptionGroups()
@@ -458,6 +461,12 @@ class FoodController extends BaseController
         // The serviceability check lazy-loads the owning vendor; it is an
         // internal record and never part of the public item payload.
         $product->restaurant->makeHidden('vendor');
+
+        // R4-5: expose the scheduled availability window state so the client
+        // can render "Available again at …" when the dish is off-schedule.
+        $availability = app(ProductAvailabilityService::class)->evaluate($product);
+        $product->setAttribute('availability', $availability);
+        $product->setAttribute('next_available_at', $availability['next_available_at']);
 
         return $this->success($product, '', 200, $meta);
     }

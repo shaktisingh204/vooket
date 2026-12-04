@@ -4,6 +4,7 @@ namespace App\Services\Food;
 
 use App\Models\Product;
 use App\Models\ProductAvailabilityWindow;
+use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -76,6 +77,73 @@ class ProductAvailabilityService
     public function isAvailable(Product $product, ?Carbon $at = null): bool
     {
         return $this->evaluate($product, $at)['available'];
+    }
+
+    /**
+     * SQL-side coverage filter used by {@see Product::scopeAvailableNow()}.
+     *
+     * Narrows the given `availability_windows` relation query to rows that
+     * (a) are active, (b) cover the given moment's time-of-day (or carry no
+     * time range) and (c) cover its date via the window's type-specific rule
+     * (weekday for weekly, start/end date for date_range, exact date for
+     * one_off). Kept in the service so the scope and
+     * {@see windowCovers()} agree on what "covered" means.
+     *
+     * @param  Builder  $query
+     */
+    public function applyCoverageFilter($query, Carbon $moment): void
+    {
+        $moment = $moment->copy()->timezone(config('app.timezone', 'Asia/Kolkata'));
+        $wall = $moment->format('H:i:s');
+        $date = $moment->toDateString();
+        $dow = (int) $moment->dayOfWeek;
+
+        $query->where('is_active', true)
+            ->where(function ($q) use ($wall) {
+                // No time-of-day set → window is a whole-day rule.
+                $q->where(function ($n) {
+                    $n->whereNull('starts_at')->whereNull('ends_at');
+                })->orWhere(function ($r) use ($wall) {
+                    $r->whereNotNull('starts_at')->whereNotNull('ends_at')
+                        ->where(function ($rr) use ($wall) {
+                            // Normal range: starts_at <= wall < ends_at.
+                            $rr->where(function ($normal) use ($wall) {
+                                $normal->whereColumn('starts_at', '<=', 'ends_at')
+                                    ->where('starts_at', '<=', $wall)
+                                    ->where('ends_at', '>', $wall);
+                            })->orWhere(function ($cross) use ($wall) {
+                                // Overnight range (ends_at < starts_at).
+                                $cross->whereColumn('starts_at', '>', 'ends_at')
+                                    ->where(function ($x) use ($wall) {
+                                        $x->where('starts_at', '<=', $wall)
+                                            ->orWhere('ends_at', '>', $wall);
+                                    });
+                            });
+                        });
+                });
+            })
+            ->where(function ($q) use ($date, $dow) {
+                $q->where(function ($w) use ($dow) {
+                    $w->where('type', ProductAvailabilityWindow::TYPE_WEEKLY)
+                        ->where(function ($dw) use ($dow) {
+                            // No days listed → any day of the week.
+                            $dw->whereNull('days_of_week')
+                                ->orWhereJsonContains('days_of_week', $dow)
+                                ->orWhereJsonContains('days_of_week', (string) $dow);
+                        });
+                })->orWhere(function ($w) use ($date) {
+                    $w->where('type', ProductAvailabilityWindow::TYPE_DATE_RANGE)
+                        ->where(function ($r) use ($date) {
+                            $r->whereNull('starts_on')->orWhere('starts_on', '<=', $date);
+                        })
+                        ->where(function ($r) use ($date) {
+                            $r->whereNull('ends_on')->orWhere('ends_on', '>=', $date);
+                        });
+                })->orWhere(function ($w) use ($date) {
+                    $w->where('type', ProductAvailabilityWindow::TYPE_ONE_OFF)
+                        ->whereDate('starts_on', $date);
+                });
+            });
     }
 
     private function windowCovers(ProductAvailabilityWindow $window, Carbon $moment): bool

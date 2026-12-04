@@ -139,6 +139,29 @@ class ZoneTimeBandTest extends TestCase
         $this->assertNull($service->currentBand($this->zone, 'food', Carbon::parse('2026-11-30 03:00')));
     }
 
+    public function test_band_message_without_label_has_no_duplicate_sentence(): void
+    {
+        ZoneTimeBand::factory()
+            ->for($this->zone)
+            ->covering('16:30', '17:30')
+            ->codBlocked()
+            ->create([
+                'label' => null,
+            ]);
+
+        $service = app(ZoneTimeBandService::class);
+
+        try {
+            $service->assertPaymentAllowed($this->zone, 'food', 'cash_on_delivery', Carbon::parse('2026-11-29 17:00'));
+            $this->fail('Expected PaymentMethodNotAllowedException was not thrown.');
+        } catch (PaymentMethodNotAllowedException $exception) {
+            $this->assertMatchesRegularExpression(
+                '/^Cash on delivery is unavailable in this zone right now\. \(until .+?\)$/',
+                $exception->getMessage()
+            );
+        }
+    }
+
     public function test_admin_crud_endpoints_round_trip(): void
     {
         $admin = User::factory()->create();

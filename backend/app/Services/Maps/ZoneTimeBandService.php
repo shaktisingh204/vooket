@@ -147,6 +147,6 @@ class ZoneTimeBandService
 
         $end = $band->ends_at?->format('g:i A');
 
-        return $end === null ? $fallback : $fallback.' ('.$fallback.' until '.$end.')';
+        return $end === null ? $fallback : $fallback.' (until '.$end.')';
     }
 }

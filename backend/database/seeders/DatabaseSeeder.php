@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             JaipurVendorSeeder::class,
             JaipurFleetSeeder::class,
             VendorCategorySeeder::class,
+            CanonicalDishSeeder::class,
         ]);
     }
 }

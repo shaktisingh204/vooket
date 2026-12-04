@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\MediaUrlCast;
+use App\Services\Food\ProductAvailabilityService;
 use App\Services\Pricing\PlatformMarkupService;
 use App\Support\MealTimes;
 use App\Support\Money;
@@ -300,5 +301,25 @@ class Product extends Model
     public function availabilityWindows()
     {
         return $this->hasMany(ProductAvailabilityWindow::class);
+    }
+
+    /**
+     * Clamp a product listing to items that are available *right now* given
+     * their scheduled availability windows (R4-5). A product with no active
+     * window stays in the result; a product with at least one active window
+     * only stays when `now` is covered by one of them.
+     *
+     * The time-of-day / weekday / date logic is delegated to
+     * {@see ProductAvailabilityService::applyCoverageFilter}
+     * so the scope and the per-product evaluator agree.
+     */
+    public function scopeAvailableNow($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereDoesntHave('availabilityWindows', fn ($w) => $w->where('is_active', true))
+                ->orWhereHas('availabilityWindows', function ($w) {
+                    app(ProductAvailabilityService::class)->applyCoverageFilter($w, now());
+                });
+        });
     }
 }

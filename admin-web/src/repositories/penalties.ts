@@ -250,3 +250,75 @@ export const penaltiesApi = {
     }),
   waive: (id: number, reason: string) => apiClient.post<VendorPenalty>(`/admin/vendor-penalties/${id}/waive`, { reason }),
 };
+
+/**
+ * Per-state amount overrides for a vendor penalty rule.
+ *
+ * When a state override exists for a rule, vendors operating in that state are
+ * charged the overridden amount instead of the rule's default. Overrides may
+ * be toggled inactive without being deleted so an admin can turn them back on
+ * later.
+ */
+export interface VendorPenaltyRuleStateOverride {
+  id: number;
+  rule_id: number;
+  state_id: number;
+  amount: number;
+  is_active: boolean;
+  state?: { id: number; name: string } | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface UpsertStateOverridePayload {
+  state_id: number;
+  amount: number;
+  is_active: boolean;
+}
+
+function normalizeStateOverride(raw: Record<string, unknown>): VendorPenaltyRuleStateOverride {
+  const state = raw.state as Record<string, unknown> | null | undefined;
+  return {
+    id: num(raw.id),
+    rule_id: num(raw.rule_id),
+    state_id: num(raw.state_id),
+    amount: num(raw.amount),
+    is_active: raw.is_active === true || raw.is_active === 1 || raw.is_active === '1' || raw.is_active === 'true',
+    state: state && typeof state === 'object' ? { id: num(state.id), name: String(state.name ?? '') } : null,
+    created_at: (raw.created_at as string | null | undefined) ?? null,
+    updated_at: (raw.updated_at as string | null | undefined) ?? null,
+  };
+}
+
+/** GET /admin/vendor-penalty-rules/{rule}/state-overrides */
+export async function listStateOverrides(ruleId: number): Promise<VendorPenaltyRuleStateOverride[]> {
+  const payload = await apiPayload<unknown>(`/admin/vendor-penalty-rules/${ruleId}/state-overrides`);
+  const data = payload.data as unknown;
+  const rows = Array.isArray(data)
+    ? data
+    : ((data as { overrides?: unknown[]; data?: unknown[] } | null)?.overrides ??
+       (data as { data?: unknown[] } | null)?.data ??
+       []);
+  return (rows as Record<string, unknown>[]).map(normalizeStateOverride);
+}
+
+/** POST /admin/vendor-penalty-rules/{rule}/state-overrides */
+export async function upsertStateOverride(
+  ruleId: number,
+  body: UpsertStateOverridePayload,
+): Promise<VendorPenaltyRuleStateOverride> {
+  const raw = await apiClient.post<unknown>(`/admin/vendor-penalty-rules/${ruleId}/state-overrides`, {
+    state_id: body.state_id,
+    amount: body.amount,
+    is_active: body.is_active,
+  });
+  const row = (raw && typeof raw === 'object' && !Array.isArray(raw) && 'data' in (raw as Record<string, unknown>)
+    ? (raw as { data: unknown }).data
+    : raw) as Record<string, unknown>;
+  return normalizeStateOverride(row);
+}
+
+/** DELETE /admin/vendor-penalty-rules/{rule}/state-overrides/{override} */
+export async function deleteStateOverride(ruleId: number, overrideId: number): Promise<void> {
+  await apiClient.delete<unknown>(`/admin/vendor-penalty-rules/${ruleId}/state-overrides/${overrideId}`);
+}

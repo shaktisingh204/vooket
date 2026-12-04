@@ -10,6 +10,7 @@ use App\Services\Delivery\FoodRestaurantEtaService;
 use App\Services\Delivery\GroceryServiceabilityService;
 use App\Services\Delivery\GroceryStoreEtaService;
 use App\Services\DeliverySlotService;
+use App\Services\Food\ProductAvailabilityService;
 use App\Services\OrderRulesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -112,6 +113,7 @@ class GroceryController extends BaseController
         $product = Product::query()
             ->where('type', 'grocery')
             ->where('is_active', true)
+            ->availableNow()
             ->whereNotNull('store_id')
             ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->whereHas('store', fn ($store) => $store->whereColumn('stores.vendor_id', 'products.vendor_id'))
@@ -119,6 +121,7 @@ class GroceryController extends BaseController
                 'category',
                 'brand',
                 'inventory',
+                'availabilityWindows',
                 'store:id,vendor_id,name,slug,logo,cover_image,is_open,latitude,longitude,order_type',
             ])
             ->withOptionGroups()
@@ -163,6 +166,7 @@ class GroceryController extends BaseController
             ->where('vendor_id', $store->vendor_id)
             ->where('is_active', true)
             ->where('is_available', true)
+            ->availableNow()
             ->with(['category', 'brand', 'inventory'])
             ->with(['variationOptions' => fn ($opts) => $opts->with('values')]);
 
@@ -205,6 +209,7 @@ class GroceryController extends BaseController
 
         $query = Product::where('is_active', true)
             ->where('is_available', true)
+            ->availableNow()
             ->whereHas('vendor', OrderRulesService::approvedVendor())
             ->with(['category', 'brand', 'inventory'])
             ->with(['variationOptions' => fn ($opts) => $opts->with('values')]);
@@ -338,11 +343,18 @@ class GroceryController extends BaseController
      * the product's stock is not tracked), low_stock_threshold and in_stock.
      * Raw on-hand/reserved counts stay hidden.
      *
+     * The grocery listings pass through {@see Product::scopeAvailableNow()}
+     * so every row is already in-window; `next_available_at` is still carried
+     * on the payload (null for backward compatibility) so the customer app
+     * can render "Available at …" wherever an off-schedule product surfaces.
+     *
      * @param  Collection<int, Product>  $products
      */
     private function attachStock($products): void
     {
-        $products->each(function (Product $product): void {
+        $availability = app(ProductAvailabilityService::class);
+
+        $products->each(function (Product $product) use ($availability): void {
             $inventory = $product->relationLoaded('inventory') ? $product->inventory : null;
             $tracked = $inventory !== null && $inventory->track_inventory;
             $available = $tracked ? (int) $inventory->available_quantity : null;
@@ -351,6 +363,16 @@ class GroceryController extends BaseController
             $product->setAttribute('low_stock_threshold', $tracked ? $inventory->low_stock_threshold : null);
             $product->setAttribute('in_stock', (bool) ($product->in_stock ?? true) && ($available === null || $available > 0));
             $product->makeHidden('inventory');
+
+            // Listings pass through `availableNow()` so this is null on
+            // every in-window row; the field is still carried for forward
+            // compatibility and used by the single-product endpoints when
+            // the scheduled availability windows are eagerly loaded.
+            $nextAvailableAt = null;
+            if ($product->relationLoaded('availabilityWindows') && $product->availabilityWindows->isNotEmpty()) {
+                $nextAvailableAt = $availability->evaluate($product)['next_available_at'];
+            }
+            $product->setAttribute('next_available_at', $nextAvailableAt);
         });
     }
 
