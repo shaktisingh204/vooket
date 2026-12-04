@@ -72,30 +72,31 @@ export function DashboardPage() {
       />
 
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Today's Orders" value={formatNumber(counts.today_orders)} icon={ReceiptText} tone="brand" />
-        <StatCard label="Today's Gross Order Value" value={formatCompactCurrency(counts.today_gross_order_value)} sub="food & grocery" icon={TrendingUp} tone="success" />
-        <StatCard label="Total Gross Order Value" value={formatCompactCurrency(counts.total_gross_order_value)} sub="food & grocery" icon={Wallet} tone="accent" />
-        <StatCard label="Today's Ride Fares" value={formatCompactCurrency(counts.today_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="success" />
-        <StatCard label="Total Ride Fares" value={formatCompactCurrency(counts.total_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="accent" />
-        <StatCard label="Today's Gross Value" value={formatCompactCurrency(counts.today_gross_value ?? counts.today_gross_order_value)} sub="orders + rides" icon={TrendingUp} tone="brand" />
-        <StatCard label="Total Gross Value" value={formatCompactCurrency(counts.total_gross_value ?? counts.total_gross_order_value)} sub="orders + rides" icon={Wallet} tone="brand" />
-        <StatCard label="Today's Platform Revenue" value={formatCompactCurrency(counts.today_platform_revenue)} sub="commission earned" icon={TrendingUp} tone="success" />
-        <StatCard label="Total Platform Revenue" value={formatCompactCurrency(counts.total_platform_revenue)} sub="commission earned" icon={Wallet} tone="accent" />
+        <StatCard label="Today's Orders" value={formatNumber(counts.today_orders)} icon={ReceiptText} tone="brand" to="/reports/metric/today-orders" />
+        <StatCard label="Today's Gross Order Value" value={formatCompactCurrency(counts.today_gross_order_value)} sub="food & grocery" icon={TrendingUp} tone="success" to="/reports/metric/today-gross-order-value" />
+        <StatCard label="Total Gross Order Value" value={formatCompactCurrency(counts.total_gross_order_value)} sub="food & grocery" icon={Wallet} tone="accent" to="/reports/metric/total-gross-order-value" />
+        <StatCard label="Today's Ride Fares" value={formatCompactCurrency(counts.today_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="success" to="/reports/metric/today-ride-fares" />
+        <StatCard label="Total Ride Fares" value={formatCompactCurrency(counts.total_ride_fare_value ?? 0)} sub="completed rides" icon={CarTaxiFront} tone="accent" to="/reports/metric/total-ride-fares" />
+        <StatCard label="Today's Gross Value" value={formatCompactCurrency(counts.today_gross_value ?? counts.today_gross_order_value)} sub="orders + rides" icon={TrendingUp} tone="brand" to="/reports/metric/today-gross-value" />
+        <StatCard label="Total Gross Value" value={formatCompactCurrency(counts.total_gross_value ?? counts.total_gross_order_value)} sub="orders + rides" icon={Wallet} tone="brand" to="/reports/metric/total-gross-value" />
+        <StatCard label="Today's Platform Revenue" value={formatCompactCurrency(counts.today_platform_revenue)} sub="commission earned" icon={TrendingUp} tone="success" to="/reports/metric/today-platform-revenue" />
+        <StatCard label="Total Platform Revenue" value={formatCompactCurrency(counts.total_platform_revenue)} sub="commission earned" icon={Wallet} tone="accent" to="/reports/metric/total-platform-revenue" />
         <StatCard
           label="Pending Vendors"
           value={formatNumber(counts.pending_vendors)}
           sub="awaiting approval"
           icon={Store}
           tone="violet"
+          to="/reports/metric/pending-vendors"
         />
-        <StatCard label="Customers" value={formatNumber(counts.total_users)} sub={`${formatNumber(counts.active_users)} active`} icon={Users} tone="slate" />
-        <StatCard label="Delivered" value={formatNumber(counts.delivered_orders)} icon={PackageCheck} tone="success" />
-        <StatCard label="Delivery partners" value={formatNumber(counts.total_delivery_partners)} icon={Bike} tone="brand" />
-        <StatCard label="Drivers" value={formatNumber(counts.total_drivers)} icon={CarTaxiFront} tone="violet" />
-        <StatCard label="Restaurants" value={formatNumber(counts.total_restaurants)} icon={UtensilsCrossed} tone="accent" />
-        <StatCard label="Grocery stores" value={formatNumber(counts.total_stores)} icon={ShoppingBag} tone="success" />
-        <StatCard label="Dark stores" value={formatNumber(counts.total_dark_stores ?? 0)} icon={Warehouse} tone="slate" />
-        <StatCard label="Rides today" value={formatNumber(counts.today_rides ?? 0)} sub={`${formatNumber(counts.total_rides ?? 0)} total`} icon={CarTaxiFront} tone="brand" />
+        <StatCard label="Customers" value={formatNumber(counts.total_users)} sub={`${formatNumber(counts.active_users)} active`} icon={Users} tone="slate" to="/reports/metric/customers" />
+        <StatCard label="Delivered" value={formatNumber(counts.delivered_orders)} icon={PackageCheck} tone="success" to="/reports/metric/delivered" />
+        <StatCard label="Delivery partners" value={formatNumber(counts.total_delivery_partners)} icon={Bike} tone="brand" to="/reports/metric/delivery-partners" />
+        <StatCard label="Drivers" value={formatNumber(counts.total_drivers)} icon={CarTaxiFront} tone="violet" to="/reports/metric/drivers" />
+        <StatCard label="Restaurants" value={formatNumber(counts.total_restaurants)} icon={UtensilsCrossed} tone="accent" to="/reports/metric/restaurants" />
+        <StatCard label="Grocery stores" value={formatNumber(counts.total_stores)} icon={ShoppingBag} tone="success" to="/reports/metric/grocery-stores" />
+        <StatCard label="Dark stores" value={formatNumber(counts.total_dark_stores ?? 0)} icon={Warehouse} tone="slate" to="/reports/metric/dark-stores" />
+        <StatCard label="Rides today" value={formatNumber(counts.today_rides ?? 0)} sub={`${formatNumber(counts.total_rides ?? 0)} total`} icon={CarTaxiFront} tone="brand" to="/reports/metric/rides-today" />
       </section>
 
       <LiveBoards />
