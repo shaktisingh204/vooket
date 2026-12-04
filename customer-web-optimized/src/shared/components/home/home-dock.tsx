@@ -30,7 +30,7 @@ export function ActiveOrderCard({ order, more = 0 }: { order: ActiveOrder; more?
       aria-label={`${order.title}, ${order.status_text}. Track ${isRide ? 'ride' : 'order'}`}
       className="mx-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-neutral-100 bg-white p-2.5 shadow-float"
     >
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-food-50">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-food-50 ring-1 ring-food-100">
         {isRide ? (
           <RideIcon className="h-6 w-6 text-brand-600" />
         ) : image ? (

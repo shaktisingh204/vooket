@@ -43,8 +43,8 @@
 /* Restaurant-card "notch" geometry. Scoped so Grocery / Rides cards can never
    inherit Food's card silhouette. */
 [data-module='food'] {
-  --notch-radius: 18px;
-  --notch-curve: 14px;
+  --notch-radius: 22px;
+  --notch-curve: 16px;
   --notch-aspect: 1.25;
   --notch-overhang: 6px;
   --notch-gap: 5px;

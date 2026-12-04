@@ -512,7 +512,7 @@ function CategoryRail({
         {loading ? (
           Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="flex flex-col items-center gap-1.5 px-1 py-2">
-              <Skeleton className="h-9 w-9 rounded-lg" />
+              <Skeleton className="h-10 w-10 rounded-full" />
               <Skeleton className="h-2 w-12" />
             </div>
           ))
@@ -557,11 +557,11 @@ const RailButton = forwardRef<
         <span aria-hidden className="absolute left-0 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-grocery-600" />
       )}
       {image ? (
-        <Image src={image} alt="" className="h-9 w-9 rounded-lg bg-white object-contain" />
+        <Image src={image} alt="" className="h-10 w-10 rounded-full bg-white object-contain p-0.5 ring-1 ring-black/5" />
       ) : (
         <span
           className={cn(
-            'flex h-9 w-9 items-center justify-center rounded-lg',
+            'flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-black/5',
             active ? 'bg-grocery-200 text-grocery-700' : 'bg-neutral-100 text-neutral-400'
           )}
         >
@@ -606,7 +606,7 @@ function GroceryProductCard({ product }: { product: Product }) {
   const off = discountPercent(product);
 
   return (
-    <article className="flex flex-col rounded-xl border border-neutral-200/70 bg-white p-1.5 shadow-card">
+    <article className="flex flex-col rounded-[18px] border border-neutral-200/70 bg-white p-1.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float">
       <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-neutral-50">
         <Image src={product.image} alt={product.name} className="h-full w-full object-contain" />
         {off !== null && (

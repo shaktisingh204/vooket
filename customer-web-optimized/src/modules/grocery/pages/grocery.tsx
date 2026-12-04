@@ -552,7 +552,7 @@ function CategoryGridSkeleton() {
       <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8">
         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
           <div key={i} className="flex flex-col items-center gap-2">
-            <Skeleton className="aspect-square w-full rounded-2xl" />
+            <Skeleton className="aspect-square w-full rounded-full" />
             <Skeleton className="h-2.5 w-3/4" />
           </div>
         ))}

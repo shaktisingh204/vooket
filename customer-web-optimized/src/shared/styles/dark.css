@@ -312,9 +312,9 @@
 
 /* Shadows tuned for a dark canvas (the warm light shadows vanish on it). */
 :root[data-theme='dark'] {
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -8px rgb(0 0 0 / 0.55);
-  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.7);
-  --shadow-pill: 0 4px 14px -6px rgb(0 0 0 / 0.6);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 10px 24px -10px rgb(0 0 0 / 0.65);
+  --shadow-float: 0 18px 44px -12px rgb(0 0 0 / 0.78);
+  --shadow-pill: 0 6px 18px -6px rgb(0 0 0 / 0.68);
 }
 
 /* Native form controls and scrollbars follow the scheme. */

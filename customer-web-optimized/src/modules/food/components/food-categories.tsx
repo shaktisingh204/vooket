@@ -34,7 +34,7 @@ function CategoryArt({ name, image }: { name: string; image?: string | null }) {
   }
 
   return (
-    <span className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-2xl bg-food-50 text-food-600">
+    <span className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-full bg-food-50 text-food-600 ring-1 ring-food-100 shadow-[0_4px_10px_-6px_rgb(16_14_10/0.2)]">
       <UtensilsCrossed className="h-6 w-6" strokeWidth={1.8} />
       <span className="text-xs font-extrabold leading-none">{name.trim().slice(0, 1).toUpperCase()}</span>
     </span>
@@ -115,7 +115,7 @@ export function FoodCategories({
         <div className={scrollerClass}>
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex h-[104px] w-[84px] shrink-0 flex-col items-center gap-1 pt-1">
-              <Skeleton className="h-[62px] w-[62px] rounded-2xl" />
+              <Skeleton className="h-[62px] w-[62px] rounded-full" />
               <Skeleton className="h-3.5 w-16 rounded-full" />
               <span className="mt-auto h-[3px] w-8 rounded-full" />
             </div>

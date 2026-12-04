@@ -45,7 +45,7 @@ export function ProductCard({ product, type, horizontal = false, addSize, classN
   return (
     <div
       className={cn(
-        'group rounded-2xl border border-neutral-200/70 bg-white p-2.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float',
+        'group rounded-[20px] border border-neutral-200/70 bg-white p-2.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float',
         horizontal && 'w-[172px] shrink-0 snap-start',
         !horizontal && 'w-full',
         className
