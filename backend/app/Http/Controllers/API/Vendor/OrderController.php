@@ -10,6 +10,7 @@ use App\Jobs\BroadcastOrderTracking;
 use App\Models\DeliveryPartner;
 use App\Models\DispatchLog;
 use App\Models\Order;
+use App\Models\OrderRerouteAttempt;
 use App\Models\OrderStatusHistory;
 use App\Models\User;
 use App\Services\DeliveryService;
@@ -17,6 +18,7 @@ use App\Services\Dispatch\ManualVendorDispatchService;
 use App\Services\Dispatch\OrderDispatchService;
 use App\Services\Dispatch\OrderServiceTypeResolver;
 use App\Services\Integration\WebhookNotifier;
+use App\Services\OrderRerouteService;
 use App\Services\OrderStateMachine;
 use App\Services\VendorPenaltyService;
 use Illuminate\Http\JsonResponse;
@@ -461,6 +463,18 @@ class OrderController extends BaseController
         if (! $this->isImpersonating($user)) {
             $this->chargeCancellationPenalty((int) $cancelled->id, $request->input('reason_code'), $reason);
         }
+
+        // R4-7: vendor rejected — try to reroute to a neighbouring vendor
+        // that carries the same canonical dish. Deferred to afterCommit so a
+        // reroute lookup never rolls back the customer's cancellation.
+        DB::afterCommit(function () use ($cancelled) {
+            try {
+                app(OrderRerouteService::class)
+                    ->attemptReroute($cancelled, OrderRerouteAttempt::REASON_REJECTED);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
 
         return $cancelled;
     }

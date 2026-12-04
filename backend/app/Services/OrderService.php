@@ -15,6 +15,7 @@ use App\Models\Product;
 use App\Models\Restaurant;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorAdCampaign;
 use App\Models\Zone;
 use App\Models\ZoneDeliveryConfig;
 use App\Services\Ai\ActivityTracker;
@@ -344,6 +345,22 @@ class OrderService
                 );
             }
 
+            // R4-4: a sponsored surface can hand the checkout a campaign id.
+            // Keep it only when it points to an active campaign owned by the
+            // same vendor fulfilling the order; otherwise silently drop it so
+            // a stale or malicious id can never attribute a conversion.
+            $sourceCampaignId = isset($data['source_campaign_id']) ? (int) $data['source_campaign_id'] : null;
+            if ($sourceCampaignId !== null) {
+                $campaignOk = VendorAdCampaign::where('id', $sourceCampaignId)
+                    ->where('vendor_id', $vendorId)
+                    ->where('status', VendorAdCampaign::STATUS_ACTIVE)
+                    ->exists();
+
+                if (! $campaignOk) {
+                    $sourceCampaignId = null;
+                }
+            }
+
             $extraDistanceFee = ($pricing['config']['scheduled_delivery_type'] ?? null) === 'free'
                 ? 0.0
                 : $this->distanceRules->extraDistanceFee($distanceRules, $distanceKm);
@@ -550,6 +567,12 @@ class OrderService
                 throw $e;
             }
 
+            if ($sourceCampaignId !== null) {
+                // `source_campaign_id` lives on the orders table (R4-4) but
+                // isn't in the Order $fillable, so persist it explicitly.
+                $order->forceFill(['source_campaign_id' => $sourceCampaignId])->save();
+            }
+
             foreach ($orderItems as $item) {
                 $item['order_id'] = $order->id;
                 OrderItem::create($item);
@@ -592,7 +615,7 @@ class OrderService
 
             $this->webhookNotifier->orderCreated($order);
 
-            DB::afterCommit(function () use ($order) {
+            DB::afterCommit(function () use ($order, $user, $sourceCampaignId) {
                 BroadcastOrderTracking::dispatch($order->id, [
                     ['type' => 'order_updated'],
                     ['type' => 'vendor_order_updated'],
@@ -600,6 +623,20 @@ class OrderService
 
                 // AI activity stream: server-side record of the placed order.
                 app(ActivityTracker::class)->recordOrder($order);
+
+                // R4-4: attribute the conversion to the sponsored surface so
+                // the campaign's orders counter and the impression log reflect
+                // it.
+                if ($sourceCampaignId !== null) {
+                    app(VendorAdImpressionService::class)->record(
+                        $sourceCampaignId,
+                        'checkout',
+                        $user->id,
+                        'order',
+                        $order->id,
+                        0.0,
+                    );
+                }
             });
 
             return $order->load('items');
