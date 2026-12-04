@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { round4Api } from '@/repositories/round4';
@@ -63,23 +63,15 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export function Round4ConsolePage() {
-  // Watch React Router's location so sidebar NavLinks (which use history
-  // pushState, not location.hash=) switch tabs the moment they change the URL.
+  // Tab is derived from the URL hash — the sidebar NavLinks already change the
+  // hash via React Router, so every click re-renders this component with the
+  // new hash and the right tab paints on the same render (no useState sync).
   const location = useLocation();
+  const navigate = useNavigate();
   const hashTab = location.hash.replace(/^#/, '') as Tab;
-  const [tab, setTabState] = useState<Tab>(
-    TABS.some((t) => t.id === hashTab) ? hashTab : ('merch' as Tab),
-  );
-  useEffect(() => {
-    if (TABS.some((t) => t.id === hashTab) && hashTab !== tab) {
-      setTabState(hashTab);
-    }
-  }, [hashTab, tab]);
+  const tab: Tab = TABS.some((t) => t.id === hashTab) ? hashTab : ('merch' as Tab);
   const setTab = (next: Tab) => {
-    setTabState(next);
-    if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', `#${next}`);
-    }
+    navigate(`#${next}`, { replace: true });
   };
 
   return (
