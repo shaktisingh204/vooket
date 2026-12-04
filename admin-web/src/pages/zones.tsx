@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudRain, ListChecks, MapPin, MoreHorizontal, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
+import { ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -245,7 +246,15 @@ function ZoneFormModal({
       void qc.invalidateQueries({ queryKey: ['admin-zones'] });
       onOpenChange(false);
     },
-    onError: (err) => toast(err instanceof Error ? err.message : 'Save failed', 'error'),
+    onError: (err) => {
+      if (err instanceof ApiError && err.errors) {
+        const fieldMsg = Object.entries(err.errors)[0];
+        const first = fieldMsg ? `${fieldMsg[0]}: ${fieldMsg[1][0]}` : err.message;
+        toast(first, 'error');
+        return;
+      }
+      toast(err instanceof Error ? err.message : 'Save failed', 'error');
+    },
   });
 
   const set = <K extends keyof ZoneDraft>(key: K, value: ZoneDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));

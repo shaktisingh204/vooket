@@ -254,7 +254,7 @@ class ZoneController extends BaseController
             'food_partner_search_radius_km' => 'sometimes|nullable|numeric|min:0.5|max:100',
             'grocery_partner_search_radius_km' => 'sometimes|nullable|numeric|min:0.5|max:100',
             'ride_driver_search_radius_km' => 'sometimes|nullable|numeric|min:0.5|max:100',
-            'polygon' => 'sometimes|array|min:3',
+            'polygon' => 'sometimes|nullable|array|min:3',
             'allow_cross_zone_food_delivery' => 'sometimes|boolean',
             'allow_cross_zone_grocery_delivery' => 'sometimes|boolean',
             'allow_ride_drop_outside_zone' => 'sometimes|boolean',
