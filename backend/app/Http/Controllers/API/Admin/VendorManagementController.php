@@ -6,6 +6,7 @@ use App\Http\Controllers\API\BaseController;
 use App\Models\Commission;
 use App\Models\Vendor;
 use App\Services\AuditService;
+use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -187,6 +188,28 @@ class VendorManagementController extends BaseController
             if ($action === 'approve' || $action === 'reactivate') {
                 $vendor->user()?->update(['is_active' => true, 'banned_at' => null]);
                 $vendor->ensureOutlet();
+            }
+
+            // Tell the vendor on their phone — they now see the listing-fee
+            // picker (prepay / EMI) and can start taking orders. For a reject
+            // or suspend the app lands on the KYC screen instead.
+            $dispatcher = app(NotificationDispatcher::class);
+            $userId = $vendor->user_id ? (int) $vendor->user_id : null;
+            $notifyKey = match ($action) {
+                'approve' => 'vendor.approved',
+                'reactivate' => 'vendor.reactivated',
+                'reject' => 'vendor.rejected',
+                'suspend' => 'vendor.suspended',
+                default => null,
+            };
+            if ($userId !== null && $notifyKey !== null) {
+                $dispatcher->notify($userId, $notifyKey, [
+                    'business_name' => (string) ($vendor->business_name ?? 'Your store'),
+                    'reason' => (string) ($request->input('rejection_reason') ?? $request->input('suspension_reason') ?? ''),
+                ], [
+                    'reference' => ['vendor', $vendor->id],
+                    'data' => ['screen' => $action === 'approve' || $action === 'reactivate' ? 'onboarding-fee' : 'profile'],
+                ]);
             }
 
             return $this->success($vendor->fresh(['restaurants', 'stores']), 'Vendor status updated');
