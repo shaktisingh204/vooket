@@ -138,8 +138,8 @@ class CrossAppConsistencyTest extends TestCase
             $this->storedHistory($orderId)
         );
         $this->assertHistoryNotificationsAndBroadcastsAgree($order->fresh(), $vendorUser, $partner, [
-            'order.placed', 'order.accepted', 'order.preparing', 'order.ready',
-            'order.partner_assigned', 'order.out_for_delivery', 'order.delivered',
+            'order.placed', 'order.accepted', 'order.prepared', 'order.ready',
+            'order.partner_assigned', 'order.picked', 'order.delivered',
         ]);
     }
 
@@ -195,7 +195,7 @@ class CrossAppConsistencyTest extends TestCase
             $this->storedHistory($orderId)
         );
         $this->assertHistoryNotificationsAndBroadcastsAgree($order->fresh(), $vendorUser, $partner, [
-            'order.placed', 'order.accepted', 'order.partner_assigned', 'order.out_for_delivery', 'order.delivered',
+            'order.placed', 'order.accepted', 'order.partner_assigned', 'order.picked', 'order.delivered',
         ], partnerHeldStages: ['PACKING', 'PACKED', 'READY']);
     }
 

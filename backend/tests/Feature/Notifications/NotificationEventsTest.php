@@ -52,7 +52,7 @@ class NotificationEventsTest extends TestCase
         $this->assertNotified($customerId, 'order.accepted');
 
         $order->update(['status' => 'PREPARING']);
-        $this->assertNotified($customerId, 'order.preparing');
+        $this->assertNotified($customerId, 'order.prepared');
 
         $order->update(['status' => 'READY']);
         $this->assertNotified($customerId, 'order.ready');
@@ -63,7 +63,7 @@ class NotificationEventsTest extends TestCase
         $this->assertNotified($partnerUser->id, 'partner.delivery_assigned');
 
         $order->update(['status' => 'PICKED_UP']);
-        $this->assertNotified($customerId, 'order.out_for_delivery');
+        $this->assertNotified($customerId, 'order.picked');
         $this->assertNotified($vendorUser->id, 'vendor.order_status');
 
         $order->update(['status' => 'DELIVERED']);
