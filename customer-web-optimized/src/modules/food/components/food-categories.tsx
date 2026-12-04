@@ -21,20 +21,22 @@ function CategoryArt({ name, image }: { name: string; image?: string | null }) {
 
   if (src && !failed) {
     return (
-      <img
-        src={src}
-        alt=""
-        loading="eager"
-        decoding="async"
-        draggable={false}
-        onError={() => setFailed(true)}
-        className="h-[66px] w-[76px] object-contain drop-shadow-[0_3px_4px_rgb(16_14_10/0.14)]"
-      />
+      <span className="flex h-[66px] w-[66px] items-center justify-center overflow-hidden rounded-full bg-food-50 ring-1 ring-food-100 shadow-[0_4px_12px_-6px_rgb(16_14_10/0.25)]">
+        <img
+          src={src}
+          alt=""
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      </span>
     );
   }
 
   return (
-    <span className="flex h-[62px] w-[62px] flex-col items-center justify-center rounded-full bg-food-50 text-food-600 ring-1 ring-food-100 shadow-[0_4px_10px_-6px_rgb(16_14_10/0.2)]">
+    <span className="flex h-[66px] w-[66px] flex-col items-center justify-center rounded-full bg-food-50 text-food-600 ring-1 ring-food-100 shadow-[0_4px_12px_-6px_rgb(16_14_10/0.25)]">
       <UtensilsCrossed className="h-6 w-6" strokeWidth={1.8} />
       <span className="text-xs font-extrabold leading-none">{name.trim().slice(0, 1).toUpperCase()}</span>
     </span>
@@ -63,8 +65,8 @@ function CategoryChip({
       {/* Uncropped cut-out artwork on the strip's plain background. */}
       <span
         className={cn(
-          'relative flex h-[70px] w-[78px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
-          active && 'scale-105'
+          'relative flex h-[66px] w-[66px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
+          active && 'scale-105 [&>*]:ring-2 [&>*]:ring-food-500'
         )}
       >
         <CategoryArt name={name} image={image} />
@@ -140,15 +142,15 @@ export function FoodCategories({
         >
           <span
             className={cn(
-              'relative flex h-[70px] w-[78px] items-center justify-center transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
-              selectedId === null && 'scale-105'
+              'relative flex h-[66px] w-[66px] items-center justify-center overflow-hidden rounded-full bg-food-50 ring-1 ring-food-100 shadow-[0_4px_12px_-6px_rgb(16_14_10/0.25)] transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95',
+              selectedId === null && 'scale-105 ring-2 ring-food-500'
             )}
           >
             <Image
               src={allCategoryImg}
               eager
               alt=""
-              className="h-[66px] w-[76px] object-contain drop-shadow-[0_3px_4px_rgb(16_14_10/0.14)]"
+              className="h-full w-full object-cover"
             />
           </span>
           <span
