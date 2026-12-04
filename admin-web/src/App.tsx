@@ -127,6 +127,7 @@ export default function App() {
         <Route path="/staff-reports" element={<StaffReportsPage />} />
         <Route path="/my-tasks" element={<MyTasksPage />} />
         <Route path="/round4" element={<Round4ConsolePage />} />
+        <Route path="/round4/:tab" element={<Round4ConsolePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -83,16 +83,16 @@ const navSections = [
   {
     label: 'Round 4 features',
     items: [
-      { to: '/round4#push', label: 'Push test', icon: BellRing },
-      { to: '/round4#voice', label: 'Voice prompts', icon: Mic },
-      { to: '/round4#merch', label: 'Vooket Tape merch', icon: Boxes },
-      { to: '/round4#subscriptions', label: 'Vendor subscriptions', icon: Rocket },
-      { to: '/round4#ads', label: 'Vendor ad campaigns', icon: MegaphoneIcon },
-      { to: '/round4#incentives', label: 'Partner incentives', icon: Gift },
-      { to: '/round4#shifts', label: 'Partner shift slots', icon: CalendarClock },
-      { to: '/round4#dishes', label: 'Canonical dishes', icon: Soup },
-      { to: '/round4#translations', label: 'Translations', icon: Languages },
-      { to: '/round4#calls', label: 'Masked IVR calls', icon: PhoneCall },
+      { to: '/round4/push', label: 'Push test', icon: BellRing },
+      { to: '/round4/voice', label: 'Voice prompts', icon: Mic },
+      { to: '/round4/merch', label: 'Vooket Tape merch', icon: Boxes },
+      { to: '/round4/subscriptions', label: 'Vendor subscriptions', icon: Rocket },
+      { to: '/round4/ads', label: 'Vendor ad campaigns', icon: MegaphoneIcon },
+      { to: '/round4/incentives', label: 'Partner incentives', icon: Gift },
+      { to: '/round4/shifts', label: 'Partner shift slots', icon: CalendarClock },
+      { to: '/round4/dishes', label: 'Canonical dishes', icon: Soup },
+      { to: '/round4/translations', label: 'Translations', icon: Languages },
+      { to: '/round4/calls', label: 'Masked IVR calls', icon: PhoneCall },
     ],
   },
   {
@@ -169,7 +169,6 @@ const navSections = [
   {
     label: 'System',
     items: [
-      { to: '/round4', label: 'Round 4 console', icon: SlidersHorizontal },
       { to: '/integrations', label: 'Integrations', icon: PlugZap },
       { to: '/webhooks', label: 'Webhooks', icon: RadioTower },
       { to: '/audit-logs', label: 'Audit logs', icon: ScrollText },

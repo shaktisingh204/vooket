@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { round4Api } from '@/repositories/round4';
@@ -63,22 +63,21 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export function Round4ConsolePage() {
-  // Tab is derived from the URL hash — the sidebar NavLinks already change the
-  // hash via React Router, so every click re-renders this component with the
-  // new hash and the right tab paints on the same render (no useState sync).
-  const location = useLocation();
+  // Each tab is its own URL (/round4/<tab>), so the sidebar links are real
+  // routes and the browser back/forward navigate between features. The in-page
+  // tab bar still works and keeps the URL in sync.
+  const { tab: tabParam } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
-  const hashTab = location.hash.replace(/^#/, '') as Tab;
-  const tab: Tab = TABS.some((t) => t.id === hashTab) ? hashTab : ('merch' as Tab);
+  const tab: Tab = TABS.some((t) => t.id === tabParam) ? (tabParam as Tab) : ('merch' as Tab);
   const setTab = (next: Tab) => {
-    navigate(`#${next}`, { replace: true });
+    navigate(`/round4/${next}`, { replace: true });
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Round 4 console"
-        description="Zone shrink + slot booking + dark store assignment are live elsewhere; this console covers the rest of the R4 scope."
+        title={TABS.find((t) => t.id === tab)?.label.replace(/\s*\([^)]*\)$/, '') ?? 'Round 4 console'}
+        description={TABS.find((t) => t.id === tab)?.hint ?? 'Zone shrink + slot booking + dark store assignment are live elsewhere; this console covers the rest of the R4 scope.'}
       />
 
       <Card className="p-2">
