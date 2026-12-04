@@ -26,3 +26,5 @@ __pycache__/
 *.log
 backend.zip
 /apks/
+/android-keystores/
+.claude/
