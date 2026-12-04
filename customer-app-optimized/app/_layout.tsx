@@ -23,8 +23,11 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import { queryClient } from '@/shared/query/queryClient';
 import { ThemeBoundary } from '@/shared/components/ThemeBoundary';
 import {
+  darkTokens,
   hydrateAppearance,
   isAppearanceHydrated,
+  lightTokens,
+  readInitialScheme,
   themedStyles,
   themeTokens,
   useColorScheme,
@@ -71,9 +74,14 @@ export default function RootLayout() {
   }, [ready]);
 
   if (!ready) {
+    // Boot splash must honour the OS scheme synchronously — hooks that depend
+    // on hydration aren't ready yet, so read the system scheme directly.
+    const bootScheme = appearanceReady ? scheme : readInitialScheme();
+    const bootBackground = bootScheme === 'dark' ? darkTokens.background : lightTokens.background;
+    const bootSpinner = bootScheme === 'dark' ? '#ff5a4a' : '#1b66f5';
     return (
-      <View style={styles.boot}>
-        <ActivityIndicator color="#1b66f5" size="large" />
+      <View style={[styles.boot, { backgroundColor: bootBackground }]}>
+        <ActivityIndicator color={bootSpinner} size="large" />
       </View>
     );
   }
@@ -138,6 +146,5 @@ const styles = themedStyles({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f7f6f4',
   },
 });

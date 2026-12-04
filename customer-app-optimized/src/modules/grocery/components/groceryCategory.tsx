@@ -873,11 +873,11 @@ const styles = themedStyles({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    backgroundColor: '#fff',
+    backgroundColor: colors.ink[50],
   },
   chipActive: {
     borderColor: colors.grocery[600],
-    backgroundColor: colors.grocery[100],
+    backgroundColor: colors.grocery[500],
   },
   chipOpen: {
     borderColor: colors.grocery[500],
@@ -889,7 +889,8 @@ const styles = themedStyles({
     maxWidth: 150,
   },
   chipTextActive: {
-    color: colors.grocery[800],
+    color: colors.ink[900],
+    fontWeight: '800',
   },
   chipSkeleton: {
     width: 96,
@@ -1009,7 +1010,7 @@ const styles = themedStyles({
   /* ------------------------- dense category product card ------------------------ */
   pCard: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: withAlpha(colors.neutral[200], 0.7),
     padding: 6,
@@ -1018,7 +1019,7 @@ const styles = themedStyles({
   pImgWrap: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     backgroundColor: colors.ink[50],
     overflow: 'hidden',
   },
@@ -1031,7 +1032,7 @@ const styles = themedStyles({
     left: 4,
     top: 4,
     backgroundColor: colors.success,
-    borderRadius: 6,
+    borderRadius: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
@@ -1079,11 +1080,13 @@ const styles = themedStyles({
     fontSize: 14,
     fontWeight: '700',
     color: colors.ink[900],
+    fontVariant: ['tabular-nums'],
   },
   pCompare: {
     fontSize: 12,
     color: colors.neutral[400],
     textDecorationLine: 'line-through',
+    fontVariant: ['tabular-nums'],
   },
   pStock: {
     fontSize: 10,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -24,7 +24,8 @@ import {
 } from '@/modules/food/components/restaurant/restaurantCardParts';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { isRestaurantDelivering } from '@/modules/food/components/restaurant/restaurantStatus';
-import { fg, themedStyles } from '@/shared/theme/adapt';
+import { fg, themedStyles, themeTokens } from '@/shared/theme/adapt';
+import { getColorScheme } from '@/shared/theme/appearance';
 
 /**
  * The compact restaurant card used by every restaurant grid and by the Food
@@ -149,6 +150,9 @@ export function NotchRestaurantCard({
     if (width > 0 && Math.abs(width - pillWidth) > 0.5) setPillWidth(width);
   };
 
+  const scheme = getColorScheme();
+  const notchFill = useMemo(() => themeTokens(scheme).background, [scheme]);
+
   return (
     <Pressable
       onPress={() => router.push(`/restaurant/${restaurant.id}` as never)}
@@ -219,7 +223,7 @@ export function NotchRestaurantCard({
               style={[styles.notch, { bottom: -notch.overhang }]}
               pointerEvents="none"
             >
-              <Path d={notchPath(blockWidth, blockHeight, curve)} fill={notch.surface} />
+              <Path d={notchPath(blockWidth, blockHeight, curve)} fill={notchFill} />
             </Svg>
           )}
 

@@ -47,13 +47,24 @@ afterEach(async () => {
 });
 
 describe('dark palette contrast (WCAG AA)', () => {
-  it('every dark text token clears 4.5:1 on the dark canvas and surface', () => {
+  it('every dark text token clears 4.5:1 on canvas, surface, alt and raised', () => {
+    const backgrounds = [
+      darkTokens.background,
+      darkTokens.surface,
+      darkTokens.surfaceAlt,
+      darkTokens.surfaceRaised,
+    ];
     for (const token of [darkTokens.text, darkTokens.muted, darkTokens.subtle, darkTokens.brand]) {
-      expect(contrastRatio(token, darkTokens.background)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(token, darkTokens.surface)).toBeGreaterThanOrEqual(4.5);
+      for (const bg of backgrounds) {
+        expect(contrastRatio(token, bg)).toBeGreaterThanOrEqual(4.5);
+      }
     }
     expect(contrastRatio(darkTokens.onBrand, colors.brand[600])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(lightTokens.text, lightTokens.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('dark strong border clears 3:1 against canvas (WCAG 1.4.11)', () => {
+    expect(contrastRatio(darkTokens.borderStrong, darkTokens.background)).toBeGreaterThanOrEqual(3);
   });
 
   it('any palette colour that is readable text in light mode stays readable in dark mode', () => {
@@ -88,8 +99,11 @@ describe('dark adapter', () => {
     expect(adaptColor(colors.ink[50], 'background', 'dark')).toBe(darkTokens.background);
     expect(adaptColor(colors.ink[100], 'border', 'dark')).toBe(darkTokens.border);
     expect(contrastRatio(adaptColor(colors.ink[900], 'text', 'dark'), darkTokens.surface)).toBeGreaterThan(12);
-    // Brand fills are kept; photo scrims are kept.
-    expect(adaptColor(colors.food[600], 'background', 'dark')).toBe(colors.food[600]);
+    // Brand red fill is darkened for AA on small white text (4.47:1 -> ≥5:1).
+    const darkenedBrand = adaptColor(colors.food[600], 'background', 'dark');
+    expect(darkenedBrand).not.toBe(colors.food[600]);
+    expect(contrastRatio('#ffffff', darkenedBrand)).toBeGreaterThanOrEqual(5);
+    // Photo scrims are kept.
     expect(adaptColor('rgba(0,0,0,0.45)', 'background', 'dark')).toBe('rgba(0,0,0,0.45)');
     // Pastel tints become deep tints of the same hue (still reddish).
     const soft = parseColor(adaptColor(colors.zRedSoft, 'background', 'dark'))!;
@@ -116,7 +130,11 @@ describe('dark adapter', () => {
     expect(StyleSheet.flatten(styles.card).backgroundColor).toBe(darkTokens.surface);
     expect(StyleSheet.flatten(styles.card).borderWidth).toBe(1);
     expect(StyleSheet.flatten(styles.title).fontSize).toBe(16);
-    expect(StyleSheet.flatten(styles.cta)).toMatchObject({ backgroundColor: colors.food[600], color: '#fff' });
+    // Brand red is darkened for AA; white text is kept.
+    const cta = StyleSheet.flatten(styles.cta);
+    expect(cta.color).toBe('#fff');
+    expect(cta.backgroundColor).not.toBe(colors.food[600]);
+    expect(contrastRatio('#ffffff', cta.backgroundColor as string)).toBeGreaterThanOrEqual(5);
 
     __resetAppearanceForTests('light');
     expect(StyleSheet.flatten(styles.title).color).toBe(colors.ink[900]);

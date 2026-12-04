@@ -11,13 +11,15 @@ import { bannerRoute } from '@/shared/utils/banner';
 import { HERO_THEMES, colors } from '@/modules/food/styles/theme';
 import type { Banner } from '@/shared/types/catalog';
 import { bgStops, themedStyles } from '@/shared/theme/adapt';
+import { getColorScheme } from '@/shared/theme/appearance';
+import { darkTokens } from '@/shared/theme/palette';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 /* Compact, immersive height — tall enough for the overlaid header + copy, but
    leaving the first content section visible without scrolling. */
 const HERO_MIN_HEIGHT = Math.round(Math.min(Math.max(SCREEN_HEIGHT * 0.4, 260), 320)) + 70;
 
-const SCRIM = ['rgba(16,14,10,0.72)', 'rgba(16,14,10,0.32)', 'rgba(16,14,10,0.85)'] as const;
+const SCRIM = ['rgba(8,6,4,0.78)', 'rgba(8,6,4,0.55)', 'rgba(8,6,4,0.95)'] as const;
 
 /**
  * The Admin-uploaded Food hero video. Muted, looping, full-bleed, and it only
@@ -108,8 +110,9 @@ export function FoodHero({
     banner?.media_type === 'video' && banner.video ? imageUrl(banner.video) : '';
   const posterUri = banner ? imageUrl(banner.poster_image ?? banner.image) : '';
 
+  const isDark = getColorScheme() === 'dark';
   return (
-    <View style={styles.hero}>
+    <View style={[styles.hero, isDark && { backgroundColor: darkTokens.background }]}>
       <View style={styles.mediaLayer}>
         {/* Poster / image sits behind the video so it also serves as the
             fallback when playback fails or no video is configured. */}
@@ -221,8 +224,8 @@ const styles = themedStyles({
   subtitle: {
     fontFamily: 'Outfit_400Regular',
     marginTop: 6,
-    color: 'rgba(255,255,255,0.8)',
+    color: '#F2F1EE',
     fontSize: 14,
     lineHeight: 19,
   },
-});
+}, { keep: ['hero'] });

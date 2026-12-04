@@ -38,8 +38,8 @@ function RotatingHint({ words, style }: { words: string[]; style: StyleProp<Text
       }
       Animated.timing(progress, {
         toValue: 1,
-        duration: 380,
-        easing: Easing.out(Easing.cubic),
+        duration: 220,
+        easing: Easing.bezier(0.23, 1, 0.32, 1),
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished) setIndex((i) => (i + 1) % words.length);
@@ -155,7 +155,7 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
         food ? styles.fieldFood : light ? styles.fieldLight : brand ? styles.fieldBrand : styles.fieldDark,
       ]}
     >
-      <Search size={20} color={fg(food ? accent : colors.neutral[400])} style={styles.searchIcon} />
+      <Search size={20} color={fg(food ? accent : colors.neutral[400])} />
       {hints.length > 0 ? (
         <RotatingHint words={hints} style={[styles.placeholder, food && styles.placeholderFood]} />
       ) : (
@@ -177,7 +177,7 @@ export function SearchBar({ variant = 'dark', onMic }: SearchBarProps) {
             : brand
               ? { backgroundColor: bg(hero.searchAccent) }
               : light
-                ? styles.micLight
+                ? null
                 : { backgroundColor: bg(theme.solid) },
         ]}
         hitSlop={6}
@@ -231,7 +231,7 @@ const styles = themedStyles({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
   },
-  searchIcon: {},  placeholder: {
+  placeholder: {
     flex: 1,
     minWidth: 0,
     fontSize: 13.5,
@@ -251,12 +251,9 @@ const styles = themedStyles({
   mic: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  micLight: {
-    borderRadius: 999,
   },
   micFood: {
     backgroundColor: 'transparent',

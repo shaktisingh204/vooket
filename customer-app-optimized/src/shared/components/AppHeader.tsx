@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { useBranding } from '@/shared/hooks/useBranding';
 import { GROCERY_ORDER_HEADER_BG, HERO_THEMES, ORDER_HEADER_BG, colors, routeTheme, serviceTheme } from '@/shared/theme';
 import { bgStops, fg, themedStyles } from '@/shared/theme/adapt';
+import { useColorScheme } from '@/shared/theme/appearance';
 
 const TOP_ROUTES = ['/food', '/grocery', '/rides'];
 
@@ -59,6 +60,11 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
   const router = useRouter();
   const { name } = useBranding();
   const resolvedTitle = title ?? name;
+  const scheme = useColorScheme();
+  const bandDark =
+    scheme === 'dark'
+      ? { borderBottomColor: 'rgba(255,255,255,0.06)', shadowOpacity: 0 }
+      : null;
 
   const user = useAuthStore((s) => s.user);
   const pathname = usePathname();
@@ -126,7 +132,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
       );
     }
 
-    return <View style={[styles.dark, { paddingTop: insets.top }]}>{darkRow}</View>;
+    return <View style={[styles.dark, { paddingTop: insets.top }, bandDark]}>{darkRow}</View>;
   }
 
   const content = (
@@ -192,7 +198,11 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
           {/* Help: AI assistant or a human, in one tap. */}
           <Pressable
             onPress={() => setHelpOpen(true)}
-            style={styles.iconBtn}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Help"
           >
@@ -200,7 +210,11 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
           </Pressable>
           <Pressable
             onPress={() => router.push('/wallet' as never)}
-            style={styles.iconBtn}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] },
+            ]}
             accessibilityLabel="Wallet"
           >
             <Wallet size={20} color={fg(groceryOnLight ? colors.ink[900] : '#fff')} />
@@ -210,7 +224,12 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
               tapHaptic();
               router.push((user ? '/profile' : '/auth/login') as never);
             }}
-            style={[styles.avatarWrap, groceryOnLight && styles.avatarWrapGrocery]}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.avatarWrap,
+              groceryOnLight && styles.avatarWrapGrocery,
+              pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] },
+            ]}
             accessibilityLabel="Account"
           >
             <Avatar name={user?.name ?? 'Guest'} size="md" />
@@ -253,6 +272,7 @@ export function AppHeader({ variant = 'auto', customHeader, title, tone, overlay
             // Same 14px the search row's wrapper carried, so the band keeps its
             // bottom breathing room after that row is gone.
             isRidesHome && { paddingBottom: 14 },
+            bandDark,
           ]}
         >
           {content}
@@ -273,6 +293,8 @@ const styles = themedStyles({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 2 },
     elevation: 5,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent',
   },
   overlay: {
     paddingHorizontal: 16,
@@ -379,6 +401,8 @@ const styles = themedStyles({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 2 },
     elevation: 5,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent',
   },
   darkRow: {
     flexDirection: 'row',

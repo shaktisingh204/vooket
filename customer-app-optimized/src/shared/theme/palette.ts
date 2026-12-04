@@ -18,6 +18,7 @@ export interface ThemeTokens {
   surface: string;
   surfaceAlt: string;
   surfaceRaised: string;
+  surfaceStrong: string;
   text: string;
   muted: string;
   subtle: string;
@@ -33,6 +34,7 @@ export const lightTokens: ThemeTokens = {
   surface: '#ffffff',
   surfaceAlt: '#f3f2ef',
   surfaceRaised: '#ffffff',
+  surfaceStrong: '#eceae5',
   text: '#17140f', // ink-900
   muted: '#6b675f', // ink-500
   subtle: '#a29e96', // neutral-400
@@ -44,18 +46,22 @@ export const lightTokens: ThemeTokens = {
 };
 
 export const darkTokens: ThemeTokens = {
-  background: '#0f1115',
-  surface: '#181a1f',
-  surfaceAlt: '#22252b',
-  surfaceRaised: '#2c3037',
-  text: '#eceef1',
-  muted: '#aeb3bb',
-  subtle: '#8b919b',
-  border: '#2e3239',
-  borderStrong: '#3d424a',
-  brand: '#6aa5ff',
+  // Zomato-style dark: warm brown-black canvas with brown-tinted surfaces so
+  // the food photography and brand red sit naturally; grey-blue darks fight
+  // food imagery.
+  background: '#0a0908',
+  surface: '#1a1715',
+  surfaceAlt: '#231f1c',
+  surfaceRaised: '#2d2925',
+  surfaceStrong: '#3f4049',
+  text: '#f2f1ee',
+  muted: '#b7b2a8',
+  subtle: '#9d988f',
+  border: '#34343c',
+  borderStrong: '#636370',
+  brand: '#ff5a4a',
   onBrand: '#ffffff',
-  overlay: 'rgba(0, 0, 0, 0.6)',
+  overlay: 'rgba(0, 0, 0, 0.65)',
 };
 
 export const THEME_TOKENS: Record<ColorScheme, ThemeTokens> = {

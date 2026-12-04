@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Dimensions,
   Image,
   Pressable,
@@ -40,6 +41,7 @@ import { bannerRoute } from '@/shared/utils/banner';
 import { serviceTheme, SERVICE_ROUTES, colors, featured, notch } from '@/modules/food/styles/theme';
 import type { ServiceType } from '@/modules/food/styles/theme';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
+import { CategoryTileImage } from '@/shared/components/ui/CategoryTileImage';
 import { imageUrl } from '@/shared/utils/images';
 import { withHaptic } from '@/shared/utils/haptics';
 import { VegMark } from '@/shared/components/ui/primitives';
@@ -56,6 +58,9 @@ import { useToastStore } from '@/shared/stores/toastStore';
 import { Desaturate } from '@/shared/components/ui/Desaturate';
 import { restaurantListingStatus } from '@/modules/food/components/restaurant/restaurantStatus';
 import { bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { darkTokens } from '@/shared/theme/palette';
+import { getColorScheme } from '@/shared/theme/appearance';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CONTENT_PAD = 16;
@@ -123,7 +128,13 @@ export function FoodHeroCarousel({ banners }: { banners: Banner[] }) {
               style={({ pressed }) => [styles.heroSlide, pressed && { opacity: 0.94 }]}
             >
               <ProductImage src={b.image} style={styles.heroImg} rounded={false} />
-              <View style={styles.heroShade} />
+              <LinearGradient
+                colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.70)']}
+                locations={[0, 0.45, 1]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
               <View style={styles.heroCopy}>
                 {b.cta_text ? (
                   <View style={styles.heroCta}>
@@ -180,12 +191,13 @@ function CategoryPressable({
   children,
 }: {
   onPress: () => void;
-  style?: StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>);
+  style?: StyleProp<ViewStyle> | ((state: { pressed: boolean; focused: boolean }) => StyleProp<ViewStyle>);
   accessibilityLabel?: string;
   accessibilityState?: AccessibilityState;
   children: React.ReactNode;
 }) {
   const [pressed, setPressed] = useState(false);
+  const [focused, setFocused] = useState(false);
   return (
     <View
       accessible
@@ -201,7 +213,9 @@ function CategoryPressable({
       }}
       onResponderTerminate={() => setPressed(false)}
       onResponderTerminationRequest={() => true}
-      style={typeof style === 'function' ? style({ pressed }) : style}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={typeof style === 'function' ? style({ pressed, focused }) : style}
     >
       {children}
     </View>
@@ -216,21 +230,20 @@ function CategoryPressable({
  * one that fails to load) shows a soft tinted tile with a dish icon and the
  * category initial instead of a grey placeholder.
  */
-export function CategoryArt({ name, image }: { name: string; image?: string | null }) {
-  const uri = imageUrl(image);
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const showImage = Boolean(uri) && failedUri !== uri;
-
-  if (showImage) {
-    return (
-      <Image
-        source={{ uri }}
-        style={styles.catArtImg}
-        resizeMode="contain"
-        onError={() => setFailedUri(uri)}
-        accessibilityIgnoresInvertColors
-      />
-    );
+export function CategoryArt({
+  name,
+  image,
+  slug,
+}: {
+  name: string;
+  image?: string | null;
+  slug?: string | null;
+}) {
+  // CategoryTileImage prefers a bundled brand SVG when the slug matches one of
+  // the Phase 3 icons; otherwise it falls back to the server image (which
+  // itself degrades to a plain tinted plate on load failure via ProductImage).
+  if (slug || imageUrl(image)) {
+    return <CategoryTileImage slug={slug} image={image} style={styles.catArtImg} />;
   }
 
   return (
@@ -241,27 +254,64 @@ export function CategoryArt({ name, image }: { name: string; image?: string | nu
   );
 }
 
+function AllCategoryChip({ active, onSelect }: { active: boolean; onSelect: () => void }) {
+  const isDark = getColorScheme() === 'dark';
+  const wrapDark = isDark
+    ? active
+      ? { borderColor: colors.food[400], backgroundColor: 'rgba(226,50,66,0.18)' }
+      : { backgroundColor: darkTokens.surfaceRaised }
+    : null;
+  return (
+    <CategoryPressable
+      onPress={onSelect}
+      accessibilityState={{ selected: active }}
+      style={({ pressed, focused }) => [styles.catChip, pressed && { opacity: 0.9 }, focused && styles.catChipFocused]}
+      accessibilityLabel="All restaurants"
+    >
+      <View style={[styles.catImgRing, active && styles.catImgRingActive]}>
+        <View style={[styles.catImgWrap, active && styles.catImgWrapActive, wrapDark]}>
+          <Image source={ALL_CATEGORY_IMG} style={styles.catArtImg} resizeMode="contain" />
+        </View>
+      </View>
+      <Text style={[styles.catName, active && styles.catNameActive]} numberOfLines={1}>
+        All
+      </Text>
+      <View style={[styles.catUnderline, active && styles.catUnderlineActive]} />
+    </CategoryPressable>
+  );
+}
+
 function CategoryChip({
   name,
   image,
+  slug,
   active,
   onSelect,
 }: {
   name: string;
   image?: string | null;
+  slug?: string | null;
   active: boolean;
   onSelect: () => void;
 }) {
+  const isDark = getColorScheme() === 'dark';
+  const wrapDark = isDark
+    ? active
+      ? { borderColor: colors.food[400], backgroundColor: 'rgba(226,50,66,0.18)' }
+      : { backgroundColor: darkTokens.surfaceRaised }
+    : null;
   return (
     <CategoryPressable
       onPress={onSelect}
       accessibilityState={{ selected: active }}
-      style={({ pressed }) => [styles.catChip, pressed && { opacity: 0.9 }]}
+      style={({ pressed, focused }) => [styles.catChip, pressed && { opacity: 0.9 }, focused && styles.catChipFocused]}
       accessibilityLabel={`${name} food`}
     >
       {/* Uncropped cut-out artwork on the strip's plain background. */}
-      <View style={[styles.catImgWrap, active && styles.catImgWrapActive]}>
-        <CategoryArt name={name} image={image} />
+      <View style={[styles.catImgRing, active && styles.catImgRingActive]}>
+        <View style={[styles.catImgWrap, active && styles.catImgWrapActive, wrapDark]}>
+          <CategoryArt name={name} image={image} slug={slug} />
+        </View>
       </View>
       <Text style={[styles.catName, active && styles.catNameActive]} numberOfLines={1}>
         {name}
@@ -301,25 +351,16 @@ export function FoodCategories({
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRailPad}>
-      <CategoryPressable
-        onPress={() => onSelect(null)}
-        accessibilityState={{ selected: selectedId === null }}
-        style={({ pressed }) => [styles.catChip, pressed && { opacity: 0.9 }]}
-        accessibilityLabel="All restaurants"
-      >
-        <View style={[styles.catImgWrap, selectedId === null && styles.catImgWrapActive]}>
-          <Image source={ALL_CATEGORY_IMG} style={styles.catArtImg} resizeMode="contain" />
-        </View>
-        <Text style={[styles.catName, selectedId === null && styles.catNameActive]} numberOfLines={1}>
-          All
-        </Text>
-        <View style={[styles.catUnderline, selectedId === null && styles.catUnderlineActive]} />
-      </CategoryPressable>
+      <AllCategoryChip
+        active={selectedId === null}
+        onSelect={() => onSelect(null)}
+      />
       {categories.map((c) => (
         <CategoryChip
           key={c.id}
           name={c.name}
           image={c.image}
+          slug={c.slug}
           active={selectedId === c.id}
           onSelect={() => onSelect(c.id)}
         />
@@ -441,6 +482,7 @@ export function FoodFilterChips({
         onPress={withHaptic(onOpenFilters)}
         accessibilityRole="button"
         accessibilityLabel={count > 0 ? `Filters, ${count} active` : 'Filters'}
+        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         style={[styles.filterChip, styles.filterButton, count > 0 ? styles.filterChipActive : styles.filterChipIdle]}
       >
         <SlidersHorizontal size={14} color={fg(count > 0 ? colors.food[700] : colors.neutral[700])} strokeWidth={2.4} />
@@ -457,6 +499,7 @@ export function FoodFilterChips({
           key={q.key}
           onPress={q.toggle}
           accessibilityState={{ selected: q.active }}
+          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
           style={[styles.filterChip, q.active ? styles.filterChipActive : styles.filterChipIdle]}
         >
           <Text style={[styles.filterChipText, q.active && styles.filterChipTextActive]}>{q.label}</Text>
@@ -799,6 +842,17 @@ export function VegModeToggle({
   /** Lay the label/track out for the dark Food hero instead of the light page. */
   onDark?: boolean;
 }) {
+  const progress = useRef(new Animated.Value(enabled ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: enabled ? 1 : 0,
+      stiffness: 180,
+      damping: 18,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  }, [enabled, progress]);
+  const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 12] });
   return (
     <Pressable
       onPress={withHaptic(() => onChange(!enabled))}
@@ -815,7 +869,7 @@ export function VegModeToggle({
         MODE
       </Text>
       <View style={[styles.vegTrack, enabled ? styles.vegTrackOn : onDark ? styles.vegTrackOffDark : styles.vegTrackOff]}>
-        <View style={[styles.vegThumb, enabled ? styles.vegThumbOn : styles.vegThumbOff]} />
+        <Animated.View style={[styles.vegThumb, { transform: [{ translateX }] }]} />
       </View>
     </Pressable>
   );
@@ -1664,7 +1718,8 @@ export const FOOD_SORT_CAPTION: Record<FoodSortId, string> = {
 
 /* ------------------------------------------------------------------ */
 
-const styles = themedStyles({
+const styles = themedStyles(
+  {
   railPad: {
     paddingHorizontal: CONTENT_PAD,
     gap: 12,
@@ -1689,8 +1744,8 @@ const styles = themedStyles({
   },
   filterChip: {
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 999,
     borderWidth: 1,
   },
   filterButton: {
@@ -1703,17 +1758,23 @@ const styles = themedStyles({
   filterChipActive: {
     borderColor: colors.food[600],
     backgroundColor: colors.food[50],
+    shadowColor: colors.food[600],
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   filterChipIdle: {
     borderColor: colors.neutral[200],
     backgroundColor: '#fff',
   },
   filterChipText: {
-    fontFamily: 'Outfit_800Black',
+    fontFamily: 'Outfit_800ExtraBold',
     fontSize: 15,
     color: colors.neutral[700],
   },
   filterChipTextActive: {
+    fontFamily: 'Outfit_800ExtraBold',
     color: colors.food[700],
   },
   filterGroup: {
@@ -1839,6 +1900,7 @@ const styles = themedStyles({
   vegThumb: {
     position: 'absolute',
     top: 2,
+    left: 2,
     width: 14,
     height: 14,
     borderRadius: 7,
@@ -1942,25 +2004,48 @@ const styles = themedStyles({
     gap: 4,
     paddingTop: 4,
   },
+  /* Zomato-style round category tile: soft-tinted circle with the cut-out
+     drawn inside. The circular backdrop + ring on the active state is what
+     reads as "category pill" rather than a flat image. */
   catImgWrap: {
-    /* Matches the web chip's 78x70 artwork box. */
-    width: 78,
-    height: 70,
+    width: 72,
+    height: 72,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.food[50],
+    overflow: 'hidden',
+  },
+  catImgWrapActive: {
+    borderWidth: 2,
+    borderColor: colors.food[500],
+    backgroundColor: colors.food[100],
+  },
+  catImgRing: {
+    width: 76,
+    height: 76,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  catImgWrapActive: {
-    transform: [{ scale: 1.05 }],
+  catImgRingActive: {
+    padding: 2,
+    backgroundColor: colors.food[500],
   },
-  /* The cut-out is drawn whole on the plain strip: no circle, no backdrop. */
+  catChipFocused: {
+    borderWidth: 2,
+    borderColor: colors.food[500],
+    borderRadius: 999,
+  },
   catArtImg: {
-    width: 76,
-    height: 66,
+    width: 60,
+    height: 60,
+    borderRadius: 999,
   },
   catArtFallback: {
-    width: 62,
-    height: 62,
-    borderRadius: 16,
+    width: 60,
+    height: 60,
+    borderRadius: 999,
     gap: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1972,7 +2057,7 @@ const styles = themedStyles({
     color: colors.food[700],
   },
   catName: {
-    fontFamily: 'Outfit_700Black',
+    fontFamily: 'Outfit_500Medium',
     fontSize: 13,
     color: colors.neutral[700],
     textAlign: 'center',
@@ -1984,9 +2069,10 @@ const styles = themedStyles({
     color: colors.food[700],
   },
   catUnderline: {
-    width: 64,
+    width: 24,
     height: 3,
-    borderRadius: 999,
+    borderRadius: 2,
+    alignSelf: 'center',
     backgroundColor: 'transparent',
     /* Sits flush on the strip's bottom border, never floating mid-chip. */
     marginTop: 'auto',
@@ -1995,9 +2081,9 @@ const styles = themedStyles({
     backgroundColor: colors.food[600],
   },
   skeletonCat: {
-    width: 62,
-    height: 62,
-    borderRadius: 16,
+    width: 72,
+    height: 72,
+    borderRadius: 999,
     backgroundColor: colors.neutral[200],
   },
   skeletonCatLabel: {
@@ -2014,6 +2100,11 @@ const styles = themedStyles({
     borderColor: 'rgba(214,211,204,0.6)',
     padding: 14,
     overflow: 'hidden',
+    shadowColor: '#100e0a',
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   promoCardPressed: {
     transform: [{ scale: 0.98 }],
@@ -2050,7 +2141,7 @@ const styles = themedStyles({
   },
   promoTitle: {
     fontFamily: 'Outfit_800ExtraBold',
-    marginTop: 10,
+    marginTop: 12,
     fontSize: 15,
     color: colors.ink[900],
     lineHeight: 19,
@@ -2060,7 +2151,7 @@ const styles = themedStyles({
     marginTop: 2,
     fontSize: 12,
     lineHeight: 16,
-    color: colors.neutral[500],
+    color: colors.neutral[700],
   },
   promoFoot: {
     marginTop: 10,
@@ -2112,17 +2203,22 @@ const styles = themedStyles({
   },
   dishOffBadge: {
     position: 'absolute',
-    left: 6,
-    top: 6,
+    left: 8,
+    top: 8,
     backgroundColor: colors.food[600],
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    shadowColor: colors.food[700],
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
   },
   dishOffText: {
     fontFamily: 'Outfit_800ExtraBold',
     color: '#fff',
-    fontSize: 10,
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
   dishSoldOut: {
     ...StyleSheet.absoluteFillObject,
@@ -2235,9 +2331,9 @@ const styles = themedStyles({
   },
   secTitle: {
     fontFamily: 'Outfit_800ExtraBold',
-    fontSize: 15,
-    color: colors.ink[500],
-    letterSpacing: 2,
+    fontSize: 18,
+    color: colors.ink[900],
+    letterSpacing: -0.2,
   },
   secSubtitle: {
     fontFamily: 'Outfit_400Regular',
@@ -2286,9 +2382,13 @@ const styles = themedStyles({
     paddingVertical: 10,
     paddingHorizontal: 6,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.32)',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   tileDisc: {
     width: 52,
@@ -2303,18 +2403,20 @@ const styles = themedStyles({
   },
   tileLabel: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 15,
     color: '#fff',
     textAlign: 'center',
     minHeight: 30,
+    textShadowColor: 'rgba(0,0,0,0.35)',
+    textShadowRadius: 4,
   },
   /* Plain food-feed section title. */
   feedTitle: {
     fontFamily: 'Outfit_500Medium',
     fontSize: 13,
-    letterSpacing: 3,
-    color: colors.neutral[500],
+    letterSpacing: 2,
+    color: colors.neutral[700],
     textTransform: 'uppercase',
   },
   feedSubtitle: {
@@ -2378,9 +2480,14 @@ const styles = themedStyles({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.ink[50],
     borderWidth: 1,
-    borderColor: 'rgba(16,14,10,0.08)',
+    borderColor: 'rgba(16,14,10,0.14)',
+    shadowColor: colors.ink[900],
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
   },
   spotDots: {
     flexDirection: 'row',
@@ -2434,12 +2541,12 @@ const styles = themedStyles({
     padding: 4,
   },
   explLabel: {
-    fontFamily: 'Outfit_600SemiBold',
-    fontSize: 15,
-    lineHeight: 18,
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    lineHeight: 16,
     color: colors.ink[900],
     textAlign: 'center',
-    minHeight: 34,
+    minHeight: 32,
   },
   explLabelActive: {
     color: colors.food[600],
@@ -2455,7 +2562,7 @@ const styles = themedStyles({
     flexWrap: 'wrap',
     columnGap: REC_GRID_GAP,
     /* Row gap clears the rating pill that overhangs each photo. */
-    rowGap: 18,
+    rowGap: 24,
     paddingHorizontal: CONTENT_PAD,
     paddingTop: 4,
     paddingBottom: 6,
@@ -2497,7 +2604,9 @@ const styles = themedStyles({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
-    backgroundColor: 'rgba(16,14,10,0.75)',
+    backgroundColor: 'rgba(0,0,0,0.85)',
+    borderColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
   },
   recOfferText: {
     fontFamily: 'Outfit_600SemiBold',
@@ -2529,7 +2638,7 @@ const styles = themedStyles({
     fontFamily: 'Outfit_600SemiBold',
     fontSize: 15,
     color: colors.ink[900],
-    marginTop: 14,
+    marginTop: 20,
   },
   recEtaRow: {
     flexDirection: 'row',
@@ -2599,7 +2708,7 @@ const styles = themedStyles({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: colors.ink[50],
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
@@ -2626,7 +2735,7 @@ const styles = themedStyles({
     flexWrap: 'wrap',
     gap: 8,
     backgroundColor: colors.ink[50],
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 10,
   },
   optTile: {
@@ -2695,4 +2804,6 @@ const styles = themedStyles({
   sheetBtnPrimaryOffText: {
     color: colors.neutral[400],
   },
-});
+  },
+  { keep: ['catImgWrap', 'catImgWrapActive'] },
+);

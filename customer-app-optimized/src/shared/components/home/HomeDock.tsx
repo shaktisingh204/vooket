@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Bike, Car, CarTaxiFront, ChevronRight } from 'lucide-react-native';
 import { ViewCartBar } from '@/shared/components/cards';
@@ -19,20 +19,37 @@ function rideIcon(code?: string | null) {
 
 /** A soft pulsing dot that reads as "live". */
 function LiveDot() {
-  const pulse = useRef(new Animated.Value(0.4)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+  const halo = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    const curve = Easing.inOut(Easing.quad);
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1.25, duration: 550, easing: curve, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 1, duration: 550, easing: curve, useNativeDriver: true }),
+      ])
+    );
+    const haloLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(halo, { toValue: 2.2, duration: 1100, easing: curve, useNativeDriver: true }),
+        Animated.timing(halo, { toValue: 1, duration: 0, useNativeDriver: true }),
       ])
     );
     loop.start();
-    return () => loop.stop();
-  }, [pulse]);
+    haloLoop.start();
+    return () => {
+      loop.stop();
+      haloLoop.stop();
+    };
+  }, [scale, halo]);
 
-  return <Animated.View style={[styles.liveDot, { opacity: pulse }]} />;
+  return (
+    <View style={styles.liveDotWrap}>
+      <Animated.View style={[styles.liveHalo, { transform: [{ scale: halo }] }]} />
+      <Animated.View style={[styles.liveDot, { transform: [{ scale }] }]} />
+    </View>
+  );
 }
 
 /**
@@ -81,10 +98,17 @@ export function ActiveOrderCard({ order, more = 0 }: { order: ActiveOrder; more?
         {more > 0 ? <Text style={styles.more}>+{more} more in progress</Text> : null}
       </View>
 
-      <View style={[styles.trackBtn, { backgroundColor: bg(accent) }]}>
+      <Pressable
+        onPress={open}
+        style={({ pressed }) => [
+          styles.trackBtn,
+          { backgroundColor: bg(accent) },
+          pressed && { transform: [{ scale: 0.97 }], opacity: 0.94 },
+        ]}
+      >
         <Text style={styles.trackText}>{isRide ? 'Track ride' : 'Track order'}</Text>
-        <ChevronRight size={14} color={fg('#fff')} />
-      </View>
+        <ChevronRight size={16} color={fg('#fff')} />
+      </Pressable>
     </Pressable>
   );
 }
@@ -159,11 +183,25 @@ const styles = themedStyles({
     alignItems: 'center',
     gap: 6,
   },
+  liveDotWrap: {
+    width: 7,
+    height: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   liveDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
     backgroundColor: colors.success,
+  },
+  liveHalo: {
+    position: 'absolute',
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.success,
+    opacity: 0.18,
   },
   status: {
     flexShrink: 1,
@@ -179,14 +217,14 @@ const styles = themedStyles({
   trackBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 6,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   trackText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
   },
 });

@@ -20,7 +20,6 @@ import {
   Share2,
   ShoppingBasket,
   ShoppingCart,
-  Star,
   Tag as TagIcon,
   TicketPercent,
   Truck,
@@ -38,6 +37,7 @@ import { productStockState } from '@/shared/utils/stock';
 import { categoryTileColor } from '@/modules/grocery/utils/groceryCategories';
 import { imageUrl } from '@/shared/utils/images';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
+import { CategoryTileImage } from '@/shared/components/ui/CategoryTileImage';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { AppHeader } from '@/shared/components/AppHeader';
 import { SearchBar } from '@/shared/components/SearchBar';
@@ -51,8 +51,23 @@ import { DEFAULT_LOCATION } from '@/shared/utils/location';
 import { toast } from '@/shared/stores/toastStore';
 import { SERVICE_THEMES, colors, withAlpha } from '@/modules/grocery/styles/theme';
 import type { ServiceType } from '@/shared/types/models';
-import { bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
+import { bd, bg, bgStops, fg, themedStyles } from '@/shared/theme/adapt';
 import { getColorScheme } from '@/shared/theme/appearance';
+
+/** HSL l≈0.88 soft pastel used by category/rail image tiles. Mirrors the web. */
+const DEFAULT_TILE_PASTEL = '#F2EFE6';
+function categoryTilePastel(category?: Pick<Category, 'id' | 'name' | 'slug'> | null): string {
+  return category ? categoryTileColor(category) : DEFAULT_TILE_PASTEL;
+}
+/** Dark-mode override applied inline to the three kept tile wrappers. */
+function tileDarkOverride() {
+  if (getColorScheme() !== 'dark') return null;
+  return {
+    backgroundColor: '#242018',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: bd('rgba(23,20,15,0.06)'),
+  };
+}
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GUTTER = 16;
@@ -319,7 +334,7 @@ export function GroceryCategoryHeader({
         <Text style={styles.catLocAddr} numberOfLines={1}>
           · {activeLoc.address}
         </Text>
-        <ChevronDown size={14} color={fg(colors.neutral[400])} />
+        <ChevronDown size={14} color={fg(colors.neutral[500])} />
       </Pressable>
     </View>
   );
@@ -449,9 +464,16 @@ function CategoryTab({
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
     >
-      <View style={[styles.catIconWrap, onArtwork && image && styles.catIconPlate]}>
+      <View
+        style={[
+          styles.catIconWrap,
+          { backgroundColor: bg(categoryTilePastel(null)) },
+          onArtwork && image && styles.catIconPlate,
+          tileDarkOverride(),
+        ]}
+      >
         {Icon ? (
-          <Icon size={22} strokeWidth={1.75} color={fg(iconColor)} />
+          <Icon size={28} strokeWidth={1.75} color={fg(iconColor)} />
         ) : image ? (
           <ProductImage src={image} style={styles.catImg} rounded={false} resizeMode="contain" />
         ) : (
@@ -486,13 +508,6 @@ function CategoryTab({
       >
         {label}
       </Text>
-      <View
-        style={[
-          styles.catUnderline,
-          active && styles.catUnderlineActive,
-          onArtwork && active && styles.catUnderlineOnArtwork,
-        ]}
-      />
     </Pressable>
   );
 }
@@ -563,11 +578,12 @@ export function GroceryCategoryGrid({
               <View
                 style={[
                   styles.gridImgWrap,
-                  { backgroundColor: bg(categoryTileColor(c)) },
+                  { backgroundColor: bg(categoryTilePastel(c)) },
                   active && styles.gridImgWrapActive,
+                  tileDarkOverride(),
                 ]}
               >
-                <ProductImage src={c.image} style={styles.gridImg} rounded={false} resizeMode="contain" />
+                <CategoryTileImage slug={c.slug} image={c.image} style={styles.gridImg} />
               </View>
               <Text style={[styles.gridLabel, active && styles.gridLabelActive]} numberOfLines={2}>
                 {c.name}
@@ -641,7 +657,7 @@ export function GroceryProductRailCard({ product }: { product: Product }) {
   return (
     <View style={styles.railCard}>
       <Pressable onPress={open}>
-        <View style={styles.railImgWrap}>
+        <View style={[styles.railImgWrap, { backgroundColor: bg(categoryTilePastel(null)) }, tileDarkOverride()]}>
           <ProductImage src={product.image} style={styles.railImg} rounded={false} />
           {off !== null ? (
             <View style={styles.offBadge}>
@@ -682,7 +698,7 @@ export function GroceryProductRailCard({ product }: { product: Product }) {
             if (stock.lowStockLeft !== null) return <Text style={styles.outStock}>Only {stock.lowStockLeft} left</Text>;
             return (
               <View style={styles.stockRow}>
-                <Star size={10} color={fg(colors.warning)} fill={colors.warning} />
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: bg(colors.success) }} />
                 <Text style={styles.inStock}>In stock</Text>
               </View>
             );
@@ -734,19 +750,18 @@ function GroceryPromoCard({ offer }: { offer: Offer }) {
 
   return (
     <Pressable onPress={onPress} style={styles.promoCard} accessibilityRole="button" accessibilityLabel={offer.title}>
-      <View style={[styles.promoBar, { backgroundColor: bg(theme.solid) }]} />
       <View style={styles.promoTop}>
         <View style={[styles.promoIconPlate, { backgroundColor: bg(theme.soft) }]}>
           <Icon size={16} color={fg(theme.strong)} />
         </View>
-        {offer.tag ? (
-          <View style={[styles.promoTag, { backgroundColor: bg(theme.soft) }]}>
-            <Text style={[styles.promoTagText, { color: fg(theme.strong) }]} numberOfLines={1}>
-              {offer.tag}
-            </Text>
-          </View>
-        ) : null}
       </View>
+      {offer.tag ? (
+        <View style={[styles.promoTag, { backgroundColor: bg(theme.soft) }]}>
+          <Text style={[styles.promoTagText, { color: fg(theme.strong) }]} numberOfLines={1}>
+            {offer.tag}
+          </Text>
+        </View>
+      ) : null}
 
       <Text style={styles.promoTitle} numberOfLines={2}>
         {offer.title}
@@ -760,7 +775,7 @@ function GroceryPromoCard({ offer }: { offer: Offer }) {
       <View style={styles.promoFoot}>
         {offer.code ? (
           <>
-            <Copy size={12} color={fg(colors.neutral[400])} />
+            <Copy size={12} color={fg(colors.neutral[500])} />
             <View style={styles.promoCode}>
               <Text style={styles.promoCodeText}>{offer.code}</Text>
             </View>
@@ -1056,7 +1071,7 @@ const styles = themedStyles({
   etaDistanceText: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.grocery[800],
+    color: colors.ink[700],
   },
   etaSkeleton: {
     height: 16,
@@ -1104,18 +1119,20 @@ const styles = themedStyles({
   },
   sectionHead: {
     paddingHorizontal: GUTTER,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 20,
     fontWeight: '800',
-    letterSpacing: -0.3,
+    lineHeight: 24,
+    letterSpacing: -0.4,
     color: colors.ink[900],
   },
   sectionSubtitle: {
     marginTop: 2,
     fontSize: 12,
-    color: colors.neutral[500],
+    fontWeight: '500',
+    color: colors.ink[500],
   },
 
   /* category carousel */
@@ -1131,24 +1148,27 @@ const styles = themedStyles({
     paddingTop: 4,
     paddingBottom: 10,
   },
+  /* Rounded-square category pill for the horizontal strip. */
   catIconWrap: {
-    width: 28,
-    height: 28,
+    width: 56,
+    height: 56,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   catIconPlate: {
-    borderRadius: 9,
     backgroundColor: 'rgba(255,255,255,0.94)',
   },
   catImg: {
-    width: 24,
-    height: 24,
+    width: 46,
+    height: 46,
+    borderRadius: 999,
   },
   catFallback: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 46,
+    height: 46,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.neutral[100],
@@ -1172,20 +1192,6 @@ const styles = themedStyles({
   },
   catFallbackTextOnArtwork: {
     color: '#fff',
-  },
-  catUnderline: {
-    position: 'absolute',
-    bottom: 0,
-    width: 52,
-    height: 2.5,
-    borderRadius: 2,
-    backgroundColor: 'transparent',
-  },
-  catUnderlineActive: {
-    backgroundColor: colors.ink[900],
-  },
-  catUnderlineOnArtwork: {
-    backgroundColor: '#fff',
   },
   catLabel: {
     fontSize: 11,
@@ -1218,19 +1224,20 @@ const styles = themedStyles({
     alignItems: 'center',
     gap: 8,
   },
+  /* Rounded-square category tile: soft pastel wash with the illustration
+     contained inside, thin ring on selection. */
   gridImgWrap: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: 14,
-    padding: GRID_TILE_PAD,
+    borderRadius: 16,
+    padding: SCREEN_WIDTH < 380 ? 6 : 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.grocery[50],
     overflow: 'hidden',
   },
   gridImgWrapActive: {
-    borderWidth: 2,
-    borderColor: withAlpha(colors.grocery[500], 0.7),
+    borderWidth: 1.5,
+    borderColor: colors.grocery[500],
   },
   gridImg: {
     width: '100%',
@@ -1267,24 +1274,18 @@ const styles = themedStyles({
   },
   railCard: {
     width: RAIL_CARD_W,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: withAlpha(colors.neutral[200], 0.7),
-    backgroundColor: '#fff',
+    borderColor: 'rgba(23,20,15,0.08)',
+    backgroundColor: colors.ink[50],
     padding: 10,
-    shadowColor: 'rgb(16 14 10)',
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
   railImgWrap: {
     width: '100%',
     aspectRatio: 1,
     borderRadius: 12,
-    backgroundColor: colors.neutral[100],
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   railImg: {
     width: '100%',
@@ -1292,12 +1293,12 @@ const styles = themedStyles({
   },
   offBadge: {
     position: 'absolute',
-    left: 6,
-    top: 6,
-    borderRadius: 6,
+    left: 8,
+    top: 8,
+    borderRadius: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    backgroundColor: colors.food[600],
+    backgroundColor: colors.success,
   },
   offText: {
     fontSize: 10,
@@ -1331,9 +1332,8 @@ const styles = themedStyles({
   },
   railFoot: {
     marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
     gap: 8,
   },
   railPriceCol: {
@@ -1349,11 +1349,13 @@ const styles = themedStyles({
     fontSize: 15,
     fontWeight: '800',
     color: colors.ink[900],
+    fontVariant: ['tabular-nums'],
   },
   compare: {
     fontSize: 10,
     color: colors.neutral[400],
     textDecorationLine: 'line-through',
+    fontVariant: ['tabular-nums'],
   },
   stockRow: {
     marginTop: 2,
@@ -1363,7 +1365,8 @@ const styles = themedStyles({
   },
   inStock: {
     fontSize: 10,
-    color: colors.neutral[400],
+    fontWeight: '600',
+    color: colors.success,
   },
   outStock: {
     marginTop: 2,
@@ -1378,21 +1381,9 @@ const styles = themedStyles({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: withAlpha(colors.neutral[200], 0.6),
-    backgroundColor: '#fff',
+    backgroundColor: colors.ink[50],
     padding: 14,
     overflow: 'hidden',
-    shadowColor: 'rgb(16 14 10)',
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
-  promoBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 6,
   },
   promoTop: {
     flexDirection: 'row',
@@ -1402,11 +1393,14 @@ const styles = themedStyles({
   promoIconPlate: {
     width: 32,
     height: 32,
-    borderRadius: 10,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   promoTag: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -1547,25 +1541,24 @@ const styles = themedStyles({
   },
   festivePromoTop: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingTop: 10,
-    paddingHorizontal: 12,
-    alignItems: 'center',
+    left: 12,
+    right: 12,
+    bottom: 12,
+    alignItems: 'flex-start',
   },
   brandCta: {
     alignSelf: 'flex-start',
     borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     marginBottom: 4,
     backgroundColor: colors.grocery[500],
   },
   brandCtaText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.4,
+    letterSpacing: 0.8,
+    lineHeight: 13,
     textTransform: 'uppercase',
     color: colors.ink[900],
   },
@@ -1576,9 +1569,9 @@ const styles = themedStyles({
     color: '#fff',
   },
   festivePromoTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
-    lineHeight: 17,
+    lineHeight: 22,
     color: '#fff',
   },
   brandSubtitle: {
@@ -1609,15 +1602,10 @@ const styles = themedStyles({
     marginHorizontal: GUTTER,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.grocery[200],
+    borderColor: 'rgba(23,20,15,0.08)',
     backgroundColor: '#fff',
     padding: 16,
     gap: 10,
-    shadowColor: 'rgb(16 14 10)',
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
   termsItems: {
     flexDirection: 'row',
@@ -1684,19 +1672,14 @@ const styles = themedStyles({
   catHeader: {
     paddingHorizontal: GUTTER,
     paddingBottom: 10,
-    backgroundColor: colors.grocery[200],
-    borderBottomWidth: 1,
-    borderBottomColor: colors.grocery[300],
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    backgroundColor: colors.grocery[100],
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(23,20,15,0.06)',
   },
   catHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
   },
   catHeaderBtn: {
     width: 36,
@@ -1708,8 +1691,9 @@ const styles = themedStyles({
   catHeaderTitle: {
     flex: 1,
     minWidth: 0,
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
+    letterSpacing: -0.2,
     color: colors.ink[900],
     paddingHorizontal: 2,
   },
@@ -1729,6 +1713,7 @@ const styles = themedStyles({
     fontSize: 9,
     fontWeight: '800',
     color: '#fff',
+    fontVariant: ['tabular-nums'],
   },
   catAvatar: {
     borderRadius: 999,
@@ -1758,4 +1743,4 @@ const styles = themedStyles({
     fontSize: 12,
     color: colors.neutral[500],
   },
-});
+}, { keep: ['catIconWrap', 'gridImgWrap', 'railImgWrap'] });

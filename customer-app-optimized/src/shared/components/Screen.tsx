@@ -131,11 +131,11 @@ const styles = themedStyles({
     zIndex: 20,
   },
   bottomBarWrap: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.white,
     borderTopWidth: 1,
-    borderTopColor: colors.ink[100],
+    borderTopColor: 'rgba(23,20,15,0.06)',
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 6,
+    paddingBottom: 10,
   },
 });

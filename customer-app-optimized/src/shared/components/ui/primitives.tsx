@@ -1,8 +1,26 @@
-import React from 'react';
-import { ActivityIndicator, Pressable, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Easing, ActivityIndicator, Pressable, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Minus, Plus, Star } from 'lucide-react-native';
 import { colors, withAlpha } from '@/shared/theme';
 import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
+
+function usePressScale() {
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+  const onPressIn = () => {
+    Animated.parallel([
+      Animated.timing(scale, { toValue: 0.97, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0.96, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start();
+  };
+  const onPressOut = () => {
+    Animated.parallel([
+      Animated.timing(scale, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 140, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start();
+  };
+  return { scale, opacity, onPressIn, onPressOut };
+}
 
 /* ------------------------------------------------------------------ */
 /* Section header                                                      */
@@ -42,29 +60,41 @@ export function PrimaryButton({
   icon,
   disabled,
   style,
+  onPressIn,
+  onPressOut,
   ...rest
 }: PrimaryButtonProps) {
+  const press = usePressScale();
   return (
-    <Pressable
-      disabled={disabled || loading}
-      android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
-      style={({ pressed }) => [
-        styles.primaryBtn,
-        { backgroundColor: bg(disabled || loading ? withAlpha(color, 0.6) : color) },
-        pressed && !disabled ? { opacity: 0.92 } : null,
-        style,
-      ]}
-      {...rest}
-    >
-      {loading ? (
-        <ActivityIndicator color={fg(textColor)} />
-      ) : (
-        <>
-          {icon}
-          <Text style={[styles.primaryLabel, { color: fg(textColor) }]}>{label}</Text>
-        </>
-      )}
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale: press.scale }], opacity: press.opacity }}>
+      <Pressable
+        disabled={disabled || loading}
+        android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
+        onPressIn={(e) => {
+          if (!disabled && !loading) press.onPressIn();
+          onPressIn?.(e);
+        }}
+        onPressOut={(e) => {
+          press.onPressOut();
+          onPressOut?.(e);
+        }}
+        style={[
+          styles.primaryBtn,
+          { backgroundColor: bg(disabled || loading ? withAlpha(color, 0.6) : color) },
+          style,
+        ]}
+        {...rest}
+      >
+        {loading ? (
+          <ActivityIndicator color={fg(textColor)} />
+        ) : (
+          <>
+            {icon}
+            <Text style={[styles.primaryLabel, { color: fg(textColor) }]}>{label}</Text>
+          </>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -206,20 +236,40 @@ export function EmptyState({
   message,
   actionLabel,
   onAction,
+  icon,
 }: {
   title: string;
   message?: string;
   actionLabel?: string;
   onAction?: () => void;
+  icon?: React.ReactNode;
 }) {
+  const press = usePressScale();
   return (
     <View style={styles.empty}>
+      {icon ? (
+        <View style={styles.emptyIcon}>
+          {React.isValidElement(icon)
+            ? React.cloneElement(icon as React.ReactElement<{ size?: number; color?: string }>, {
+                size: 44,
+                color: fg(colors.neutral[400]),
+              })
+            : icon}
+        </View>
+      ) : null}
       <Text style={styles.emptyTitle}>{title}</Text>
       {message ? <Text style={styles.emptyMessage}>{message}</Text> : null}
       {actionLabel && onAction ? (
-        <Pressable style={styles.emptyAction} onPress={onAction}>
-          <Text style={styles.emptyActionText}>{actionLabel}</Text>
-        </Pressable>
+        <Animated.View style={{ transform: [{ scale: press.scale }], opacity: press.opacity }}>
+          <Pressable
+            style={styles.emptyAction}
+            onPress={onAction}
+            onPressIn={press.onPressIn}
+            onPressOut={press.onPressOut}
+          >
+            <Text style={styles.emptyActionText}>{actionLabel}</Text>
+          </Pressable>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -327,6 +377,15 @@ const styles = themedStyles({
     justifyContent: 'center',
     paddingHorizontal: 32,
     gap: 6,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: bg(colors.ink[50]),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
   },
   emptyTitle: {
     fontSize: 16,

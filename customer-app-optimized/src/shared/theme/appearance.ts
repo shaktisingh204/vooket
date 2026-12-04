@@ -80,6 +80,16 @@ export function getColorScheme(): ColorScheme {
   return scheme;
 }
 
+/**
+ * Synchronous device-scheme read for the boot splash: lets `app/_layout.tsx`
+ * paint the right background before `hydrateAppearance()` resolves (no cream
+ * flash on a dark phone). Reflects only the OS setting, not a stored
+ * preference.
+ */
+export function readInitialScheme(): ColorScheme {
+  return readSystemScheme();
+}
+
 export function getAppearancePreference(): AppearancePreference {
   return preference;
 }

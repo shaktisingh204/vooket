@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,13 +10,16 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type ModalProps,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { X } from 'lucide-react-native';
 import { colors } from '@/shared/theme';
-import { fg, themedStyles } from '@/shared/theme/adapt';
+import { useColorScheme } from '@/shared/theme/appearance';
+import { bg, fg, themedStyles, themeTokens } from '@/shared/theme/adapt';
 
 interface BottomSheetProps {
   visible: boolean;
@@ -36,6 +40,8 @@ interface BottomSheetProps {
   /** Lift the sheet above the keyboard (iOS) so inputs/footers stay reachable. */
   keyboardAware?: boolean;
 }
+
+const SHEET_EASING = Easing.bezier(0.32, 0.72, 0, 1);
 
 /**
  * A lightweight Modal-based bottom sheet — the native stand-in for the web
@@ -58,35 +64,72 @@ export function BottomSheet({
   keyboardAware = false,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
+  const scheme = useColorScheme();
   const translateY = useRef(new Animated.Value(0)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const sheetHeightRef = useRef(0);
 
   useEffect(() => {
     if (visible) {
-      translateY.setValue(600);
+      // Fall back to a generous offset until the first onLayout fires.
+      const start = sheetHeightRef.current > 0 ? sheetHeightRef.current : 600;
+      translateY.setValue(start);
       backdropOpacity.setValue(0);
       Animated.parallel([
-        Animated.spring(translateY, { toValue: 0, useNativeDriver: true, damping: 24, stiffness: 240 }),
-        Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.timing(translateY, {
+          toValue: 0,
+          duration: 420,
+          easing: SHEET_EASING,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropOpacity, {
+          toValue: 1,
+          duration: 420,
+          easing: SHEET_EASING,
+          useNativeDriver: true,
+        }),
       ]).start();
     }
   }, [visible, translateY, backdropOpacity]);
 
   const close = useCallback(() => {
+    const end = sheetHeightRef.current > 0 ? sheetHeightRef.current : 620;
     Animated.parallel([
-      Animated.timing(translateY, { toValue: 620, duration: 180, useNativeDriver: true }),
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(translateY, {
+        toValue: end,
+        duration: 220,
+        easing: SHEET_EASING,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: 220,
+        easing: SHEET_EASING,
+        useNativeDriver: true,
+      }),
     ]).start(() => onClose());
   }, [onClose, translateY, backdropOpacity]);
 
+  const onSheetLayout = useCallback((event: LayoutChangeEvent) => {
+    const h = event.nativeEvent.layout.height;
+    if (h > 0 && h !== sheetHeightRef.current) {
+      sheetHeightRef.current = h;
+      setSheetHeight(h);
+    }
+  }, []);
+
+  const handleColor = scheme === 'dark' ? '#51504a' : colors.neutral[300];
+
   const sheet = (
     <Animated.View
+      onLayout={onSheetLayout}
       style={[
         styles.sheet,
         { maxHeight, paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY }] },
       ]}
     >
-      {showHandle && <View style={styles.handle} />}
+      {showHandle && <View style={[styles.handle, { backgroundColor: handleColor }]} />}
       {(title || showClose) && (
         <View style={styles.header}>
           <View style={styles.titleWrap}>
@@ -117,6 +160,10 @@ export function BottomSheet({
     </Animated.View>
   );
 
+  // Silence unused-state lint: sheetHeight is kept only to trigger re-renders
+  // (the animation reads from the ref).
+  void sheetHeight;
+
   return (
     <Modal
       visible={visible}
@@ -127,8 +174,17 @@ export function BottomSheet({
       presentationStyle={presentationStyle}
     >
       <View style={styles.root}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdropOpacity }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropOpacity }]}>
+          {Platform.OS === 'ios' ? (
+            <BlurView
+              intensity={20}
+              tint={scheme === 'dark' ? 'dark' : 'light'}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null}
+          <View style={[StyleSheet.absoluteFill, styles.backdrop]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
+          </View>
         </Animated.View>
         {keyboardAware ? (
           <KeyboardAvoidingView
@@ -154,13 +210,13 @@ const styles = themedStyles({
     width: '100%',
   },
   backdrop: {
-    backgroundColor: 'rgba(16,14,10,0.5)',
+    backgroundColor: bg(themeTokens().overlay),
   },
   sheet: {
     flexDirection: 'column',
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 8,
     shadowColor: '#000',
@@ -172,9 +228,8 @@ const styles = themedStyles({
   handle: {
     alignSelf: 'center',
     width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.neutral[200],
+    height: 5,
+    borderRadius: 2.5,
     marginBottom: 10,
   },
   header: {

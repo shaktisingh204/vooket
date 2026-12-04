@@ -1,5 +1,5 @@
-import { Pressable, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { useEffect, useState } from 'react';
+import { Animated, Easing, Pressable, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { BadgePercent, Bike, Bookmark, ChevronRight, Clock, MapPin, Share2, Star } from 'lucide-react-native';
@@ -18,6 +18,7 @@ import { toast } from '@/shared/stores/toastStore';
 import { getBranding } from '@/shared/utils/branding';
 import { isOutletOpenNow } from '@/shared/utils/outletOpen';
 import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { getColorScheme } from '@/shared/theme/appearance';
 
 /* ------------------------------------------------------------------ */
 /* Saved-for-later products                                            */
@@ -556,7 +557,7 @@ const styles = themedStyles({
     gap: 12,
     padding: 16,
     backgroundColor: '#fff',
-    borderRadius: 14,
+    borderRadius: 16,
   },
   foodInfo: {
     flex: 1,
@@ -623,7 +624,7 @@ const styles = themedStyles({
   groceryTile: {
     flex: 1,
     backgroundColor: '#fff',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 10,
     gap: 4,
     borderWidth: 1,
@@ -936,46 +937,97 @@ export function ViewCartBar({ type }: { type: 'food' | 'grocery' }) {
   const router = useRouter();
   const { data: cart } = useCart(type);
   const count = (cart?.items ?? []).reduce((n, i) => n + i.quantity, 0);
-  if (!cart || count === 0) return null;
+  const show = cart != null && count > 0;
+
+  const [mounted, setMounted] = useState(show);
+  const translateY = useRef(new Animated.Value(show ? 0 : 24)).current;
+  const opacity = useRef(new Animated.Value(show ? 1 : 0)).current;
+
+  useEffect(() => {
+    const curve = Easing.bezier(0.32, 0.72, 0, 1);
+    if (show) {
+      setMounted(true);
+      Animated.parallel([
+        Animated.timing(translateY, {
+          toValue: 0,
+          duration: 240,
+          easing: curve,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 240,
+          easing: curve,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(translateY, {
+          toValue: 24,
+          duration: 160,
+          easing: curve,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0,
+          duration: 160,
+          easing: curve,
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) setMounted(false);
+      });
+    }
+  }, [show, translateY, opacity]);
+
+  if (!mounted || !cart) return null;
 
   const grocery = type === 'grocery';
   const barColor = grocery ? colors.grocery[500] : colors.food[600];
   const label = `${count} ${count === 1 ? 'item' : 'items'}`;
+  const darkBorder =
+    getColorScheme() === 'dark' ? { borderColor: 'rgba(255,255,255,0.08)' } : null;
 
   return (
-    <Pressable
-      onPress={() => router.push(`/cart?type=${type}` as never)}
-      style={[itemStyles.vcBar, { backgroundColor: bg(barColor) }]}
-      accessibilityLabel={`View cart, ${label}, total ${formatCurrency(cart.total)}`}
+    <Animated.View
+      key={show ? 'open' : 'closed'}
+      style={{ transform: [{ translateY }], opacity }}
     >
-      <Text
-        style={[
-          itemStyles.vcLabel,
-          grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
-        ]}
+      <Pressable
+        onPress={() => router.push(`/cart?type=${type}` as never)}
+        style={[itemStyles.vcBar, { backgroundColor: bg(barColor) }, darkBorder]}
+        accessibilityLabel={`View cart, ${label}, total ${formatCurrency(cart.total)}`}
       >
-        {label}
-      </Text>
-      <Text
-        style={[
-          itemStyles.vcTotal,
-          grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
-        ]}
-      >
-        {formatCurrency(cart.total)}
-      </Text>
-      <View
-        style={[
-          itemStyles.vcChip,
-          grocery ? { backgroundColor: bg('rgba(0,0,0,0.12)') } : { backgroundColor: bg('rgba(255,255,255,0.2)') },
-        ]}
-      >
-        <Text style={[itemStyles.vcChipText, grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') }]}>
-          View Cart
+        <Text
+          style={[
+            itemStyles.vcLabel,
+            grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
+          ]}
+        >
+          {label}
         </Text>
-        <ChevronRight size={14} color={fg(grocery ? colors.ink[900] : '#fff')} />
-      </View>
-    </Pressable>
+        <Text
+          style={[
+            itemStyles.vcTotal,
+            grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') },
+          ]}
+        >
+          {formatCurrency(cart.total)}
+        </Text>
+        <View
+          style={[
+            itemStyles.vcChip,
+            grocery ? { backgroundColor: bg('rgba(0,0,0,0.12)') } : { backgroundColor: bg('rgba(255,255,255,0.2)') },
+          ]}
+        >
+          <Text style={[itemStyles.vcChipText, grocery ? { color: fg(colors.ink[900]) } : { color: fg('#fff') }]}>
+            View Cart
+          </Text>
+          <ChevronRight size={16} color={fg(grocery ? colors.ink[900] : '#fff')} />
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -1093,11 +1145,11 @@ const itemStyles = themedStyles({
   thumbImg: {
     width: '100%',
     height: '100%',
-    borderRadius: 14,
+    borderRadius: 16,
   },
   thumbShade: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: 'rgba(16,14,10,0.45)',
   },
   /* The photo column: square, sized so three of them stay comfortable beside
@@ -1118,7 +1170,7 @@ const itemStyles = themedStyles({
   // The clipping parent for the photo itself.
   thumbFace: {
     ...StyleSheet.absoluteFillObject,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: colors.neutral[100],
   },
@@ -1146,7 +1198,7 @@ const itemStyles = themedStyles({
   thumbLeft: {
     width: 84,
     height: 84,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: colors.neutral[100],
   },
@@ -1174,7 +1226,9 @@ const itemStyles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 16,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(16,14,10,0.06)',
     paddingHorizontal: 16,
     paddingVertical: 12,
     shadowColor: '#000',
@@ -1204,7 +1258,7 @@ const itemStyles = themedStyles({
     fontSize: 12,
     fontWeight: '700',
   },
-});
+}, { keep: ['vcBar'] });
 
 /* ------------------------------------------------------------------ */
 /* ProductGridCard (grocery grid product card)                        */

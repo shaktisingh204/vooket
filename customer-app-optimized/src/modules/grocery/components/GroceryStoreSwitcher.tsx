@@ -68,7 +68,7 @@ export function GroceryStoreSwitcher({
         accessibilityRole="button"
         accessibilityLabel="Switch store"
       >
-        <ArrowLeftRight size={14} color={fg(colors.grocery[900])} />
+        <ArrowLeftRight size={14} color={fg('#fff')} />
         <Text style={styles.switchText}>{others > 0 ? `Switch (${others})` : 'All stores'}</Text>
       </Pressable>
     </View>
@@ -131,11 +131,11 @@ const styles = themedStyles({
     paddingHorizontal: 12,
     height: 36,
     borderRadius: 999,
-    backgroundColor: colors.grocery[400],
+    backgroundColor: colors.ink[900],
   },
   switchText: {
     fontSize: 13,
     fontWeight: '800',
-    color: colors.grocery[900],
+    color: '#fff',
   },
 });

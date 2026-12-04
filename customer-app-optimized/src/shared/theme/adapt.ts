@@ -121,18 +121,23 @@ function adaptBackground(c: Rgba, t: ThemeTokens): Rgba {
       if (l >= 0.94) return hex(t.background, c.a);
       if (l >= 0.85) return hex(t.surfaceAlt, c.a);
       if (l >= 0.7) return hex(t.surfaceRaised, c.a);
-      return hex('#4a4f58', c.a);
+      return hex(t.surfaceStrong, c.a);
     }
     // Dark neutrals.
     if (c.a > 0 && c.a <= 0.12) return { r: 255, g: 255, b: 255, a: Math.min(0.16, c.a * 1.4) };
     if (c.a < 0.9) return c; // scrims over photos and modals
     if (c.r === 0 && c.g === 0 && c.b === 0) return c; // media letterbox
-    if (l < 0.2) return hex('#262930', c.a); // dark CTAs / dark chips lifted off the canvas
+    if (l < 0.2) return hex(t.surfaceStrong, c.a); // dark CTAs / dark chips lifted off the canvas
     return c;
   }
   // Tinted colours.
   if (hsl.l >= 0.96) return fromHsl({ h: hsl.h, s: Math.min(hsl.s, 0.28), l: 0.1 }, c.a);
   if (hsl.l >= 0.7) return fromHsl({ h: hsl.h, s: Math.min(hsl.s, 0.45), l: hsl.l >= 0.88 ? 0.16 : 0.22 }, c.a);
+  // Brand red (food[600]) at 4.47:1 on white fails AA for small white text in
+  // dark mode — darken to ~L0.147 so white reads ≥5:1.
+  if ((hsl.h >= 350 || hsl.h <= 10) && hsl.s > 0.6 && hsl.l >= 0.4 && hsl.l <= 0.56) {
+    return darkenToLuminance(c, 0.15);
+  }
   if (luminance(c) > 0.22) return darkenToLuminance(c, 0.14);
   return c;
 }

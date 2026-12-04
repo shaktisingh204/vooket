@@ -64,11 +64,19 @@ export const ink = colors.ink;
 export const shadows = {
   card: {
     shadowColor: 'rgb(16 14 10)',
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
+  /** Tinted card shadow (service color) — softer than raw black. */
+  cardTinted: (tint: string) => ({
+    shadowColor: tint,
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  }),
   float: {
     shadowColor: 'rgb(16 14 10)',
     shadowOpacity: 0.22,
@@ -93,6 +101,11 @@ export const radii = {
   '2xl': 22,
   '3xl': 28,
   full: 999,
+  /** Semantic aliases — Zomato radius language. */
+  chip: 999,
+  card: 22,
+  sheet: 24,
+  badge: 6,
 };
 
 export const spacing = {
@@ -169,18 +182,18 @@ export const notch = {
  */
 export const featured = {
   /** Card + photo corner radius (the reference's rounded-3xl feed card). */
-  radius: 20,
+  radius: 22,
   /** Photo aspect ratio (width / height) — the reference's 5:3 feed card. */
   aspect: 5 / 3,
   /** Info-area padding. */
   padX: 16,
-  /** The card's own shadow. */
+  /** The card's own shadow — a touch deeper for the Zomato-style elevation. */
   shadow: {
     shadowColor: 'rgb(16 14 10)',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
 } as const;
 
@@ -240,9 +253,8 @@ export const HERO_THEMES: Record<'neutral' | 'food' | 'grocery' | 'rides', HeroT
     activeColor: colors.grocery[500],
     activeContrast: colors.ink[900],
     searchAccent: colors.grocery[600],
-    /* Text on the light band goes dark — the old pale-yellow-on-brown value
-       would be invisible here. */
-    muted: withAlpha(colors.ink[900], 0.7),
+    /* Text on the light band goes dark — 0.82 clears 4.5:1 on grocery[200]. */
+    muted: withAlpha(colors.ink[900], 0.82),
     moduleDark: colors.grocery[900],
   },
   rides: {
@@ -411,7 +423,26 @@ export const typography = {
   body: { fontSize: 15, color: colors.ink[900] },
   caption: { fontSize: 12, color: colors.neutral[500] },
   small: { fontSize: 11, color: colors.neutral[500] },
+  /** Tabular numerics for prices, stepper counts and cart badges. */
+  tabular: { fontVariant: ['tabular-nums' as const] },
 } as const;
+
+/**
+ * Motion language — single press feedback curve plus sheet/toast enter/exit.
+ * Exit is faster than enter (iOS convention) for snappier dismissals.
+ */
+export const motion = {
+  press: { scale: 0.97 },
+  enter: { duration: 240, easing: [0.32, 0.72, 0, 1] as const },
+  exit: { duration: 160, easing: [0.32, 0.72, 0, 1] as const },
+} as const;
+
+/**
+ * NotchRestaurantCard SVG fills bypass themedStyles. Consumers can resolve the
+ * notch cut-out fill through themeTokens()[notchFillRole] so it tracks the
+ * current scheme.
+ */
+export const notchFillRole = 'background' as const;
 /* Day / night appearance — preference store, semantic tokens, dark adapter. */
 export * from './appearance';
 export * from './palette';

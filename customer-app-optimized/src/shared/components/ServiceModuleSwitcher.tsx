@@ -1,15 +1,68 @@
-import { Pressable, Text, View } from 'react-native';
-import { Car, ShoppingBasket, UtensilsCrossed } from 'lucide-react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import { VooketIcon, type VooketIconName } from '@/shared/components/ui/VooketIcon';
 import { useAppStore } from '@/shared/stores/appStore';
 import { SERVICE_ROUTES, activeService, colors } from '@/shared/theme';
 import type { ServiceType } from '@/shared/types/models';
 import { bd, bg, fg, themedStyles } from '@/shared/theme/adapt';
+import { useColorScheme } from '@/shared/theme/appearance';
+import { tapHaptic } from '@/shared/utils/haptics';
 
-const ICONS: Record<ServiceType, typeof Car> = {
-  food: UtensilsCrossed,
-  grocery: ShoppingBasket,
-  rides: Car,
+interface ActiveColors {
+  backgroundColor: string;
+  borderColor: string;
+  shadowColor: string;
+  iconColor: string;
+  labelColor: string;
+}
+
+function ActiveCapsule({ activeColors }: { activeColors: ActiveColors }) {
+  const scheme = useColorScheme();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(0.92)).current;
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 160,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        damping: 18,
+        stiffness: 320,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [opacity, scale]);
+  const isDark = scheme === 'dark';
+  return (
+    <Animated.View
+      style={[
+        styles.tabActiveContainer,
+        {
+          backgroundColor: bg(activeColors.backgroundColor),
+          borderColor: isDark ? colors.food[400] : bd(activeColors.borderColor),
+          shadowColor: activeColors.shadowColor,
+          shadowOpacity: isDark ? 0 : 0.32,
+          borderWidth: 1,
+          opacity,
+          transform: [{ scale }],
+        },
+      ]}
+      pointerEvents="none"
+    >
+      <View style={styles.tabActiveTopHighlight} pointerEvents="none" />
+    </Animated.View>
+  );
+}
+
+const ICONS: Record<ServiceType, VooketIconName> = {
+  food: 'UtensilsCrossed',
+  grocery: 'ShoppingBasket',
+  rides: 'Car',
 };
 
 interface Props {
@@ -49,6 +102,7 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
     setService(value);
     if (pathname === SERVICE_ROUTES[value]) return;
     if (isHistoryScreen) return;
+    tapHaptic();
     router.push(SERVICE_ROUTES[value] as never);
   };
 
@@ -95,7 +149,7 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
     <View style={styles.wrapper}>
       <View style={styles.glass}>
         {(Object.keys(SERVICE_ROUTES) as ServiceType[]).map((value) => {
-          const Icon = ICONS[value];
+          const iconName = ICONS[value];
           const isActive = active === value;
           const activeColors = isActive ? getActiveColors(value) : null;
 
@@ -106,27 +160,16 @@ export function ServiceModuleSwitcher({ activeServiceOverride }: Props) {
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={`Open ${value[0].toUpperCase() + value.slice(1)}`}
               onPress={() => go(value)}
-              style={styles.tab}
+              style={({ pressed }) => [styles.tab, pressed && { transform: [{ scale: 0.95 }] }]}
             >
               {isActive && activeColors ? (
-                <View
-                  style={[
-                    styles.tabActiveContainer,
-                    {
-                      backgroundColor: bg(activeColors.backgroundColor),
-                      borderColor: bd(activeColors.borderColor),
-                      shadowColor: activeColors.shadowColor,
-                    },
-                  ]}
-                  pointerEvents="none"
-                >
-                  <View style={styles.tabActiveTopHighlight} pointerEvents="none" />
-                </View>
+                <ActiveCapsule key={value} activeColors={activeColors} />
               ) : null}
               <View style={styles.tabContent}>
-                <Icon
+                <VooketIcon
+                  name={iconName}
                   size={20}
-                  strokeWidth={2.1}
+                  strokeWidth={isActive && activeColors ? 2.4 : 2.1}
                   color={fg(isActive && activeColors ? activeColors.iconColor : colors.neutral[500])}
                 />
                 <Text
