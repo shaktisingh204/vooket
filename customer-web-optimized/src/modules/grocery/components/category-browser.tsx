@@ -240,7 +240,7 @@ export function CategoryGrid({
               <span
                 style={{ backgroundColor: categoryTileColor(c) }}
                 className={cn(
-                  'flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl p-2.5',
+                  'flex aspect-square w-full items-center justify-center overflow-hidden rounded-full p-2.5 shadow-[0_6px_14px_-8px_rgb(16_14_10/0.25)] ring-1 ring-black/5',
                   active && 'ring-2 ring-grocery-500/70',
                 )}
               >

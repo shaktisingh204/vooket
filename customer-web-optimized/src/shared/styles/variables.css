@@ -45,9 +45,9 @@
   --color-ink-900: #17140f;
   --color-ink-950: #100e0a;
 
-  --shadow-card: 0 1px 2px rgb(16 14 10 / 0.04), 0 6px 18px -8px rgb(16 14 10 / 0.1);
-  --shadow-float: 0 12px 32px -8px rgb(16 14 10 / 0.22);
-  --shadow-pill: 0 4px 14px -6px rgb(16 14 10 / 0.18);
+  --shadow-card: 0 1px 2px rgb(16 14 10 / 0.05), 0 10px 24px -10px rgb(16 14 10 / 0.16);
+  --shadow-float: 0 18px 44px -12px rgb(16 14 10 / 0.28);
+  --shadow-pill: 0 6px 18px -6px rgb(16 14 10 / 0.22);
 }
 
 /* Shared page geometry. */

@@ -24,15 +24,17 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --app-bg: #0f1115;
-  --app-surface: #181a1f;
-  --app-surface-alt: #22252b;
-  --app-surface-raised: #2c3037;
-  --app-text: #eceef1;
-  --app-muted: #aeb3bb;
-  --app-subtle: #8b919b;
-  --app-border: #2e3239;
-  --app-border-strong: #3d424a;
+  /* Warm Zomato brown-black canvas: food photography reads naturally here
+     where grey-blue dark modes fight the imagery. */
+  --app-bg: #0a0908;
+  --app-surface: #1a1715;
+  --app-surface-alt: #231f1c;
+  --app-surface-raised: #2d2925;
+  --app-text: #f2f1ee;
+  --app-muted: #b7b2a8;
+  --app-subtle: #9d988f;
+  --app-border: #34343c;
+  --app-border-strong: #636370;
 
   /* Inverted neutral ramp. */
   --color-neutral-50: #14161a;
