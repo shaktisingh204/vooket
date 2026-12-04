@@ -51,6 +51,13 @@ export interface VendorProfile {
   is_dark_store?: boolean | null;
   rating?: number | null;
   wallet?: Wallet | null;
+  /** R4 onboarding fee lifecycle (pending → prepaid | emi_active → completed). */
+  onboarding_fee_status?: 'pending' | 'prepaid' | 'emi_active' | 'completed' | null;
+  onboarding_fee_mode?: 'prepay' | 'emi' | null;
+  onboarding_fee_total?: string | number | null;
+  onboarding_fee_paid?: string | number | null;
+  onboarding_fee_per_installment?: string | number | null;
+  onboarding_fee_emi_months?: number | null;
 }
 
 export interface VendorUser {

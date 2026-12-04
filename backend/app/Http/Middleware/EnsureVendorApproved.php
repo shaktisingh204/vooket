@@ -26,6 +26,8 @@ class EnsureVendorApproved
         'documents',
         'documents/*',
         'impersonation/*',
+        'onboarding-fee',
+        'onboarding-fee/*',
     ];
 
     public function handle(Request $request, Closure $next): Response

@@ -280,6 +280,16 @@ class SettlementService
                 );
             }
         }
+
+        // Onboarding-fee EMI: one installment per vendor payout, deducted from
+        // the amount applied this cycle. No-op when the vendor is on prepay,
+        // not yet committed, or already clear.
+        $vendor = $payout->vendor;
+        if ($vendor !== null) {
+            $applied = max(0.0, (float) $payout->amount - $remaining->major());
+            app(VendorOnboardingFeeService::class)
+                ->collectInstallmentFromPayout($vendor, (int) $payout->id, $applied);
+        }
     }
 
     private function settleDriverEarnings(Payout $payout, ?User $actor, bool $legacy = false): void

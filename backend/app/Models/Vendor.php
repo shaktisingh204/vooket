@@ -70,7 +70,27 @@ class Vendor extends Model
         'kyc_data',
         'is_active',
         'is_dark_store',
+        'onboarding_fee_total',
+        'onboarding_fee_mode',
+        'onboarding_fee_emi_months',
+        'onboarding_fee_per_installment',
+        'onboarding_fee_paid',
+        'onboarding_fee_status',
+        'onboarding_fee_chosen_at',
+        'onboarding_fee_completed_at',
     ];
+
+    public const FEE_STATUS_PENDING = 'pending';
+
+    public const FEE_STATUS_PREPAID = 'prepaid';
+
+    public const FEE_STATUS_EMI_ACTIVE = 'emi_active';
+
+    public const FEE_STATUS_COMPLETED = 'completed';
+
+    public const FEE_MODE_PREPAY = 'prepay';
+
+    public const FEE_MODE_EMI = 'emi';
 
     protected function casts(): array
     {
@@ -89,7 +109,28 @@ class Vendor extends Model
             'kyc_data' => 'array',
             'is_active' => 'boolean',
             'is_dark_store' => 'boolean',
+            'onboarding_fee_total' => 'decimal:2',
+            'onboarding_fee_per_installment' => 'decimal:2',
+            'onboarding_fee_paid' => 'decimal:2',
+            'onboarding_fee_chosen_at' => 'datetime',
+            'onboarding_fee_completed_at' => 'datetime',
         ];
+    }
+
+    public function feeInvoices()
+    {
+        return $this->hasMany(VendorFeeInvoice::class);
+    }
+
+    public function onboardingFeeOutstanding(): float
+    {
+        return max(0.0, (float) $this->onboarding_fee_total - (float) $this->onboarding_fee_paid);
+    }
+
+    public function hasActiveEmiPlan(): bool
+    {
+        return $this->onboarding_fee_status === self::FEE_STATUS_EMI_ACTIVE
+            && $this->onboardingFeeOutstanding() > 0.0;
     }
 
     /**

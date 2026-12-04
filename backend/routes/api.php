@@ -21,7 +21,7 @@ use App\Http\Controllers\API\Admin\GeographyController as AdminGeographyControll
 use App\Http\Controllers\API\Admin\IncentiveRuleController;
 use App\Http\Controllers\API\Admin\IntegrationController;
 use App\Http\Controllers\API\Admin\LiveMapController;
-use App\Http\Controllers\API\Admin\MaskedCallController;
+use App\Http\Controllers\API\Admin\MaskedCallController as AdminMaskedCallController;
 use App\Http\Controllers\API\Admin\MembershipPlanController;
 use App\Http\Controllers\API\Admin\MerchController;
 use App\Http\Controllers\API\Admin\MyStaffWorkController;
@@ -39,6 +39,7 @@ use App\Http\Controllers\API\Admin\PushTestController;
 use App\Http\Controllers\API\Admin\RankController;
 use App\Http\Controllers\API\Admin\RefundController;
 use App\Http\Controllers\API\Admin\ReportController;
+use App\Http\Controllers\API\Admin\RerouteAttemptController;
 use App\Http\Controllers\API\Admin\RideManagementController;
 use App\Http\Controllers\API\Admin\RoleController;
 use App\Http\Controllers\API\Admin\SettingsController;
@@ -84,6 +85,7 @@ use App\Http\Controllers\API\GroceryController;
 use App\Http\Controllers\API\ImpersonationExchangeController;
 use App\Http\Controllers\API\KycDocumentController;
 use App\Http\Controllers\API\LoyaltyController;
+use App\Http\Controllers\API\MaskedCallController;
 use App\Http\Controllers\API\MembershipController;
 use App\Http\Controllers\API\NotificationController;
 use App\Http\Controllers\API\OrderController;
@@ -91,12 +93,15 @@ use App\Http\Controllers\API\PartnerAuthController;
 use App\Http\Controllers\API\PartnerDocumentController;
 use App\Http\Controllers\API\PartnerOperationsController;
 use App\Http\Controllers\API\PartnerPenaltyController;
+use App\Http\Controllers\API\PartnerShiftController;
 use App\Http\Controllers\API\PartnerStatusController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\API\PaymentHistoryController;
 use App\Http\Controllers\API\PaymentPermissionController;
 use App\Http\Controllers\API\PaymentWebhookController;
+use App\Http\Controllers\API\ProfileLocaleController;
 use App\Http\Controllers\API\ProfilePhoneController;
+use App\Http\Controllers\API\PublicTranslationController;
 use App\Http\Controllers\API\PushTokenController;
 use App\Http\Controllers\API\ReferralController;
 use App\Http\Controllers\API\ReviewController;
@@ -108,21 +113,25 @@ use App\Http\Controllers\API\ServiceAreaVoteController;
 use App\Http\Controllers\API\SettlementHistoryController;
 use App\Http\Controllers\API\SupportTicketController;
 use App\Http\Controllers\API\UserController;
+use App\Http\Controllers\API\Vendor\AdCampaignController;
 use App\Http\Controllers\API\Vendor\CategoryController as VendorCategoryController;
 use App\Http\Controllers\API\Vendor\DeliverySlotController;
 use App\Http\Controllers\API\Vendor\EarningsController;
 use App\Http\Controllers\API\Vendor\ImpersonationController;
+use App\Http\Controllers\API\Vendor\OnboardingFeeController;
 use App\Http\Controllers\API\Vendor\OrderBillController;
 use App\Http\Controllers\API\Vendor\OrderFulfilmentController;
 use App\Http\Controllers\API\Vendor\OutletController;
 use App\Http\Controllers\API\Vendor\PenaltyController as VendorPenaltyListController;
 use App\Http\Controllers\API\Vendor\ProductAvailabilityController;
 use App\Http\Controllers\API\Vendor\ProductController;
+use App\Http\Controllers\API\Vendor\SubscriptionController;
 use App\Http\Controllers\API\Vendor\VendorController;
 use App\Http\Controllers\API\Vendor\VendorOperationsController;
 use App\Http\Controllers\API\VendorAuthController;
 use App\Http\Controllers\API\VendorReferralController;
 use App\Http\Controllers\API\WalletController;
+use App\Http\Controllers\API\Webhook\ExotelCallWebhookController;
 use App\Http\Controllers\API\WebhookSubscriptionController;
 use App\Http\Controllers\API\ZoneWeatherController;
 use App\Http\Middleware\EnsureAdminAccess;
@@ -254,10 +263,18 @@ Route::prefix('v1')->group(function () {
     Route::post('/webhooks/razorpay', [PaymentWebhookController::class, 'razorpay'])
         ->middleware('throttle:60,1');
 
+    // R4-11: Exotel masked-call StatusCallback. Signature-verified, not
+    // auth'd; updates the matching MaskedCallSession row.
+    Route::post('/webhooks/exotel/calls', [ExotelCallWebhookController::class, 'handle'])
+        ->middleware('throttle:120,1');
+
     // Authenticated routes
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/device', [AuthController::class, 'registerDevice']);
+
+        // R4-10: namespaced translation payload for the signed-in user's locale.
+        Route::get('/translations', [PublicTranslationController::class, 'index']);
 
         // R4-6: lookup voice-prompt clips for a given lifecycle event + audience
         // so the vendor/partner app can show the user the clips they can pick
@@ -295,6 +312,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/email/verify', [UserController::class, 'verifyEmailChange'])->middleware('throttle:email-change-verify');
             Route::post('/phone/otp', [ProfilePhoneController::class, 'sendOtp'])->middleware('throttle:otp-send');
             Route::post('/phone', [ProfilePhoneController::class, 'update'])->middleware('throttle:otp-verify');
+            // R4-10: persist the user's preferred UI locale (consumed by every app).
+            Route::patch('/locale', [ProfileLocaleController::class, 'update']);
             // Cash on delivery / online availability for this customer (COD rule).
             Route::get('/payment-permissions', [PaymentPermissionController::class, 'show']);
         });
@@ -349,6 +368,10 @@ Route::prefix('v1')->group(function () {
             Route::get('/{id}/delivery-otp', [OrderController::class, 'deliveryOtp']);
             Route::get('/{id}/preparation-instructions', [OrderController::class, 'preparationInstructions']);
             Route::patch('/{id}/preparation-instructions', [OrderController::class, 'updatePreparationInstructions']);
+            // R4-11: initiate a masked IVR call to the vendor / delivery
+            // partner. Returns only the proxy number, session id and TTL.
+            Route::post('/{order}/call', [MaskedCallController::class, 'initiate'])
+                ->whereNumber('order');
         });
 
         // Rides
@@ -501,6 +524,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/wallet/transactions', [DriverController::class, 'walletTransactions']);
             Route::post('/wallet/topup', [DriverController::class, 'walletTopup']);
             Route::post('/wallet/verify-topup', [DriverController::class, 'verifyWalletTopup']);
+
+            // R4-9a/b: shift self-service for drivers.
+            Route::get('/shifts/available', [PartnerShiftController::class, 'listAvailableSlots']);
+            Route::get('/shifts/mine', [PartnerShiftController::class, 'myBookings']);
+            Route::post('/shifts/{slotId}/book', [PartnerShiftController::class, 'book'])->whereNumber('slotId');
+            Route::post('/shifts/request-offline', [PartnerShiftController::class, 'requestOffline']);
         });
 
         // Delivery partner-specific routes (delivery_partner role only)
@@ -522,6 +551,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/orders/{orderId}/settle-cash', [DeliveryPartnerController::class, 'settleCash']);
             Route::post('/orders/{orderId}/delivery-otp', [DeliveryPartnerController::class, 'requestDeliveryOtp'])->middleware('throttle:partner-delivery-otp');
             Route::post('/orders/{orderId}/verify-delivery-otp', [DeliveryPartnerController::class, 'verifyDeliveryOtp'])->middleware('throttle:partner-delivery-otp-verify');
+            // R4-11: initiate a masked IVR call to the customer / vendor
+            // from the delivery partner app.
+            Route::post('/orders/{order}/call', [MaskedCallController::class, 'initiate'])
+                ->whereNumber('order');
             Route::get('/earnings', [DeliveryPartnerController::class, 'earnings']);
             Route::get('/penalties', [PartnerPenaltyController::class, 'partner']);
             Route::get('/rank', [PartnerStatusController::class, 'partnerRank']);
@@ -535,6 +568,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/wallet/transactions', [DeliveryPartnerController::class, 'walletTransactions']);
             Route::post('/wallet/topup', [DeliveryPartnerController::class, 'walletTopup']);
             Route::post('/wallet/verify-topup', [DeliveryPartnerController::class, 'verifyWalletTopup']);
+
+            // R4-9a/b: shift self-service for delivery partners.
+            Route::get('/shifts/available', [PartnerShiftController::class, 'listAvailableSlots']);
+            Route::get('/shifts/mine', [PartnerShiftController::class, 'myBookings']);
+            Route::post('/shifts/{slotId}/book', [PartnerShiftController::class, 'book'])->whereNumber('slotId');
+            Route::post('/shifts/request-offline', [PartnerShiftController::class, 'requestOffline']);
         });
     });
 
@@ -966,13 +1005,17 @@ Route::prefix('v1')->group(function () {
         Route::put('/canonical-dishes/{dish}', [CanonicalDishController::class, 'update'])->whereNumber('dish');
         Route::delete('/canonical-dishes/{dish}', [CanonicalDishController::class, 'destroy'])->whereNumber('dish');
 
+        // R4-7: auto-reroute audit console.
+        Route::get('/reroute-attempts', [RerouteAttemptController::class, 'index']);
+        Route::post('/reroute-attempts/{attempt}/confirm', [RerouteAttemptController::class, 'confirm'])->whereNumber('attempt');
+
         // R4-10: translation catalog.
         Route::get('/translations', [TranslationController::class, 'index']);
         Route::post('/translations', [TranslationController::class, 'upsert']);
         Route::delete('/translations/{translation}', [TranslationController::class, 'destroy'])->whereNumber('translation');
 
         // R4-11: masked IVR session log (read-only).
-        Route::get('/masked-calls', [MaskedCallController::class, 'index']);
+        Route::get('/masked-calls', [AdminMaskedCallController::class, 'index']);
 
         // R4-6: send a test push so admin can verify a user's devices are
         // registered and the configured push provider is reachable.
@@ -1006,6 +1049,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [VendorController::class, 'me']);
         // "Temporarily closed by Vooket" banner (zone service pause)
         Route::get('/zone-closure', [VendorController::class, 'zoneClosure']);
+
+        // One-time listing fee lifecycle (prepay or EMI). Allowed from the
+        // moment the vendor signs up because the choice is part of onboarding,
+        // and after approval because EMI installments keep running against
+        // every payout until the schedule clears.
+        Route::get('/onboarding-fee', [OnboardingFeeController::class, 'show']);
+        Route::post('/onboarding-fee/choose', [OnboardingFeeController::class, 'choose']);
+        Route::post('/onboarding-fee/mark-paid', [OnboardingFeeController::class, 'markPaid']);
         Route::put('/profile', [VendorController::class, 'updateProfile']);
         Route::post('/profile/upload-image', [VendorController::class, 'uploadImage']);
         Route::put('/profile/bank', [VendorController::class, 'updateBankDetails'])->middleware('throttle:20,1');
@@ -1094,6 +1145,16 @@ Route::prefix('v1')->group(function () {
         // permission checks as every other vendor route - no bypass.
         Route::get('/impersonation', [ImpersonationController::class, 'context']);
         Route::post('/impersonation/end', [ImpersonationController::class, 'end']);
+
+        // R4-4: Grow — the subscription catalog is always readable, but a
+        // vendor must subscribe to a plan with the `ads` feature before
+        // filing an ad campaign (402 without a sub, 403 without the feature).
+        Route::get('/subscription-plans', [SubscriptionController::class, 'plans']);
+        Route::post('/subscriptions', [SubscriptionController::class, 'subscribe']);
+        Route::get('/ad-campaigns', [AdCampaignController::class, 'index']);
+        Route::post('/ad-campaigns', [AdCampaignController::class, 'store'])
+            ->defaults('plan_feature', 'ads')
+            ->middleware('vendor.plan');
     });
 
     // Signed, short-lived vendor order bill (opened by the vendor app in the system browser).

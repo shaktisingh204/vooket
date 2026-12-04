@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '@/store/authStore';
 import { Button, colors } from '@/components/ui';
+import { registerVoicePromptHandler } from '@/notifications/voicePromptHandler';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -49,6 +50,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     useAuthStore.getState().initialize();
+    // R4-6: play the picked voice prompt when a lifecycle push lands. The
+    // handler is a pure listener on expo-notifications, so it is safe to
+    // register before the user has granted permission (it just never fires).
+    return registerVoicePromptHandler();
   }, []);
 
   useEffect(() => {
@@ -65,9 +70,15 @@ export default function RootLayout() {
       return;
     }
     const approved = user?.vendor?.status === 'approved';
+    // Once approved, the vendor must commit to a listing-fee mode (prepay or
+    // EMI) before entering the main tabs. EMI vendors proceed on commit, so
+    // this redirect fires only while onboarding_fee_status === 'pending'.
+    const feeStatus = user?.vendor?.onboarding_fee_status ?? null;
+    const feePending = approved && (feeStatus === 'pending' || feeStatus === null);
     if (!approved && first !== 'application-status') router.replace('/application-status');
-    else if (approved && (first === 'login' || first === 'register' || first === 'application-status')) router.replace('/');
-  }, [initialized, bootError, isAuthenticated, user?.vendor?.status, segments]);
+    else if (approved && feePending && first !== 'onboarding-fee') router.replace('/onboarding-fee');
+    else if (approved && !feePending && (first === 'login' || first === 'register' || first === 'application-status' || first === 'onboarding-fee')) router.replace('/');
+  }, [initialized, bootError, isAuthenticated, user?.vendor?.status, user?.vendor?.onboarding_fee_status, segments]);
 
   if (!initialized) {
     return (
