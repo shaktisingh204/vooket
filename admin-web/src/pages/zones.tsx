@@ -16,6 +16,7 @@ import { Skeleton, ErrorState } from '@/components/ui/state';
 import { Table, THead, THeadRow, THeadCell, TBody, TRow, TCell } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
 import { ZonePolygonEditor } from '@/components/zones/ZonePolygonEditor';
+import { ZoneTimeBandsSection } from '@/pages/zones/ZoneTimeBandsSection';
 import { ZoneClosureChips, ZonePauseModal } from '@/components/zones/ZonePauseModal';
 import { ZonePauseReasonsModal } from '@/components/zones/ZonePauseReasonsModal';
 import { ZoneWeatherBadge, ZoneWeatherModal } from '@/components/zones/ZoneWeatherModal';
@@ -232,7 +233,7 @@ function ZoneFormModal({
 }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState<ZoneDraft>(() => (editing ? draftFromZone(editing) : { ...emptyDraft(), ...prefill }));
-  const [activeTab, setActiveTab] = useState<'basics' | 'coverage' | 'boundary'>('basics');
+  const [activeTab, setActiveTab] = useState<'basics' | 'coverage' | 'boundary' | 'time-bands'>('basics');
 
   useEffect(() => {
     setDraft(editing ? draftFromZone(editing) : { ...emptyDraft(), ...prefill });
@@ -279,7 +280,7 @@ function ZoneFormModal({
       description="Service area, enabled services and geofence boundary enforced by the backend."
     >
       <div className="mb-4 flex gap-1 rounded-xl bg-ink-50 p-1">
-        {(['basics', 'coverage', 'boundary'] as const).map((tab) => (
+        {(['basics', 'coverage', 'boundary', 'time-bands'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -289,7 +290,7 @@ function ZoneFormModal({
               activeTab === tab ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-700'
             )}
           >
-            {tab}
+            {tab === 'time-bands' ? 'Time bands' : tab}
           </button>
         ))}
       </div>
@@ -414,6 +415,27 @@ function ZoneFormModal({
           <p className="text-xs text-neutral-500">
             The polygon takes precedence over the radius. With no polygon drawn, the purple dashed-fill circle shows the {draft.radius_km || '—'} km radius the backend falls back to around the centre.
           </p>
+        </div>
+      )}
+
+      {activeTab === 'time-bands' && (
+        <div className="space-y-3">
+          {editing ? (
+            <>
+              <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-xs text-sky-900">
+                <strong className="font-semibold">How this works:</strong> Add a row for each window where this
+                zone should shrink. During a band the zone's effective radius becomes the band's radius, and only
+                the payment methods you tick stay on offer. Example: <em>4:30 PM–5:30 PM, 7 km, Online only</em>.
+                Bands never widen the zone; outside every band the base radius above is in force.
+              </div>
+              <ZoneTimeBandsSection zoneId={editing.id} />
+            </>
+          ) : (
+            <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-4 text-sm text-amber-900">
+              Save the zone first, then come back here to add time-of-day bands (shrinking radius, COD / online
+              windows).
+            </div>
+          )}
         </div>
       )}
 
