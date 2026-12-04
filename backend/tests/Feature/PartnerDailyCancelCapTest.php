@@ -62,11 +62,12 @@ class PartnerDailyCancelCapTest extends TestCase
         $driver = $this->driver();
         $service = app(PartnerPenaltyService::class);
 
-        // Two prior same-day cancels — still under the cap of 3.
-        $this->preloadCancels($driver, 2);
+        // Three prior same-day cancels — still at the cap of 3, so the
+        // penalty must not fire (R4-9d: "on the 4th").
+        $this->preloadCancels($driver, 3);
         $this->assertNull($service->evaluateDailyCancelCap(PartnerPenalty::PARTY_DRIVER, $driver));
 
-        // Third cancel takes the count to 3 — cap fires.
+        // The fourth cancel takes the count past the cap — penalty fires.
         $this->preloadCancels($driver, 1);
         $penalty = $service->evaluateDailyCancelCap(PartnerPenalty::PARTY_DRIVER, $driver);
 
@@ -79,7 +80,10 @@ class PartnerDailyCancelCapTest extends TestCase
         $driver = $this->driver();
         $service = app(PartnerPenaltyService::class);
 
-        $this->preloadCancels($driver, 3);
+        // Four same-day cancels — one over the cap. The first evaluate
+        // fires the penalty; the second finds the dedupe row and returns
+        // null (idempotent per (party, day)).
+        $this->preloadCancels($driver, 4);
         $first = $service->evaluateDailyCancelCap(PartnerPenalty::PARTY_DRIVER, $driver);
         $second = $service->evaluateDailyCancelCap(PartnerPenalty::PARTY_DRIVER, $driver);
 

@@ -26,6 +26,7 @@ use App\Services\Integration\WebhookNotifier;
 use App\Services\KycDocumentService;
 use App\Services\OrderStateMachine;
 use App\Services\PartnerPersonalDetailsService;
+use App\Services\PartnerShiftService;
 use App\Services\PaymentService;
 use App\Services\SettlementService;
 use App\Services\Tracking\CustomerLiveLocationService;
@@ -211,8 +212,10 @@ class DeliveryPartnerController extends BaseController
             // Lock the partner row so the toggle serialises with acceptOffer
             // (DeliveryService locks the same row): a partner cannot go
             // offline while holding an assigned or in-transit order.
-            // Returns null when the switch is refused.
-            $goingOnline = DB::transaction(function () use ($partner, $requested): ?bool {
+            // Returns null when the switch is refused; the string
+            // 'offline_requires_admin_approval' when a booked in-window
+            // shift blocks going offline (R4-9b).
+            $goingOnline = DB::transaction(function () use ($partner, $requested): null|bool|string {
                 $locked = DeliveryPartner::query()->lockForUpdate()->find($partner->id);
                 $goingOnline = $requested ?? ! $locked->is_online;
 
@@ -225,12 +228,22 @@ class DeliveryPartnerController extends BaseController
                     if ($hasActiveDelivery) {
                         return null;
                     }
+
+                    // R4-9b: block self-offline during a booked, in-window
+                    // shift unless admin has approved the request.
+                    if (! app(PartnerShiftService::class)->canGoOffline($locked, PartnerShiftBooking::PARTY_DELIVERY_PARTNER)) {
+                        return 'offline_requires_admin_approval';
+                    }
                 }
 
                 $locked->update(['is_online' => $goingOnline]);
 
                 return $goingOnline;
             });
+
+            if ($goingOnline === 'offline_requires_admin_approval') {
+                return response()->json(['error' => 'offline_requires_admin_approval'], 403);
+            }
 
             if ($goingOnline === null) {
                 return $this->error('Finish your current delivery before going offline.', null, 409);

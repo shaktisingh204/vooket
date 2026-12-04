@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { authApi, type PartnerRegistrationPayload } from '@/api/auth';
 import { api, ApiError, errorMessage } from '@/api/client';
 import { catalogApi } from '@/api/driver';
 import type { OtpSendResult, PartnerRole } from '@/api/types';
-import { Button, Card, ErrorText, Field, Label, Muted, Screen, Segmented, colors } from '@/components/ui';
+import { Button, Card, ErrorText, Field, Label, Muted, Screen, colors } from '@/components/ui';
 import { useAuthStore } from '@/store/auth';
 
 function Chips<T extends string | number>({
@@ -40,9 +41,81 @@ function Chips<T extends string | number>({
   );
 }
 
+/**
+ * Big Zomato/Rapido-style choice card used on step 1: a vendor applicant must
+ * explicitly pick one of two partner types before entering the KYC form. The
+ * two types stay separate downstream (DeliveryPartner vs Driver model), so
+ * this picker is the single moment where that split is set.
+ */
+function TypeCard({
+  active,
+  title,
+  blurb,
+  pay,
+  icon,
+  onPress,
+}: {
+  active: boolean;
+  title: string;
+  blurb: string;
+  pay: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress}>
+      <Card
+        style={{
+          borderWidth: 2,
+          borderColor: active ? colors.brand : colors.border,
+          backgroundColor: active ? colors.brandSoft : colors.card,
+          gap: 10,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 999,
+              backgroundColor: active ? colors.brand : colors.brandSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name={icon} size={28} color={active ? '#fff' : colors.brandDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.ink }}>{title}</Text>
+            <Text style={{ color: colors.brandDark, fontSize: 12, fontWeight: '700', marginTop: 2 }}>{pay}</Text>
+          </View>
+          <View
+            style={{
+              width: 22,
+              height: 22,
+              borderRadius: 999,
+              borderWidth: 2,
+              borderColor: active ? colors.brand : colors.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {active ? <View style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: colors.brand }} /> : null}
+          </View>
+        </View>
+        <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 18 }}>{blurb}</Text>
+      </Card>
+    </Pressable>
+  );
+}
+
 export default function Register() {
   const startSession = useAuthStore((s) => s.startSession);
-  const [role, setRole] = useState<PartnerRole>('delivery_partner');
+  // Null until the applicant picks on step 1. Nullable value lets the picker
+  // read as "nothing chosen yet" instead of silently defaulting someone into
+  // the delivery-partner track.
+  const [role, setRole] = useState<PartnerRole | null>(null);
+  const [step, setStep] = useState<'type' | 'form'>('type');
   const [f, setF] = useState({
     name: '',
     email: '',
@@ -91,6 +164,7 @@ export default function Register() {
   };
 
   const submit = async () => {
+    if (!role) return;
     setBusy(true);
     setError(null);
     setErrors({});
@@ -121,16 +195,60 @@ export default function Register() {
     }
   };
 
+  if (step === 'type') {
+    return (
+      <Screen>
+        <View style={{ paddingVertical: 8 }}>
+          <Text style={{ fontSize: 22, fontWeight: '800', color: colors.ink }}>How do you want to earn?</Text>
+          <Text style={{ color: colors.muted, marginTop: 4 }}>
+            Pick one. You can't switch between partner types later — this choice decides your KYC, payouts and the orders you receive.
+          </Text>
+        </View>
+
+        <TypeCard
+          active={role === 'delivery_partner'}
+          title="Delivery partner"
+          pay="Food & grocery orders · paid per delivery"
+          blurb="Pick up from restaurants and dark stores, drop at the customer. Choose Food or Grocery as your primary service."
+          icon="bicycle-outline"
+          onPress={() => setRole('delivery_partner')}
+        />
+
+        <TypeCard
+          active={role === 'driver'}
+          title="Ride driver"
+          pay="Bike, auto or cab rides · paid per trip"
+          blurb="Drive passengers between pickup and drop. Vehicle verification and licence required."
+          icon="car-outline"
+          onPress={() => setRole('driver')}
+        />
+
+        <Button title="Continue" disabled={!role} onPress={() => setStep('form')} />
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <Segmented
-        value={role}
-        onChange={setRole}
-        options={[
-          { value: 'delivery_partner', label: 'Delivery partner' },
-          { value: 'driver', label: 'Ride driver' },
-        ]}
-      />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Ionicons
+          name={role === 'driver' ? 'car-outline' : 'bicycle-outline'}
+          size={22}
+          color={colors.brandDark}
+        />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.ink, fontWeight: '700' }}>
+            {role === 'driver' ? 'Ride driver application' : 'Delivery partner application'}
+          </Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>
+            Applying as {role === 'driver' ? 'Ride driver' : 'Delivery partner'}
+          </Text>
+        </View>
+        <Pressable onPress={() => setStep('type')} hitSlop={10}>
+          <Text style={{ color: colors.brandDark, fontWeight: '700' }}>Change</Text>
+        </Pressable>
+      </Card>
+
       <Card>
         <Label>Personal</Label>
         <Field label="Full name" value={f.name} onChangeText={set('name')} error={errors.name} />

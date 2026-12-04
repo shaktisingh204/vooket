@@ -9,6 +9,7 @@ use App\Exceptions\VehicleRegistrationConflictException;
 use App\Models\DeliveryPartner;
 use App\Models\Driver;
 use App\Models\DriverEarning;
+use App\Models\PartnerShiftBooking;
 use App\Models\Payment;
 use App\Models\Payout;
 use App\Models\Ride;
@@ -21,6 +22,7 @@ use App\Services\Integration\IntegrationConfigResolver;
 use App\Services\KycDocumentService;
 use App\Services\Maps\ZoneService;
 use App\Services\PartnerPersonalDetailsService;
+use App\Services\PartnerShiftService;
 use App\Services\PaymentService;
 use App\Services\Ride\RideDispatchService;
 use App\Services\RideService;
@@ -266,6 +268,12 @@ class DriverController extends BaseController
 
                     if ($hasActiveRide) {
                         throw new RideActionException('Finish or release your current ride before going offline.', 409);
+                    }
+
+                    // R4-9b: block self-offline during a booked, in-window
+                    // shift unless admin has approved the request.
+                    if (! app(PartnerShiftService::class)->canGoOffline($locked, PartnerShiftBooking::PARTY_DRIVER)) {
+                        throw new RideActionException('offline_requires_admin_approval', 403);
                     }
                 }
 

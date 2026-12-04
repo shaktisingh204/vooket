@@ -14,6 +14,7 @@ import { stopLocationUpdates } from '@/services/location';
 import { unregisterPush } from '@/services/push';
 import { disconnect as disconnectRealtime } from '@/services/realtime';
 import { onLogout, useAuthStore } from '@/store/auth';
+import { registerVoicePromptHandler } from '@/notifications/voicePromptHandler';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -30,13 +31,19 @@ export default function RootLayout() {
 
   useEffect(() => {
     void useAuthStore.getState().initialize();
+    // R4-6: play the picked voice prompt when a lifecycle push lands.
+    const unregisterVoice = registerVoicePromptHandler();
     // Refresh failed (C9): drop the session and return to login.
-    return onUnauthorized(() => {
+    const unregisterUnauth = onUnauthorized(() => {
       void useAuthStore
         .getState()
         .logout()
         .finally(() => router.replace('/login'));
     });
+    return () => {
+      unregisterVoice();
+      unregisterUnauth();
+    };
   }, []);
 
   useEffect(() => {

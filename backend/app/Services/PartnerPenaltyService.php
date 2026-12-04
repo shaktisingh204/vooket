@@ -250,7 +250,10 @@ class PartnerPenaltyService
             ->whereDate('created_at', $today)
             ->count();
 
-        if ($cancelCount < $cap) {
+        // R4-9d: the cap penalty fires on the (cap + 1)th same-day cancel,
+        // i.e. once the count has strictly exceeded the admin-set cap —
+        // "on the 4th" cancellation when the cap is 3.
+        if ($cancelCount <= $cap) {
             return null;
         }
 
