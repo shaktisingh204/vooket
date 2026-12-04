@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import type {
   Paginated,
   Translation,
   VendorAdCampaign,
+  VendorSubscriptionPlan,
   VoicePromptAudio,
 } from '@/repositories/round4';
 import { PageHeader } from '@/components/ui/page-header';
@@ -576,13 +577,19 @@ function MerchProductModal({ open, onOpenChange, product, onSaved }: { open: boo
 function SubscriptionsTab() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<VendorSubscriptionPlan | null>(null);
   const plans = useQuery({ queryKey: ['r4', 'plans'], queryFn: round4Api.listPlans });
+  const del = useMutation({
+    mutationFn: (id: number) => round4Api.deactivatePlan(id),
+    onSuccess: () => { toastOk('Plan deactivated'); qc.invalidateQueries({ queryKey: ['r4', 'plans'] }); },
+    onError: (err) => toastErr(errorText(err, 'Delete failed')),
+  });
 
   return (
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-sm font-semibold">Vendor subscription plans</h3>
-        <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> New plan</Button>
+        <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="h-4 w-4" /> New plan</Button>
       </div>
       {plans.isLoading && <Skeleton className="h-40" />}
       {plans.data && (
@@ -594,6 +601,7 @@ function SubscriptionsTab() {
               <THeadCell className="text-right">Monthly</THeadCell>
               <THeadCell className="text-right">Annual</THeadCell>
               <THeadCell>Status</THeadCell>
+              <THeadCell className="text-right">Actions</THeadCell>
             </THeadRow>
           </THead>
           <TBody>
@@ -604,31 +612,75 @@ function SubscriptionsTab() {
                 <TCell className="text-right">₹{p.monthly_price}</TCell>
                 <TCell className="text-right">{p.annual_price ? `₹${p.annual_price}` : '—'}</TCell>
                 <TCell>{p.is_active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge>}</TCell>
+                <TCell className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => { setEditing(p); setOpen(true); }} aria-label={`Edit ${p.name}`}>Edit</Button>
+                    {p.is_active && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => { if (confirm(`Deactivate plan "${p.name}"? Vendors already on it keep access until expiry.`)) del.mutate(p.id); }}
+                        loading={del.isPending && del.variables === p.id}
+                        aria-label={`Delete ${p.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </TCell>
               </TRow>
             ))}
           </TBody>
         </Table>
       )}
-      <PlanModal open={open} onOpenChange={setOpen} onSaved={() => qc.invalidateQueries({ queryKey: ['r4', 'plans'] })} />
+      <PlanModal
+        open={open}
+        onOpenChange={setOpen}
+        plan={editing}
+        onSaved={() => { qc.invalidateQueries({ queryKey: ['r4', 'plans'] }); setEditing(null); }}
+      />
     </Card>
   );
 }
 
-function PlanModal({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; onSaved: () => void }) {
-  const [form, setForm] = useState({ name: '', monthly_price: '', annual_price: '', features: '' });
+function PlanModal({
+  open,
+  onOpenChange,
+  plan,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  plan: VendorSubscriptionPlan | null;
+  onSaved: () => void;
+}) {
+  const initial = () => ({
+    name: plan?.name ?? '',
+    monthly_price: plan ? String(plan.monthly_price) : '',
+    annual_price: plan?.annual_price != null ? String(plan.annual_price) : '',
+    features: plan?.features ? JSON.stringify(plan.features) : '',
+    is_active: plan?.is_active ?? true,
+  });
+  const [form, setForm] = useState(initial);
+  useEffect(() => { setForm(initial()); /* reset when switching between plans */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.id, open]);
+
   const save = useMutation({
-    mutationFn: () => round4Api.createPlan({
-      name: form.name,
-      monthly_price: form.monthly_price,
-      annual_price: form.annual_price || null,
-      features: form.features ? JSON.parse(form.features) : null,
-      is_active: true,
-    } as never),
-    onSuccess: () => { toastOk('Plan created'); onSaved(); onOpenChange(false); },
+    mutationFn: () => {
+      const body = {
+        name: form.name,
+        monthly_price: form.monthly_price,
+        annual_price: form.annual_price || null,
+        features: form.features ? JSON.parse(form.features) : null,
+        is_active: form.is_active,
+      } as never;
+      return plan ? round4Api.updatePlan(plan.id, body) : round4Api.createPlan(body);
+    },
+    onSuccess: () => { toastOk(plan ? 'Plan updated' : 'Plan created'); onSaved(); onOpenChange(false); },
     onError: (err) => toastErr(errorText(err, 'Save failed')),
   });
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="New plan">
+    <Modal open={open} onOpenChange={onOpenChange} title={plan ? `Edit plan · ${plan.name}` : 'New plan'}>
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-3">
         <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
         <div className="grid grid-cols-2 gap-3">
@@ -638,9 +690,15 @@ function PlanModal({ open, onOpenChange, onSaved }: { open: boolean; onOpenChang
         <Field label="Features (JSON)" hint='e.g. {"priority_rank": 2, "ad_impressions": 5000}'>
           <Input value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} />
         </Field>
+        {plan && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+            Active (uncheck to hide from new signups)
+          </label>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="submit" loading={save.isPending}>Save</Button>
+          <Button type="submit" loading={save.isPending}>{plan ? 'Save changes' : 'Create plan'}</Button>
         </div>
       </form>
     </Modal>

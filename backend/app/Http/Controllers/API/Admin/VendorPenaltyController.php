@@ -43,8 +43,10 @@ class VendorPenaltyController extends BaseController
     public function updateRules(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'rules' => 'required|array|min:1|max:3',
-            'rules.*.reason' => ['required', 'distinct', Rule::in(VendorPenaltyRule::REASONS)],
+            'rules' => 'required|array|min:1|max:50',
+            'rules.*.reason' => ['required', 'distinct', 'string', 'max:30', 'regex:/^[a-z0-9_]+$/'],
+            'rules.*.label' => ['nullable', 'string', 'max:120'],
+            'rules.*.description' => ['nullable', 'string', 'max:500'],
             'rules.*.is_enabled' => 'required|boolean',
             'rules.*.charge_type' => ['required', Rule::in(VendorPenaltyRule::CHARGE_TYPES)],
             'rules.*.amount' => 'required|numeric|min:0|max:100000',
@@ -80,7 +82,7 @@ class VendorPenaltyController extends BaseController
 
                 $before = $rule->exists ? $rule->only(['is_enabled', 'charge_type', 'amount', 'min_amount', 'max_amount', 'free_per_month', 'applies_to']) : [];
 
-                $rule->fill([
+                $payload = [
                     'is_enabled' => (bool) $input['is_enabled'],
                     'charge_type' => $input['charge_type'],
                     'amount' => Money::fromMajor($input['amount'])->major(),
@@ -89,7 +91,14 @@ class VendorPenaltyController extends BaseController
                     'free_per_month' => (int) ($input['free_per_month'] ?? 0),
                     'applies_to' => $input['applies_to'] ?? 'all',
                     'updated_by' => $request->user()->id,
-                ]);
+                ];
+                if (array_key_exists('label', $input) && $input['label'] !== null) {
+                    $payload['label'] = $input['label'];
+                }
+                if (array_key_exists('description', $input)) {
+                    $payload['description'] = $input['description'];
+                }
+                $rule->fill($payload);
 
                 if (! $rule->isDirty() && $rule->exists) {
                     continue;
@@ -109,6 +118,101 @@ class VendorPenaltyController extends BaseController
         });
 
         return $this->success($this->rulesPayload(), 'Penalty rules updated');
+    }
+
+    /**
+     * Create an admin-defined penalty rule alongside the three built-in ones.
+     * The reason slug must be unique; label + description are what vendors
+     * see. New rules are never `is_system`, so they can be deleted later.
+     */
+    public function storeRule(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'reason' => ['required', 'string', 'max:30', 'regex:/^[a-z0-9_]+$/', 'unique:vendor_penalty_rules,reason'],
+            'label' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_enabled' => 'required|boolean',
+            'charge_type' => ['required', Rule::in(VendorPenaltyRule::CHARGE_TYPES)],
+            'amount' => 'required|numeric|min:0|max:100000',
+            'min_amount' => 'nullable|numeric|min:0|max:100000',
+            'max_amount' => 'nullable|numeric|min:0|max:100000',
+            'free_per_month' => 'nullable|integer|min:0|max:1000',
+            'applies_to' => ['nullable', Rule::in(VendorPenaltyRule::APPLIES_TO)],
+        ]);
+
+        $validator->after(function ($validator) use ($request) {
+            if ($request->input('charge_type') === 'percent' && (float) $request->input('amount', 0) > 100) {
+                $validator->errors()->add('amount', 'A percentage cannot be more than 100.');
+            }
+            $min = $request->input('min_amount');
+            $max = $request->input('max_amount');
+            if (is_numeric($min) && is_numeric($max) && (float) $max > 0 && (float) $min > (float) $max) {
+                $validator->errors()->add('max_amount', 'The maximum must be at least the minimum.');
+            }
+        });
+
+        if ($validator->fails()) {
+            return $this->error('Validation failed', $validator->errors(), 422);
+        }
+
+        $data = $validator->validated();
+
+        $rule = DB::transaction(function () use ($data, $request) {
+            $rule = VendorPenaltyRule::create([
+                'reason' => $data['reason'],
+                'label' => $data['label'],
+                'description' => $data['description'] ?? null,
+                'is_system' => false,
+                'is_enabled' => (bool) $data['is_enabled'],
+                'charge_type' => $data['charge_type'],
+                'amount' => Money::fromMajor($data['amount'])->major(),
+                'min_amount' => isset($data['min_amount']) ? Money::fromMajor($data['min_amount'])->major() : null,
+                'max_amount' => isset($data['max_amount']) ? Money::fromMajor($data['max_amount'])->major() : null,
+                'free_per_month' => (int) ($data['free_per_month'] ?? 0),
+                'applies_to' => $data['applies_to'] ?? 'all',
+                'updated_by' => $request->user()->id,
+            ]);
+
+            $this->audit->log(
+                action: 'vendor_penalty_rule.created',
+                entityType: VendorPenaltyRule::class,
+                entityId: $rule->id,
+                oldValues: [],
+                newValues: $rule->only(['reason', 'label', 'is_enabled', 'charge_type', 'amount', 'applies_to']),
+                description: "Vendor penalty rule [{$rule->reason}] created",
+            );
+
+            return $rule;
+        });
+
+        return $this->success(['rule_id' => $rule->id, 'rules' => $this->rulesPayload()], 'Penalty rule created');
+    }
+
+    /**
+     * Delete an admin-defined penalty rule. Built-in rules (is_system) cannot
+     * be removed because the backend hooks trigger them by reason slug.
+     */
+    public function destroyRule(Request $request, VendorPenaltyRule $rule): JsonResponse
+    {
+        if ($rule->is_system) {
+            return $this->error('Built-in rules cannot be deleted. Disable it instead.', null, 422);
+        }
+
+        $before = $rule->only(['reason', 'label', 'is_enabled', 'charge_type', 'amount', 'applies_to']);
+
+        DB::transaction(function () use ($rule, $before) {
+            $rule->delete();
+            $this->audit->log(
+                action: 'vendor_penalty_rule.deleted',
+                entityType: VendorPenaltyRule::class,
+                entityId: $rule->id,
+                oldValues: $before,
+                newValues: [],
+                description: "Vendor penalty rule [{$before['reason']}] deleted",
+            );
+        });
+
+        return $this->success($this->rulesPayload(), 'Penalty rule deleted');
     }
 
     public function index(Request $request): JsonResponse
@@ -231,7 +335,9 @@ class VendorPenaltyController extends BaseController
         return $this->penalties->rules()->map(fn (VendorPenaltyRule $rule) => [
             'id' => $rule->id,
             'reason' => $rule->reason,
-            'label' => VendorPenaltyRule::REASON_LABELS[$rule->reason] ?? $rule->reason,
+            'label' => $rule->label ?: (VendorPenaltyRule::REASON_LABELS[$rule->reason] ?? $rule->reason),
+            'description' => $rule->description,
+            'is_system' => (bool) $rule->is_system,
             'is_enabled' => $rule->is_enabled,
             'charge_type' => $rule->charge_type,
             'amount' => (string) $rule->amount,

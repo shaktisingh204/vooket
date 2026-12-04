@@ -104,7 +104,7 @@ describe('penalty helpers', () => {
   });
 
   it('rejects invalid rule drafts', () => {
-    const base = { reason: 'store_closed' as const, is_enabled: true, charge_type: 'percent' as const, amount: '10', min_amount: '50', max_amount: '200', free_per_month: '0', applies_to: 'all' as const };
+    const base = { reason: 'store_closed' as const, label: 'Store closed', description: '', is_system: true, is_enabled: true, charge_type: 'percent' as const, amount: '10', min_amount: '50', max_amount: '200', free_per_month: '0', applies_to: 'all' as const };
     expect(validateDraft(base)).toBeNull();
     expect(validateDraft({ ...base, amount: '-5' })).toMatch(/0 or more/);
     expect(validateDraft({ ...base, amount: '150' })).toMatch(/above 100/);

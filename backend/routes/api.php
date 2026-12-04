@@ -717,7 +717,9 @@ Route::prefix('v1')->group(function () {
         // Vendor penalties (module vendor_penalties): rules, manual charge, list, waive
         Route::post('/vendors/{id}/penalties', [VendorPenaltyController::class, 'store'])->whereNumber('id');
         Route::get('/vendor-penalty-rules', [VendorPenaltyController::class, 'rules']);
+        Route::post('/vendor-penalty-rules', [VendorPenaltyController::class, 'storeRule']);
         Route::put('/vendor-penalty-rules', [VendorPenaltyController::class, 'updateRules']);
+        Route::delete('/vendor-penalty-rules/{rule}', [VendorPenaltyController::class, 'destroyRule'])->whereNumber('rule');
         // Area requests: unserved areas ranked by customer votes (area_requests.*)
         Route::get('/area-requests', [AreaRequestController::class, 'index']);
         Route::get('/area-requests/filters', [AreaRequestController::class, 'filterOptions']);

@@ -37,6 +37,9 @@ class VendorPenaltyRule extends Model
 
     protected $fillable = [
         'reason',
+        'label',
+        'description',
+        'is_system',
         'is_enabled',
         'charge_type',
         'amount',
@@ -45,6 +48,15 @@ class VendorPenaltyRule extends Model
         'free_per_month',
         'applies_to',
         'updated_by',
+    ];
+
+    protected $casts = [
+        'is_system' => 'boolean',
+        'is_enabled' => 'boolean',
+        'amount' => 'decimal:2',
+        'min_amount' => 'decimal:2',
+        'max_amount' => 'decimal:2',
+        'free_per_month' => 'integer',
     ];
 
     /**

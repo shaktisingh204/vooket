@@ -10,6 +10,12 @@ interface ZonePolygonEditorProps {
   center: { latitude: number; longitude: number } | null;
   value: AdminZonePolygonPoint[];
   onChange: (points: AdminZonePolygonPoint[]) => void;
+  /**
+   * When the polygon has fewer than 3 points the backend falls back to a
+   * circular geofence of this radius around the centre — render that circle
+   * so admins can see the fallback area they're actually serving.
+   */
+  radiusKm?: number | null;
   className?: string;
 }
 
@@ -31,11 +37,12 @@ function pathToPoints(path: google.maps.MVCArray<google.maps.LatLng>): AdminZone
   return points;
 }
 
-export function ZonePolygonEditor({ publicKey, center, value, onChange, className }: ZonePolygonEditorProps) {
+export function ZonePolygonEditor({ publicKey, center, value, onChange, radiusKm, className }: ZonePolygonEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const polygonRef = useRef<google.maps.Polygon | null>(null);
   const centerMarkerRef = useRef<google.maps.Marker | null>(null);
+  const circleRef = useRef<google.maps.Circle | null>(null);
   const onChangeRef = useRef(onChange);
   const valueRef = useRef(value);
   const centerRef = useRef(center ?? DEFAULT_CENTER);
@@ -96,6 +103,8 @@ export function ZonePolygonEditor({ publicKey, center, value, onChange, classNam
     return () => {
       polygonRef.current?.setMap(null);
       polygonRef.current = null;
+      circleRef.current?.setMap(null);
+      circleRef.current = null;
       centerMarkerRef.current?.setMap(null);
       centerMarkerRef.current = null;
       mapRef.current = null;
@@ -103,6 +112,39 @@ export function ZonePolygonEditor({ publicKey, center, value, onChange, classNam
       setReady(false);
     };
   }, [init]);
+
+  // Radius-fallback circle: shows the geofence the backend uses when the
+  // polygon has fewer than 3 points. Removed as soon as a real polygon exists.
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+
+    const polygonActive = value.length >= 3;
+    const r = radiusKm != null && Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : null;
+
+    if (polygonActive || r == null) {
+      circleRef.current?.setMap(null);
+      circleRef.current = null;
+      return;
+    }
+
+    const c = centerRef.current;
+    if (!circleRef.current) {
+      circleRef.current = new window.google.maps.Circle({
+        map: mapRef.current,
+        center: { lat: c.latitude, lng: c.longitude },
+        radius: r * 1000,
+        strokeColor: '#4f46e5',
+        strokeOpacity: 0.8,
+        strokeWeight: 2,
+        fillColor: '#6366f1',
+        fillOpacity: 0.1,
+        clickable: false,
+      });
+    } else {
+      circleRef.current.setCenter({ lat: c.latitude, lng: c.longitude });
+      circleRef.current.setRadius(r * 1000);
+    }
+  }, [ready, value.length, radiusKm, center?.latitude, center?.longitude]);
 
   useEffect(() => {
     if (!ready || !mapRef.current) return;

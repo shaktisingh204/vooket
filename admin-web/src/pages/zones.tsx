@@ -400,9 +400,10 @@ function ZoneFormModal({
             center={center}
             value={draft.polygon}
             onChange={(points) => set('polygon', points)}
+            radiusKm={draft.radius_km ? Number(draft.radius_km) : null}
           />
           <p className="text-xs text-neutral-500">
-            The polygon takes precedence over the radius. A boundary needs at least 3 points, otherwise the circular radius is used.
+            The polygon takes precedence over the radius. With no polygon drawn, the purple dashed-fill circle shows the {draft.radius_km || '—'} km radius the backend falls back to around the centre.
           </p>
         </div>
       )}

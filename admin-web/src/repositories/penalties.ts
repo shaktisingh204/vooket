@@ -10,7 +10,12 @@ import { apiClient, apiPayload } from '@/lib/api';
  * amount, it posts a reversing entry, and applied penalties are deducted from
  * the vendor's next settlement.
  */
-export type PenaltyReason = 'out_of_stock' | 'store_closed' | 'other';
+/**
+ * Built-in reasons the backend hooks trigger automatically. Admins may now
+ * add further rules with custom slugs (manual-charge only), so `PenaltyReason`
+ * is a plain string on new rows.
+ */
+export type PenaltyReason = 'out_of_stock' | 'store_closed' | 'other' | string;
 export type PenaltyStatus = 'applied' | 'waived' | 'reversed';
 export type PenaltySource = 'auto' | 'admin';
 export type PenaltyChargeType = 'fixed' | 'percent';
@@ -21,6 +26,11 @@ export const PENALTY_REASONS: PenaltyReason[] = ['out_of_stock', 'store_closed',
 export interface VendorPenaltyRule {
   id?: number;
   reason: PenaltyReason;
+  /** Admin-facing name shown to vendors on their statement. */
+  label?: string;
+  description?: string | null;
+  /** True for the three backend-hooked rules; admin-added rules are false and can be deleted. */
+  is_system?: boolean;
   is_enabled: boolean;
   charge_type: PenaltyChargeType;
   /** Rupees for `fixed`, percent of the order value for `percent`. */
@@ -115,9 +125,13 @@ const isReason = (v: unknown): v is PenaltyReason => PENALTY_REASONS.includes(v 
 
 /** Normalise a rule row; the API may send decimals as strings and booleans as 0/1. */
 export function normalizeRule(raw: Record<string, unknown>): VendorPenaltyRule {
+  const reason = typeof raw.reason === 'string' && raw.reason.length > 0 ? raw.reason : 'other';
   return {
     id: raw.id != null ? num(raw.id) : undefined,
-    reason: (isReason(raw.reason) ? raw.reason : 'other') as PenaltyReason,
+    reason,
+    label: typeof raw.label === 'string' && raw.label.length > 0 ? raw.label : undefined,
+    description: typeof raw.description === 'string' ? raw.description : null,
+    is_system: raw.is_system === true || raw.is_system === 1 || raw.is_system === '1',
     is_enabled: raw.is_enabled === true || raw.is_enabled === 1 || raw.is_enabled === '1' || raw.is_enabled === 'true',
     charge_type: raw.charge_type === 'percent' ? 'percent' : 'fixed',
     amount: num(raw.amount),
@@ -187,12 +201,15 @@ export const penaltyRulesApi = {
     const payload = await apiPayload<unknown>('/admin/vendor-penalty-rules');
     const data = payload.data as unknown;
     const rows = Array.isArray(data) ? data : ((data as { rules?: unknown[] } | null)?.rules ?? []);
-    const byReason = new Map((rows as Record<string, unknown>[]).map((r) => [r.reason, normalizeRule(r)]));
-    // Always show the three reasons, even before the backend seeded them.
-    return PENALTY_REASONS.map(
-      (reason) =>
-        byReason.get(reason) ?? {
+    const normalized = (rows as Record<string, unknown>[]).map(normalizeRule);
+    const byReason = new Map(normalized.map((r) => [r.reason, r]));
+    // Guarantee the three backend-hooked reasons always render, even before
+    // the migration seeded them, so admins can configure them on first use.
+    for (const reason of PENALTY_REASONS) {
+      if (!byReason.has(reason)) {
+        byReason.set(reason, {
           reason,
+          is_system: true,
           is_enabled: false,
           charge_type: 'fixed',
           amount: 0,
@@ -200,13 +217,22 @@ export const penaltyRulesApi = {
           max_amount: null,
           free_per_month: 0,
           applies_to: 'all',
-        },
-    );
+        });
+      }
+    }
+    // System rules on top in canonical order, then admin-created rules
+    // preserving backend order.
+    return [
+      ...PENALTY_REASONS.map((r) => byReason.get(r) as VendorPenaltyRule),
+      ...normalized.filter((r) => !PENALTY_REASONS.includes(r.reason as 'out_of_stock')),
+    ];
   },
   update: async (rules: VendorPenaltyRule[]): Promise<VendorPenaltyRule[]> => {
     const body = {
       rules: rules.map((r) => ({
         reason: r.reason,
+        label: r.label ?? null,
+        description: r.description ?? null,
         is_enabled: r.is_enabled,
         charge_type: r.charge_type,
         amount: r.amount,
@@ -219,6 +245,27 @@ export const penaltyRulesApi = {
     const data = await apiClient.put<unknown>('/admin/vendor-penalty-rules', body);
     const rows = Array.isArray(data) ? data : ((data as { rules?: unknown[] } | null)?.rules ?? null);
     return rows ? (rows as Record<string, unknown>[]).map(normalizeRule) : rules;
+  },
+  create: async (rule: Omit<VendorPenaltyRule, 'id' | 'is_system' | 'updated_at'>): Promise<VendorPenaltyRule[]> => {
+    const data = await apiClient.post<{ rules?: unknown[] }>('/admin/vendor-penalty-rules', {
+      reason: rule.reason,
+      label: rule.label ?? rule.reason,
+      description: rule.description ?? null,
+      is_enabled: rule.is_enabled,
+      charge_type: rule.charge_type,
+      amount: rule.amount,
+      min_amount: rule.min_amount,
+      max_amount: rule.max_amount,
+      free_per_month: rule.free_per_month,
+      applies_to: rule.applies_to,
+    });
+    const rows = (data as { rules?: unknown[] } | null)?.rules ?? [];
+    return (rows as Record<string, unknown>[]).map(normalizeRule);
+  },
+  destroy: async (ruleId: number): Promise<VendorPenaltyRule[]> => {
+    const data = await apiClient.delete<unknown>(`/admin/vendor-penalty-rules/${ruleId}`);
+    const rows = Array.isArray(data) ? data : ((data as { rules?: unknown[] } | null)?.rules ?? []);
+    return (rows as Record<string, unknown>[]).map(normalizeRule);
   },
 };
 
