@@ -79,8 +79,17 @@ class NotificationDispatcher
 
         $title = NotificationTemplateCatalog::render($template['title'], $vars);
         $body = NotificationTemplateCatalog::render($template['body'], $vars);
-        $data = array_merge(['event' => $key], (array) ($options['data'] ?? []));
+        // The dispatcher's lifecycle key is the canonical event id the apps
+        // key off of (voice-prompt handler, notification routing); it wins
+        // over any 'event' field a caller happens to put in options['data'].
+        $data = array_merge((array) ($options['data'] ?? []), ['event' => $key]);
         [$refType, $refId] = array_pad((array) ($options['reference'] ?? []), 2, null);
+
+        // Order lifecycle pushes travel with a top-level data.order_id so the
+        // mobile handlers do not have to peek at reference_type/reference_id.
+        if (! array_key_exists('order_id', $data) && $refType === 'order' && $refId !== null) {
+            $data['order_id'] = $refId;
+        }
 
         $notification = null;
         if (($options['inbox'] ?? true) !== false) {

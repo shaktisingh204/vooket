@@ -4,10 +4,12 @@ namespace App\Http\Controllers\API\Admin;
 
 use App\Http\Controllers\API\BaseController;
 use App\Models\VoicePromptAudio;
+use App\Services\Notifications\NotificationTemplateCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 /**
  * Admin-facing CRUD for {@see VoicePromptAudio}. Shakti's R4-6 ask: let an
@@ -40,13 +42,16 @@ class VoicePromptAudioController extends BaseController
         return $this->success([
             'audios' => $audios,
             'audiences' => VoicePromptAudio::audiences(),
+            // admin-web renders a dropdown of the canonical notification keys
+            // an admin may upload audio for.
+            'available_events' => NotificationTemplateCatalog::keys(),
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'event' => 'required|string|max:80',
+            'event' => ['required', 'string', Rule::in(NotificationTemplateCatalog::keys())],
             'audience' => 'required|string|in:'.implode(',', VoicePromptAudio::audiences()),
             'locale' => 'nullable|string|max:8',
             'label' => 'required|string|max:120',
@@ -91,7 +96,7 @@ class VoicePromptAudioController extends BaseController
         }
 
         $validator = Validator::make($request->all(), [
-            'event' => 'sometimes|string|max:80',
+            'event' => ['sometimes', 'string', Rule::in(NotificationTemplateCatalog::keys())],
             'audience' => 'sometimes|string|in:'.implode(',', VoicePromptAudio::audiences()),
             'locale' => 'sometimes|nullable|string|max:8',
             'label' => 'sometimes|string|max:120',

@@ -102,7 +102,7 @@ class OrderNotificationObserver
             case 'PREPARING':
             case 'PICKING':
                 if (! in_array($old, ['PREPARING', 'PICKING', 'PROCESSING'], true)) {
-                    $this->customer($order, 'order.preparing');
+                    $this->customer($order, 'order.prepared');
                 }
                 break;
             case 'READY':
@@ -115,14 +115,14 @@ class OrderNotificationObserver
                 }
                 break;
             case 'PICKED_UP':
-                $this->customer($order, 'order.out_for_delivery');
+                $this->customer($order, 'order.picked');
                 if ($vendorSees) {
                     $this->vendor($order, 'vendor.order_status', ['status_label' => 'picked up']);
                 }
                 break;
             case 'OUT_FOR_DELIVERY':
                 if ($old !== 'PICKED_UP') {
-                    $this->customer($order, 'order.out_for_delivery');
+                    $this->customer($order, 'order.picked');
                     if ($vendorSees) {
                         $this->vendor($order, 'vendor.order_status', ['status_label' => 'out for delivery']);
                     }

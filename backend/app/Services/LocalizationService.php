@@ -16,6 +16,55 @@ class LocalizationService
     private const CACHE_TTL_SECONDS = 300;
 
     /**
+     * R4-10: namespaced key/body map consumed by the four frontend apps
+     * through GET /api/v1/translations?locale=…. Cached for 300s; the cache
+     * key embeds max(updated_at) so admin writes through the admin
+     * TranslationController upsert/destroy flow naturally bust it.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function publicPayload(string $locale): array
+    {
+        $maxUpdated = Translation::query()
+            ->where('locale', $locale)
+            ->max('updated_at');
+        $version = $maxUpdated instanceof \DateTimeInterface
+            ? $maxUpdated->format('U.u')
+            : ((string) ($maxUpdated ?? '0'));
+
+        $cacheKey = "translation_public:{$locale}:{$version}";
+
+        /** @var array<string, array<string, string>> */
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, fn () => Translation::query()
+            ->where('locale', $locale)
+            ->get()
+            ->groupBy('namespace')
+            ->map(fn ($rows) => $rows->pluck('body', 'key')->toArray())
+            ->toArray());
+    }
+
+    /**
+     * Admin writes to the translations table also invalidate the public
+     * payload cache. The automatic max(updated_at) suffix already does this
+     * for new rows; this hook is a belt-and-braces entry point the admin
+     * controller (and any future importer) can call explicitly.
+     */
+    public static function invalidatePublicCache(?string $locale = null): void
+    {
+        $locales = $locale !== null
+            ? [$locale]
+            : Translation::SUPPORTED_LOCALES;
+
+        foreach ($locales as $loc) {
+            $maxUpdated = Translation::query()->where('locale', $loc)->max('updated_at');
+            $version = $maxUpdated instanceof \DateTimeInterface
+                ? $maxUpdated->format('U.u')
+                : ((string) ($maxUpdated ?? '0'));
+            Cache::forget("translation_public:{$loc}:{$version}");
+        }
+    }
+
+    /**
      * Resolve (title, body) for the given template key in the user's
      * preferred locale, with `$vars` substituted into `{placeholder}`
      * tokens.

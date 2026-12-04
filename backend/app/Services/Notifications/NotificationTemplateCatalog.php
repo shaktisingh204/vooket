@@ -24,10 +24,10 @@ class NotificationTemplateCatalog
         // Customer — orders
         'order.placed' => ['name' => 'Order placed', 'type' => 'order', 'title' => 'Order placed', 'body' => 'Your order #{order_number} has been placed. We will let you know once {vendor_name} accepts it.'],
         'order.accepted' => ['name' => 'Order accepted', 'type' => 'order', 'title' => 'Order accepted', 'body' => '{vendor_name} accepted your order #{order_number}.'],
-        'order.preparing' => ['name' => 'Order being prepared', 'type' => 'order', 'title' => 'Order being prepared', 'body' => '{vendor_name} is preparing your order #{order_number}.'],
+        'order.prepared' => ['name' => 'Order being prepared', 'type' => 'order', 'title' => 'Order being prepared', 'body' => '{vendor_name} is preparing your order #{order_number}.'],
         'order.ready' => ['name' => 'Order ready', 'type' => 'order', 'title' => 'Order ready', 'body' => 'Your order #{order_number} is ready and waiting for pickup.'],
         'order.partner_assigned' => ['name' => 'Delivery partner assigned', 'type' => 'order', 'title' => 'Delivery partner assigned', 'body' => '{partner_name} will deliver your order #{order_number}.'],
-        'order.out_for_delivery' => ['name' => 'Out for delivery', 'type' => 'order', 'title' => 'Out for delivery', 'body' => 'Your order #{order_number} has been picked up and is on its way.'],
+        'order.picked' => ['name' => 'Out for delivery', 'type' => 'order', 'title' => 'Out for delivery', 'body' => 'Your order #{order_number} has been picked up and is on its way.'],
         'order.arrived' => ['name' => 'Partner arrived', 'type' => 'order', 'title' => 'Your order has arrived', 'body' => 'The delivery partner has arrived with order #{order_number}.'],
         'order.delivered' => ['name' => 'Order delivered', 'type' => 'order', 'title' => 'Order delivered', 'body' => 'Your order #{order_number} has been delivered. Enjoy!'],
         'order.cancelled' => ['name' => 'Order cancelled', 'type' => 'order', 'title' => 'Order cancelled', 'body' => 'Your order #{order_number} has been cancelled.'],
@@ -111,13 +111,42 @@ class NotificationTemplateCatalog
     ];
 
     /**
+     * Legacy notification keys mapped to their current canonical key. When
+     * `resolve()` is called with a legacy key — for example a job queued
+     * before a rename deploys — the template of the canonical key is used so
+     * no push is dropped.
+     *
+     * @return array<string,string>
+     */
+    public static function aliases(): array
+    {
+        return [
+            'order.preparing' => 'order.prepared',
+            'order.out_for_delivery' => 'order.picked',
+        ];
+    }
+
+    /**
+     * Canonical list of notification keys the admin can target (voice-prompt
+     * uploader dropdown, template editor, etc.).
+     *
+     * @return list<string>
+     */
+    public static function keys(): array
+    {
+        return array_keys(self::DEFAULTS);
+    }
+
+    /**
      * @return array{type:string,title:string,body:string,sms:?string,sms_flow:?string}|null null when disabled/unknown
      */
     public function resolve(string $key): ?array
     {
+        $canonical = self::aliases()[$key] ?? $key;
+
         $row = null;
         try {
-            $row = NotificationTemplate::query()->where('key', $key)->first();
+            $row = NotificationTemplate::query()->where('key', $canonical)->first();
         } catch (\Throwable) {
             $row = null;
         }
@@ -126,14 +155,14 @@ class NotificationTemplateCatalog
             return null;
         }
 
-        $default = self::DEFAULTS[$key] ?? null;
+        $default = self::DEFAULTS[$canonical] ?? null;
         if (! $row && ! $default) {
             return null;
         }
 
         return [
             'type' => (string) ($default['type'] ?? $row?->type ?? 'general'),
-            'title' => (string) ($row?->title_template ?: ($default['title'] ?? $key)),
+            'title' => (string) ($row?->title_template ?: ($default['title'] ?? $canonical)),
             'body' => (string) ($row?->body_template ?: ($default['body'] ?? '')),
             'sms' => $row?->sms_template ?: ($default['sms'] ?? null),
             'sms_flow' => $default['sms_flow'] ?? null,
