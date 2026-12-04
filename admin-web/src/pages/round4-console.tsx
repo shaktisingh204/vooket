@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { round4Api } from '@/repositories/round4';
@@ -62,29 +63,24 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export function Round4ConsolePage() {
-  const initialTab = (() => {
-    if (typeof window === 'undefined') return 'merch' as Tab;
-    const hash = window.location.hash.replace(/^#/, '') as Tab;
-    return TABS.some((t) => t.id === hash) ? hash : ('merch' as Tab);
-  })();
-  const [tab, setTabState] = useState<Tab>(initialTab);
+  // Watch React Router's location so sidebar NavLinks (which use history
+  // pushState, not location.hash=) switch tabs the moment they change the URL.
+  const location = useLocation();
+  const hashTab = location.hash.replace(/^#/, '') as Tab;
+  const [tab, setTabState] = useState<Tab>(
+    TABS.some((t) => t.id === hashTab) ? hashTab : ('merch' as Tab),
+  );
+  useEffect(() => {
+    if (TABS.some((t) => t.id === hashTab) && hashTab !== tab) {
+      setTabState(hashTab);
+    }
+  }, [hashTab, tab]);
   const setTab = (next: Tab) => {
     setTabState(next);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${next}`);
     }
   };
-  // Sidebar deep-links update the URL hash; sync tab state when the hash
-  // changes without the page unmounting (same-route navigation).
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onHash = () => {
-      const h = window.location.hash.replace(/^#/, '') as Tab;
-      if (TABS.some((t) => t.id === h)) setTabState(h);
-    };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
 
   return (
     <div className="space-y-6">
