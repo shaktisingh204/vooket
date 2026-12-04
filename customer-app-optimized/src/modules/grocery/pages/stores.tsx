@@ -11,6 +11,7 @@ import { AppHeader } from '@/shared/components/AppHeader';
 import { ProductImage } from '@/shared/components/ui/ProductImage';
 import { EmptyState, Loader, RatingStars } from '@/shared/components/ui/primitives';
 import { GroceryServiceabilityNotice } from '@/shared/components/GroceryServiceabilityNotice';
+import { TimeBandBanner, type TimeBandBannerPayload } from '@/shared/components/TimeBandBanner';
 import { formatCurrency, ratingLabel } from '@/shared/utils/utils';
 import { canDeliverToCustomer, formatDistanceKm, serverOutletDistanceKm } from '@/shared/utils/geo';
 import { toast } from '@/shared/stores/toastStore';
@@ -110,6 +111,12 @@ export default function StoresScreen() {
         )}
 
         {!isLoading && !isError && notServiceable && <GroceryServiceabilityNotice serviceability={serviceability} />}
+
+        {!isLoading && !isError && !notServiceable && (
+          <TimeBandBanner
+            timeBand={(serviceability as { time_band?: TimeBandBannerPayload | null } | null)?.time_band ?? null}
+          />
+        )}
 
         {!isLoading && !isError && !notServiceable && list.length === 0 && (
           <EmptyState

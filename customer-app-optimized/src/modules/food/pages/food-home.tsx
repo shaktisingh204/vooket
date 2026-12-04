@@ -23,6 +23,7 @@ import {
 } from '@/modules/food/components/food';
 import { EmptyState } from '@/shared/components/ui/primitives';
 import { ServiceabilityNotice } from '@/shared/components/ServiceabilityNotice';
+import { TimeBandBanner, type TimeBandBannerPayload } from '@/shared/components/TimeBandBanner';
 import { SearchBar } from '@/shared/components/SearchBar';
 import { WeatherBanner } from '@/shared/components/home/WeatherBanner';
 import { FoodHero } from '@/modules/food/components/foodHero';
@@ -317,6 +318,10 @@ export default function FoodHomeScreen() {
           <ServiceabilityNotice serviceability={serviceability} showVote />
         ) : (
           <>
+            {/* R4-1: zone band narrows delivery or disables a payment method. */}
+            <TimeBandBanner
+              timeBand={(serviceability as { time_band?: TimeBandBannerPayload | null } | null)?.time_band ?? null}
+            />
             {/* Admin weather mode for this zone ("It's raining in your area…"). */}
             <WeatherBanner style={styles.sectionPadOuter} />
 

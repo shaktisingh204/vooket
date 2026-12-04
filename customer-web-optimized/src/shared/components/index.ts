@@ -24,6 +24,8 @@ export { EmptyState, ErrorState, NoResultsState, GenericEmpty } from './ui/state
 export { Tabs } from './ui/tabs';
 export { Toaster, toast } from './ui/toast';
 export { LocationSelector } from './location-selector';
+export { AvailabilityBadge } from './availability-badge';
+export { TimeBandBanner, type TimeBandBannerPayload } from './time-band-banner';
 export { ServiceModuleSwitcher, ServiceModuleSwitcher as ModuleSwitcher } from './service/service-module-switcher';
 export { SearchBar } from './service/search-bar';
 export { MapPicker } from './map/MapPicker';

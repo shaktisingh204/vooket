@@ -24,6 +24,7 @@ import {
 import { FoodFilterSheet } from '@/modules/food/components/food-filter-sheet';
 import { useStickyFoodHeader } from '@/modules/food/hooks/useStickyFoodHeader';
 import { ServiceabilityNotice } from '@/modules/food/components/serviceability-notice';
+import { TimeBandBanner } from '@/shared/components';
 import {
   FoodRecommendedGrid,
   FoodRecommendedGridSkeleton,
@@ -311,6 +312,14 @@ export function FoodPage() {
         <div className="space-y-6 pt-2">
           {notServiceable && (
             <ServiceabilityNotice serviceability={serviceability} onChangeLocation={openLocationSelector} showVote />
+          )}
+
+          {/* R4-1: narrows delivery or disables a payment method for a time window. */}
+          {!notServiceable && (
+            <TimeBandBanner
+              timeBand={(serviceability as { time_band?: Parameters<typeof TimeBandBanner>[0]['timeBand'] } | undefined)?.time_band ?? null}
+              className="mx-[var(--page-gutter)]"
+            />
           )}
 
           {/* Admin weather mode for this zone ("It's raining in your area…"). */}

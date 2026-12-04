@@ -20,6 +20,7 @@ import { SeeAllProductsLink } from '@/modules/grocery/components/store-context';
 import { ProductShelf } from '@/modules/grocery/components/product-shelf';
 import { GroceryCategoryView } from '@/modules/grocery/components/category-view';
 import { GroceryServiceabilityNotice } from '@/modules/grocery/components/serviceability-notice';
+import { TimeBandBanner } from '@/shared/components';
 import { useGroceryCategories } from '@/modules/grocery/hooks/useGroceryCategories';
 import { LocationSelector } from '@/shared/components/location-selector';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -389,6 +390,12 @@ export function GroceryPage() {
       )}
 
       <div className={isHome ? 'mx-auto w-full max-w-5xl space-y-6 px-[var(--page-gutter)] pt-4' : undefined}>
+        {/* R4-1: narrows delivery or disables a payment method for a time window. */}
+        {isHome && (
+          <TimeBandBanner
+            timeBand={(serviceability as { time_band?: Parameters<typeof TimeBandBanner>[0]['timeBand'] } | undefined)?.time_band ?? null}
+          />
+        )}
         {/* Admin weather mode for this zone. */}
         {isHome && <WeatherBanner />}
         {/* "FREE delivery with Gold above ₹49 at your location": Gold also
