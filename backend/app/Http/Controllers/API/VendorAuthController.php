@@ -153,7 +153,10 @@ class VendorAuthController extends BaseController
                     'status' => 'pending',
                     'rejection_reason' => null,
                     'approved_at' => null,
-                    'is_active' => true,
+                    // A pending vendor must not appear "active" anywhere —
+                    // the approve action flips this back on once an admin has
+                    // verified the application.
+                    'is_active' => false,
                 ]);
 
                 // Create the food outlet up front (same shape the approval
@@ -257,7 +260,9 @@ class VendorAuthController extends BaseController
             'status' => 'pending',
             'rejection_reason' => null,
             'approved_at' => null,
-            'is_active' => true,
+            // Stays inactive until an admin re-approves the resubmission —
+            // same semantics as a fresh registration.
+            'is_active' => false,
         ]));
 
         // A rejected application may have left the login deactivated; turn it

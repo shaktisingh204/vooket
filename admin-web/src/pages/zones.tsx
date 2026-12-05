@@ -304,6 +304,14 @@ function ZoneFormModal({
 
       {activeTab === 'basics' && (
         <div className="grid gap-4 sm:grid-cols-2">
+          {!publicKey && (
+            <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong className="font-semibold">Google Maps browser key is missing.</strong> Polygon drawing on the Boundary tab is disabled — zones will fall back to the centre + radius circle.
+            </div>
+          )}
+          <div className="sm:col-span-2 rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-xs text-sky-900">
+            Set the centre and radius on <strong>Coverage</strong>, then draw the exact service boundary on <strong>Boundary</strong>. The drawn polygon always wins over the fallback circle.
+          </div>
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-sm font-medium text-neutral-700">
               Zone name<span className="text-red-500"> *</span>

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\API\Admin;
 use App\Http\Controllers\API\BaseController;
 use App\Models\Commission;
 use App\Models\Vendor;
+use App\Models\Zone;
 use App\Services\AuditService;
+use App\Services\Geography\GeographySelection;
 use App\Services\Notifications\NotificationDispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +15,18 @@ use Illuminate\Support\Facades\Validator;
 
 class VendorManagementController extends BaseController
 {
+    /**
+     * KYC document types each vendor flavour must have on file before admin
+     * approval. Enforced on the approve action only — rejection, suspension
+     * and reactivation never ask for proof the vendor hasn't uploaded yet.
+     *
+     * @var array<string, list<string>>
+     */
+    private const REQUIRED_DOCUMENTS = [
+        'restaurant' => ['pan_card', 'fssai_license'],
+        'grocery' => ['pan_card'],
+    ];
+
     public function index(Request $request)
     {
         $query = Vendor::with(['user:id,name,email,phone', 'zone:id,name', 'district:id,name', 'state:id,name'])
@@ -124,22 +138,64 @@ class VendorManagementController extends BaseController
             $rules['commission_rate'] = 'required|numeric|min:0|max:100';
         }
 
+        // An approve may also (re)assign the vendor's geography — the audit
+        // flagged that admins need to drop a vendor into a zone before going
+        // live, which the old flow didn't allow in one step.
+        if ($action === 'approve') {
+            $rules = array_merge($rules, GeographySelection::rules());
+        }
+
         $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
             return $this->error('Validation failed', $validator->errors(), 422);
         }
 
-        return DB::transaction(function () use ($request, $vendor, $action) {
+        if ($action === 'approve') {
+            if ($mismatch = GeographySelection::mismatchErrors($validator->validated())) {
+                return $this->error('Validation failed', $mismatch, 422);
+            }
+
+            // The vendor's new (or existing) zone must still offer their
+            // service, or the approval would stage a vendor who cannot trade.
+            $geoForGuard = GeographySelection::only($validator->validated());
+            $zoneForGuard = $geoForGuard['zone_id'] ?? $vendor->zone_id;
+            if ($zoneError = GeographySelection::vendorZoneErrors(
+                ['zone_id' => $zoneForGuard],
+                $vendor->vendor_type,
+            )) {
+                return $this->error('Validation failed', $zoneError, 422);
+            }
+
+            // Fail fast before the DB transaction: KYC coverage is a hard gate
+            // for going live, so an approver sees "upload these docs" instead
+            // of a bank-details half-save.
+            if ($missing = $this->missingRequiredDocuments($vendor)) {
+                return $this->error(
+                    'Cannot approve: required KYC documents are missing.',
+                    ['documents' => [$this->formatMissingDocuments($missing)]],
+                    422,
+                );
+            }
+        }
+
+        $geoUpdates = $action === 'approve'
+            ? GeographySelection::only($validator->validated())
+            : [];
+
+        return DB::transaction(function () use ($request, $vendor, $action, $geoUpdates) {
             $updates = ['status' => $vendor->status];
 
             // If the admin didn't type a rate, borrow the zone's per-service
             // default commission before falling back to whatever the vendor
             // already had (the legacy app_settings fallback kicks in only when
-            // that is also null, during settlement).
+            // that is also null, during settlement). Honour a zone just picked
+            // on this same approve so the commission matches where the vendor
+            // is actually going live.
             $zoneDefault = null;
-            if ($action === 'approve' && ! $request->filled('commission_rate') && $vendor->zone_id) {
-                $zone = $vendor->zone()->first();
+            $effectiveZoneId = array_key_exists('zone_id', $geoUpdates) ? $geoUpdates['zone_id'] : $vendor->zone_id;
+            if ($action === 'approve' && ! $request->filled('commission_rate') && $effectiveZoneId) {
+                $zone = Zone::find($effectiveZoneId);
                 $zoneDefault = $vendor->vendor_type === 'grocery'
                     ? $zone?->default_grocery_commission_percent
                     : $zone?->default_food_commission_percent;
@@ -184,7 +240,14 @@ class VendorManagementController extends BaseController
                 $updates['commission_rate'] = (float) $request->input('commission_rate');
             }
 
-            $oldValues = $vendor->only(['status', 'rejection_reason', 'is_active', 'commission_rate']);
+            // Fold a zone (re)assignment the admin typed in during approve
+            // straight into this same update so the vendor goes live in the
+            // right geography in one shot.
+            if ($action === 'approve' && $geoUpdates !== []) {
+                $updates = array_merge($updates, $geoUpdates);
+            }
+
+            $oldValues = $vendor->only(['status', 'rejection_reason', 'is_active', 'commission_rate', 'state_id', 'district_id', 'zone_id']);
             $vendor->update($updates);
 
             app(AuditService::class)->log(
@@ -256,5 +319,53 @@ class VendorManagementController extends BaseController
         );
 
         return $this->success($vendor->fresh(), 'Commission rate updated');
+    }
+
+    /**
+     * Which required KYC document types the vendor has not yet uploaded with
+     * a non-rejected status. Empty array means the vendor is clear to approve.
+     *
+     * @return list<string>
+     */
+    private function missingRequiredDocuments(Vendor $vendor): array
+    {
+        $required = self::REQUIRED_DOCUMENTS[$vendor->vendor_type] ?? [];
+        if ($required === []) {
+            return [];
+        }
+
+        $uploaded = $vendor->vendorDocuments()
+            ->whereIn('type', $required)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'rejected');
+            })
+            ->pluck('type')
+            ->unique()
+            ->all();
+
+        return array_values(array_diff($required, $uploaded));
+    }
+
+    /**
+     * Human-readable list of the missing document types, for the 422 response
+     * the admin UI surfaces inline on the approve button.
+     *
+     * @param  list<string>  $types
+     */
+    private function formatMissingDocuments(array $types): string
+    {
+        $labels = [
+            'pan_card' => 'PAN card',
+            'fssai_license' => 'FSSAI licence',
+            'gst_certificate' => 'GST certificate',
+            'trade_license' => 'Trade licence',
+            'cancelled_cheque' => 'Cancelled cheque',
+            'id_proof' => 'ID proof',
+            'address_proof' => 'Address proof',
+        ];
+
+        $labelled = array_map(fn ($t) => $labels[$t] ?? str_replace('_', ' ', $t), $types);
+
+        return 'Missing: '.implode(', ', $labelled).'.';
     }
 }

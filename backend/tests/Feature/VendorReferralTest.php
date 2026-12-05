@@ -13,6 +13,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorDocument;
 use App\Models\VendorReferral;
 use App\Models\VendorReferralRule;
 use App\Models\Wallet;
@@ -148,6 +149,16 @@ class VendorReferralTest extends TestCase
         [$referrer] = $this->makeVendor('Spice Villa', 'SPICE1');
         $this->postJson('/api/v1/auth/vendor/register', $this->registration(['referral_code' => 'SPICE1']))->assertCreated();
         $vendor = Vendor::where('business_name', 'Curry House')->sole();
+
+        foreach (['pan_card', 'fssai_license'] as $type) {
+            VendorDocument::create([
+                'vendor_id' => $vendor->id,
+                'type' => $type,
+                'file_path' => "vendor-documents/{$vendor->id}/{$type}.pdf",
+                'filename' => "{$type}.pdf",
+                'status' => 'pending',
+            ]);
+        }
 
         Sanctum::actingAs($this->admin(), ['*']);
         $this->postJson("/api/v1/admin/vendors/{$vendor->id}/review", ['action' => 'approve', 'commission_rate' => 15])->assertOk();

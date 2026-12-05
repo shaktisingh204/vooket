@@ -14,6 +14,7 @@ use App\Models\Settlement;
 use App\Models\SettlementItem;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorDocument;
 use App\Services\CommissionService;
 use App\Services\JournalService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -103,6 +104,7 @@ class FinanceCorrectnessTest extends TestCase
     {
         $this->setCommission('grocery', 7);
         $vendor = $this->makeVendor('grocery', commissionRate: null, status: 'pending');
+        $this->seedKyc($vendor);
 
         $this->actingAsAdmin();
         $this->postJson("/api/v1/admin/vendors/{$vendor->id}/review", ['action' => 'approve'])->assertOk();
@@ -123,6 +125,7 @@ class FinanceCorrectnessTest extends TestCase
     public function test_restaurant_approval_still_requires_a_commission_rate(): void
     {
         $vendor = $this->makeVendor('restaurant', commissionRate: null, status: 'pending');
+        $this->seedKyc($vendor);
 
         $this->actingAsAdmin();
         $this->postJson("/api/v1/admin/vendors/{$vendor->id}/review", ['action' => 'approve'])->assertStatus(422);
@@ -280,6 +283,20 @@ class FinanceCorrectnessTest extends TestCase
             'latitude' => 12.9716,
             'longitude' => 77.5946,
         ]);
+    }
+
+    private function seedKyc(Vendor $vendor): void
+    {
+        $types = $vendor->vendor_type === 'restaurant' ? ['pan_card', 'fssai_license'] : ['pan_card'];
+        foreach ($types as $type) {
+            VendorDocument::create([
+                'vendor_id' => $vendor->id,
+                'type' => $type,
+                'file_path' => "vendor-documents/{$vendor->id}/{$type}.pdf",
+                'filename' => "{$type}.pdf",
+                'status' => 'pending',
+            ]);
+        }
     }
 
     private function makeOrder(Vendor $vendor, float $subtotal, string $type = 'food', ?int $userId = null): Order
