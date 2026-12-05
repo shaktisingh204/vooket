@@ -55,6 +55,7 @@ import {
   Soup,
   Languages,
   PhoneCall,
+  Star,
 } from 'lucide-react';
 import { useRealtimeState } from '@/lib/realtime';
 import { useAuthStore } from '@/store/authStore';
@@ -137,6 +138,12 @@ const navSections = [
       { to: '/partner-penalty-reasons', label: 'Partner penalty reasons', icon: SlidersHorizontal },
       { to: '/payments', label: 'Payments', icon: CreditCard },
       { to: '/refunds', label: 'Refunds', icon: Undo2 },
+    ],
+  },
+  {
+    label: 'Customer engagement',
+    items: [
+      { to: '/customer-reviews', label: 'Customer reviews', icon: Star },
     ],
   },
   {

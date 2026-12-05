@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudRain, ListChecks, MapPin, MoreHorizontal, PauseCircle, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { mapsApi, zonesApi } from '@/repositories/admin';
 import { ApiError } from '@/lib/api';
-import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -533,10 +532,17 @@ export function ZonesPage() {
 
   return (
     <>
-      <PageHeader
-        title="Service Zones"
-        description="Geofenced service areas that decide which customers, vendors and partners can operate."
-        actions={
+      <div className="mb-6 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-rose-50 px-6 py-5 ring-1 ring-rose-100">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500 text-white">
+              <MapPin className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-neutral-900">Service Zones</h1>
+              <p className="text-sm text-neutral-600">Geofenced service areas that decide which customers, vendors and partners can operate.</p>
+            </div>
+          </div>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setReasonsOpen(true)}>
               <ListChecks className="h-4 w-4" /> Pause reasons
@@ -545,8 +551,8 @@ export function ZonesPage() {
               <Plus className="h-4 w-4" /> New zone
             </Button>
           </div>
-        }
-      />
+        </div>
+      </div>
 
       <div className="mb-4">
         <div className="relative w-full max-w-xs">

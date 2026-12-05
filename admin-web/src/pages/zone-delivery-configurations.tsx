@@ -686,10 +686,17 @@ export function ZoneDeliveryConfigurationsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Zone Delivery Configuration"
-        description="Food and Grocery delivery are priced only from the destination zone. Global values are reference/backfill inputs, never a live fallback."
-        actions={
+      <div className="mb-6 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-rose-50 px-6 py-5 ring-1 ring-rose-100">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500 text-white">
+              <Truck className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-neutral-900">Zone Delivery Configuration</h1>
+              <p className="text-sm text-neutral-600">Configure delivery pricing for each zone by selecting State, District and Zone.</p>
+            </div>
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -702,8 +709,8 @@ export function ZoneDeliveryConfigurationsPage() {
           >
             <RefreshCw className="h-4 w-4" /> Refresh
           </Button>
-        }
-      />
+        </div>
+      </div>
 
       {missingCount > 0 ? (
         <Card className="mb-6 border-amber-200 bg-amber-50/60">

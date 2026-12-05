@@ -11,6 +11,7 @@ use App\Http\Controllers\API\Admin\CategoryController as AdminCategoryController
 use App\Http\Controllers\API\Admin\CommissionRuleController;
 use App\Http\Controllers\API\Admin\CustomerManagementController;
 use App\Http\Controllers\API\Admin\CustomerReferralController as AdminCustomerReferralController;
+use App\Http\Controllers\API\Admin\CustomerReviewController as AdminCustomerReviewController;
 use App\Http\Controllers\API\Admin\DarkStoreController;
 use App\Http\Controllers\API\Admin\DarkStoreProductController;
 use App\Http\Controllers\API\Admin\DashboardController;
@@ -720,6 +721,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/vendor-penalty-rules', [VendorPenaltyController::class, 'storeRule']);
         Route::put('/vendor-penalty-rules', [VendorPenaltyController::class, 'updateRules']);
         Route::delete('/vendor-penalty-rules/{rule}', [VendorPenaltyController::class, 'destroyRule'])->whereNumber('rule');
+
+        // Customer reviews (admin moderation + aggregate stats for the dashboard)
+        Route::get('/customer-reviews', [AdminCustomerReviewController::class, 'index']);
+        Route::get('/customer-reviews/summary', [AdminCustomerReviewController::class, 'summary']);
+        Route::put('/customer-reviews/{id}/moderate', [AdminCustomerReviewController::class, 'moderate'])->whereNumber('id');
+        Route::delete('/customer-reviews/{id}', [AdminCustomerReviewController::class, 'destroy'])->whereNumber('id');
         // Area requests: unserved areas ranked by customer votes (area_requests.*)
         Route::get('/area-requests', [AreaRequestController::class, 'index']);
         Route::get('/area-requests/filters', [AreaRequestController::class, 'filterOptions']);

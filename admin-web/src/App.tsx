@@ -43,6 +43,7 @@ import { PricingMarkupPage } from '@/pages/pricing-markup';
 import { DarkStoreProductsPage } from '@/pages/dark-store-products';
 import { ReportsPage } from '@/pages/reports';
 import { ReportMetricPage } from '@/pages/report-metric';
+import { CustomerReviewsPage } from '@/pages/customer-reviews';
 import { LiveMapPage } from '@/pages/live-map';
 import { StaffPage } from '@/pages/staff';
 import { StaffDetailPage } from '@/pages/staff-detail';
@@ -122,6 +123,7 @@ export default function App() {
         <Route path="/audit-logs" element={<AuditLogsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/metric/:metric" element={<ReportMetricPage />} />
+        <Route path="/customer-reviews" element={<CustomerReviewsPage />} />
         <Route path="/live-map" element={<LiveMapPage />} />
         <Route path="/staff" element={<StaffPage />} />
         <Route path="/staff/:id" element={<StaffDetailPage />} />
