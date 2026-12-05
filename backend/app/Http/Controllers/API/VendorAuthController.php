@@ -9,6 +9,7 @@ use App\Models\Vendor;
 use App\Models\VendorReferral;
 use App\Services\AuthService;
 use App\Services\Geography\GeographySelection;
+use App\Services\Notifications\NotificationDispatcher;
 use App\Services\RestaurantOperatingHoursService;
 use App\Services\VendorReferralService;
 use App\Services\WalletService;
@@ -16,6 +17,7 @@ use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -30,6 +32,7 @@ class VendorAuthController extends BaseController
     public function __construct(
         private WalletService $walletService,
         private VendorReferralService $referralService,
+        private NotificationDispatcher $notifications,
     ) {}
 
     public function register(Request $request)
@@ -175,10 +178,26 @@ class VendorAuthController extends BaseController
 
             $user->refresh();
 
+            // Tell platform admins someone just submitted a vendor file. A
+            // transport failure must never roll back the registration itself.
+            $vendor = Vendor::where('user_id', $user->id)->with('zone:id,name')->first();
+            try {
+                $this->notifications->notifyAdmins('admin.vendor_registered', [
+                    'business_name' => (string) ($vendor?->business_name ?? 'A new vendor'),
+                    'vendor_type' => (string) ($vendor?->vendor_type ?? 'vendor'),
+                    'zone_suffix' => $vendor?->zone_id && $vendor?->zone ? ' in '.$vendor->zone->name : '',
+                ], [
+                    'reference' => $vendor ? ['vendor', $vendor->id] : null,
+                    'data' => ['screen' => 'vendor-approvals'],
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('admin notify failed on vendor register', ['vendor_id' => $vendor?->id, 'error' => $e->getMessage()]);
+            }
+
             return $this->success(
                 [
                     'user' => $user->load('roles'),
-                    'profile' => Vendor::where('user_id', $user->id)->first(),
+                    'profile' => $vendor,
                 ],
                 'Application submitted. We will review your business shortly.',
                 201
@@ -246,6 +265,19 @@ class VendorAuthController extends BaseController
         // endpoint.
         if ($wasRejected && ! $user->is_active && $user->banned_at === null) {
             $user->update(['is_active' => true]);
+        }
+
+        // Ping admins again so a resubmission does not sit unnoticed.
+        try {
+            $this->notifications->notifyAdmins('admin.vendor_reapplied', [
+                'business_name' => (string) $vendor->business_name,
+                'vendor_type' => (string) $vendor->vendor_type,
+            ], [
+                'reference' => ['vendor', $vendor->id],
+                'data' => ['screen' => 'vendor-approvals'],
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('admin notify failed on vendor reapply', ['vendor_id' => $vendor->id, 'error' => $e->getMessage()]);
         }
 
         return $this->success($vendor->fresh(), 'Application resubmitted for review');

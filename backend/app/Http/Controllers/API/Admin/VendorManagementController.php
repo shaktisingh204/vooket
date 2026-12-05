@@ -133,6 +133,18 @@ class VendorManagementController extends BaseController
         return DB::transaction(function () use ($request, $vendor, $action) {
             $updates = ['status' => $vendor->status];
 
+            // If the admin didn't type a rate, borrow the zone's per-service
+            // default commission before falling back to whatever the vendor
+            // already had (the legacy app_settings fallback kicks in only when
+            // that is also null, during settlement).
+            $zoneDefault = null;
+            if ($action === 'approve' && ! $request->filled('commission_rate') && $vendor->zone_id) {
+                $zone = $vendor->zone()->first();
+                $zoneDefault = $vendor->vendor_type === 'grocery'
+                    ? $zone?->default_grocery_commission_percent
+                    : $zone?->default_food_commission_percent;
+            }
+
             match ($action) {
                 'approve' => $updates = [
                     'status' => 'approved',
@@ -144,7 +156,7 @@ class VendorManagementController extends BaseController
                     // when each order is settled instead of a frozen 0%.
                     'commission_rate' => $request->filled('commission_rate')
                         ? (float) $request->input('commission_rate')
-                        : ($vendor->vendor_type === 'restaurant' ? $vendor->commission_rate : null),
+                        : ($zoneDefault !== null ? (float) $zoneDefault : ($vendor->vendor_type === 'restaurant' ? $vendor->commission_rate : null)),
                 ],
                 'reject' => $updates = [
                     'status' => 'rejected',

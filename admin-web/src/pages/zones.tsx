@@ -39,6 +39,8 @@ type ZoneDraft = {
   food_enabled: boolean;
   grocery_enabled: boolean;
   ride_enabled: boolean;
+  default_food_commission_percent: string;
+  default_grocery_commission_percent: string;
   center_latitude: string;
   center_longitude: string;
   radius_km: string;
@@ -68,6 +70,8 @@ function emptyDraft(): ZoneDraft {
     food_enabled: true,
     grocery_enabled: true,
     ride_enabled: true,
+    default_food_commission_percent: '',
+    default_grocery_commission_percent: '',
     center_latitude: '',
     center_longitude: '',
     radius_km: '25',
@@ -100,6 +104,8 @@ function draftFromZone(zone: AdminZone): ZoneDraft {
     food_enabled: zone.food_enabled === true,
     grocery_enabled: zone.grocery_enabled === true,
     ride_enabled: zone.ride_enabled === true,
+    default_food_commission_percent: str(zone.default_food_commission_percent ?? ''),
+    default_grocery_commission_percent: str(zone.default_grocery_commission_percent ?? ''),
     center_latitude: str(zone.center_latitude),
     center_longitude: str(zone.center_longitude),
     radius_km: str(zone.radius_km),
@@ -133,6 +139,8 @@ function payloadFromDraft(draft: ZoneDraft): Record<string, unknown> {
     food_enabled: draft.food_enabled,
     grocery_enabled: draft.grocery_enabled,
     ride_enabled: draft.ride_enabled,
+    default_food_commission_percent: optionalNumber(draft.default_food_commission_percent),
+    default_grocery_commission_percent: optionalNumber(draft.default_grocery_commission_percent),
     center_latitude: optionalNumber(draft.center_latitude),
     center_longitude: optionalNumber(draft.center_longitude),
     radius_km: optionalNumber(draft.radius_km),
@@ -345,6 +353,22 @@ function ZoneFormModal({
               hint="Inactive zones are ignored by serviceability checks"
               checked={draft.is_active}
               onChange={(v) => set('is_active', v)}
+            />
+          </div>
+          <div>
+            <NumberField
+              label="Default food commission %"
+              value={draft.default_food_commission_percent}
+              onChange={(v) => set('default_food_commission_percent', v)}
+              hint="Pre-filled for new restaurants approved in this zone"
+            />
+          </div>
+          <div>
+            <NumberField
+              label="Default grocery commission %"
+              value={draft.default_grocery_commission_percent}
+              onChange={(v) => set('default_grocery_commission_percent', v)}
+              hint="Pre-filled for new grocery / dark stores approved in this zone"
             />
           </div>
         </div>

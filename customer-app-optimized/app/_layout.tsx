@@ -22,6 +22,7 @@ import { ReferralLinkCapture } from '@/features/referral/components/ReferralLink
 import { useAuthStore } from '@/features/auth/store/authStore';
 import { queryClient } from '@/shared/query/queryClient';
 import { ThemeBoundary } from '@/shared/components/ThemeBoundary';
+import { useBootstrapLocation } from '@/shared/hooks/useBootstrapLocation';
 import {
   darkTokens,
   hydrateAppearance,
@@ -68,6 +69,11 @@ export default function RootLayout() {
   }, [tokens.background]);
 
   const ready = fontsLoaded && initialized && appearanceReady;
+
+  // Ask the device for its GPS fix once the auth/appearance bootstrap has
+  // settled, so the first screen renders with the user's real area already
+  // seeded instead of the Soro default.
+  useBootstrapLocation(ready);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => undefined);

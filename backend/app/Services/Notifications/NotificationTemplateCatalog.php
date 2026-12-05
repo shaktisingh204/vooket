@@ -112,6 +112,8 @@ class NotificationTemplateCatalog
 
         // Admin
         'admin.sos' => ['name' => 'Admin: SOS raised', 'type' => 'system', 'title' => 'SOS alert on ride #{ride_number}', 'body' => '{reporter} raised an SOS. {message}'],
+        'admin.vendor_registered' => ['name' => 'Admin: new vendor registered', 'type' => 'system', 'title' => 'New {vendor_type} pending review', 'body' => '{business_name} submitted documents{zone_suffix}. Review and approve to go live.'],
+        'admin.vendor_reapplied' => ['name' => 'Admin: vendor resubmitted', 'type' => 'system', 'title' => '{business_name} resubmitted', 'body' => 'A rejected {vendor_type} vendor reapplied. Reopen their file to review.'],
     ];
 
     /**

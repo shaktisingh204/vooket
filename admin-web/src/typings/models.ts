@@ -1045,6 +1045,8 @@ export interface AdminZone {
   district_id?: number | null;
   type?: AdminZoneType | string;
   food_enabled?: boolean;
+  default_food_commission_percent?: string | number | null;
+  default_grocery_commission_percent?: string | number | null;
   grocery_enabled?: boolean;
   ride_enabled?: boolean;
   priority?: number;

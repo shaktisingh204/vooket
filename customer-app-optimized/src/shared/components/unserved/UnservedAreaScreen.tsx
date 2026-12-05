@@ -99,9 +99,9 @@ export function UnservedAreaScreen({ location, service, onChangeLocation }: Unse
               <Megaphone size={22} color={fg(C.pink)} />
             </View>
             <Text style={styles.title}>
-              {`${brand} is currently `}
-              <Text style={styles.titleAccent}>not available</Text>
-              {' in your area'}
+              {`${brand} is `}
+              <Text style={styles.titleAccent}>not currently available</Text>
+              {' in your area. We are working hard to expand our services to your location soon.'}
             </Text>
           </View>
 

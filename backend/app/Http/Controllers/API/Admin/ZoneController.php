@@ -247,6 +247,8 @@ class ZoneController extends BaseController
             'food_enabled' => 'sometimes|boolean',
             'grocery_enabled' => 'sometimes|boolean',
             'ride_enabled' => 'sometimes|boolean',
+            'default_food_commission_percent' => 'sometimes|nullable|numeric|min:0|max:100',
+            'default_grocery_commission_percent' => 'sometimes|nullable|numeric|min:0|max:100',
             'priority' => 'sometimes|integer|min:0',
             'center_latitude' => 'sometimes|nullable|numeric|between:-90,90',
             'center_longitude' => 'sometimes|nullable|numeric|between:-180,180',
